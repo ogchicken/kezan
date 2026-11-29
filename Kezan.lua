@@ -1,6 +1,7 @@
 -- In-game layer: the entry point. It builds the tracker from the game's
 -- ports once the saved variables are loaded, and gives the other in-game
--- files two registries: ns.on for events and ns.addCommand for /kz.
+-- files two registries, ns.on for events and ns.addCommand for /kz, and
+-- ns.savedTable for the tables they keep in KezanDB.
 
 local addonName, ns = ...
 
@@ -64,6 +65,21 @@ local lootStrings = {
 
 local function characterKey()
   return UnitName("player") .. "-" .. GetRealmName()
+end
+
+-- KezanDB[key], an optional table an in-game file keeps there: made on
+-- first use as a copy of `defaults`, so it needs no schema change. Call it
+-- after ADDON_LOADED.
+function ns.savedTable(key, defaults)
+  local saved = ns.db[key]
+  if not saved then
+    saved = {}
+    for field, value in pairs(defaults) do
+      saved[field] = value
+    end
+    ns.db[key] = saved
+  end
+  return saved
 end
 
 -- ns.tracker is nil until the saved variables load; handlers check it.

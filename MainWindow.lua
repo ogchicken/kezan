@@ -34,15 +34,7 @@ local DEFAULT_POSITION = { point = "CENTER", relativePoint = "CENTER", x = 0, y 
 -- KezanDB.mainWindow: { point, relativePoint, x, y }. An optional table,
 -- filled with defaults on first use; no schema change.
 local function windowLayout()
-  local saved = ns.db.mainWindow
-  if not saved then
-    saved = {}
-    for key, value in pairs(DEFAULT_POSITION) do
-      saved[key] = value
-    end
-    ns.db.mainWindow = saved
-  end
-  return saved
+  return ns.savedTable("mainWindow", DEFAULT_POSITION)
 end
 
 -- Each section: { id, label, buildPane, button, pane }; button and pane
