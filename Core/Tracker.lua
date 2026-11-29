@@ -199,28 +199,35 @@ function Tracker:stop()
   return detail
 end
 
--- The session detail of this character's most recently stopped session,
--- or nil and a reason when there is none.
-function Tracker:latestDetail()
-  local history = self.saved.history
+-- The newest stored session in `history` that `matches`, and its position
+-- there, or nil when none does.
+local function newestStored(history, matches)
   for index = #history, 1, -1 do
-    if history[index].character == self.character then
-      return ns.StoredSession.detail(history[index])
-    end
-  end
-  return nil, "No session has been stopped on this character yet."
-end
-
--- The position in the history of the stored session with this key, and
--- the stored session, or nil when no session has it.
-function Tracker:findStored(key)
-  local history = self.saved.history
-  for index, stored in ipairs(history) do
-    if ns.StoredSession.key(stored) == key then
-      return index, stored
+    if matches(history[index]) then
+      return history[index], index
     end
   end
   return nil
+end
+
+-- The stored session with this key, and its position in the history, or
+-- nil when no session has it.
+local function findStored(history, key)
+  return newestStored(history, function(stored)
+    return ns.StoredSession.key(stored) == key
+  end)
+end
+
+-- The session detail of this character's most recently stopped session,
+-- or nil and a reason when there is none.
+function Tracker:latestDetail()
+  local stored = newestStored(self.saved.history, function(candidate)
+    return candidate.character == self.character
+  end)
+  if not stored then
+    return nil, "No session has been stopped on this character yet."
+  end
+  return ns.StoredSession.detail(stored)
 end
 
 -- The session detail of the stopped session with this key (a history
@@ -230,7 +237,7 @@ end
 -- itemValue, value, pricing }, most valuable first, equal values ordered
 -- by link. Nil and a reason when no session has that key.
 function Tracker:sessionDetail(key)
-  local _, stored = self:findStored(key)
+  local stored = findStored(self.saved.history, key)
   if not stored then
     return nil, "That session is not in the history."
   end
@@ -242,8 +249,8 @@ end
 -- session are left as they are, keys included. True, or nil and a reason
 -- when no session has that key, as when it was already deleted.
 function Tracker:deleteSession(key)
-  local index = self:findStored(key)
-  if not index then
+  local stored, index = findStored(self.saved.history, key)
+  if not stored then
     return nil, "That session is not in the history."
   end
   table.remove(self.saved.history, index)
