@@ -48,11 +48,18 @@ The sum over a session's drops of quantity times item value.
 **start zone**:
 The zone a session started in, by the client's zone name; inside an instance, the instance. A session keeps it even when the player moves on.
 
-**summary**:
-What a stopped session earned: its figures and its top 10 items by value, each with how it was priced.
-
 **history**:
 Every stopped session, kept with its character and every item, its item values frozen at stop.
+
+**session detail**:
+Everything the history keeps of one stopped session: its figures, when it started and stopped, and every item by value, each with how it was priced.
+_Avoid_: summary
+
+### Windows
+
+**main window**:
+Kezan's own window, opened from its minimap button or the addon compartment. It holds the history now and Kezan's later features.
+_Avoid_: menu
 
 ### Items and prices
 

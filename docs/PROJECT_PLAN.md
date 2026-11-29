@@ -51,9 +51,21 @@ Milestone 1 supports Auctionator and None; TradeSkillMaster follows later. When 
 | Session summary | On stop, a summary lists the top items by value; every session is kept in `KezanDB`, totalled per item. |
 | Settings | A `Settings` panel chooses the price source and toggles the frame. |
 
+### Milestone 2: main window and session history
+
+Added 29 November 2026. The main window is where later features live; milestone 2 gives it the history. Settings stay in the game's `Settings` panel, and the main window opens it. In-game checks are deferred to one verification pass at the end of the milestone, as in milestone 1.
+
+| Ticket | Acceptance |
+|---|---|
+| History and session detail in the core | The tracker lists every character's stopped sessions newest first, gives a stopped session's detail with every item by value, and deletes a session by its key; `KezanDB` keeps its shape. |
+| Minimap button and addon compartment | A hand-rolled minimap button (ADR 0005), shown by default and hidden by a setting, and an addon compartment entry each toggle the main window on left-click and open the settings on right-click; the button is dragged around the minimap's edge and stays where it is put. |
+| Main window | A movable window with a sidebar of sections, History the first, and a Settings button; it remembers its position, closes with Escape and toggles with `/kz open`. |
+| History list | The History section lists stopped sessions newest first: start time, character, start zone, active time, total and GPH. |
+| Session detail | Clicking a row shows that session's detail, with a Back button; a confirmed Delete removes the session. Stopping a session and `/kz last` open the detail; the summary window is gone. |
+
 ### Later (unordered)
 
-TradeSkillMaster as a price source, with a chosen price string; session history and per-zone comparison; a LibDataBroker feed; tooltip values; vendor-trash auto-sell; spending and net gold per hour (repairs, reagents, consumables); an opt-in setting to show gold per hour without the session's most valuable drop; mail and AH sales accounting; profit tracking across characters; crafting and flipping helpers.
+TradeSkillMaster as a price source, with a chosen price string; per-zone comparison of sessions; a LibDataBroker feed; tooltip values; vendor-trash auto-sell; spending and net gold per hour (repairs, reagents, consumables); an opt-in setting to show gold per hour without the session's most valuable drop; mail and AH sales accounting; profit tracking across characters; crafting and flipping helpers.
 
 ## 6. Open questions
 
