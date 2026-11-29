@@ -1,5 +1,5 @@
 -- In-game layer: the look and the dragging that Kezan's windows share (the
--- frame and the summary window).
+-- frame and the main window).
 
 local _, ns = ...
 

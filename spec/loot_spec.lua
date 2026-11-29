@@ -37,7 +37,9 @@ describe("items looted during a session", function()
     local stopped = tracker:stop()
 
     assert.are.equal(30, stopped.lootedItemValue)
-    assert.are.same({ [PEACEBLOOM] = { quantity = 6, itemValue = 5, pricing = "vendor" } }, stopped.items)
+    assert.are.same(
+      { [PEACEBLOOM] = { quantity = 6, itemValue = 5, pricing = "vendor" } },
+      support.itemsByLink(stopped))
   end)
 
   it("keeps one entry for an item looted before and after a level-up", function()
@@ -56,8 +58,8 @@ describe("items looted during a session", function()
     local stopped = tracker:stop()
 
     assert.are.equal(15, stopped.lootedItemValue)
-    assert.are.same({ [atLevel59] = { quantity = 3, itemValue = 5, pricing = "vendor" } }, stopped.items)
-    assert.are.equal(1, #stopped.topItems)
+    assert.are.same({ [atLevel59] = { quantity = 3, itemValue = 5, pricing = "vendor" } }, support.itemsByLink(stopped))
+    assert.are.equal(1, #stopped.items)
   end)
 
   local counted = {
@@ -75,7 +77,7 @@ describe("items looted during a session", function()
 
       tracker:chatLine("loot", text)
 
-      assert.are.equal(quantity, tracker:stop().items[PEACEBLOOM].quantity)
+      assert.are.equal(quantity, support.itemsByLink(tracker:stop())[PEACEBLOOM].quantity)
     end)
   end
 
@@ -103,7 +105,7 @@ describe("items looted during a session", function()
 
       local stopped = tracker:stop()
       assert.are.equal(0, stopped.lootedItemValue)
-      assert.are.same({}, stopped.items)
+      assert.are.same({}, support.itemsByLink(stopped))
     end)
   end
 
@@ -118,7 +120,7 @@ describe("items looted during a session", function()
     tracker:chatLine("loot", "|HlootHistory:7|h[Loot]|h: You won: " .. PEACEBLOOM)
     tracker:chatLine("loot", "You receive loot: " .. PEACEBLOOM)
 
-    assert.are.equal(1, tracker:stop().items[PEACEBLOOM].quantity)
+    assert.are.equal(1, support.itemsByLink(tracker:stop())[PEACEBLOOM].quantity)
   end)
 
   it("does not count loot with no session running", function()
@@ -135,7 +137,7 @@ describe("items looted during a session", function()
     tracker:start()
 
     assert.are.equal(0, tracker:frameFigures().lootedItemValue)
-    assert.are.same({}, tracker:stop().items)
+    assert.are.same({}, support.itemsByLink(tracker:stop()))
   end)
 end)
 
@@ -161,7 +163,7 @@ describe("the value of looted items with no price source", function()
 
     assert.are.equal(26, stopped.lootedItemValue)
     assert.are.equal(26, stopped.gph)
-    assert.are.same({ quantity = 3, itemValue = 0, pricing = "unpriced" }, stopped.items[STRANGE_SHARD])
+    assert.are.same({ quantity = 3, itemValue = 0, pricing = "unpriced" }, support.itemsByLink(stopped)[STRANGE_SHARD])
   end)
 
   it("records an item whose facts load late at once and values it on a later refresh", function()
@@ -182,7 +184,7 @@ describe("the value of looted items with no price source", function()
     assert.are.equal(52, figures.lootedItemValue)
     assert.are.equal(92, figures.total)
     assert.are.equal(184, figures.gph)
-    assert.are.same({ quantity = 4, itemValue = 13, pricing = "vendor" }, tracker:stop().items[LINEN])
+    assert.are.same({ quantity = 4, itemValue = 13, pricing = "vendor" }, support.itemsByLink(tracker:stop())[LINEN])
   end)
 
   it("stores an item whose facts never loaded before stop as unpriced", function()
@@ -194,7 +196,7 @@ describe("the value of looted items with no price source", function()
     local stopped = tracker:stop()
 
     assert.are.equal(0, stopped.lootedItemValue)
-    assert.are.same({ quantity = 4, itemValue = 0, pricing = "unpriced" }, stopped.items[LINEN])
+    assert.are.same({ quantity = 4, itemValue = 0, pricing = "unpriced" }, support.itemsByLink(stopped)[LINEN])
   end)
 
   it("values late facts that arrive just before stop", function()
@@ -231,6 +233,6 @@ describe("items looted while paused", function()
     assert.are.equal(26, tracker:frameFigures().lootedItemValue)
     tracker:resume()
     tracker:chatLine("loot", "You receive loot: " .. LINEN)
-    assert.are.equal(3, tracker:stop().items[LINEN].quantity)
+    assert.are.equal(3, support.itemsByLink(tracker:stop())[LINEN].quantity)
   end)
 end)

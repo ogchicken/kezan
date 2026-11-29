@@ -42,6 +42,7 @@ stds.wow = {
     "LOOT_MONEY_SPLIT_MOD",
     "Minimap",
     "NUM_TOTAL_EQUIPPED_BAG_SLOTS",
+    "ScrollBoxConstants",
     "ScrollUtil",
     "Settings",
     "SILVER_AMOUNT",

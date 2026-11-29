@@ -12,7 +12,7 @@ Core\LootLines.lua
 Core\ItemLinks.lua
 Core\Valuation.lua
 Core\Items.lua
-Core\Summary.lua
+Core\StoredSession.lua
 Core\Tracker.lua
 Kezan.lua
 Text.lua
@@ -26,6 +26,5 @@ Commands.lua
 Frame.lua
 MinimapButton.lua
 Settings.lua
-SummaryWindow.lua
 MainWindow.lua
 History.lua

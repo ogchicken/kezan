@@ -87,19 +87,19 @@ ns.on("ADDON_LOADED", function(loadedName)
   })
 end)
 
--- Slash commands. ns.addCommand(name, summary, run) adds `/kz <name>`;
--- run takes no argument. `/kz` alone prints the version and the commands,
+-- Slash commands. ns.addCommand(name, help, run) adds `/kz <name>`, help
+-- being what `/kz` alone lists for it; run takes no argument. `/kz` alone prints the version and the commands,
 -- in the order they were added.
 local commands = {}
 
-function ns.addCommand(name, summary, run)
-  table.insert(commands, { name = name, summary = summary, run = run })
+function ns.addCommand(name, help, run)
+  table.insert(commands, { name = name, help = help, run = run })
 end
 
 local function printHelp()
   ns.print(ns.version .. ". Commands:")
   for _, command in ipairs(commands) do
-    print(("  /kz %s: %s"):format(command.name, command.summary))
+    print(("  /kz %s: %s"):format(command.name, command.help))
   end
 end
 

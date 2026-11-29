@@ -109,7 +109,7 @@ local NO_SESSION_RECORD = {
 }
 
 -- The figures of a session at `now`. Each of them is also kept in the
--- history at stop (see Core/Summary.lua), except `state`.
+-- history at stop (see Core/StoredSession.lua), except `state`.
 local function figuresOf(session, now)
   local seconds = activeTime(session, now)
   local lootedItemValue = ns.Items.lootedItemValue(session)
@@ -132,7 +132,7 @@ end
 -- Commands return a true value on success, or nil and a reason the slash
 -- command can print.
 --
--- zone: the name of the zone the session starts in, kept for the summary;
+-- zone: the name of the zone the session starts in, kept for the history;
 -- nil when the in-game layer could not tell.
 function Tracker:start(zone)
   local current = self:currentSession()
@@ -180,10 +180,10 @@ function Tracker:resume()
   return true
 end
 
--- Ends the session and keeps it in the history (see Core/Summary.lua),
--- its item values frozen as they are now. Returns its summary: the stored
--- session's fields, `items` and `topItems`, and `state` as it was at stop
--- ("running" or "paused").
+-- Ends the session and keeps it in the history (see Core/StoredSession.lua),
+-- its item values frozen as they are now. Returns its session detail (see
+-- Tracker:sessionDetail), with `state` as it was at stop ("running" or
+-- "paused").
 function Tracker:stop()
   local session = self:currentSession()
   if not session then
@@ -191,35 +191,60 @@ function Tracker:stop()
   end
   local now = self.ports.clock.now()
   ns.Items.refresh(session, self:valuationPorts())
-  local stored = ns.Summary.stored(session, figuresOf(session, now), self.character, now)
+  local stored = ns.StoredSession.new(session, figuresOf(session, now), self.character, now)
   table.insert(self.saved.history, stored)
   self:setCurrentSession(nil)
-  local summary = ns.Summary.of(stored)
-  summary.state = session.state
-  return summary
+  local detail = ns.StoredSession.detail(stored)
+  detail.state = session.state
+  return detail
 end
 
--- The summary of this character's latest stopped session, the same as
--- stop returned but without `state`, or nil and a reason when there is
--- none.
-function Tracker:lastSummary()
+-- The session detail of this character's most recently stopped session,
+-- or nil and a reason when there is none.
+function Tracker:latestDetail()
   local history = self.saved.history
   for index = #history, 1, -1 do
     if history[index].character == self.character then
-      return ns.Summary.of(history[index])
+      return ns.StoredSession.detail(history[index])
     end
   end
   return nil, "No session has been stopped on this character yet."
 end
 
+-- The position in the history of the stored session with this key, and
+-- the stored session, or nil when no session has it.
+function Tracker:findStored(key)
+  local history = self.saved.history
+  for index, stored in ipairs(history) do
+    if ns.StoredSession.key(stored) == key then
+      return index, stored
+    end
+  end
+  return nil
+end
+
+-- The session detail of the stopped session with this key (a history
+-- row's `key`): its key, character, startZone (nil when unknown),
+-- startedAt and stoppedAt; activeTime, rawGold, lootedItemValue, total,
+-- gph and unreadableLines; and `items`, every item as { link, quantity,
+-- itemValue, value, pricing }, most valuable first, equal values ordered
+-- by link. Nil and a reason when no session has that key.
+function Tracker:sessionDetail(key)
+  local _, stored = self:findStored(key)
+  if not stored then
+    return nil, "That session is not in the history."
+  end
+  return ns.StoredSession.detail(stored)
+end
+
 -- Every stopped session of every character, newest first by stop: the
 -- reverse of the order the history keeps them in. Each row is a history
--- row (see Core/Summary.lua). The current session is not in it.
+-- row (see Core/StoredSession.lua). The current session is not in it.
 function Tracker:history()
   local rows = {}
   local history = self.saved.history
   for index = #history, 1, -1 do
-    table.insert(rows, ns.Summary.historyRow(history[index]))
+    table.insert(rows, ns.StoredSession.historyRow(history[index]))
   end
   return rows
 end

@@ -98,7 +98,7 @@ describe("the history of stopped sessions", function()
 
     assert.are.same({ quantity = 2, itemValue = 250, pricing = "ah" }, savedState.history[1].items[SILK])
     assert.are.equal(500, savedState.history[1].lootedItemValue)
-    assert.are.equal(250, later:lastSummary().topItems[1].itemValue)
+    assert.are.equal(250, later:latestDetail().items[1].itemValue)
   end)
 
   it("stores an item whose facts never loaded as unpriced, even once they load", function()
