@@ -237,6 +237,19 @@ function Tracker:sessionDetail(key)
   return ns.StoredSession.detail(stored)
 end
 
+-- Removes the stopped session with this key (a history row's `key`) from
+-- the history in saved state. The current session and every other stopped
+-- session are left as they are, keys included. True, or nil and a reason
+-- when no session has that key, as when it was already deleted.
+function Tracker:deleteSession(key)
+  local index = self:findStored(key)
+  if not index then
+    return nil, "That session is not in the history."
+  end
+  table.remove(self.saved.history, index)
+  return true
+end
+
 -- Every stopped session of every character, newest first by stop: the
 -- reverse of the order the history keeps them in. Each row is a history
 -- row (see Core/StoredSession.lua). The current session is not in it.
