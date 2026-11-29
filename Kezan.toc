@@ -24,6 +24,7 @@ AuctionatorPrices.lua
 OpenedItems.lua
 Commands.lua
 Frame.lua
+MinimapButton.lua
 Settings.lua
 SummaryWindow.lua
 MainWindow.lua
