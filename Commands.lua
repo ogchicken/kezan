@@ -32,7 +32,8 @@ sessionCommand("resume", "resume the paused session", function()
   return ok
 end)
 
--- Stops the session, prints what it earned and opens its summary
+-- Stops the session, prints what it earned, rebuilds the History list if
+-- the main window shows it (History.lua) and opens the session's summary
 -- (SummaryWindow.lua). Returns true, or prints the tracker's reason and
 -- returns nil. /kz stop and the frame's confirmed Stop both run it.
 function ns.stopSessionAndShowSummary()
@@ -41,6 +42,7 @@ function ns.stopSessionAndShowSummary()
     ns.print(reason)
     return nil
   end
+  ns.refreshHistory()
   ns.print(("Session stopped after %s of active time."):format(ns.activeTimeText(stopped.activeTime)))
   print(("  Raw gold %s, looted item value %s, total %s: %s per hour."):format(
     GetMoneyString(stopped.rawGold), GetMoneyString(stopped.lootedItemValue),

@@ -1,6 +1,7 @@
--- In-game layer: text the commands and windows share. Active time as the
--- player reads it, and the name of the zone the player is in. Money needs
--- no helper here: GetMoneyString formats it.
+-- In-game layer: text the commands and windows share. Active time, start
+-- times and character names as the player reads them, and the name of the
+-- zone the player is in. Money needs no helper here: GetMoneyString
+-- formats it.
 
 local _, ns = ...
 
@@ -9,6 +10,19 @@ function ns.activeTimeText(seconds)
   local hours = math.floor(seconds / 3600)
   local minutes = math.floor(seconds % 3600 / 60)
   return ("%d:%02d:%02d"):format(hours, minutes, seconds % 60)
+end
+
+-- A session's start time, in seconds since the epoch, as "2026-11-29 18:05".
+function ns.startTimeText(seconds)
+  return date("%Y-%m-%d %H:%M", seconds)
+end
+
+-- A character as the player reads it. The tracker keys characters
+-- "Name-Realm"; Forever has no realms in the usual sense and GetRealmName()
+-- comes back empty, which leaves "Name-": show the name alone then. The key
+-- itself stays as stored.
+function ns.characterText(character)
+  return (character:gsub("%-$", ""))
 end
 
 -- The zone the player is in, for the session's start zone: the map

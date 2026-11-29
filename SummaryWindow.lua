@@ -34,18 +34,11 @@ local PRICING = {
   unpriced = { text = "Unpriced", r = 0.6, g = 0.6, b = 0.6 },
 }
 
-local function startTime(seconds)
-  return date("%Y-%m-%d %H:%M", seconds)
-end
-
 -- The session rows at the top, one label and value each.
 local FIELDS = {
-  -- The character is keyed "Name-Realm". Forever has no realms in the usual
-  -- sense and GetRealmName() comes back empty, which leaves "Name-": show
-  -- the name alone then. The key itself stays as stored.
-  { label = "Character", format = function(s) return (s.character:gsub("%-$", "")) end },
+  { label = "Character", format = function(s) return ns.characterText(s.character) end },
   { label = "Start zone", format = function(s) return s.startZone or "Unknown" end },
-  { label = "Started", format = function(s) return startTime(s.startedAt) end },
+  { label = "Started", format = function(s) return ns.startTimeText(s.startedAt) end },
   { label = "Active time", format = function(s) return ns.activeTimeText(s.activeTime) end },
   { label = "Raw gold", format = function(s) return GetMoneyString(s.rawGold) end },
   { label = "Looted item value", format = function(s) return GetMoneyString(s.lootedItemValue) end },
