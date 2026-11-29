@@ -183,13 +183,6 @@ local function emptyText(parent, text)
   return line
 end
 
--- Rows highlight under the mouse.
-local function addHighlight(row)
-  local highlight = row:CreateTexture(nil, "HIGHLIGHT")
-  highlight:SetAllPoints()
-  highlight:SetColorTexture(1, 1, 1, 0.1)
-end
-
 local function rebuildList()
   local rows = ns.tracker:history()
   listScrollBox:SetDataProvider(CreateDataProvider(rows), RETAIN_SCROLL)
@@ -250,7 +243,7 @@ end
 local function initListRow(row, entry)
   if not row.cells then
     row.cells = cells(row, LIST_COLUMNS, "GameFontHighlightSmall")
-    addHighlight(row)
+    ns.addRowHighlight(row)
     row:SetScript("OnClick", function(self)
       local detail, reason = ns.tracker:sessionDetail(self.key)
       if detail then
@@ -272,7 +265,7 @@ end
 local function initItemRow(row, item)
   if not row.cells then
     row.cells = cells(row, ITEM_COLUMNS, "GameFontHighlightSmall")
-    addHighlight(row)
+    ns.addRowHighlight(row)
     row:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetHyperlink(self.link)

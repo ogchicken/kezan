@@ -8,16 +8,15 @@
 -- KezanDB.mainWindow. /kz open toggles it.
 --
 -- For other modules:
---   ns.addMainWindowSection(id, label, buildPane) adds a section, at file
---     load; the sidebar lists sections in the order they were added, and
---     the first is selected until another is opened. buildPane(pane), when
---     given, runs once, when the window is built.
+--   ns.addMainWindowSection(id, label, buildPane) adds a section. Call it
+--     at file load, before the window is built. The sidebar lists sections
+--     in the order they were added, and the first is selected until
+--     another is opened. buildPane(pane), when given, runs once, when the
+--     window is built.
 --   ns.toggleMainWindow() opens the window on the selected section, or
 --     closes it.
 --   ns.openMainWindow(id) opens the window on section `id`, or on the
 --     selected section when `id` is nil.
---   ns.mainWindowPane(id) returns section `id`'s content pane, building the
---     window (hidden) if it isn't built yet.
 
 local _, ns = ...
 
@@ -76,9 +75,7 @@ local function buildSection(section, index)
   label:SetPoint("LEFT", 8, 0)
   label:SetText(section.label)
 
-  local highlight = button:CreateTexture(nil, "HIGHLIGHT")
-  highlight:SetAllPoints()
-  highlight:SetColorTexture(1, 1, 1, 0.1)
+  ns.addRowHighlight(button)
 
   button.selectedTexture = button:CreateTexture(nil, "BACKGROUND")
   button.selectedTexture:SetAllPoints()
@@ -155,24 +152,16 @@ local function build()
   window:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
 end
 
-local function ensureBuilt()
-  if not window then
-    build()
-  end
-end
-
 function ns.addMainWindowSection(id, label, buildPane)
   local section = { id = id, label = label, buildPane = buildPane }
   table.insert(sections, section)
   selected = selected or id
-  if window then
-    buildSection(section, #sections)
-    showSelected()
-  end
 end
 
 function ns.openMainWindow(id)
-  ensureBuilt()
+  if not window then
+    build()
+  end
   if id and findSection(id) then
     selected = id
   end
@@ -187,12 +176,6 @@ function ns.toggleMainWindow()
   else
     ns.openMainWindow()
   end
-end
-
-function ns.mainWindowPane(id)
-  ensureBuilt()
-  local section = findSection(id)
-  return section and section.pane
 end
 
 ns.addCommand("open", "open or close Kezan's main window", ns.toggleMainWindow)
