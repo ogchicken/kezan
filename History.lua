@@ -13,7 +13,9 @@
 -- the detail's header swaps its buttons for a question naming the session's
 -- character and start time, with Delete and Cancel. Confirming asks the
 -- tracker to delete the session and returns to the list, rebuilt; a
--- refusal prints the tracker's reason. There is no "clear all".
+-- refusal prints the tracker's reason. The question goes away whenever the
+-- detail view hides: Back, another section, Escape or the close button.
+-- There is no "clear all".
 --
 -- The list is rebuilt whenever the pane is shown (the section selected or
 -- the window opened) and, through ns.refreshHistory, whenever a session
@@ -49,7 +51,7 @@ local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosi
 local LIST_COLUMNS = {
   {
     heading = "Started", width = 96, justify = "LEFT",
-    text = function(row) return ns.startTimeText(row.startedAt) end,
+    text = function(row) return ns.timestampText(row.startedAt) end,
   },
   {
     heading = "Character", width = 86, justify = "LEFT",
@@ -57,7 +59,7 @@ local LIST_COLUMNS = {
   },
   {
     heading = "Start zone", width = 96, justify = "LEFT",
-    text = function(row) return row.startZone or "Unknown" end,
+    text = function(row) return ns.startZoneText(row.startZone) end,
   },
   {
     heading = "Active", width = 52, justify = "RIGHT",
@@ -106,9 +108,9 @@ local PRICED_COLUMN = #ITEM_COLUMNS
 local FIGURE_COLUMNS = {
   {
     { label = "Character", text = function(d) return ns.characterText(d.character) end },
-    { label = "Start zone", text = function(d) return d.startZone or "Unknown" end },
-    { label = "Started", text = function(d) return ns.startTimeText(d.startedAt) end },
-    { label = "Stopped", text = function(d) return ns.startTimeText(d.stoppedAt) end },
+    { label = "Start zone", text = function(d) return ns.startZoneText(d.startZone) end },
+    { label = "Started", text = function(d) return ns.timestampText(d.startedAt) end },
+    { label = "Stopped", text = function(d) return ns.timestampText(d.stoppedAt) end },
     { label = "Active time", text = function(d) return ns.activeTimeText(d.activeTime) end },
   },
   {
@@ -183,13 +185,6 @@ local function emptyText(parent, text)
   return line
 end
 
--- Rows highlight under the mouse.
-local function addHighlight(row)
-  local highlight = row:CreateTexture(nil, "HIGHLIGHT")
-  highlight:SetAllPoints()
-  highlight:SetColorTexture(1, 1, 1, 0.1)
-end
-
 local function rebuildList()
   local rows = ns.tracker:history()
   listScrollBox:SetDataProvider(CreateDataProvider(rows), RETAIN_SCROLL)
@@ -207,13 +202,12 @@ local function setConfirmingDelete(confirming)
   end
   if confirming then
     confirmText:SetText(("Delete %s's session started %s?"):format(
-      ns.characterText(shownDetail.character), ns.startTimeText(shownDetail.startedAt)))
+      ns.characterText(shownDetail.character), ns.timestampText(shownDetail.startedAt)))
   end
 end
 
 local function showList()
   shownDetail = nil
-  setConfirmingDelete(false)
   detailView:Hide()
   listView:Show()
 end
@@ -250,7 +244,7 @@ end
 local function initListRow(row, entry)
   if not row.cells then
     row.cells = cells(row, LIST_COLUMNS, "GameFontHighlightSmall")
-    addHighlight(row)
+    ns.addRowHighlight(row)
     row:SetScript("OnClick", function(self)
       local detail, reason = ns.tracker:sessionDetail(self.key)
       if detail then
@@ -272,7 +266,7 @@ end
 local function initItemRow(row, item)
   if not row.cells then
     row.cells = cells(row, ITEM_COLUMNS, "GameFontHighlightSmall")
-    addHighlight(row)
+    ns.addRowHighlight(row)
     row:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetHyperlink(self.link)
@@ -363,6 +357,11 @@ local function buildDetail()
   headerWidgets = { back, title, delete }
   confirmWidgets = { confirmText, confirm, cancel }
   setConfirmingDelete(false)
+  -- Hiding the view, or the window or pane around it, drops the question,
+  -- so that it is never still up when the detail is next shown.
+  detailView:SetScript("OnHide", function()
+    setConfirmingDelete(false)
+  end)
 
   figureValues = {}
   for columnIndex, column in ipairs(FIGURE_COLUMNS) do

@@ -25,9 +25,9 @@ local addonName, ns = ...
 local SIZE = 31
 -- A built-in game icon, so the repository ships no texture.
 local ICON = "Interface\\Icons\\INV_Misc_Coin_01"
--- Degrees anticlockwise from the minimap's right, as math.atan2 gives:
--- 225 is the lower left.
-local DEFAULT_ANGLE = 225
+-- Shown, at an angle in degrees anticlockwise from the minimap's right, as
+-- math.atan2 gives: 225 is the lower left.
+local DEFAULT_LAYOUT = { shown = true, angle = 225 }
 -- How far outside the minimap's edge the button's centre sits.
 local EDGE_OFFSET = 5
 
@@ -39,12 +39,7 @@ local STATE_LABELS = {
 -- KezanDB.minimapButton: { shown, angle }. An optional table, filled with
 -- defaults on first use; no schema change.
 local function buttonLayout()
-  local saved = ns.db.minimapButton
-  if not saved then
-    saved = { shown = true, angle = DEFAULT_ANGLE }
-    ns.db.minimapButton = saved
-  end
-  return saved
+  return ns.savedTable("minimapButton", DEFAULT_LAYOUT)
 end
 
 local button -- built at ADDON_LOADED
