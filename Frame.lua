@@ -16,7 +16,7 @@ local ROW_HEIGHT = 16
 local BUTTON_HEIGHT = 22
 local BUTTON_GAP = 6
 
-local DEFAULT_POSITION = { point = "RIGHT", relativePoint = "RIGHT", x = -120, y = 120 }
+local DEFAULT_LAYOUT = { shown = true, point = "RIGHT", relativePoint = "RIGHT", x = -120, y = 120 }
 
 local STATE_LABELS = {
   none = "No session",
@@ -45,15 +45,7 @@ local ROWS = {
 -- KezanDB.frame: { shown, point, relativePoint, x, y }. An optional table,
 -- filled with defaults on first use; no schema change.
 local function frameLayout()
-  local saved = ns.db.frame
-  if not saved then
-    saved = { shown = true }
-    for key, value in pairs(DEFAULT_POSITION) do
-      saved[key] = value
-    end
-    ns.db.frame = saved
-  end
-  return saved
+  return ns.savedTable("frame", DEFAULT_LAYOUT)
 end
 
 local frame -- built at ADDON_LOADED
@@ -105,7 +97,7 @@ local function onButton(name)
     confirmingStop = true
   elseif name == "confirmStop" then
     confirmingStop = false
-    ns.stopSessionAndShowSummary()
+    ns.stopSessionAndShowDetail()
   elseif name == "cancelStop" then
     confirmingStop = false
   else

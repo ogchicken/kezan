@@ -1,6 +1,6 @@
 # The minimap button is hand-rolled, and LibDataBroker is never embedded
 
-Kezan opens its main window from two places. One is an entry in the game's addon compartment, declared with the TOC fields `AddonCompartmentFunc*` and `IconTexture`. The other is its own minimap button, `KezanMinimapButton`, created with `CreateFrame("Button", "KezanMinimapButton", Minimap)`.
+Kezan opens its main window from two places. One is an entry in the game's addon compartment, registered from Lua with `AddonCompartmentFrame:RegisterAddon`, and only when that frame and its method exist. The TOC fields `AddonCompartmentFunc*` and `IconTexture` are not used, because they would need global functions. The other is its own minimap button, `KezanMinimapButton`, created with `CreateFrame("Button", "KezanMinimapButton", Minimap)`.
 
 Most addons use LibDBIcon-1.0 for this, but LibDBIcon depends on LibDataBroker-1.1, which is All Rights Reserved. Kezan is MIT and copies no All Rights Reserved code (see ADR 0001). Pulling the library in as a `.pkgmeta` external at release time would still ship it in Kezan's zip.
 

@@ -1,5 +1,5 @@
 -- In-game layer: the look and the dragging that Kezan's windows share (the
--- frame and the summary window).
+-- frame and the main window), and the highlight of their clickable rows.
 
 local _, ns = ...
 
@@ -29,4 +29,11 @@ function ns.styleWindow(window, backgroundAlpha, onMoved)
       onMoved()
     end
   end)
+end
+
+-- Lights `row`, a button, faintly while the mouse is over it.
+function ns.addRowHighlight(row)
+  local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+  highlight:SetAllPoints()
+  highlight:SetColorTexture(1, 1, 1, 0.1)
 end

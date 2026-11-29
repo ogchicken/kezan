@@ -76,6 +76,6 @@ describe("a group dungeon run", function()
     assert.are.same({
       [LINEN] = { quantity = 2, itemValue = 13, pricing = "vendor" },
       [BLADE] = { quantity = 1, itemValue = 9000, pricing = "vendor" },
-    }, stopped.items)
+    }, support.itemsByLink(stopped))
   end)
 end)

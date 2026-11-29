@@ -9,9 +9,9 @@ local _, ns = ...
 -- or prints the tracker's reason and returns nil.
 ns.sessionCommands = {}
 
-local function sessionCommand(name, summary, run)
+local function sessionCommand(name, help, run)
   ns.sessionCommands[name] = run
-  ns.addCommand(name, summary, run)
+  ns.addCommand(name, help, run)
 end
 
 sessionCommand("start", "start a session", function()
@@ -32,21 +32,32 @@ sessionCommand("resume", "resume the paused session", function()
   return ok
 end)
 
--- Stops the session, prints what it earned and opens its summary
--- (SummaryWindow.lua). Returns true, or prints the tracker's reason and
+-- Stops the session, prints what it earned, rebuilds the History list if
+-- the main window shows it, and opens the main window on the session's
+-- detail (History.lua). Returns true, or prints the tracker's reason and
 -- returns nil. /kz stop and the frame's confirmed Stop both run it.
-function ns.stopSessionAndShowSummary()
+function ns.stopSessionAndShowDetail()
   local stopped, reason = ns.tracker:stop()
   if not stopped then
     ns.print(reason)
     return nil
   end
+  ns.refreshHistory()
   ns.print(("Session stopped after %s of active time."):format(ns.activeTimeText(stopped.activeTime)))
   print(("  Raw gold %s, looted item value %s, total %s: %s per hour."):format(
     GetMoneyString(stopped.rawGold), GetMoneyString(stopped.lootedItemValue),
     GetMoneyString(stopped.total), GetMoneyString(stopped.gph)))
-  ns.showSummary(stopped)
+  ns.openSessionDetail(stopped)
   return true
 end
 
-sessionCommand("stop", "stop the session and show what it earned", ns.stopSessionAndShowSummary)
+sessionCommand("stop", "stop the session and show what it earned", ns.stopSessionAndShowDetail)
+
+ns.addCommand("last", "show your latest session's detail again", function()
+  local detail, reason = ns.tracker:latestDetail()
+  if detail then
+    ns.openSessionDetail(detail)
+  else
+    ns.print(reason)
+  end
+end)

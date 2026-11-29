@@ -22,7 +22,7 @@ describe("item values with Auctionator as price source", function()
 
     assert.are.equal(1000, figures.lootedItemValue)
     assert.are.equal(2000, figures.gph)
-    assert.are.same({ quantity = 4, itemValue = 250, pricing = "ah" }, tracker:stop().items[SILK])
+    assert.are.same({ quantity = 4, itemValue = 250, pricing = "ah" }, support.itemsByLink(tracker:stop())[SILK])
   end)
 
   it("values a grey at its vendor value even with an AH value", function()
@@ -38,7 +38,7 @@ describe("item values with Auctionator as price source", function()
     local stopped = tracker:stop()
 
     assert.are.equal(42, stopped.lootedItemValue)
-    assert.are.same({ quantity = 2, itemValue = 21, pricing = "vendor" }, stopped.items[BROKEN_FANG])
+    assert.are.same({ quantity = 2, itemValue = 21, pricing = "vendor" }, support.itemsByLink(stopped)[BROKEN_FANG])
   end)
 
   it("values a soulbound item at its vendor value even with an AH value", function()
@@ -54,7 +54,7 @@ describe("item values with Auctionator as price source", function()
     local stopped = tracker:stop()
 
     assert.are.equal(180, stopped.lootedItemValue)
-    assert.are.same({ quantity = 1, itemValue = 180, pricing = "vendor" }, stopped.items[SCOUTING_BELT])
+    assert.are.same({ quantity = 1, itemValue = 180, pricing = "vendor" }, support.itemsByLink(stopped)[SCOUTING_BELT])
   end)
 
   it("values a tradable item with no AH value at its vendor value", function()
@@ -70,7 +70,7 @@ describe("item values with Auctionator as price source", function()
     local stopped = tracker:stop()
 
     assert.are.equal(111, stopped.lootedItemValue)
-    assert.are.same({ quantity = 3, itemValue = 37, pricing = "vendor" }, stopped.items[SILK])
+    assert.are.same({ quantity = 3, itemValue = 37, pricing = "vendor" }, support.itemsByLink(stopped)[SILK])
   end)
 end)
 
@@ -91,20 +91,20 @@ describe("stale AH values", function()
     local stopped = stoppedSilk({ copper = 250, ageDays = 4 })
 
     assert.are.equal(500, stopped.lootedItemValue)
-    assert.are.same({ quantity = 2, itemValue = 250, pricing = "stale" }, stopped.items[SILK])
+    assert.are.same({ quantity = 2, itemValue = 250, pricing = "stale" }, support.itemsByLink(stopped)[SILK])
   end)
 
   it("keeps an AH value last seen 3 days ago fresh", function()
     local stopped = stoppedSilk({ copper = 250, ageDays = 3 })
 
-    assert.are.same({ quantity = 2, itemValue = 250, pricing = "ah" }, stopped.items[SILK])
+    assert.are.same({ quantity = 2, itemValue = 250, pricing = "ah" }, support.itemsByLink(stopped)[SILK])
   end)
 
   it("marks an AH value of unknown age stale, and still uses it", function()
     local stopped = stoppedSilk({ copper = 250 })
 
     assert.are.equal(500, stopped.lootedItemValue)
-    assert.are.same({ quantity = 2, itemValue = 250, pricing = "stale" }, stopped.items[SILK])
+    assert.are.same({ quantity = 2, itemValue = 250, pricing = "stale" }, support.itemsByLink(stopped)[SILK])
   end)
 
   it("marks nothing stale when the price source can't tell ages", function()
@@ -120,7 +120,7 @@ describe("stale AH values", function()
     local stopped = tracker:stop()
 
     assert.are.equal(500, stopped.lootedItemValue)
-    assert.are.same({ quantity = 2, itemValue = 250, pricing = "ah" }, stopped.items[SILK])
+    assert.are.same({ quantity = 2, itemValue = 250, pricing = "ah" }, support.itemsByLink(stopped)[SILK])
   end)
 end)
 
@@ -142,7 +142,7 @@ describe("AH values while the session runs", function()
     tracker:refresh()
 
     assert.are.equal(620, tracker:frameFigures().lootedItemValue)
-    assert.are.same({ quantity = 2, itemValue = 310, pricing = "ah" }, tracker:stop().items[SILK])
+    assert.are.same({ quantity = 2, itemValue = 310, pricing = "ah" }, support.itemsByLink(tracker:stop())[SILK])
   end)
 end)
 
@@ -171,7 +171,7 @@ describe("the price source choice", function()
     tracker:chatLine("loot", "You receive loot: " .. SILK .. "x2")
 
     assert.are.same({ "none", "Auctionator is not loaded." }, { tracker:priceSource() })
-    assert.are.same({ quantity = 2, itemValue = 37, pricing = "vendor" }, tracker:stop().items[SILK])
+    assert.are.same({ quantity = 2, itemValue = 37, pricing = "vendor" }, support.itemsByLink(tracker:stop())[SILK])
   end)
 
   it("can be None with Auctionator loaded, kept in saved state for a later load", function()
@@ -226,7 +226,7 @@ describe("the price source the settings panel shows", function()
 
     assert.are.same({ "none" }, { tracker:priceSource() })
     assert.are.equal(74, tracker:frameFigures().lootedItemValue)
-    assert.are.same({ quantity = 2, itemValue = 37, pricing = "vendor" }, tracker:stop().items[SILK])
+    assert.are.same({ quantity = 2, itemValue = 37, pricing = "vendor" }, support.itemsByLink(tracker:stop())[SILK])
   end)
 
   it("gives vendor values to loot that arrives after None is chosen", function()
@@ -238,6 +238,6 @@ describe("the price source the settings panel shows", function()
     tracker:start()
     tracker:chatLine("loot", "You receive loot: " .. SILK)
 
-    assert.are.same({ quantity = 1, itemValue = 37, pricing = "vendor" }, tracker:stop().items[SILK])
+    assert.are.same({ quantity = 1, itemValue = 37, pricing = "vendor" }, support.itemsByLink(tracker:stop())[SILK])
   end)
 end)

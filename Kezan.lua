@@ -1,6 +1,7 @@
 -- In-game layer: the entry point. It builds the tracker from the game's
 -- ports once the saved variables are loaded, and gives the other in-game
--- files two registries: ns.on for events and ns.addCommand for /kz.
+-- files two registries, ns.on for events and ns.addCommand for /kz, and
+-- ns.savedTable for the tables they keep in KezanDB.
 
 local addonName, ns = ...
 
@@ -66,6 +67,21 @@ local function characterKey()
   return UnitName("player") .. "-" .. GetRealmName()
 end
 
+-- KezanDB[key], an optional table an in-game file keeps there: made on
+-- first use as a copy of `defaults`, so it needs no schema change. Call it
+-- after ADDON_LOADED.
+function ns.savedTable(key, defaults)
+  local saved = ns.db[key]
+  if not saved then
+    saved = {}
+    for field, value in pairs(defaults) do
+      saved[field] = value
+    end
+    ns.db[key] = saved
+  end
+  return saved
+end
+
 -- ns.tracker is nil until the saved variables load; handlers check it.
 ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
@@ -87,19 +103,19 @@ ns.on("ADDON_LOADED", function(loadedName)
   })
 end)
 
--- Slash commands. ns.addCommand(name, summary, run) adds `/kz <name>`;
--- run takes no argument. `/kz` alone prints the version and the commands,
+-- Slash commands. ns.addCommand(name, help, run) adds `/kz <name>`, help
+-- being what `/kz` alone lists for it; run takes no argument. `/kz` alone prints the version and the commands,
 -- in the order they were added.
 local commands = {}
 
-function ns.addCommand(name, summary, run)
-  table.insert(commands, { name = name, summary = summary, run = run })
+function ns.addCommand(name, help, run)
+  table.insert(commands, { name = name, help = help, run = run })
 end
 
 local function printHelp()
   ns.print(ns.version .. ". Commands:")
   for _, command in ipairs(commands) do
-    print(("  /kz %s: %s"):format(command.name, command.summary))
+    print(("  /kz %s: %s"):format(command.name, command.help))
   end
 end
 

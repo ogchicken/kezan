@@ -1,12 +1,14 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
--- AddOns). It chooses the price source and shows or hides the frame. Both
--- are proxy settings: the tracker and Frame.lua keep the values, so the
--- panel never holds a copy that could disagree with /kz show and hide.
+-- AddOns). It chooses the price source and shows or hides the frame and
+-- the minimap button. All are proxy settings: the tracker, Frame.lua and
+-- MinimapButton.lua keep the values, so the panel never holds a copy that
+-- could disagree with /kz show and hide.
 
 local addonName, ns = ...
 
 local PRICE_SOURCE_VARIABLE = "KEZAN_PRICE_SOURCE"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
+local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
 local PRICE_SOURCE_LABELS = {
   auctionator = "Auctionator",
@@ -69,15 +71,34 @@ local function addFrameShown(category)
   end)
 end
 
--- After Kezan.lua and Frame.lua have handled ADDON_LOADED: this file loads
--- after both, so its handler runs after theirs, once the tracker and the
--- frame exist.
+-- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,
+-- kept by MinimapButton.lua; showing the button again never moves it.
+local function addMinimapButtonShown(category)
+  local setting = Settings.RegisterProxySetting(category, MINIMAP_BUTTON_SHOWN_VARIABLE,
+    Settings.VarType.Boolean, "Show minimap button", Settings.Default.True,
+    ns.isMinimapButtonShown, ns.setMinimapButtonShown)
+  Settings.CreateCheckbox(category, setting,
+    "The Kezan button on the minimap's edge. Kezan stays in the addon compartment either way.")
+end
+
+local category -- registered at ADDON_LOADED
+
+-- Opens Kezan's category in the game's Settings, for the main window's
+-- Settings button. Call it after ADDON_LOADED.
+function ns.openSettings()
+  Settings.OpenToCategory(category:GetID())
+end
+
+-- After Kezan.lua, Frame.lua and MinimapButton.lua have handled
+-- ADDON_LOADED: this file loads after them, so its handler runs after
+-- theirs, once the tracker, the frame and the minimap button exist.
 ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
     return
   end
-  local category = Settings.RegisterVerticalLayoutCategory("Kezan")
+  category = Settings.RegisterVerticalLayoutCategory("Kezan")
   addPriceSource(category)
   addFrameShown(category)
+  addMinimapButtonShown(category)
   Settings.RegisterAddOnCategory(category)
 end)
