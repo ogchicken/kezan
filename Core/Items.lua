@@ -3,7 +3,7 @@
 -- session core; only the tracker calls it.
 --
 -- An entry is keyed by the link the item was first looted with: a real
--- link, which the summary shows and the price source and item facts are
+-- link, which the session detail shows and the price source and item facts are
 -- asked about. A later drop of the same item adds to it even when its link
 -- differs in a field that describes the looting player rather than the
 -- item (see ItemLinks.sameItemKey).

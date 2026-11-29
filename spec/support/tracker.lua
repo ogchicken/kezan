@@ -103,6 +103,17 @@ function support.fakePriceSource(pricesByLink, options)
   return priceSource
 end
 
+-- A session detail's items (as tracker:stop() and tracker:sessionDetail()
+-- return them) by link, each as { quantity, itemValue, pricing }, for
+-- tests about how loot was counted and valued rather than its order.
+function support.itemsByLink(detail)
+  local items = {}
+  for _, item in ipairs(detail.items) do
+    items[item.link] = { quantity = item.quantity, itemValue = item.itemValue, pricing = item.pricing }
+  end
+  return items
+end
+
 -- Builds a tracker. Any port left out of `ports` gets a fake: the clock at
 -- 0, no item facts, the enUS loot strings, and Auctionator loaded with no
 -- prices. `priceSource = <port>` is short for

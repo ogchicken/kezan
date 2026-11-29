@@ -12,7 +12,7 @@ Core\LootLines.lua
 Core\ItemLinks.lua
 Core\Valuation.lua
 Core\Items.lua
-Core\Summary.lua
+Core\StoredSession.lua
 Core\Tracker.lua
 Kezan.lua
 Text.lua
