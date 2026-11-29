@@ -13,7 +13,9 @@
 -- the detail's header swaps its buttons for a question naming the session's
 -- character and start time, with Delete and Cancel. Confirming asks the
 -- tracker to delete the session and returns to the list, rebuilt; a
--- refusal prints the tracker's reason. There is no "clear all".
+-- refusal prints the tracker's reason. The question goes away whenever the
+-- detail view hides: Back, another section, Escape or the close button.
+-- There is no "clear all".
 --
 -- The list is rebuilt whenever the pane is shown (the section selected or
 -- the window opened) and, through ns.refreshHistory, whenever a session
@@ -206,7 +208,6 @@ end
 
 local function showList()
   shownDetail = nil
-  setConfirmingDelete(false)
   detailView:Hide()
   listView:Show()
 end
@@ -356,6 +357,11 @@ local function buildDetail()
   headerWidgets = { back, title, delete }
   confirmWidgets = { confirmText, confirm, cancel }
   setConfirmingDelete(false)
+  -- Hiding the view, or the window or pane around it, drops the question,
+  -- so that it is never still up when the detail is next shown.
+  detailView:SetScript("OnHide", function()
+    setConfirmingDelete(false)
+  end)
 
   figureValues = {}
   for columnIndex, column in ipairs(FIGURE_COLUMNS) do
