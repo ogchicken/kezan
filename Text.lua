@@ -1,7 +1,7 @@
--- In-game layer: text the commands and windows share. Active time, start
--- times and character names as the player reads them, and the name of the
--- zone the player is in. Money needs no helper here: GetMoneyString
--- formats it.
+-- In-game layer: text the commands and windows share. Active time,
+-- timestamps, character names and start zones as the player reads them,
+-- and the name of the zone the player is in. Money needs no helper here:
+-- GetMoneyString formats it.
 
 local _, ns = ...
 
@@ -12,8 +12,9 @@ function ns.activeTimeText(seconds)
   return ("%d:%02d:%02d"):format(hours, minutes, seconds % 60)
 end
 
--- A session's start time, in seconds since the epoch, as "2026-11-29 18:05".
-function ns.startTimeText(seconds)
+-- A moment, such as a session's start or stop, in seconds since the epoch,
+-- as "2026-11-29 18:05".
+function ns.timestampText(seconds)
   return date("%Y-%m-%d %H:%M", seconds)
 end
 
@@ -23,6 +24,12 @@ end
 -- itself stays as stored.
 function ns.characterText(character)
   return (character:gsub("%-$", ""))
+end
+
+-- A session's start zone as the player reads it: "Unknown" when the
+-- tracker has none.
+function ns.startZoneText(zone)
+  return zone or "Unknown"
 end
 
 -- The zone the player is in, for the session's start zone: the map

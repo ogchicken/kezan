@@ -49,7 +49,7 @@ local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosi
 local LIST_COLUMNS = {
   {
     heading = "Started", width = 96, justify = "LEFT",
-    text = function(row) return ns.startTimeText(row.startedAt) end,
+    text = function(row) return ns.timestampText(row.startedAt) end,
   },
   {
     heading = "Character", width = 86, justify = "LEFT",
@@ -57,7 +57,7 @@ local LIST_COLUMNS = {
   },
   {
     heading = "Start zone", width = 96, justify = "LEFT",
-    text = function(row) return row.startZone or "Unknown" end,
+    text = function(row) return ns.startZoneText(row.startZone) end,
   },
   {
     heading = "Active", width = 52, justify = "RIGHT",
@@ -106,9 +106,9 @@ local PRICED_COLUMN = #ITEM_COLUMNS
 local FIGURE_COLUMNS = {
   {
     { label = "Character", text = function(d) return ns.characterText(d.character) end },
-    { label = "Start zone", text = function(d) return d.startZone or "Unknown" end },
-    { label = "Started", text = function(d) return ns.startTimeText(d.startedAt) end },
-    { label = "Stopped", text = function(d) return ns.startTimeText(d.stoppedAt) end },
+    { label = "Start zone", text = function(d) return ns.startZoneText(d.startZone) end },
+    { label = "Started", text = function(d) return ns.timestampText(d.startedAt) end },
+    { label = "Stopped", text = function(d) return ns.timestampText(d.stoppedAt) end },
     { label = "Active time", text = function(d) return ns.activeTimeText(d.activeTime) end },
   },
   {
@@ -207,7 +207,7 @@ local function setConfirmingDelete(confirming)
   end
   if confirming then
     confirmText:SetText(("Delete %s's session started %s?"):format(
-      ns.characterText(shownDetail.character), ns.startTimeText(shownDetail.startedAt)))
+      ns.characterText(shownDetail.character), ns.timestampText(shownDetail.startedAt)))
   end
 end
 
