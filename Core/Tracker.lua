@@ -212,6 +212,18 @@ function Tracker:lastSummary()
   return nil, "No session has been stopped on this character yet."
 end
 
+-- Every stopped session of every character, newest first by stop: the
+-- reverse of the order the history keeps them in. Each row is a history
+-- row (see Core/Summary.lua). The current session is not in it.
+function Tracker:history()
+  local rows = {}
+  local history = self.saved.history
+  for index = #history, 1, -1 do
+    table.insert(rows, ns.Summary.historyRow(history[index]))
+  end
+  return rows
+end
+
 -- A notice that the game is unloading, just before the client writes the
 -- saved variables. The current session records the time as its last save.
 function Tracker:gameUnloading()

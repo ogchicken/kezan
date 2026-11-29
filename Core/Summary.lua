@@ -83,4 +83,26 @@ function Summary.of(stored)
   return summary
 end
 
+-- The key of a stored session: an opaque string, built from its
+-- character, start time and stop time, so that it needs no stored field
+-- and names the same session whatever is deleted around it. Only the
+-- session core reads it; the in-game layer passes it back unparsed.
+function Summary.key(stored)
+  return ("%s|%s|%s"):format(stored.character, tostring(stored.startedAt), tostring(stored.stoppedAt))
+end
+
+-- A history row: what the history list shows of a stored session, with
+-- its key. startZone is nil when it wasn't known.
+function Summary.historyRow(stored)
+  return {
+    key = Summary.key(stored),
+    character = stored.character,
+    startZone = stored.startZone,
+    startedAt = stored.startedAt,
+    activeTime = stored.activeTime,
+    total = stored.total,
+    gph = stored.gph,
+  }
+end
+
 ns.Summary = Summary
