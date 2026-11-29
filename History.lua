@@ -5,8 +5,15 @@
 -- - the detail view shows one session's detail from the tracker
 --   (tracker:sessionDetail, tracker:stop or tracker:latestDetail): its
 --   figures, the unreadable-line warning when there were any, and every
---   item by value in a ScrollBox, with a Back button to the list.
+--   item by value in a ScrollBox, with a Back button to the list and a
+--   Delete button.
 -- It reads nothing but the tracker's calls.
+--
+-- Delete asks for confirmation first, the way the GPH frame's Stop does:
+-- the detail's header swaps its buttons for a question naming the session's
+-- character and start time, with Delete and Cancel. Confirming asks the
+-- tracker to delete the session and returns to the list, rebuilt; a
+-- refusal prints the tracker's reason. There is no "clear all".
 --
 -- The list is rebuilt whenever the pane is shown (the section selected or
 -- the window opened) and, through ns.refreshHistory, whenever a session
@@ -116,6 +123,11 @@ local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 local pane -- the section's pane, built with the main window
 local listView, listScrollBox, noSessions
 local detailView, figureValues, warning, itemsBlock, itemScrollBox, noItems
+-- The detail's header: its usual widgets, and those that ask whether to
+-- delete, one set shown at a time.
+local headerWidgets, confirmWidgets, confirmText
+-- The session detail on screen, nil while the list is shown.
+local shownDetail
 
 -- One cell per column across `parent`, from its left edge.
 local function cells(parent, columns, template)
@@ -184,7 +196,24 @@ local function rebuildList()
   noSessions:SetShown(#rows == 0)
 end
 
+-- Shows the question whether to delete the shown session, or the header's
+-- usual Back, title and Delete.
+local function setConfirmingDelete(confirming)
+  for _, widget in ipairs(headerWidgets) do
+    widget:SetShown(not confirming)
+  end
+  for _, widget in ipairs(confirmWidgets) do
+    widget:SetShown(confirming)
+  end
+  if confirming then
+    confirmText:SetText(("Delete %s's session started %s?"):format(
+      ns.characterText(shownDetail.character), ns.startTimeText(shownDetail.startedAt)))
+  end
+end
+
 local function showList()
+  shownDetail = nil
+  setConfirmingDelete(false)
   detailView:Hide()
   listView:Show()
 end
@@ -192,6 +221,8 @@ end
 -- Lays out the detail view for `detail` from the figures down: the
 -- warning only when some lines were unreadable, then the items table.
 local function showDetail(detail)
+  shownDetail = detail
+  setConfirmingDelete(false)
   for columnIndex, column in ipairs(FIGURE_COLUMNS) do
     for rowIndex, figure in ipairs(column) do
       figureValues[columnIndex][rowIndex]:SetText(figure.text(detail))
@@ -281,21 +312,57 @@ local function buildDetail()
   detailView:SetAllPoints()
   detailView:Hide()
 
-  -- The header holds the detail's buttons: Back on the left.
+  -- The header holds the detail's buttons: Back on the left, Delete on the
+  -- right; while confirming, the question with Delete and Cancel.
   local detailHeader = CreateFrame("Frame", nil, detailView)
   detailHeader:SetPoint("TOPLEFT")
   detailHeader:SetPoint("TOPRIGHT")
   detailHeader:SetHeight(BUTTON_HEIGHT)
 
-  local back = CreateFrame("Button", nil, detailHeader, "UIPanelButtonTemplate")
-  back:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
+  local function headerButton(text, onClick)
+    local button = CreateFrame("Button", nil, detailHeader, "UIPanelButtonTemplate")
+    button:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
+    button:SetText(text)
+    button:SetScript("OnClick", onClick)
+    return button
+  end
+
+  local back = headerButton("Back", showList)
   back:SetPoint("LEFT")
-  back:SetText("Back")
-  back:SetScript("OnClick", showList)
 
   local title = detailHeader:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("LEFT", back, "RIGHT", SECTION_GAP, 0)
   title:SetText("Session detail")
+
+  local delete = headerButton("Delete", function()
+    setConfirmingDelete(true)
+  end)
+  delete:SetPoint("RIGHT")
+
+  local cancel = headerButton("Cancel", function()
+    setConfirmingDelete(false)
+  end)
+  cancel:SetPoint("RIGHT")
+
+  local confirm = headerButton("Delete", function()
+    local deleted, reason = ns.tracker:deleteSession(shownDetail.key)
+    if not deleted then
+      ns.print(reason)
+    end
+    rebuildList()
+    showList()
+  end)
+  confirm:SetPoint("RIGHT", cancel, "LEFT", -SECTION_GAP, 0)
+
+  confirmText = detailHeader:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  confirmText:SetPoint("LEFT")
+  confirmText:SetPoint("RIGHT", confirm, "LEFT", -SECTION_GAP, 0)
+  confirmText:SetJustifyH("LEFT")
+  confirmText:SetWordWrap(false)
+
+  headerWidgets = { back, title, delete }
+  confirmWidgets = { confirmText, confirm, cancel }
+  setConfirmingDelete(false)
 
   figureValues = {}
   for columnIndex, column in ipairs(FIGURE_COLUMNS) do
