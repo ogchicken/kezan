@@ -69,6 +69,14 @@ local function addFrameShown(category)
   end)
 end
 
+local category -- registered at ADDON_LOADED
+
+-- Opens Kezan's category in the game's Settings, for the main window's
+-- Settings button. Call it after ADDON_LOADED.
+function ns.openSettings()
+  Settings.OpenToCategory(category:GetID())
+end
+
 -- After Kezan.lua and Frame.lua have handled ADDON_LOADED: this file loads
 -- after both, so its handler runs after theirs, once the tracker and the
 -- frame exist.
@@ -76,7 +84,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
     return
   end
-  local category = Settings.RegisterVerticalLayoutCategory("Kezan")
+  category = Settings.RegisterVerticalLayoutCategory("Kezan")
   addPriceSource(category)
   addFrameShown(category)
   Settings.RegisterAddOnCategory(category)

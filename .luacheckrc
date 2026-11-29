@@ -40,6 +40,7 @@ stds.wow = {
     "SILVER_AMOUNT",
     "time",
     "UIParent",
+    "UISpecialFrames",
     "UnitName",
     "YOU_LOOT_MONEY",
     "YOU_LOOT_MONEY_GUILD",

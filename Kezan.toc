@@ -26,3 +26,5 @@ Commands.lua
 Frame.lua
 Settings.lua
 SummaryWindow.lua
+MainWindow.lua
+History.lua
