@@ -2,6 +2,12 @@
 
 -- The WoW globals the in-game layer may use. Add one here when an
 -- in-game file needs it; a session-core file never may (ADR 0003).
+-- Before adding one, find where it is defined in the Forever UI source,
+-- along with every field or method the code uses on it: the `forever`
+-- branch of https://github.com/Gethe/wow-ui-source, where C API functions
+-- are documented in Interface/AddOns/Blizzard_APIDocumentationGenerated/.
+-- A name defined there is known to exist on Forever. List any other name
+-- in the pull request as an in-game check.
 stds.wow = {
   globals = {
     "Kezan",
