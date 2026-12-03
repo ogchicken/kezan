@@ -15,9 +15,9 @@ error appeared with `/console scriptErrors 1`.
 
 During milestones 1 and 2, in-game checks are deferred (AGENTS.md):
 instead of stating what was checked in game, the pull request lists its
-ticket's in-game checks under "In game: pending (#16)" for a milestone 1
-ticket, or "In game: pending (#28)" for a milestone 2 ticket, and merges
-on its automated checks.
+ticket's in-game checks under "In game: pending (#28)" and merges on its
+automated checks. #28 covers both milestones; milestone 1's own pass, #16,
+was closed unrun.
 
 If `main` gained commits after the pull request's last check, merge `main`
 into the branch and push before merging.
