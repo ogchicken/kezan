@@ -1,0 +1,49 @@
+# Sales are kept as postings and sales, tied to the sessions that looted them
+
+A stopped session's estimate is checked against what its loot actually sold for. The ledger of ADR 0006 can't do it: it keeps totals per character, day and money category, and an auction house sale in it is only money in `auction`. So Kezan keeps a second, smaller record beside it, in `KezanDB.sales`, made on first use: the player's own postings and what became of each, sold, expired or cancelled. The ledger stays as it is. The rules live in the session core (`Core/Sales.lua`) and are tested with busted; `Sales.lua` only tells it what the player did, and `SalesSection.lua` shows it.
+
+## Postings
+
+A post at the auction house is seen from read-only hooks (`hooksecurefunc`) on `C_AuctionHouse.PostCommodity` and `PostItem`, and on `ConfirmPostCommodity` and `ConfirmPostItem`, which Blizzard's auction house UI calls when the player confirms a post it warned about. The hooks read the item from its bag slot before it leaves. A commodity's price is per unit; an item's is per auction, which holds a stack, so it is divided by the stack size. A hook sees a request, not a result, so a post is kept as a posting only when the auction house confirms it: `AUCTION_HOUSE_AUCTION_CREATED`, which Blizzard's documentation says is there for addons, or the deposit falling from the player's money at the auction house, whichever comes first. The fall is the posting's deposit; when the client can work out the deposit beforehand (`CalculateCommodityDeposit`, `CalculateItemDeposit`), only a fall within a silver of it counts. `AUCTION_HOUSE_POST_ERROR` drops the post, and a post nothing confirms within 30 seconds is dropped too.
+
+A posting is tied to the sessions, stopped and current, of the same character that looted its item, by item ID, oldest session first. Each gives at most what it looted less what earlier postings took from it and did not get back; units that come back expired or cancelled are free to be posted again. What no session can give is unattributed: bought, crafted, or from before Kezan.
+
+## Sales, expiries and cancellations
+
+A sale counts when the player takes its money from the mailbox. Read-only hooks on `TakeInboxMoney` and `AutoLootMailItem` read the seller's invoice (`GetInboxInvoiceInfo`) while the mail is still in the inbox, the way the money context already does (ADR 0006): the item's name, units, sale price, buyout, deposit and AH cut. The take is only a request; the sale counts when the money arrives, a rise in the player's money equal to the mail's. Money can only be taken once, so this is the dedupe: however often a take is asked for, by the player or by an open-all addon that asks again before the server answers, a mail's money arrives once and its sale counts once. Two identical sales each bring their money, so each counts. Blizzard's Open All and the open-all addons call the same global functions, so the hooks see their takes too.
+
+An invoice names its item but gives no item ID, and the client finds no item by name, so a sale is matched to a posting by character, item name and price per unit (the sale price or the buyout, within a copper a unit for rounding), the oldest posting first. A sale of fewer units than a posting holds settles part of it. A sale that matches no posting, such as one posted before Kezan or on another computer, is still listed, but settles nothing.
+
+An expired or cancelled auction comes back as a mail with the item and no invoice. No structured field says which it is, so Kezan matches its subject against the client's own strings (`AUCTION_EXPIRED_MAIL_SUBJECT`, `AUCTION_REMOVED_MAIL_SUBJECT`), which are localised with the client, and reads the item ID from the attachment (`GetInboxItem`). Its units come back to the oldest open postings of that item when the player takes the item and the mail leaves the inbox (`MAIL_INBOX_UPDATE`). Taking an item moves no money, so the inbox is the proof here.
+
+The client gives a mail no ID, its index shifts as mails go, and its days left stand still while the mailbox is open. So Kezan knows a mail by a signature of its subject, money, number of items and first item, never by its index alone, its days left or whether it was read. A take of the same mail at the same index with no change to the inbox in between is the same take and is ignored.
+
+When Blizzard's Auctions tab or another addon has the client list the player's auctions (`OWNED_AUCTIONS_UPDATED`), the open postings still listed are marked as seen, by the auction IDs the auction house gave them. Kezan never asks for that list itself.
+
+## Session figures
+
+A stopped session's figures are worked out when asked, never frozen: units listed, sold, expired, cancelled and still listed; the money its units sold brought, net of the AH cut; and the estimate of those units, at the item values frozen when the session stopped. A posting's units sell, and then come back, in share order, so a partial sale settles the oldest session's units first, and a sale's money is split between sessions by units. Deposits are not taken off: the ledger already counts them as auction house spending, and a sale gives its deposit back.
+
+Postings settled, and postings made, more than 90 days ago are folded into an archive that keeps their counts per session and per item, so the figures outlive them; the activity list keeps 90 days.
+
+## What Kezan does not do
+
+It does not scan the auction house, post, cancel, buy, query the owned auctions or open a mail to read it. It reads no other addon's sales records: none of the price addons offers one through a public API (ADR 0001).
+
+## Considered options
+
+- **Per-change entries in the ledger.** Rejected: ADR 0006 keeps the ledger to totals, and a sale needs its item, units and price, which a money change does not carry.
+- **Keying a sale by its mail's days left.** Rejected: the value stands still while the mailbox is open, so every invoice still there after a while looks new and counts again. Another Forever tracker counted sales twice this way until it changed.
+- **Counting a sale when its invoice leaves the inbox.** Not needed for sales: the money is surer proof, and comes on its own. Kept for returned items, which bring no money.
+- **Asking the auction house for the owned auctions, or the player to switch tracking on per session.** Rejected: Kezan stays passive, and a switch that resets on reload loses postings.
+
+## What it can get wrong
+
+- A post made while Kezan is not loaded, or on another computer, is never seen; its sale is listed but settles nothing.
+- An item post that makes several auctions (a multisell) is kept as one posting of every unit even if the client stops part way.
+- Two items with the same name and price, such as two pieces of gear with the same random suffix, can settle each other's postings.
+- An invoice the client won't give at the take is looked for among the invoices it gave since the mailbox opened; failing that, the sale is not seen.
+- A sale whose money arrives more than 30 seconds after the take, or together with other money in one change, is not counted.
+- A returned mail is counted by the inbox; a mail of the same signature that arrives just as one is taken can delay it until the next change.
+- A sale on another character, of loot from this one, is not tied to its session: postings tie only to the poster's sessions.
+- A deleted session keeps its shares in the postings; they count for nothing.
