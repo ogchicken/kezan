@@ -31,9 +31,11 @@ Kezan targets World of Warcraft: Forever (patch 1.60.1, `## Interface: 16001`), 
 
 The session core (`Core/`) is plain Lua 5.1 that runs outside the game under busted and is linted by luacheck (ADR 0003). Run `busted` and `luacheck .` before pushing; the README says how to install them. The in-game layer and the UI run only in the client: a change to either states in its pull request what was checked in game and on which build.
 
-### In-game checks of milestones 1 to 3
+### Deferred in-game checks
 
-Milestones 1 to 3 were built with their in-game checks deferred to the owner's verification passes, #28 (milestones 1 and 2) and #40 (milestone 3). The owner reported every check of both passes done on 10 December 2026, and both are closed. From here a pull request that changes the in-game layer or the UI states what was checked in game, as above. Never record an in-game result as confirmed unless the owner reports it.
+Milestones 1 to 3 were built with their in-game checks deferred to the owner's verification passes, #28 (milestones 1 and 2) and #40 (milestone 3). The owner reported every check of both passes done on 10 December 2026, and both are closed.
+
+Milestone 4 again defers its in-game checks, on the owner's decision of 10 December 2026, to the owner's verification pass #55. Until #55 closes, a pull request into `milestone-4` lists its checks under "In game: pending (milestone 4 pass, #55)". Once #55 closes, the rule above resumes: a pull request that changes the in-game layer or the UI states what was checked in game. Never record an in-game result as confirmed unless the owner reports it.
 
 ## Price addons
 

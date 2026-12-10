@@ -1,5 +1,5 @@
 -- In-game layer: the inventory snapshots behind net worth, and the net
--- worth report the Gold section shows (Core/NetWorth.lua).
+-- worth report the Net worth section shows (Core/NetWorth.lua).
 --
 -- Kezan reads the logged-in character's own items through C_Container:
 -- - the bags (the backpack, the equipped bags and the reagent bag) after
@@ -26,7 +26,7 @@
 -- its sales unless the slow-seller rule needs them (Tracker:itemValue).
 -- An item the client has not loaded is asked for and counts as pending;
 -- ns.netWorthWaitsFor(itemID) says whether the last report waited for it,
--- so that the Gold section rebuilds only for item info it needs.
+-- so that the Net worth section rebuilds only for item info it needs.
 --
 -- Once a day per character the report's net worth is kept as a snapshot,
 -- a little after login and at each report after that, so a character's
@@ -273,7 +273,7 @@ end
 
 -- Snapshots after login, trying once more while items are still loading.
 -- A character still loading after that waits for the next report, as when
--- the Gold section is shown.
+-- the Net worth section is shown.
 local function snapshotSoon(delay, retry)
   C_Timer.After(delay, function()
     local report = ns.netWorthReport()

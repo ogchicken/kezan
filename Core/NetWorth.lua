@@ -3,7 +3,7 @@
 -- them, its mail and its AH listings; and a daily snapshot of each
 -- character's net worth, for its change over 7 and 30 days. Plain Lua 5.1
 -- that reads no WoW global: Inventory.lua tells it what the bags and the
--- bank hold, and the Gold section asks it for a report.
+-- bank hold, and the Net worth section asks it for a report.
 --
 -- Its state is two optional tables of KezanDB, each made on first write,
 -- so it needs no schema change:
@@ -29,7 +29,7 @@ local _, ns = ...
 local NetWorth = {}
 NetWorth.__index = NetWorth
 
--- The groups a character's items are held in, in the order the Gold
+-- The groups a character's items are held in, in the order the Net worth
 -- section shows them. Kezan sees the bags and the bank itself; mail comes
 -- from Syndicator only, listings from the sales store only.
 NetWorth.GROUPS = { "bags", "bank", "mail", "listings" }
@@ -340,7 +340,7 @@ local function valuedOnce(itemValue)
   end
 end
 
--- Every character's net worth, for the Gold section. input:
+-- Every character's net worth, for the Net worth section. input:
 -- - known: Kezan's own characters, as ledger:characters().characters gives
 --   them: { character, money, faction, class, seenAt } each;
 -- - syndicator, optional: the characters Syndicator knows, { name, money,

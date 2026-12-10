@@ -1,54 +1,109 @@
 # Kezan
 
-An open-source gold-making addon for World of Warcraft: Forever. It tracks a farming session: the raw gold you loot, the value of the items you loot, what the session costs you, and gold per hour before and after those costs. It also keeps a ledger of every character's gold, where it came from and where it went. Item values follow your own item rules first, then a price addon when one is installed (Auctionator, TradeSkillMaster, Goldwright, AHledger or auxForever), with the vendor value as the fallback.
+An open-source gold-making addon for World of Warcraft: Forever. It tracks a farming session as it runs: the raw gold and items you loot, what they are worth, the mobs you kill, what the session costs you, and gold per hour before and after those costs. It prices your raid nights, ties your loot to what it actually sold for at the auction house, keeps a ledger of every character's gold, and shows each character's net worth and how far your gold goals are. Item values follow your own item rules first, then a price addon when one is installed (Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever or AuctionMaster), with the vendor value as the fallback. With Syndicator installed, net worth counts your other characters' bags, bank and mail too.
+
+Kezan stays passive: it never scans, posts, cancels or buys at the auction house, and never opens your mail. It reads what you do and what your price addon already knows.
 
 Kezan is named after the goblin homeland, seat of the trade cartels.
 
 ## Status
 
-Milestones 1 to 3 are on `main`, and their in-game checks are done (verification passes #28 and #40). Milestones 1 and 2 brought a session tracker with the GPH frame, and a main window with the session history, opened from a minimap button or the addon compartment. Milestone 3 brought more price sources, item rules and price detail, the gold ledger with the Gold and Ledger sections, the Zones section, net GPH, item tooltips and disenchant value, and a LibDataBroker feed. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) what comes next. The research behind the name and the target platform is in [research/](research/).
+Milestones 1 to 3 are on `main`, and their in-game checks are done (verification passes #28 and #40). Milestone 4 is on the `milestone-4` branch; its in-game checks are pending, in the owner's verification pass #55. Milestones 1 and 2 brought a session tracker with the GPH frame, and a main window with the session history, opened from a minimap button or the addon compartment. Milestone 3 brought more price sources, item rules and price detail, the gold ledger, the Zones section, net GPH, item tooltips and disenchant value, and a LibDataBroker feed. Milestone 4 brings the running session in the main window, kills and value per mob, raid-night cost, gold goals, estimated versus sold, AuctionMaster and TSM sale rates, net worth, and a compact frame with alerts. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) what comes next. The research behind the name and the target platform is in [research/](research/).
 
 ## For players
 
-Kezan tells you how much gold a farming session earns per hour: the coin you loot plus what the items you loot are worth, and what is left after what the session costs you.
+Kezan tells you how much gold a farming session earns per hour: the coin you loot plus what the items you loot are worth, and what is left after what the session costs you. Then it tells you what that loot actually sold for.
 
-**A session.** Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't. Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs. `/kz stop` ends it, prints its figures and opens its detail. A session survives a reload or a logout and comes back paused. If you turn on AFK auto-pause in the settings, a running session pauses within a few seconds of your going AFK; you resume it yourself.
+### Sessions
 
-**The frame** is the small movable window with the running session's active time, raw gold, looted item value, total and GPH, and its Start, Pause, Resume and Stop buttons. It also shows GPH w/o top drop (GPH without the session's most valuable item), Costs (spending plus consumables used, so that Total less Costs is net gold) and Net GPH; the settings hide these rows. A line under its title says how its number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a stale price or values are vendor values only (no price addon, or the price source set to None). The settings can lock the frame in place.
+**A session.** Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't. Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs. `/kz stop` ends it, prints its figures and opens its detail. `/kz discard` ends it without keeping it in the history, after asking. A session survives a reload or a logout and comes back paused. If you turn on AFK auto-pause in the settings, a running session pauses within a few seconds of your going AFK; you resume it yourself.
 
-**The main window** opens from the minimap button, the addon compartment or `/kz open`. Its sections:
+**Notes.** `/kz note Felwood herbs` gives the session a short note (60 characters at most), and `/kz note` alone clears it. You can also type one in the note box of any session's detail. The history shows each note under its start zone, and its filter box searches notes, start zones and characters.
 
-- **History**: every character's stopped sessions, or this character's alone, newest first, with total, GPH and net GPH; hover a row for its start zone and time in full. Click one for its detail: its figures, from raw gold to net GPH, and either every item by value, with how it was priced (the price source and age of its AH value, or the item rule), or what the session spent, by category and consumable used. Right-click an item to give it an item rule. Copy shows the session as plain text, selected, for Ctrl+C and a paste into Discord or a forum. Delete removes the session after asking.
-- **Values**: your item rules, each valuing one item at its vendor value, at a fixed price, or not at all. Add a rule by shift-clicking an item into the item box, and remove one with Remove rule. A rule changes values from now on; stopped sessions keep theirs.
+**Kills and value per mob.** Each corpse you loot counts once as a kill of its mob, however often you open it again or skin it; herbs, veins and chests count as nodes, never kills. A session shows its kills, kills per hour, value per kill and nodes, and lists each mob with its kills, loot value and value per kill. Kezan reads loot windows, not the combat log, so a mob whose corpse holds nothing, or that someone else loots, is no kill, and a Pick Pocket counts its loot but no kill. Inside instances the game can hide which mob a corpse was: its loot still counts, and the detail says how many windows that was. Hover a mob to see what one kill of it has been worth over your sessions.
+
+**Raid nights.** A session you start inside a raid, or with `/kz start raid`, is a raid night; `/kz raid`, the Raid night box in a session's detail or the frame's right-click menu marks any session as one, and `/kz raid off` unmarks it. A raid night records every boss pull (a kill, a wipe, or unknown when its end wasn't seen) and your deaths, and puts each consumable used, repair and other cost under the pull it happened in or between pulls. Its detail shows the cost per boss, a Bosses and a Pulls tab, and what the night cost in hours of your own farming: its costs over the net GPH of your sessions that aren't raid nights, over the 30 days before. Turn on "Start a raid night when I enter a raid" and Kezan starts one when you walk into a raid with no session, pauses it when you leave, and resumes it when you go back in within 12 hours, in the same raid and raid week; a repair on the way out counts as the night's cost.
+
+**Re-pricing.** A stopped session keeps the item values it had at stop. Re-price, in its detail, values its items and consumables used again at today's item values and settings, after asking; raw gold, spending and quantities never change, and the detail says when it was re-priced.
+
+### The frame
+
+The small movable window with the running session's figures and its Start, Pause, Resume and Stop buttons; Stop asks first. Its rows are active time, raw gold, looted item value, total and GPH, then:
+
+- **Last 10 min**: GPH over the last 10 minutes of active time, so you see how the farm goes now;
+- **GPH w/o top drop**: GPH without the session's most valuable item, so one lucky drop doesn't flatter it;
+- **Costs**: spending plus consumables used, so that Total less Costs is net gold, and **Net GPH**;
+- **XP per hour**: the experience you gain per hour of active time and the time to your next level at that rate, below the level cap.
+
+The settings hide each of these. A line under the title says how the number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a stale price or values are vendor values only. A pinned gold goal shows as a line at the frame's foot, such as "Epic riding 640g / 1000g · 6h 20m". The Compact layout shrinks the frame to two lines, the state and active time with small buttons, and the total and GPH (net GPH while costs are shown); hover it for every figure. The settings can lock the frame in place.
+
+**Valuable-drop alerts.** While a session runs, a drop worth at least 10 gold (quantity times item value) plays the raid warning sound and shows "Valuable drop" with the item and its value in the middle of the screen. `/kz alert 25g` sets another amount, `/kz alert off` turns it off and `/kz alert` alone says how it is set.
+
+### The main window
+
+It opens from the minimap button, the addon compartment or `/kz open`. Its sections, top to bottom:
+
+- **Session**: the current session, live, with the same detail a stopped session has: its figures, its kills, its sold line and note, and its items, newest looted first or by value, with how each was priced. Its buttons pause, resume, stop, discard and copy it; with no session, Start.
+- **History**: every character's stopped sessions, or this character's alone, newest first, with total, GPH and net GPH; the filter box finds sessions by note, start zone or character. Hover a row for its start zone and time in full. Click one for its detail: its figures, from raw gold to net GPH, and tabs for its items by value (with how each was priced: the price source and age of its AH value, or the item rule), its spending by category and consumable used, its mobs and nodes, and a raid night's bosses and pulls. Right-click an item to give it an item rule. Copy shows the session as plain text, selected, for Ctrl+C and a paste into Discord or a forum. Re-price and Delete ask first.
 - **Zones**: the history by start zone, for this character or all characters: sessions, active time, total, GPH and best GPH. Click a heading to sort by it.
-- **Gold**: each character's gold, with the total per faction and overall.
+- **Mobs**: the history and the current session by mob: kills, sessions, value per kill and the start zone where a kill was worth most. Click a heading to sort by it.
+- **Raids**: your stopped raid nights by raid week, newest first, each week and night with its pulls, kills, wipes, deaths, consumables used, repairs and cost. Click a night for its detail; Back returns here. The current raid night is in the Session section until it stops.
+- **Sales**: your auction house postings and what became of them, for this character or all: Listings still up, postings Awaiting mail (ended, sold, expired or cancelled, their mail not yet taken), the Activity of sales, expiries and cancellations, and per Item its units posted, sold and expired, its sell-through, and what a unit sold for against Kezan's estimate.
 - **Ledger**: income, spending and net by money category, such as loot, vendor, auction house and repairs, for today, the last 7 days, the last 30 days or all time, for this character, this faction or all characters.
+- **Net worth**: each character's gold and the value of its bags, its bank and, where Kezan has them, its mail and AH listings, with its net worth and how it changed over 7 and 30 days; totals per faction and overall. Hover a row for when each was last seen, and click it for every item the character holds, most valuable first. Kezan sees a character's bank only while it is open; with Syndicator, other characters' bags, bank and mail come from Syndicator.
+- **Goals**: your gold goals, each a sum of gold for this character or all characters, with a progress bar, what is left and an ETA at your recent net GPH. Add one here or with `/kz goal 1000 Epic riding`; Pin shows it on the frame, and Remove asks first. Kezan says once when a goal is reached.
+- **Item rules**: your item rules, each valuing one item at its vendor value, at a fixed price or not at all. Add a rule by shift-clicking an item into the item box, and remove one with Remove rule. A rule changes values from now on; stopped sessions keep theirs until you re-price them.
 
 Right-click the minimap button, or press Settings in the main window, to open the settings. With a broker display such as a datatext panel, Kezan also shows its GPH there.
 
-**Commands.** `/kz` alone lists them; `/kezan` works too.
+### Estimated versus sold
+
+Post your loot at the auction house as you always do. Kezan sees each post the auction house confirms and ties it to the sessions of that character that looted the item, oldest first. A sale counts once, when you take its money from the mailbox, by hand, with Open All or with an open-all addon; an expired or cancelled auction counts when you take the item back. A session's detail then reads like "Sold 34 of 120 for 412g (estimated 450g, -8%) · 20 expired · 66 still listed", and its items say how many sold. The estimate is at the session's item values from stop, even after a re-price. A post made while Kezan wasn't loaded is never seen, so its sale is listed but settles nothing.
+
+### Item values
+
+An item's item rule comes first. Without one, a poor-quality or soulbound item takes its vendor value. Any other item takes its auction house value from the price source you choose, net of the auction house cut, or its vendor value when the source has no price for it or no price addon is installed. Tradable uncommon and rare armor and weapons can take their disenchant value instead, as you choose.
+
+With TradeSkillMaster loaded, whatever your price source, an item's price detail and tooltip say how fast it sells, such as "Sells 3.2/day · sale rate 12% (TSM region)". Turn on "Value slow sellers at vendor value" and a tradable item whose sale rate is below the threshold you pick (5% by default) takes its vendor value, marked "Slow seller".
+
+Consumables used are valued at their buying price by default: what replacing them costs, their AH value with no AH cut taken off. You can value them at their selling price instead, as looted items are.
+
+Item tooltips show Kezan's value, how it was found, how fast the item sells and how many the current session has looted.
+
+### Commands
+
+`/kz` or `/kz help` lists them; `/kezan` works too.
 
 | Command | What it does |
 |---|---|
-| `/kz start`, `pause`, `resume`, `stop` | Start, pause, resume or stop a session. |
+| `/kz start` | Start a session; `/kz start raid` starts a raid night. |
+| `/kz pause`, `resume` | Pause or resume the session; loot while paused doesn't count. |
+| `/kz stop` | Stop the session, print what it earned and show its detail. |
+| `/kz discard` | End the session without keeping it in the history, after asking. |
+| `/kz note <text>` | Give the session a short note; `/kz note` alone clears it. |
+| `/kz raid`, `raid on`, `raid off` | Mark the session as a raid night, or unmark it. |
 | `/kz last` | Show your latest session's detail again. |
 | `/kz show`, `hide` | Show or hide the frame. |
 | `/kz open` | Open or close the main window. |
 | `/kz reset` | Put the frame and the main window back in their default places. |
+| `/kz goal <gold> [name]` | Add a gold goal for this character, such as `/kz goal 1000 Epic riding` or `/kz goal 250g50s`; `/kz goal` alone lists your goals with their progress and ETA. |
 | `/kz value <item> vendor\|ignore\|<price>\|remove` | Give an item an item rule, or remove it (`auto` also removes it); `/kz value` alone lists the rules. |
+| `/kz alert <amount>\|on\|off` | Set the valuable-drop alert's threshold, such as `/kz alert 7g50s`, or turn it on or off; `/kz alert` alone says how it is set. |
 | `/kz tsm <price string>` | Set the TradeSkillMaster price string; `/kz tsm` alone prints it. |
 
-**Item values.** An item's item rule comes first. Without one, a poor-quality or soulbound item takes its vendor value. Any other item takes its auction house value from the price source you choose, net of the auction house cut, or its vendor value when the source has no price for it or no price addon is installed. Tradable uncommon and rare armor and weapons can take their disenchant value instead, as you choose.
+### Settings
 
-**Settings** (Options > AddOns > Kezan), in three sections:
+Options > AddOns > Kezan, in five sections:
 
-- **Item values**: the price source, and TradeSkillMaster's price string when TSM is the source; the auction house cut taken off AH values; whether stale prices give way to the vendor value; and what uncommon and rare gear is valued at (AH value, disenchant value or the higher).
-- **GPH frame**: whether the frame is shown, its Costs and Net GPH rows, its GPH w/o top drop row and whether it is locked in place; Reset positions, which puts the frame and the main window back in their default places; and whether the session pauses when you go AFK (off unless you turn it on).
-- **Display**: whether item tooltips show Kezan's value, and whether the minimap button is shown.
+- **Item values**: the price source (Automatic by default: the first price addon loaded), and TradeSkillMaster's price string when TSM is the source; the auction house cut taken off AH values; whether stale prices give way to the vendor value; what uncommon and rare gear is valued at (AH value, disenchant value or the higher); with TSM loaded, whether slow sellers take their vendor value and below what sale rate; and whether consumables used are valued at their buying or their selling price.
+- **GPH frame**: whether the frame is shown, its layout (Full or Compact), its Costs and Net GPH rows, its GPH w/o top drop, Last 10 min and XP per hour rows, and whether it is locked in place; and Reset positions, which puts the frame and the main window back in their default places.
+- **Sessions**: whether the session pauses when you go AFK, and whether a raid night starts when you enter a raid (both off unless you turn them on).
+- **Alerts**: whether valuable drops alert you, and from what value.
+- **Display**: whether item tooltips show Kezan's value, whether mob tooltips show value per kill, and whether the minimap button is shown.
 
 ## Start here
 
-Set up the addon for development (below); `/kezan` in game prints the version. No in-game checks are pending; plan section 6 records the open questions and how they were settled.
+Set up the addon for development (below); `/kezan` in game prints the version. Milestone 4's in-game checks are pending in #55. Plan section 6 records the open questions and how they were settled.
 
 ## Install for development
 
@@ -112,7 +167,7 @@ The compiler is needed only while installing rocks. hererocks can install LuaRoc
 
 - [Project plan](docs/PROJECT_PLAN.md): platform facts, scope, price sources, milestones and open questions.
 - [Glossary](GLOSSARY.md): the gold-making and WoW terms used in the plan and the code.
-- [Architectural decisions](docs/adr/): price addons are optional and called only through their public APIs (0001); the Forever client comes first (0002); session logic is plain Lua tested with busted (0003); a session counts loot when it arrives (0004); the minimap button is hand-rolled and LibDataBroker is never embedded (0005); money changes are put in a category by what was open (0006).
+- [Architectural decisions](docs/adr/): price addons are optional and called only through their public APIs (0001); the Forever client comes first (0002); session logic is plain Lua tested with busted (0003); a session counts loot when it arrives (0004); the minimap button is hand-rolled and LibDataBroker is never embedded (0005); money changes are put in a category by what was open (0006); sales are kept as postings and sales tied to the sessions that looted them (0007).
 - [Changelog](CHANGELOG.md): what each milestone brought.
 - [Coding standards](CODING_STANDARDS.md): the checks a reviewer makes.
 - [Agent instructions](AGENTS.md): repository instructions for coding agents. [CLAUDE.md](CLAUDE.md) imports them. The issue-tracker, triage-label, domain and pull-request conventions are in [docs/agents/](docs/agents/).
@@ -125,14 +180,23 @@ Core/                    session core: plain Lua 5.1, no WoW globals
   Tracker.lua            the session tracker: sessions, history, item rules, settings
   LootLines.lua, ItemLinks.lua, Money.lua
                          loot lines, item links, typed prices and money per hour
-  Items.lua, Valuation.lua, ItemRules.lua, Disenchant.lua
-                         a session's items and how each is valued
+  Items.lua, Valuation.lua, ItemRules.lua, Disenchant.lua, SaleRate.lua
+                         a session's items and how each is valued, sale rates and slow sellers
   StoredSession.lua      stopped sessions: history rows and session detail
+  SessionNote.lua        session notes, and the history filter
+  Repricing.lua          re-pricing a stopped session
+  Timeline.lua           the recent rate (Last 10 min)
+  ValuableDrop.lua       the valuable-drop alert decision
+  Kills.lua              kills, nodes and value per mob
+  Raid.lua               raid nights: pulls, deaths, cost per boss, raid weeks
   ZoneStats.lua          the history by start zone
-  SessionText.lua        a session as plain text, and the frame's priced-by line
+  SessionText.lua        a session as plain text, durations, and the frame's priced-by line
   Consumption.lua        consumables used
   Ledger.lua, MoneyContext.lua
                          the gold ledger, and the money category of a change
+  NetWorth.lua           inventory snapshots and net worth
+  Sales.lua              postings and sales tied to sessions (ADR 0007)
+  Goals.lua              gold goals and their ETA
 Kezan.lua                in-game layer: entry point; event, command and price-source registries
 Text.lua, Windows.lua    in-game layer: shared text helpers and window style
 Lifecycle.lua            in-game layer: login, reload and logout
@@ -140,23 +204,37 @@ Chat.lua                 in-game layer: chat-event adapters
 Money.lua                in-game layer: changes of money, for the ledger and the session
 ItemFacts.lua            in-game layer: item facts from the game
 Tooltip.lua              in-game layer: Kezan's value on item tooltips
-OpenedItems.lua          in-game layer: which item a loot window was opened from
-Spending.lua             in-game layer: a session's spending and consumables used
 *Prices.lua              in-game layer: price-source adapters, one per price addon
-Commands.lua             in-game layer: the /kz session commands
+                         (Auctionator, Tsm, Goldwright, Ahledger, AuxForever, AuctionMaster)
+OpenedItems.lua          in-game layer: which item a loot window was opened from
+LootSources.lua          in-game layer: where each loot window's loot came from, and mob names
+Spending.lua             in-game layer: a session's spending and consumables used
+Inventory.lua            in-game layer: bag and bank snapshots, and the net worth report
+SyndicatorInventory.lua  in-game layer: other characters' inventories from Syndicator
+Sales.lua                in-game layer: postings, sales and returns at the AH and the mailbox
+Commands.lua             in-game layer: the /kz session commands, discard, note and last
 AfkPause.lua             in-game layer: AFK auto-pause, off by default
-Frame.lua                in-game layer: the GPH frame
+Experience.lua           in-game layer: XP per hour
+Alerts.lua               in-game layer: the valuable-drop alert and /kz alert
+Frame.lua                in-game layer: the GPH frame, Full and Compact
 MinimapButton.lua        in-game layer: minimap button and addon compartment entry
 Settings.lua             in-game layer: the Settings panel
 MainWindow.lua           in-game layer: the main window and its sidebar
 ListView.lua             in-game layer: the tables the main window's sections share
-History.lua              in-game layer: the History section and session detail
-Values.lua               in-game layer: the Values section and /kz value
+SessionDetail.lua        in-game layer: the session detail view the Session and History sections share
+Raid.lua                 in-game layer: raid nights, auto-start, /kz raid and the detail's raid tabs
+Session.lua              in-game layer: the Session section
+History.lua              in-game layer: the History section
+Values.lua               in-game layer: the Item rules section and /kz value
 Zones.lua                in-game layer: the Zones section
-Gold.lua                 in-game layer: the Gold section
+Mobs.lua                 in-game layer: the Mobs section, kill figures and mob tooltips
+RaidsSection.lua         in-game layer: the Raids section
+Gold.lua                 in-game layer: the Net worth section
+Goals.lua                in-game layer: the Goals section, the frame's goal line and /kz goal
 Ledger.lua               in-game layer: the Ledger section
+SalesSection.lua         in-game layer: the Sales section and the detail's sold line
 DataBroker.lua           in-game layer: the LibDataBroker feed
-spec/                    busted tests of the session core, and their fakes
+spec/                    busted tests of the session core, and their fakes (spec/support/)
 .luacheckrc              lint rules, including the session core's
 .pkgmeta                 release packaging: what the addon zip holds
 .github/workflows/       CI: luacheck and busted; release: the zip, on a v* tag
@@ -164,6 +242,7 @@ CHANGELOG.md             what each milestone brought
 AGENTS.md, CLAUDE.md     instructions for coding agents
 CODING_STANDARDS.md      review checks
 GLOSSARY.md              domain terms
+LICENSE                  the MIT licence
 docs/PROJECT_PLAN.md     the plan
 docs/adr/                architectural decisions
 docs/agents/             issue tracker, triage labels, domain docs, pull requests
@@ -172,4 +251,4 @@ research/                research notes behind the plan
 
 ## Licence
 
-[MIT](LICENSE). Auctionator, TradeSkillMaster, Goldwright, AHledger and auxForever are separate addons under their own terms; Kezan calls their public APIs at runtime and contains none of their code.
+[MIT](LICENSE). Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever, AuctionMaster and Syndicator are separate addons under their own terms; Kezan calls their public APIs at runtime and contains none of their code.
