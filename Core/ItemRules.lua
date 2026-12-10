@@ -80,7 +80,7 @@ function ItemRules.parseCommand(text)
   local copper, reason = ns.Money.parse(rest)
   if not copper then
     -- A text Money.parse reads as a price but refuses has its own reason.
-    if rest:match("^[%d%s%.gsc]+$") and reason then
+    if rest:lower():match("^[%d%s%.gsc]+$") and reason then
       return nil, reason
     end
     return nil, ("%q is not vendor, ignore, remove or a price."):format(rest)
