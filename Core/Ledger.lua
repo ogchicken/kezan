@@ -104,9 +104,25 @@ local function addCharacter(sums, days, filter)
   end
 end
 
--- Totals by category over a period. filter = { fromDay, toDay, character },
--- each optional: the days are "YYYY-MM-DD", both included, and an open end
--- reaches the first or the last day; no character means every character.
+-- Whether a character's totals are in the filter's scope: its character,
+-- or the characters of its faction (by the faction last seen; a character
+-- whose faction is unknown is in none), or every character.
+local function inScope(ledger, character, filter)
+  if filter.character ~= nil and character ~= filter.character then
+    return false
+  end
+  if filter.faction ~= nil then
+    local known = ledger.saved.characters[character]
+    return known ~= nil and known.faction == filter.faction
+  end
+  return true
+end
+
+-- Totals by category over a period. filter = { fromDay, toDay, character,
+-- faction }, each optional: the days are "YYYY-MM-DD", both included, and
+-- an open end reaches the first or the last day; a character keeps that
+-- character's totals, a faction's tag ("Alliance" or "Horde") those of
+-- the characters of that faction, and neither every character's.
 -- Returns { categories, gained, spent, net }: categories lists every
 -- category in Ledger.CATEGORIES order as { category, gained, spent, net },
 -- those with no money at zero; net is gained minus spent.
@@ -116,7 +132,7 @@ function Ledger:summary(filter)
     sums[category] = { gained = 0, spent = 0 }
   end
   for character, days in pairs(self.saved.totals) do
-    if filter.character == nil or character == filter.character then
+    if inScope(self, character, filter) then
       addCharacter(sums, days, filter)
     end
   end
@@ -132,6 +148,20 @@ function Ledger:summary(filter)
   end
   summary.net = summary.gained - summary.spent
   return summary
+end
+
+-- The earliest day the ledger has a total for, of any character, as
+-- "YYYY-MM-DD": the day it started counting. Nil before its first change.
+function Ledger:firstDay()
+  local first
+  for _, days in pairs(self.saved.totals) do
+    for day in pairs(days) do
+      if first == nil or day < first then
+        first = day
+      end
+    end
+  end
+  return first
 end
 
 -- Every character seen, with its money and the totals per faction, for

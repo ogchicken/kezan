@@ -133,7 +133,10 @@ end
 -- - ahCut: the AH cut, a whole percent, 0 when nil;
 -- - stalePrices: "use" (the default) or "vendor";
 -- - gearValue: "ah" (the default), "disenchant" or "best", for tradable
---   uncommon and rare armor and weapons.
+--   uncommon and rare armor and weapons;
+-- - bound: true when this one item is bound to the player though its kind
+--   is not soulbound, as a bind-on-equip item once equipped; it is then
+--   valued as soulbound. Nil for loot, which arrives unbound.
 -- Returns the item value in whole copper, how it was priced, and the
 -- detail: a new table of `source` (the price source id) and `ageDays` (the
 -- AH value's age in days, nil when unknown) when an AH value was used, and
@@ -155,7 +158,7 @@ function Valuation.itemValue(link, context)
   if not facts then
     return 0, Valuation.UNPRICED, {}
   end
-  if facts.quality == POOR or facts.soulbound then
+  if facts.quality == POOR or facts.soulbound or context.bound then
     return vendorValue(facts)
   end
   local gearValue = context.gearValue or Valuation.GEAR_AH

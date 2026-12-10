@@ -67,12 +67,58 @@ describe("the consumption watch", function()
     assert.are.same({ { link = POTION, quantity = 2 } }, watch:bagsCounted(counts(2, 200, 10)))
   end)
 
-  it("ignores rises, such as loot or a purchase", function()
+  it("ignores rises away from a merchant, such as loot", function()
     local watch = newWatch()
 
-    assert.are.same({}, watch:bagsCounted(counts(8, 400, 12)))
+    local usedNow, bought = watch:bagsCounted(counts(8, 400, 12))
+    assert.are.same({}, usedNow)
+    assert.are.same({}, bought)
     assert.are.same({ { link = POTION, quantity = 1 } }, watch:bagsCounted(counts(7, 400, 12)))
   end)
+
+  it("reports rises while the merchant window is open as bought", function()
+    local watch = newWatch()
+    watch:opened("merchant")
+
+    local usedNow, bought = watch:bagsCounted(counts(5, 1200, 10))
+
+    assert.are.same({}, usedNow)
+    assert.are.same({ { link = ARROW, quantity = 1000 } }, bought)
+  end)
+
+  it("reports an item new to the bags, bought at a merchant, by its link", function()
+    local ns = support.loadCore()
+    local watch = ns.Consumption.new({ clock = support.fakeClock(0) })
+    watch:bagsCounted(counts(5, 0, 10))
+    watch:opened("merchant")
+
+    local _, bought = watch:bagsCounted(counts(5, 200, 10))
+
+    assert.are.same({ { link = ARROW, quantity = 200 } }, bought)
+  end)
+
+  it("still reports purchases a moment after the merchant closed, then no more", function()
+    local watch, clock = newWatch()
+    watch:opened("merchant")
+    watch:closed("merchant")
+
+    clock.set(102)
+    local _, bought = watch:bagsCounted(counts(5, 400, 10))
+    assert.are.same({ { link = ARROW, quantity = 200 } }, bought)
+    clock.set(103)
+    _, bought = watch:bagsCounted(counts(5, 600, 10))
+    assert.are.same({}, bought)
+  end)
+
+  for _, window in ipairs({ "mail", "auction", "trade", "bank", "guildBank", "quest" }) do
+    it("reports nothing bought while the " .. window .. " window is open", function()
+      local watch = newWatch()
+      watch:opened(window)
+
+      local _, bought = watch:bagsCounted(counts(9, 400, 12))
+      assert.are.same({}, bought)
+    end)
+  end
 
   for _, window in ipairs({ "merchant", "mail", "auction", "trade", "bank", "guildBank", "quest" }) do
     it("reports nothing that leaves the bags while the " .. window .. " window is open", function()

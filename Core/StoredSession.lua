@@ -12,7 +12,7 @@
 --   spent = <copper>, consumedValue = <copper>, net = <copper>,
 --   netGph = <copper>, topDropValue = <copper>, gphWithoutTop = <copper>,
 --   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule } },
---   consumed = { [itemLink] = <as items> },
+--   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
 -- }
 --
@@ -29,9 +29,11 @@ local _, ns = ...
 local StoredSession = {}
 
 -- The stored session's items as a list, most valuable first. Each is
--- { link, quantity, itemValue, value, pricing, source, ageDays, rule },
--- value being quantity times item value, and the last three nil when the
--- item has none (see Core/Items.lua). Items of equal value keep a fixed order, by link.
+-- { link, quantity, itemValue, value, pricing, source, ageDays, rule,
+-- fromPurchase }, value being quantity times item value, less the units
+-- bought during the session for a consumable used; source, ageDays, rule
+-- and fromPurchase are nil when the item has none (see Core/Items.lua).
+-- Items of equal value keep a fixed order, by link.
 local function itemsByValue(items)
   local list = {}
   for link, entry in pairs(items or {}) do
@@ -39,11 +41,12 @@ local function itemsByValue(items)
       link = link,
       quantity = entry.quantity,
       itemValue = entry.itemValue,
-      value = entry.quantity * entry.itemValue,
+      value = ns.Items.valuedQuantity(entry) * entry.itemValue,
       pricing = entry.pricing,
       source = entry.source,
       ageDays = entry.ageDays,
       rule = entry.rule,
+      fromPurchase = entry.fromPurchase,
     })
   end
   table.sort(list, function(a, b)
@@ -65,6 +68,7 @@ local function copyItems(items)
       source = entry.source,
       ageDays = entry.ageDays,
       rule = entry.rule,
+      fromPurchase = entry.fromPurchase,
     }
   end
   return copy

@@ -13,7 +13,7 @@ World of Warcraft: Forever, Blizzard's level 60 Classic+ game launched on 4 Nove
 The smallest unit of money; 100 copper make a silver and 100 silver make a gold. All money in the code is whole copper.
 
 **ledger**:
-Every change of each character's money, whether or not a session runs, totalled per character, day and money category as income and spending. It also keeps each character's money as last seen, with totals per faction kept apart.
+Every change of each character's money, whether or not a session runs, totalled per character, day and money category as income and spending, from the first day Kezan saw one. It is read for one character, for the characters of one faction (each faction has its own auction house), or for every character. It also keeps each character's money as last seen, with totals per faction kept apart.
 _Avoid_: history (the stopped sessions)
 
 **money category**:
@@ -62,10 +62,10 @@ The sum over a session's drops of quantity times item value.
 (Raw gold + looted item value) divided by the session's active time in hours. Gross: repairs, reagents and other spending are not subtracted; net GPH subtracts them.
 
 **consumables used**:
-Consumables and ammunition (items of the Consumable or Projectile class) used up from the bags while a session runs, such as potions drunk or arrows shot. Valued at their item value, item rules included, kept per item like the session's drops, and frozen at stop. Items sold, mailed, traded, posted, banked, handed in, opened or deleted are not used.
+Consumables and ammunition (items of the Consumable or Projectile class) used up from the bags while a session runs, such as potions drunk or arrows shot. Valued at their item value, item rules included, kept per item like the session's drops, and frozen at stop. Units bought from a merchant during the session are used first and valued at 0, since their cost is already the session's spending; they are still listed, with how many were bought. Items sold, mailed, traded, posted, banked, handed in, opened or deleted are not used.
 
 **net gold**:
-A session's raw gold and looted item value, less its spending and the value of its consumables used. Can be below zero.
+A session's raw gold and looted item value, less its spending and the value of its consumables used. A consumable bought and used in the same session counts once, as spending. Can be below zero.
 _Avoid_: profit
 
 **costs**:

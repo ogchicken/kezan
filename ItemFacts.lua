@@ -37,9 +37,22 @@ ns.itemFacts = {
 }
 
 -- C_Item.GetItemInfo asks the server for an item it has not loaded and
--- fires this once the info arrives; refresh values the item then.
-ns.on("GET_ITEM_INFO_RECEIVED", function()
+-- fires this once the info arrives; refresh values the item then. Browsing
+-- the auction house fires it hundreds of times in a burst, so the
+-- refreshes are gathered into one, half a second after the first.
+local REFRESH_DELAY = 0.5
+local refreshPending = false
+
+local function refreshNow()
+  refreshPending = false
   if ns.tracker then
     ns.tracker:refresh()
+  end
+end
+
+ns.on("GET_ITEM_INFO_RECEIVED", function()
+  if not refreshPending then
+    refreshPending = true
+    C_Timer.After(REFRESH_DELAY, refreshNow)
   end
 end)

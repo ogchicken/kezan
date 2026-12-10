@@ -34,8 +34,8 @@ function ItemRules.normalize(rule)
   if rule.kind ~= ItemRules.FIXED then
     return { kind = rule.kind }
   end
-  if not isWholeNumber(rule.copper) then
-    return nil, "A fixed price is a whole number of copper, 0 or more."
+  if not isWholeNumber(rule.copper) or rule.copper > ns.Money.MAX_COPPER then
+    return nil, "A fixed price is a whole number of copper, from 0 to 214748g 36s 47c."
   end
   return { kind = ItemRules.FIXED, copper = rule.copper }
 end
@@ -57,10 +57,13 @@ local function leadingItem(text)
   return tonumber(id), rest
 end
 
+-- The words /kz value takes for "no rule": the item is valued as usual.
+local NO_RULE = { auto = true, remove = true }
+
 -- Reads the arguments of /kz value: an item link or ID, then "vendor",
--- "ignore", "auto" or a price (see Money.parse). Returns the item ID and
--- the rule to set, false for auto (no rule), or nil and a reason the
--- command can print.
+-- "ignore", "auto" (or "remove") or a price (see Money.parse). Returns the
+-- item ID and the rule to set, false for auto (no rule), or nil and a
+-- reason the command can print.
 function ItemRules.parseCommand(text)
   local itemID, rest = leadingItem(text:match("^%s*(.-)%s*$"))
   if not itemID then
@@ -71,12 +74,12 @@ function ItemRules.parseCommand(text)
     return nil, "Give vendor, ignore, auto or a price after the item."
   elseif word == ItemRules.VENDOR or word == ItemRules.IGNORE then
     return itemID, { kind = word }
-  elseif word == "auto" then
+  elseif NO_RULE[word] then
     return itemID, false
   end
-  local copper = ns.Money.parse(rest)
+  local copper, reason = ns.Money.parse(rest)
   if not copper then
-    return nil, ("%q is not vendor, ignore, auto or a price such as 1g20s or 1.5."):format(rest)
+    return nil, ("%q is not vendor, ignore, auto or a price: %s"):format(rest, reason)
   end
   return itemID, { kind = ItemRules.FIXED, copper = copper }
 end

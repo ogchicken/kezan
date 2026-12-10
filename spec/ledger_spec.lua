@@ -138,6 +138,42 @@ describe("the ledger", function()
     assert.are.equal(1100, all.net)
   end)
 
+  it("gives the totals of one faction's characters, by the faction last seen", function()
+    local ledger = support.newLedger()
+    ledger:seen(MAIN, { faction = "Horde" })
+    ledger:seen(ALT, { faction = "Horde" })
+    ledger:seen("Brightbeard-Stormreaver", { faction = "Alliance" })
+
+    ledger:record(MAIN, "loot", 100, TODAY)
+    ledger:record(ALT, "loot", 20, TODAY)
+    ledger:record("Brightbeard-Stormreaver", "loot", 3000, TODAY)
+    ledger:record("Unseen-Stormreaver", "loot", 7, TODAY)
+
+    assert.are.equal(120, ledger:summary({ faction = "Horde" }).gained)
+    assert.are.equal(3000, ledger:summary({ faction = "Alliance" }).gained)
+    assert.are.equal(3127, ledger:summary({}).gained)
+  end)
+
+  it("leaves a character whose faction is unknown out of every faction", function()
+    local ledger = support.newLedger()
+    ledger:seen(ALT, { money = 100 })
+
+    ledger:record(ALT, "loot", 20, TODAY)
+
+    assert.are.equal(0, ledger:summary({ faction = "Horde" }).gained)
+    assert.are.equal(20, ledger:summary({}).gained)
+  end)
+
+  it("filters by faction and period together", function()
+    local ledger = support.newLedger()
+    ledger:seen(MAIN, { faction = "Horde" })
+
+    ledger:record(MAIN, "quest", 500, YESTERDAY)
+    ledger:record(MAIN, "quest", 700, TODAY)
+
+    assert.are.equal(700, ledger:summary({ faction = "Horde", fromDay = TODAY }).gained)
+  end)
+
   it("filters by character and period together", function()
     local ledger = support.newLedger()
 
@@ -158,6 +194,17 @@ describe("the ledger", function()
     assert.are.equal(0, summary.gained)
     assert.are.equal(0, summary.spent)
     assert.are.equal(0, summary.net)
+  end)
+
+  it("gives the earliest day it has a total for, of any character", function()
+    local ledger = support.newLedger()
+    assert.is_nil(ledger:firstDay())
+
+    ledger:record(MAIN, "loot", 100, TODAY)
+    ledger:record(ALT, "loot", 100, LAST_WEEK)
+    ledger:record(MAIN, "loot", 100, YESTERDAY)
+
+    assert.are.equal(LAST_WEEK, ledger:firstDay())
   end)
 
   it("carries on, built later on the same saved state", function()
