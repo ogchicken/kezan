@@ -486,7 +486,7 @@ ns.onInventoryChange(rebuildSoon)
 -- Item info arriving rebuilds only when the report waited for that item:
 -- browsing the auction house brings it for hundreds of others.
 ns.on("GET_ITEM_INFO_RECEIVED", function(itemID, success)
-  if success ~= false and not ns.isSecret(itemID) and ns.netWorthWaitsFor(itemID) then
+  if not ns.isSecret(success) and not ns.isSecret(itemID) and success ~= false and ns.netWorthWaitsFor(itemID) then
     rebuildSoon()
   end
 end)
