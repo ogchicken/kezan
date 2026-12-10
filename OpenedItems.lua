@@ -35,10 +35,14 @@ end
 -- still answer once the last unit of a stack has been opened.
 local itemIDByGUID = {}
 
+-- One item location, moved to each slot in turn, rather than a new table
+-- per slot on every bag update.
+local location = ItemLocation:CreateEmpty()
+
 local function scanBags()
   for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
     for slot = 1, C_Container.GetContainerNumSlots(bag) do
-      local location = ItemLocation:CreateFromBagAndSlot(bag, slot)
+      location:SetBagAndSlot(bag, slot)
       if C_Item.DoesItemExist(location) then
         local guid = C_Item.GetItemGUID(location)
         local itemID = C_Container.GetContainerItemID(bag, slot)
