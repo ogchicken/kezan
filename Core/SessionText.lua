@@ -172,10 +172,29 @@ local function settingsLine(settings)
     STALE_PRICES_TEXT[settings.stalePrices] or settings.stalePrices)
 end
 
+-- A session's kills and gathering nodes as one line of plain text: "Kills:
+-- 12 (30/h), 1g 20s per kill · Nodes: 3", each part only when it is
+-- above 0. Nil when there is neither, as in a session stored before kills
+-- were counted.
+function SessionText.killsLine(detail)
+  local parts = {}
+  if (detail.kills or 0) > 0 then
+    table.insert(parts, ("Kills: %d (%d/h), %s per kill"):format(detail.kills, detail.killsPerHour or 0,
+      moneyText(detail.valuePerKill)))
+  end
+  if (detail.nodes or 0) > 0 then
+    table.insert(parts, ("Nodes: %d"):format(detail.nodes))
+  end
+  if #parts == 0 then
+    return nil
+  end
+  return table.concat(parts, " · ")
+end
+
 -- A session as plain text, one figure per line: its start zone and
 -- character, its note when it has one, its start and active time, when
 -- it was re-priced if it was, its figures from raw gold to net GPH, its
--- top 5 items with their value and how they were priced, and the price
+-- kills and nodes when it has any, its top 5 items with their value and how they were priced, and the price
 -- settings now. detail: a session detail as the tracker gives it, of a
 -- stopped session or of the current one, which reads "in progress".
 -- settings: { priceSource (an id, or "none"), sourceLabel(id), ahCut,
@@ -204,6 +223,10 @@ function SessionText.of(detail, settings)
     "Net GPH: " .. moneyText(detail.netGph),
   }) do
     table.insert(lines, line)
+  end
+  local killsLine = SessionText.killsLine(detail)
+  if killsLine then
+    table.insert(lines, killsLine)
   end
   if #detail.items == 0 then
     table.insert(lines, "Top items: none")

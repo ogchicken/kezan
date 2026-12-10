@@ -16,6 +16,7 @@ Core\Disenchant.lua
 Core\SaleRate.lua
 Core\Valuation.lua
 Core\Items.lua
+Core\Kills.lua
 Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua

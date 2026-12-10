@@ -124,6 +124,12 @@ describe("the session detail", function()
       },
       consumed = {},
       spending = {},
+      kills = 0,
+      killsPerHour = 0,
+      nodes = 0,
+      hiddenLootWindows = 0,
+      mobs = {},
+      objects = {},
     }, detail)
   end)
 
@@ -208,6 +214,8 @@ describe("the session detail", function()
       },
       consumed = {},
       spending = {},
+      mobs = {},
+      objects = {},
     }, detail)
     assert.are.equal(1, savedState.schemaVersion)
     assert.are.same({ quantity = 2, itemValue = 13, pricing = "vendor" }, stored.items[LINEN])
