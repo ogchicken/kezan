@@ -21,6 +21,7 @@ Text.lua
 Windows.lua
 Lifecycle.lua
 Chat.lua
+Money.lua
 ItemFacts.lua
 AuctionatorPrices.lua
 OpenedItems.lua
