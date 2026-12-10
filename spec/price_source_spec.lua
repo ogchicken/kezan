@@ -311,3 +311,38 @@ describe("several price sources", function()
     assert.are.same({ "auctionator", "tsm" }, tracker:loadedPriceSources())
   end)
 end)
+
+describe("what a price addon answers", function()
+  local function stoppedSilk(copper)
+    local tracker = support.newTracker({
+      itemFacts = support.fakeItemFacts({
+        [SILK] = { itemID = 4306, quality = 1, soulbound = false, vendorValue = 37 },
+      }),
+      priceSource = support.fakePriceSource({ [SILK] = { copper = copper, ageDays = 0 } }),
+    })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK .. "x2")
+    return tracker:stop()
+  end
+
+  it("is rounded to whole copper, as a weighted average may not be", function()
+    local stopped = stoppedSilk(250.6)
+
+    assert.are.equal(502, stopped.lootedItemValue)
+    assert.are.same({ quantity = 2, itemValue = 251, pricing = "ah" }, support.itemsByLink(stopped)[SILK])
+  end)
+
+  for _, case in ipairs({
+    { "zero", 0 },
+    { "a negative number", -5 },
+    { "not a number", "250" },
+    { "not a number at all (NaN)", 0 / 0 },
+    { "infinite", math.huge },
+  }) do
+    it("is no AH value when it is " .. case[1] .. ", so the item takes its vendor value", function()
+      local stopped = stoppedSilk(case[2])
+
+      assert.are.same({ quantity = 2, itemValue = 37, pricing = "vendor" }, support.itemsByLink(stopped)[SILK])
+    end)
+  end
+end)
