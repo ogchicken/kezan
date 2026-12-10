@@ -1,0 +1,207 @@
+-- Session core (ADR 0003): the ledger. Every change of a character's
+-- money, totalled per character, day and money category, whether or not
+-- a session runs, and each character's money as last seen. Plain Lua 5.1
+-- that reads no WoW global; Money.lua tells it what happened.
+--
+-- Its state is KezanDB.ledger, an optional table made on first use, so
+-- it needs no schema change:
+-- {
+--   totals = { [character] = { [day] = { [category] = { gained = <copper>, spent = <copper> } } } },
+--   characters = { [character] = { money = <copper>, faction = <tag>, class = <token>, seenAt = <s> } },
+-- }
+-- Totals are kept per day, never one entry per change, so the saved
+-- variables stay small however much the player trades. `spent` is kept
+-- as a positive amount.
+
+local _, ns = ...
+
+local Ledger = {}
+Ledger.__index = Ledger
+
+-- The money categories, in the order the Ledger section lists them. A
+-- change of any other category is put in "other".
+Ledger.CATEGORIES = {
+  "loot", "merchant", "repair", "flight", "auction", "mail", "quest", "trade", "training", "other",
+}
+
+local OTHER = "other"
+
+local isCategory = {}
+for _, category in ipairs(Ledger.CATEGORIES) do
+  isCategory[category] = true
+end
+
+-- ports: savedState, the table the in-game layer stores as KezanDB. The
+-- ledger keeps its state there as it changes, so a ledger built later on
+-- the same table carries on where this one left off.
+function Ledger.new(ports)
+  local ledger = setmetatable({}, Ledger)
+  local saved = ports.savedState.ledger or {}
+  saved.totals = saved.totals or {}
+  saved.characters = saved.characters or {}
+  ports.savedState.ledger = saved
+  ledger.saved = saved
+  return ledger
+end
+
+-- Adds one change of money to the character's totals for `day`. `delta`
+-- is whole copper, positive when gained and negative when spent; `day` is
+-- "YYYY-MM-DD". A category the ledger does not know goes to "other", and
+-- a change of nothing is ignored. Returns the category it was recorded
+-- under.
+function Ledger:record(character, category, delta, day)
+  if not isCategory[category] then
+    category = OTHER
+  end
+  if delta == 0 then
+    return category
+  end
+  local days = self.saved.totals[character] or {}
+  self.saved.totals[character] = days
+  local categories = days[day] or {}
+  days[day] = categories
+  local total = categories[category] or { gained = 0, spent = 0 }
+  categories[category] = total
+  if delta > 0 then
+    total.gained = total.gained + delta
+  else
+    total.spent = total.spent - delta
+  end
+  return category
+end
+
+-- Notes a character's money now, from info = { money, faction, class,
+-- seenAt }: whole copper, the faction's tag ("Alliance" or "Horde"), the
+-- class's token ("MAGE") and when, in seconds since the epoch. A field
+-- left out keeps what the character had, so that a value the game could
+-- not read does not erase a known one.
+function Ledger:seen(character, info)
+  local known = self.saved.characters[character] or {}
+  self.saved.characters[character] = known
+  for _, field in ipairs({ "money", "faction", "class", "seenAt" }) do
+    if info[field] ~= nil then
+      known[field] = info[field]
+    end
+  end
+end
+
+local function inPeriod(day, filter)
+  return (filter.fromDay == nil or day >= filter.fromDay) and (filter.toDay == nil or day <= filter.toDay)
+end
+
+-- Adds one character's totals over the filter's period into `sums`. A
+-- saved category the ledger does not know, as after a downgrade or an
+-- edited file, is counted under "other".
+local function addCharacter(sums, days, filter)
+  for day, categories in pairs(days) do
+    if inPeriod(day, filter) then
+      for category, total in pairs(categories) do
+        local sum = sums[category] or sums[OTHER]
+        sum.gained = sum.gained + total.gained
+        sum.spent = sum.spent + total.spent
+      end
+    end
+  end
+end
+
+-- Whether a character's totals are in the filter's scope: its character,
+-- or the characters of its faction (by the faction last seen; a character
+-- whose faction is unknown is in none), or every character.
+local function inScope(ledger, character, filter)
+  if filter.character ~= nil and character ~= filter.character then
+    return false
+  end
+  if filter.faction ~= nil then
+    local known = ledger.saved.characters[character]
+    return known ~= nil and known.faction == filter.faction
+  end
+  return true
+end
+
+-- Totals by category over a period. filter = { fromDay, toDay, character,
+-- faction }, each optional: the days are "YYYY-MM-DD", both included, and
+-- an open end reaches the first or the last day; a character keeps that
+-- character's totals, a faction's tag ("Alliance" or "Horde") those of
+-- the characters of that faction, and neither every character's.
+-- Returns { categories, gained, spent, net }: categories lists every
+-- category in Ledger.CATEGORIES order as { category, gained, spent, net },
+-- those with no money at zero; net is gained minus spent.
+function Ledger:summary(filter)
+  local sums = {}
+  for _, category in ipairs(Ledger.CATEGORIES) do
+    sums[category] = { gained = 0, spent = 0 }
+  end
+  for character, days in pairs(self.saved.totals) do
+    if inScope(self, character, filter) then
+      addCharacter(sums, days, filter)
+    end
+  end
+
+  local summary = { categories = {}, gained = 0, spent = 0 }
+  for _, category in ipairs(Ledger.CATEGORIES) do
+    local sum = sums[category]
+    table.insert(summary.categories, {
+      category = category, gained = sum.gained, spent = sum.spent, net = sum.gained - sum.spent,
+    })
+    summary.gained = summary.gained + sum.gained
+    summary.spent = summary.spent + sum.spent
+  end
+  summary.net = summary.gained - summary.spent
+  return summary
+end
+
+-- The earliest day the ledger has a total for, of any character, as
+-- "YYYY-MM-DD": the day it started counting. Nil before its first change.
+function Ledger:firstDay()
+  local first
+  for _, days in pairs(self.saved.totals) do
+    for day in pairs(days) do
+      if first == nil or day < first then
+        first = day
+      end
+    end
+  end
+  return first
+end
+
+-- Every character seen, with its money and the totals per faction, for
+-- the Gold section. Returns { characters, factions, total }:
+-- - characters: { character, money, faction, class, seenAt } each, the
+--   richest first, then by key;
+-- - factions: { faction, money, characters } each, by faction tag. Totals
+--   per faction are kept apart, since each faction has its own auction
+--   house; a character whose faction is unknown is in no faction;
+-- - total: every character's money.
+function Ledger:characters()
+  local characters, byFaction, total = {}, {}, 0
+  for character, known in pairs(self.saved.characters) do
+    local money = known.money or 0
+    table.insert(characters, {
+      character = character, money = money, faction = known.faction, class = known.class, seenAt = known.seenAt,
+    })
+    total = total + money
+    if known.faction then
+      local faction = byFaction[known.faction] or { faction = known.faction, money = 0, characters = 0 }
+      byFaction[known.faction] = faction
+      faction.money = faction.money + money
+      faction.characters = faction.characters + 1
+    end
+  end
+  table.sort(characters, function(a, b)
+    if a.money ~= b.money then
+      return a.money > b.money
+    end
+    return a.character < b.character
+  end)
+
+  local factions = {}
+  for _, faction in pairs(byFaction) do
+    table.insert(factions, faction)
+  end
+  table.sort(factions, function(a, b)
+    return a.faction < b.faction
+  end)
+  return { characters = characters, factions = factions, total = total }
+end
+
+ns.Ledger = Ledger

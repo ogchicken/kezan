@@ -45,7 +45,15 @@ describe("the history of stopped sessions", function()
         total = 265,
         gph = 1590,
         unreadableLines = 0,
+        spent = 0,
+        consumedValue = 0,
+        net = 265,
+        netGph = 1590,
+        topDropValue = 65,
+        gphWithoutTop = 1200,
         items = { [LINEN] = { quantity = 5, itemValue = 13, pricing = "vendor" } },
+        consumed = {},
+        spending = {},
       },
       {
         character = "Fizzle-Stormreaver",
@@ -58,7 +66,15 @@ describe("the history of stopped sessions", function()
         total = 0,
         gph = 0,
         unreadableLines = 0,
+        spent = 0,
+        consumedValue = 0,
+        net = 0,
+        netGph = 0,
+        topDropValue = 0,
+        gphWithoutTop = 0,
         items = {},
+        consumed = {},
+        spending = {},
       },
       {
         character = "Grimble-Stormreaver",
@@ -71,7 +87,15 @@ describe("the history of stopped sessions", function()
         total = 0,
         gph = 0,
         unreadableLines = 0,
+        spent = 0,
+        consumedValue = 0,
+        net = 0,
+        netGph = 0,
+        topDropValue = 0,
+        gphWithoutTop = 0,
         items = {},
+        consumed = {},
+        spending = {},
       },
     }, savedState.history)
   end)
@@ -96,7 +120,9 @@ describe("the history of stopped sessions", function()
     })
     later:refresh()
 
-    assert.are.same({ quantity = 2, itemValue = 250, pricing = "ah" }, savedState.history[1].items[SILK])
+    assert.are.same(
+      { quantity = 2, itemValue = 250, pricing = "ah", source = "auctionator", ageDays = 0 },
+      savedState.history[1].items[SILK])
     assert.are.equal(500, savedState.history[1].lootedItemValue)
     assert.are.equal(250, later:latestDetail().items[1].itemValue)
   end)

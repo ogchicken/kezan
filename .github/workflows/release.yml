@@ -1,0 +1,32 @@
+name: Release
+
+# A pushed tag such as v0.3.0 builds the addon zip with the BigWigs
+# packager, as .pkgmeta says, and attaches it to a GitHub release. Only a
+# v* tag starts it: never a pull request or a branch push.
+on:
+  push:
+    tags:
+      - "v*"
+
+# Creating the release and uploading the zip writes to the repository.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Package and release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The whole history and its tags, from which the packager reads
+          # the version.
+          fetch-depth: 0
+
+      # A GitHub release only. CurseForge and Wago uploads need each site's
+      # project ID (## X-Curse-Project-ID and ## X-Wago-ID in Kezan.toc)
+      # and an API token secret (CF_API_KEY, WAGO_API_TOKEN), and the owner
+      # hasn't made either project yet. Add both here once they exist.
+      - uses: BigWigsMods/packager@v2
+        env:
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}

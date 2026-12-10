@@ -1,81 +1,288 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
--- AddOns). It chooses the price source and shows or hides the frame and
--- the minimap button. All are proxy settings: the tracker, Frame.lua and
--- MinimapButton.lua keep the values, so the panel never holds a copy that
--- could disagree with /kz show and hide.
+-- AddOns), in three sections under headers:
+-- - Item values: the price source, TradeSkillMaster's price string, the
+--   AH cut, what stale prices do and how uncommon and rare gear is valued;
+-- - GPH frame: whether the frame is shown, and under it its optional rows
+--   and its lock, greyed while the frame is hidden; a button that resets
+--   the frame's and the main window's positions; and AFK auto-pause;
+-- - Display: values in item tooltips and the minimap button.
+-- All are proxy settings: the tracker, TsmPrices.lua, Tooltip.lua,
+-- Frame.lua, AfkPause.lua and MinimapButton.lua keep the values, so the
+-- panel never holds a copy that could disagree with /kz tsm, show and
+-- hide.
 
 local addonName, ns = ...
 
 local PRICE_SOURCE_VARIABLE = "KEZAN_PRICE_SOURCE"
+local TSM_PRICE_STRING_VARIABLE = "KEZAN_TSM_PRICE_STRING"
+local AH_CUT_VARIABLE = "KEZAN_AH_CUT"
+local STALE_PRICES_VARIABLE = "KEZAN_STALE_PRICES"
+local GEAR_VALUE_VARIABLE = "KEZAN_GEAR_VALUE"
+local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
+local FRAME_SPENDING_VARIABLE = "KEZAN_FRAME_SPENDING"
+local FRAME_WITHOUT_TOP_VARIABLE = "KEZAN_FRAME_WITHOUT_TOP"
+local FRAME_LOCKED_VARIABLE = "KEZAN_FRAME_LOCKED"
+local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
-local PRICE_SOURCE_LABELS = {
-  auctionator = "Auctionator",
-  none = "None",
-}
+-- The price source dropdown: Automatic, every price addon loaded now, by
+-- the labels they registered with (Kezan.lua, ns.registerPriceSource),
+-- and None. With none loaded, the options are Automatic and None, None
+-- labelled with the tracker's reason, which the tooltip repeats. A source
+-- whose terms ask for credit shows it in the tooltip. Returns the
+-- dropdown's initializer.
+--
+-- Automatic, the default, is no saved choice: the tracker then takes the
+-- first loaded source each time it asks, so a price addon installed later
+-- is picked up. Any other option is kept as the player's choice.
+local AUTOMATIC = "auto"
 
--- The price source dropdown. Auctionator is offered only while it is
--- loaded; otherwise the one option is None, labelled with the tracker's
--- reason, which the tooltip repeats.
 local function addPriceSource(category)
   local function getValue()
+    if ns.tracker:priceSourceChoice() == nil then
+      return AUTOMATIC
+    end
     return (ns.tracker:priceSource())
   end
 
   local function setValue(name)
+    if name == AUTOMATIC then
+      name = nil
+    end
     ns.tracker:setPriceSource(name)
   end
-
-  -- The default is what the tracker picks with no choice made: Auctionator
-  -- whenever it is loaded.
-  local default = ns.auctionatorPrices.isLoaded() and "auctionator" or "none"
   local setting = Settings.RegisterProxySetting(category, PRICE_SOURCE_VARIABLE,
-    Settings.VarType.String, "Price source", default, getValue, setValue)
+    Settings.VarType.String, "Price source", AUTOMATIC, getValue, setValue)
 
   local function options()
     local container = Settings.CreateControlTextContainer()
-    local _, reason = ns.tracker:priceSource()
+    local current, reason = ns.tracker:priceSource()
+    local automatic = "Automatic"
+    if current ~= "none" then
+      automatic = ("Automatic (%s)"):format(ns.priceSourceLabel(current))
+    end
+    container:Add(AUTOMATIC, automatic)
     if reason then
-      container:Add("none", ("%s. %s"):format(PRICE_SOURCE_LABELS.none, reason))
+      container:Add("none", ("None. %s"):format(reason))
     else
-      container:Add("auctionator", PRICE_SOURCE_LABELS.auctionator)
-      container:Add("none", PRICE_SOURCE_LABELS.none)
+      for _, id in ipairs(ns.tracker:loadedPriceSources()) do
+        container:Add(id, ns.priceSourceLabel(id))
+      end
+      container:Add("none", "None")
     end
     return container:GetData()
   end
 
   local function tooltip()
-    local text = "Where tradable items take their AH value from. With None,"
+    local text = "Where tradable items take their AH value from. Automatic takes the"
+      .. " first price addon loaded, and picks up one installed later. With None,"
       .. " every item takes its vendor value."
-    local _, reason = ns.tracker:priceSource()
+    local current, reason = ns.tracker:priceSource()
     if reason then
       text = text .. "\n\n" .. reason
+    end
+    local credit = ns.priceSourceCredit(current)
+    if credit then
+      text = text .. "\n\n" .. credit
     end
     return text
   end
 
-  Settings.CreateDropdown(category, setting, options, tooltip)
+  return Settings.CreateDropdown(category, setting, options, tooltip)
+end
+
+-- TradeSkillMaster's price string, under the price source and greyed out
+-- while another source is chosen; offered only while TSM is loaded, by
+-- its API or its folder name, should TSM make its API after Kezan loads.
+-- Its options are the presets and, when /kz tsm set another string, that
+-- one. /kz tsm goes through ns.setTsmPriceString; the hook tells the
+-- dropdown.
+local function addTsmPriceString(category, priceSourceInitializer)
+  if not ns.tsmPrices.isLoaded() and not C_AddOns.IsAddOnLoaded("TradeSkillMaster") then
+    return
+  end
+  local setting = Settings.RegisterProxySetting(category, TSM_PRICE_STRING_VARIABLE,
+    Settings.VarType.String, "TSM price string", ns.tsmPriceStringPresets[1],
+    ns.tsmPriceString, ns.setTsmPriceString)
+
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    local current = ns.tsmPriceString()
+    local isPreset = false
+    for _, priceString in ipairs(ns.tsmPriceStringPresets) do
+      container:Add(priceString, priceString)
+      isPreset = isPreset or priceString == current
+    end
+    if not isPreset then
+      container:Add(current, current)
+    end
+    return container:GetData()
+  end
+
+  local initializer = Settings.CreateDropdown(category, setting, options,
+    "The TradeSkillMaster price string items are valued by. /kz tsm sets any other.")
+  initializer:SetParentInitializer(priceSourceInitializer, function()
+    return (ns.tracker:priceSource()) == "tsm"
+  end)
+  hooksecurefunc(ns, "setTsmPriceString", function()
+    setting:NotifyUpdate()
+  end)
+end
+
+-- A dropdown over a value the tracker keeps. dropdown: { variable,
+-- varType, name, default, get(), set(value), tooltip, and choices, each
+-- { value, label }, in order }. The tracker re-values the running session
+-- when the value changes.
+local function addTrackerDropdown(category, dropdown)
+  local setting = Settings.RegisterProxySetting(category, dropdown.variable, dropdown.varType,
+    dropdown.name, dropdown.default, dropdown.get, dropdown.set)
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    for _, choice in ipairs(dropdown.choices) do
+      container:Add(choice[1], choice[2])
+    end
+    return container:GetData()
+  end
+  Settings.CreateDropdown(category, setting, options, dropdown.tooltip)
+end
+
+-- The AH cut dropdown: tracker:ahCut, a whole percent.
+local function addAhCut(category)
+  addTrackerDropdown(category, {
+    variable = AH_CUT_VARIABLE,
+    varType = Settings.VarType.Number,
+    name = "Auction house cut",
+    default = 0,
+    get = function()
+      return ns.tracker:ahCut()
+    end,
+    set = function(percent)
+      ns.tracker:setAhCut(percent)
+    end,
+    choices = { { 0, "None" }, { 5, "Faction auction house (5%)" }, { 15, "Blackwater (15%)" } },
+    tooltip = "AH values are taken net of the share of a sale the auction house keeps."
+      .. " Vendor values and fixed prices are not. Stopped sessions keep their values.",
+  })
+end
+
+-- The stale prices dropdown: tracker:stalePrices.
+local function addStalePrices(category)
+  addTrackerDropdown(category, {
+    variable = STALE_PRICES_VARIABLE,
+    varType = Settings.VarType.String,
+    name = "Stale prices",
+    default = "use",
+    get = function()
+      return ns.tracker:stalePrices()
+    end,
+    set = function(policy)
+      ns.tracker:setStalePrices(policy)
+    end,
+    choices = { { "use", "Use them" }, { "vendor", "Use the vendor value" } },
+    tooltip = "An AH value last seen more than 3 days ago, or of unknown age, is stale."
+      .. " Either use it, or value the item at its vendor value when it has one."
+      .. " Stopped sessions keep their values.",
+  })
+end
+
+-- The gear value dropdown: tracker:gearValue.
+local function addGearValue(category)
+  addTrackerDropdown(category, {
+    variable = GEAR_VALUE_VARIABLE,
+    varType = Settings.VarType.String,
+    name = "Value uncommon and rare gear at",
+    default = "ah",
+    get = function()
+      return ns.tracker:gearValue()
+    end,
+    set = function(policy)
+      ns.tracker:setGearValue(policy)
+    end,
+    choices = { { "ah", "AH value" }, { "disenchant", "Disenchant value" }, { "best", "The higher of the two" } },
+    tooltip = "How tradable uncommon and rare armor and weapons are valued: as any other item, at their"
+      .. " disenchant value (the materials disenchanting is expected to give, each at its own value),"
+      .. " or at the higher of the two. Soulbound gear and items with an item rule keep their usual value."
+      .. " Stopped sessions keep their values.",
+  })
+end
+
+-- The item tooltip checkbox. Its value is KezanDB.tooltipValues, kept by
+-- Tooltip.lua.
+local function addTooltipValuesShown(category)
+  local setting = Settings.RegisterProxySetting(category, TOOLTIP_VALUES_SHOWN_VARIABLE,
+    Settings.VarType.Boolean, "Show values in item tooltips", Settings.Default.True,
+    ns.areTooltipValuesShown, ns.setTooltipValuesShown)
+  Settings.CreateCheckbox(category, setting,
+    "A line on item tooltips with the item's value as a session would give it now, and how it was found.")
 end
 
 -- The frame checkbox. /kz show and /kz hide also go through
 -- ns.setFrameShown; the hook tells the checkbox to read the value again.
+-- Returns the checkbox's initializer, the parent of the row checkboxes.
 local function addFrameShown(category)
   local setting = Settings.RegisterProxySetting(category, FRAME_SHOWN_VARIABLE,
     Settings.VarType.Boolean, "Show the frame", Settings.Default.True,
     ns.isFrameShown, ns.setFrameShown)
-  Settings.CreateCheckbox(category, setting,
+  local initializer = Settings.CreateCheckbox(category, setting,
     "The small frame with the session's figures and its buttons. /kz show and /kz hide do the same.")
   hooksecurefunc(ns, "setFrameShown", function()
     setting:NotifyUpdate()
   end)
+  return initializer
+end
+
+-- A checkbox for a group of the frame's optional rows, kept by Frame.lua
+-- (ns.setFrameRowsShown), under the frame checkbox and greyed while the
+-- frame is hidden.
+local function addFrameRows(category, frameShownInitializer, variable, group, name, tooltip)
+  local setting = Settings.RegisterProxySetting(category, variable,
+    Settings.VarType.Boolean, name, Settings.Default.True,
+    function()
+      return ns.areFrameRowsShown(group)
+    end,
+    function(shown)
+      ns.setFrameRowsShown(group, shown)
+    end)
+  local initializer = Settings.CreateCheckbox(category, setting, tooltip)
+  initializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
+end
+
+-- The frame lock checkbox, kept by Frame.lua (ns.setFrameLocked), under
+-- the frame checkbox and greyed while the frame is hidden.
+local function addFrameLocked(category, frameShownInitializer)
+  local setting = Settings.RegisterProxySetting(category, FRAME_LOCKED_VARIABLE,
+    Settings.VarType.Boolean, "Lock the frame", Settings.Default.False,
+    ns.isFrameLocked, ns.setFrameLocked)
+  local initializer = Settings.CreateCheckbox(category, setting,
+    "A locked frame can't be dragged. Its buttons still work.")
+  initializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
+end
+
+-- The Reset positions button (ns.resetPositions, MainWindow.lua). The
+-- game's settings search finds it by its name and its button text.
+local function addResetPositions(layout)
+  local function reset()
+    ns.resetPositions()
+  end
+  layout:AddInitializer(CreateSettingsButtonInitializer("Reset positions", "Reset", reset,
+    "Puts the frame and the main window back in their default places. /kz reset does the same.", true))
+end
+
+-- The AFK auto-pause checkbox, kept by AfkPause.lua.
+local function addAfkPause(category)
+  local setting = Settings.RegisterProxySetting(category, AFK_PAUSE_VARIABLE,
+    Settings.VarType.Boolean, "Pause the session when I go AFK", Settings.Default.False,
+    ns.isAfkPauseOn, ns.setAfkPause)
+  Settings.CreateCheckbox(category, setting,
+    "Pauses a running session within a few seconds of your going AFK. Resume it yourself when you are back.")
 end
 
 -- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,
 -- kept by MinimapButton.lua; showing the button again never moves it.
 local function addMinimapButtonShown(category)
   local setting = Settings.RegisterProxySetting(category, MINIMAP_BUTTON_SHOWN_VARIABLE,
-    Settings.VarType.Boolean, "Show minimap button", Settings.Default.True,
+    Settings.VarType.Boolean, "Show the minimap button", Settings.Default.True,
     ns.isMinimapButtonShown, ns.setMinimapButtonShown)
   Settings.CreateCheckbox(category, setting,
     "The Kezan button on the minimap's edge. Kezan stays in the addon compartment either way.")
@@ -84,8 +291,14 @@ end
 local category -- registered at ADDON_LOADED
 
 -- Opens Kezan's category in the game's Settings, for the main window's
--- Settings button. Call it after ADDON_LOADED.
+-- Settings button and the minimap button. Opening the Settings panel is
+-- restricted in combat (C_SettingsUtil.OpenSettingsPanel), so in combat
+-- it says so instead. Call it after ADDON_LOADED.
 function ns.openSettings()
+  if InCombatLockdown() then
+    ns.print("Settings can't be opened in combat. Try again once it ends.")
+    return
+  end
   Settings.OpenToCategory(category:GetID())
 end
 
@@ -96,9 +309,30 @@ ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
     return
   end
-  category = Settings.RegisterVerticalLayoutCategory("Kezan")
-  addPriceSource(category)
-  addFrameShown(category)
+  local layout
+  category, layout = Settings.RegisterVerticalLayoutCategory("Kezan")
+
+  layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Item values"))
+  local priceSourceInitializer = addPriceSource(category)
+  addTsmPriceString(category, priceSourceInitializer)
+  addAhCut(category)
+  addStalePrices(category)
+  addGearValue(category)
+
+  layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("GPH frame"))
+  local frameShownInitializer = addFrameShown(category)
+  addFrameRows(category, frameShownInitializer, FRAME_SPENDING_VARIABLE, "costs", "Show costs on the frame",
+    "Costs: the session's spending (vendor purchases, repairs and flights) and the value of its"
+      .. " consumables used, so that Total less Costs is its net gold. Net GPH: net gold per hour.")
+  addFrameRows(category, frameShownInitializer, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH w/o top drop",
+    "GPH w/o top drop: the session's GPH with its single most valuable item left out,"
+      .. " so one lucky drop doesn't flatter it.")
+  addFrameLocked(category, frameShownInitializer)
+  addResetPositions(layout)
+  addAfkPause(category)
+
+  layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Display"))
+  addTooltipValuesShown(category)
   addMinimapButtonShown(category)
   Settings.RegisterAddOnCategory(category)
 end)

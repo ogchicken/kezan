@@ -57,7 +57,11 @@ function support.fakeClock(seconds)
 end
 
 -- Item facts port: `lookup(itemLink)` returns
--- { itemID, quality, soulbound, vendorValue }, or nil while not loaded.
+-- { itemID, quality, soulbound, vendorValue, itemLevel, classID,
+-- subclassID }, or nil while not loaded; the last three as
+-- C_Item.GetItemInfo gives them, and nil when a test leaves them out.
+-- `itemLink` may be an item string, "item:<itemID>", as the core asks
+-- about a disenchant material.
 -- `load(itemLink, facts)` makes an item's facts arrive.
 function support.fakeItemFacts(factsByLink)
   local known = {}
@@ -118,7 +122,7 @@ end
 -- 0, no item facts, the enUS loot strings, and Auctionator loaded with no
 -- prices. `priceSource = <port>` is short for
 -- `priceSources = { auctionator = <port> }`; pass `priceSources = {}` for
--- no price addon loaded. Options left out get
+-- no price addon loaded, and `priceSourceOrder` for an order of preference. Options left out get
 -- an empty saved state and the character "Farmer-Realm"; pass one
 -- `savedState` to two trackers to see what a later tracker finds. Returns
 -- the tracker and the ports it was built with.
@@ -129,6 +133,7 @@ function support.newTracker(ports)
     clock = ports.clock or support.fakeClock(0),
     itemFacts = ports.itemFacts or support.fakeItemFacts(),
     priceSources = ports.priceSources or { auctionator = ports.priceSource or support.fakePriceSource() },
+    priceSourceOrder = ports.priceSourceOrder,
     lootStrings = ports.lootStrings or support.enUSLootStrings,
     savedState = ports.savedState or {},
     character = ports.character or "Farmer-Realm",

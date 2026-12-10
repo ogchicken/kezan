@@ -1,0 +1,186 @@
+-- In-game layer: what a session costs. It passes the tracker two things
+-- (spec #37):
+-- - spending: every fall of the player's money that Money.lua puts in a
+--   money category (ns.onMoneyChange). The tracker keeps only purchases,
+--   repairs and flights, and only while a session runs; a vendor sale is a
+--   rise, never spending;
+-- - consumables used: after every bag update it counts the consumables in
+--   the bags, by item ID, and the consumption watch
+--   (Core/Consumption.lua) reports each fall in a count as used, unless a
+--   window that moves items is open or the item was opened, disenchanted
+--   or deleted. A rise in a count while a merchant window is open is a
+--   purchase: the tracker keeps it (tracker:bought), so that those units
+--   are not valued again when used, their cost being spending already.
+--
+-- Consumables are the items of the Consumable class (potions, food,
+-- elixirs, scrolls, bandages) and of the Projectile class (arrows and
+-- bullets). An item that holds loot, such as a clam, is an opened item
+-- (ADR 0004), never a consumable used.
+
+local _, ns = ...
+
+local isSecret = ns.isSecret
+
+local watch = ns.Consumption.new({ clock = { now = GetTime } })
+
+-- Spending.
+ns.onMoneyChange(function(category, delta)
+  if delta < 0 and ns.tracker then
+    ns.tracker:spent(category, -delta)
+  end
+end)
+
+-- Windows that move items, from Money.lua, which watches them all.
+ns.onWindow(function(window, isOpen)
+  if isOpen then
+    watch:opened(window)
+  else
+    watch:closed(window)
+  end
+end)
+
+-- Items opened or disenchanted, from OpenedItems.lua.
+ns.onItemOpened(function(itemID)
+  watch:leaving(itemID)
+end)
+
+-- Items deleted. The game asks first (DELETE_ITEM_CONFIRM), with the item
+-- on the cursor or named by its GUID; the player's answer then calls
+-- DeleteCursorItem or C_Item.DeleteItem, which a read-only hook sees.
+-- Addons that delete items, such as DeleteCheapestItem, skip the question:
+-- they pick the item up (C_Container.PickupContainerItem) and call
+-- DeleteCursorItem at once. So the last item picked up from the bags, a
+-- moment before, is the fallback.
+local deleting -- the item ID asked about, or nil
+local PICKUP_SECONDS = 2
+local pickedUp -- the last item picked up from the bags: { itemID, at }
+
+local function readable(value)
+  if isSecret(value) then
+    return nil
+  end
+  return value
+end
+
+-- The item ID of the item on the cursor, or nil.
+local function cursorItemID()
+  if type(GetCursorInfo) ~= "function" then
+    return nil
+  end
+  local cursorType, itemID = GetCursorInfo()
+  if readable(cursorType) == "item" then
+    return readable(itemID)
+  end
+  return nil
+end
+
+ns.on("DELETE_ITEM_CONFIRM", function(_, _, _, _, itemGUID)
+  deleting = nil
+  local guid = readable(itemGUID)
+  if guid and type(C_Item.GetItemIDByGUID) == "function" then
+    deleting = readable(C_Item.GetItemIDByGUID(guid))
+  end
+  deleting = deleting or cursorItemID()
+end)
+
+-- A read-only hook, run after the pickup, that calls nothing protected.
+-- The item picked up is on the cursor; failing that, it is read from the
+-- slot, where it stays locked until it is put down or deleted.
+hooksecurefunc(C_Container, "PickupContainerItem", function(bag, slot)
+  pickedUp = nil
+  local itemID = cursorItemID()
+  if not itemID and not isSecret(bag) and not isSecret(slot) then
+    itemID = readable(C_Container.GetContainerItemID(bag, slot))
+  end
+  if itemID then
+    pickedUp = { itemID = itemID, at = GetTime() }
+  end
+end)
+
+local function deleted()
+  local itemID = deleting
+  if not itemID and pickedUp and GetTime() - pickedUp.at <= PICKUP_SECONDS then
+    itemID = pickedUp.itemID
+  end
+  deleting, pickedUp = nil, nil
+  if itemID then
+    watch:leaving(itemID)
+  end
+end
+
+if type(DeleteCursorItem) == "function" then
+  hooksecurefunc("DeleteCursorItem", deleted)
+end
+if type(C_Item.DeleteItem) == "function" then
+  hooksecurefunc(C_Item, "DeleteItem", deleted)
+end
+
+-- The item classes that are consumables, where the client has them.
+local itemClasses = Enum and Enum.ItemClass or {}
+local CONSUMABLE_CLASSES = {}
+for _, name in ipairs({ "Consumable", "Projectile" }) do
+  if itemClasses[name] then
+    CONSUMABLE_CLASSES[itemClasses[name]] = true
+  end
+end
+
+-- Whether the item with this item ID is a consumable. The class is read
+-- from the client's own data (GetItemInfoInstant needs no server answer)
+-- and kept, since an item's class never changes.
+local isConsumableByItemID = {}
+
+local function isConsumable(itemID)
+  local known = isConsumableByItemID[itemID]
+  if known == nil then
+    local classID = select(6, C_Item.GetItemInfoInstant(itemID))
+    known = classID ~= nil and not isSecret(classID) and CONSUMABLE_CLASSES[classID] or false
+    isConsumableByItemID[itemID] = known
+  end
+  return known
+end
+
+-- The consumables in the bags, { [itemID] = { count, link } }, or nil when
+-- a slot could not be read (secret values), so that no count is compared
+-- with a partial one.
+local function countConsumables()
+  local counts = {}
+  for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) do
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      if info then
+        if isSecret(info.itemID) or isSecret(info.stackCount) or isSecret(info.hasLoot)
+          or isSecret(info.hyperlink) then
+          return nil
+        end
+        if not info.hasLoot and isConsumable(info.itemID) then
+          local entry = counts[info.itemID]
+          if entry then
+            entry.count = entry.count + info.stackCount
+          else
+            counts[info.itemID] = { count = info.stackCount, link = info.hyperlink }
+          end
+        end
+      end
+    end
+  end
+  return counts
+end
+
+local function bagsUpdated()
+  local counts = countConsumables()
+  if not counts then
+    return
+  end
+  local used, bought = watch:bagsCounted(counts)
+  if ns.tracker then
+    for _, purchase in ipairs(bought) do
+      ns.tracker:bought(purchase.link, purchase.quantity)
+    end
+    for _, use in ipairs(used) do
+      ns.tracker:consumed(use.link, use.quantity)
+    end
+  end
+end
+
+ns.on("PLAYER_ENTERING_WORLD", bagsUpdated)
+ns.on("BAG_UPDATE_DELAYED", bagsUpdated)

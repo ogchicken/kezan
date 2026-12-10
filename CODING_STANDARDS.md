@@ -16,11 +16,11 @@ The addon exposes two globals of its own: the `Kezan` table and the `KezanDB` sa
 
 ## Money is an integer number of copper
 
-Store, add and compare money as whole copper. Convert to gold, silver and copper only when formatting for display, with `GetMoneyString` or `C_CurrencyInfo.GetCoinTextureString`.
+Store, add and compare money as whole copper. Convert to gold, silver and copper only when formatting for display, with `GetMoneyString` or `C_CurrencyInfo.GetCoinTextureString`. Text meant to leave the game, such as a session copied for Discord, uses the session core's `Money.text` instead, since coin textures don't paste.
 
 ## Price addons are guarded and never bundled
 
-Every call into Auctionator or TradeSkillMaster checks that the addon is loaded (`C_AddOns.IsAddOnLoaded`), passes `"Kezan"` as the caller id where the API asks for one, and treats a nil price as "no data", not zero. No file from either addon is copied into this repository (ADR 0001).
+Every call into a price addon (Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever) first checks that its API table and the function called exist, goes through `pcall`, passes `"Kezan"` as the caller id where the API asks for one, and treats a nil or non-number price as "no data", not zero. No file from any of them is copied into this repository (ADR 0001 and its amendments).
 
 ## Saved variables are migrated, not reset
 

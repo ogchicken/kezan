@@ -39,7 +39,7 @@ describe("the history list", function()
     }, startsAndCharacters(alt:history()))
   end)
 
-  it("gives each row its key, character, start zone, start time, active time, total and GPH", function()
+  it("gives each row its key, character, start zone, start time, active time, total, GPH and net GPH", function()
     local clock = support.fakeClock(1000)
     local tracker = support.newTracker({
       clock = clock,
@@ -70,6 +70,7 @@ describe("the history list", function()
         activeTime = 100,
         total = 0,
         gph = 0,
+        netGph = 0,
       },
       {
         character = "Grimble-Stormreaver",
@@ -78,6 +79,7 @@ describe("the history list", function()
         activeTime = 600,
         total = 265,
         gph = 1590,
+        netGph = 1590,
       },
     }, rows)
     assert.are_not.equal(keys[1], keys[2])

@@ -6,8 +6,6 @@ local _, ns = ...
 local Tracker = {}
 Tracker.__index = Tracker
 
-local SECONDS_PER_HOUR = 3600
-
 -- Session states, as stored on a session and shown in the frame figures.
 -- NO_SESSION is never stored: it is the state when there is no current
 -- session.
@@ -16,10 +14,16 @@ local PAUSED = "paused"
 local NO_SESSION = "none"
 
 -- ports: clock, itemFacts, lootStrings (each documented with its fake in
--- spec/support/tracker.lua), priceSources, and two options:
--- - priceSources: the price source ports of the price addons that are
---   loaded, by name; today only `auctionator`. Each is shaped like
---   support.fakePriceSource. A source missing from it is not loaded.
+-- spec/support/tracker.lua), priceSources, and these options:
+-- - priceSources: the price source ports of every price addon Kezan can
+--   read, by id (such as "auctionator" or "tsm"). Each is shaped like
+--   support.fakePriceSource and may have isLoaded(): a source whose
+--   isLoaded() returns false, or that is missing from the table, is not
+--   loaded. isLoaded is asked each time, so an addon that loads late is
+--   picked up.
+-- - priceSourceOrder: the ids in order of preference, for when the player
+--   has made no choice or chose a source that is not loaded. Defaults to
+--   the ids in alphabetical order.
 -- - savedState: the table the in-game layer stores as KezanDB. The tracker
 --   keeps its state there as it changes, so a tracker built later on the
 --   same table carries on where this one left off.
@@ -32,6 +36,14 @@ function Tracker.new(ports)
   tracker.saved.currentSessions = tracker.saved.currentSessions or {}
   tracker.saved.history = tracker.saved.history or {}
   tracker.priceSources = ports.priceSources or {}
+  tracker.priceSourceOrder = ports.priceSourceOrder
+  if not tracker.priceSourceOrder then
+    tracker.priceSourceOrder = {}
+    for id in pairs(tracker.priceSources) do
+      table.insert(tracker.priceSourceOrder, id)
+    end
+    table.sort(tracker.priceSourceOrder)
+  end
   tracker.lines = ns.LootLines.new(ports.lootStrings)
   return tracker
 end
@@ -46,38 +58,205 @@ function Tracker:setCurrentSession(session)
   self.saved.currentSessions[self.character] = session
 end
 
--- Price sources by the name kept as the choice in saved state.
-local AUCTIONATOR = "auctionator"
+-- The choice of no price source, kept in saved state like a source's id.
 local NONE = "none"
 
--- The price source item values come from: "auctionator" or "none", then,
--- whenever Auctionator is not loaded, the reason, so that the settings
--- panel can say why Auctionator can't be chosen. The choice is kept in
--- saved state (account-wide); with no choice made it is Auctionator
--- whenever Auctionator is loaded.
-function Tracker:priceSource()
-  if not self.priceSources[AUCTIONATOR] then
-    return NONE, "Auctionator is not loaded."
-  elseif self.saved.priceSource == NONE then
-    return NONE
+-- Whether the price source with this id is loaded now.
+function Tracker:isPriceSourceLoaded(id)
+  local port = self.priceSources[id]
+  if not port then
+    return false
   end
-  return AUCTIONATOR
+  if port.isLoaded == nil then
+    return true
+  end
+  return port.isLoaded() and true or false
 end
 
--- Keeps the price source choice, "auctionator" or "none", in saved state,
--- and re-values the current session's items from it at once.
+-- The ids of the price sources loaded now, in order of preference.
+function Tracker:loadedPriceSources()
+  local loaded = {}
+  for _, id in ipairs(self.priceSourceOrder) do
+    if self:isPriceSourceLoaded(id) then
+      table.insert(loaded, id)
+    end
+  end
+  return loaded
+end
+
+-- The price source item values come from: a source's id, or "none". Then,
+-- when no price addon is loaded, the reason, so that the settings panel
+-- can say why no source can be chosen. The choice is kept in saved state
+-- (account-wide). With no choice made, or when the source chosen is not
+-- loaded now, it is the first loaded source in order of preference.
+function Tracker:priceSource()
+  local loaded = self:loadedPriceSources()
+  if #loaded == 0 then
+    return NONE, "No price addon is loaded."
+  end
+  local choice = self.saved.priceSource
+  if choice == NONE then
+    return NONE
+  elseif choice and self:isPriceSourceLoaded(choice) then
+    return choice
+  end
+  return loaded[1]
+end
+
+-- The price source the player chose, a source's id or "none", or nil when
+-- no choice is kept and the tracker takes the first loaded source.
+function Tracker:priceSourceChoice()
+  return self.saved.priceSource
+end
+
+-- Keeps the price source choice, a source's id or "none", in saved state,
+-- and re-values the current session's items from it at once. nil clears
+-- the choice, so that the first loaded source in order of preference is
+-- used, as when no choice was ever made.
 function Tracker:setPriceSource(name)
   self.saved.priceSource = name
   self:refresh()
 end
 
--- What valuing an item reads: the item facts port and the chosen price
--- source's port, nil for None.
-function Tracker:valuationPorts()
+-- What valuing an item reads (see Valuation.itemValue): the item facts
+-- port, the chosen price source's port (nil for None) and id, the item
+-- rules, the AH cut, the stale price policy and the gear value policy.
+function Tracker:valuationContext()
+  local id = self:priceSource()
+  local port = self.priceSources[id]
   return {
     itemFacts = self.ports.itemFacts,
-    priceSource = self.priceSources[self:priceSource()],
+    priceSource = port,
+    priceSourceId = port and id or nil,
+    rules = self.saved.itemRules,
+    ahCut = self:ahCut(),
+    stalePrices = self:stalePrices(),
+    gearValue = self:gearValue(),
   }
+end
+
+-- One item's value as a session would give it now, whether or not a
+-- session is running: the item value in whole copper, how it was priced,
+-- and its detail, { source, ageDays, rule } (see Valuation.itemValue).
+-- link: an item link. bound: true when this very item is bound to the
+-- player, as a bind-on-equip item in the bags once equipped: it can't be
+-- sold on the AH, so it is valued as soulbound.
+function Tracker:itemValue(link, bound)
+  local context = self:valuationContext()
+  context.bound = bound or nil
+  return ns.Valuation.itemValue(link, context)
+end
+
+-- The item rule of the item with this item ID, { kind, copper }, or nil
+-- when it has none (see Core/ItemRules.lua). A copy.
+function Tracker:itemRule(itemID)
+  local rule = self.saved.itemRules and self.saved.itemRules[itemID]
+  return rule and ns.ItemRules.normalize(rule)
+end
+
+-- Every item rule, as { itemID, kind, copper }, by item ID. Copies.
+function Tracker:itemRules()
+  local list = {}
+  for itemID, rule in pairs(self.saved.itemRules or {}) do
+    table.insert(list, { itemID = itemID, kind = rule.kind, copper = rule.copper })
+  end
+  table.sort(list, function(a, b)
+    return a.itemID < b.itemID
+  end)
+  return list
+end
+
+-- Gives the item with this item ID an item rule, kept in saved state
+-- (account-wide), or removes its rule when `rule` is nil, and re-values
+-- the current session at once. Stopped sessions keep their values. True,
+-- or nil and a reason.
+function Tracker:setItemRule(itemID, rule)
+  if not ns.ItemRules.isItemID(itemID) then
+    return nil, "An item ID is a whole number."
+  end
+  local kept, reason
+  if rule ~= nil then
+    kept, reason = ns.ItemRules.normalize(rule)
+    if not kept then
+      return nil, reason
+    end
+  end
+  self.saved.itemRules = self.saved.itemRules or {}
+  self.saved.itemRules[itemID] = kept
+  self:refresh()
+  return true
+end
+
+-- The AH cut: the whole percent the auction house keeps of a sale, which
+-- AH values are taken net of. 0 until set.
+function Tracker:ahCut()
+  return self.saved.ahCut or 0
+end
+
+-- Keeps the AH cut in saved state (account-wide) and re-values the current
+-- session at once. percent: a whole number from 0 to 99, such as 5 for the
+-- faction auction houses or 15 for Blackwater. True, or nil and a reason.
+function Tracker:setAhCut(percent)
+  if type(percent) ~= "number" or percent ~= math.floor(percent) or percent < 0 or percent >= 100 then
+    return nil, "The AH cut is a whole percent from 0 to 99."
+  end
+  self.saved.ahCut = percent
+  self:refresh()
+  return true
+end
+
+-- The stale price policy: "use" (the default) uses a stale AH value;
+-- "vendor" gives it up for the vendor value when the item has one.
+function Tracker:stalePrices()
+  return self.saved.stalePrices or ns.Valuation.USE_STALE
+end
+
+-- Keeps the stale price policy in saved state (account-wide) and
+-- re-values the current session at once. True, or nil and a reason.
+function Tracker:setStalePrices(policy)
+  if policy ~= ns.Valuation.USE_STALE and policy ~= ns.Valuation.VENDOR_FOR_STALE then
+    return nil, "Stale prices are either used or give way to the vendor value."
+  end
+  self.saved.stalePrices = policy
+  self:refresh()
+  return true
+end
+
+-- The gear value policy, for tradable uncommon and rare armor and weapons:
+-- "ah" (the default) values them as any other item; "disenchant" at their
+-- disenchant value; "best" at the higher of the two (see
+-- Core/Disenchant.lua).
+function Tracker:gearValue()
+  return self.saved.gearValue or ns.Valuation.GEAR_AH
+end
+
+local GEAR_VALUES = {
+  [ns.Valuation.GEAR_AH] = true,
+  [ns.Valuation.GEAR_DISENCHANT] = true,
+  [ns.Valuation.GEAR_BEST] = true,
+}
+
+-- Keeps the gear value policy in saved state (account-wide) and re-values
+-- the current session at once. True, or nil and a reason.
+function Tracker:setGearValue(policy)
+  if not GEAR_VALUES[policy] then
+    return nil, "Gear is valued at its AH value, its disenchant value or the higher of the two."
+  end
+  self.saved.gearValue = policy
+  self:refresh()
+  return true
+end
+
+-- How many of the item with this item ID the current session (running or
+-- paused) has looted, every link of it added up: by item ID, so that a
+-- link from a bag or a chat line finds the item whatever its other
+-- fields. 0 with no current session.
+function Tracker:lootedQuantity(itemID)
+  local session = self:currentSession()
+  if not session then
+    return 0
+  end
+  return ns.Items.quantity(session.items, itemID)
 end
 
 -- The current session if it is counting loot, else nil.
@@ -108,25 +287,51 @@ local NO_SESSION_RECORD = {
   unreadableLines = 0,
 }
 
+-- The money categories a session counts as spending (Core/Ledger.lua):
+-- vendor purchases, repairs and flights.
+local isSpendingCategory = { merchant = true, repair = true, flight = true }
+
+-- The sum of a session's spending over every category.
+local function spentOf(session)
+  local spent = 0
+  for _, copper in pairs(session.spending or {}) do
+    spent = spent + copper
+  end
+  return spent
+end
+
 -- The figures of a session at `now`. Each of them is also kept in the
--- history at stop (see Core/StoredSession.lua), except `state`.
+-- history at stop (see Core/StoredSession.lua), except `state`. GPH is
+-- gross; net GPH takes off spending and consumables used.
 local function figuresOf(session, now)
   local seconds = activeTime(session, now)
-  local lootedItemValue = ns.Items.lootedItemValue(session)
+  local lootedItemValue = ns.Items.value(session.items)
   local total = session.rawGold + lootedItemValue
-  local gph = 0
-  if seconds > 0 then
-    gph = math.floor(total * SECONDS_PER_HOUR / seconds)
-  end
+  local spent = spentOf(session)
+  local consumedValue = ns.Items.value(session.consumed)
+  local net = total - spent - consumedValue
+  local topDropValue = ns.Items.topValue(session.items)
   return {
     state = session.state,
     activeTime = seconds,
     rawGold = session.rawGold,
     lootedItemValue = lootedItemValue,
     total = total,
-    gph = gph,
+    gph = ns.Money.perHour(total, seconds),
     unreadableLines = session.unreadableLines,
+    spent = spent,
+    consumedValue = consumedValue,
+    net = net,
+    netGph = ns.Money.perHour(net, seconds),
+    topDropValue = topDropValue,
+    gphWithoutTop = ns.Money.perHour(total - topDropValue, seconds),
   }
+end
+
+-- Re-values a session's looted items and consumables used in `context`.
+local function refreshSession(session, context)
+  ns.Items.refresh(session.items, context)
+  ns.Items.refresh(session.consumed, context)
 end
 
 -- Commands return a true value on success, or nil and a reason the slash
@@ -150,6 +355,9 @@ function Tracker:start(zone)
     accumulatedSeconds = 0,
     rawGold = 0,
     unreadableLines = 0,
+    items = {},
+    spending = {},
+    consumed = {},
   })
   return true
 end
@@ -190,7 +398,7 @@ function Tracker:stop()
     return nil, "There is no session to stop."
   end
   local now = self.ports.clock.now()
-  ns.Items.refresh(session, self:valuationPorts())
+  refreshSession(session, self:valuationContext())
   local stored = ns.StoredSession.new(session, figuresOf(session, now), self.character, now)
   table.insert(self.saved.history, stored)
   self:setCurrentSession(nil)
@@ -233,9 +441,15 @@ end
 -- The session detail of the stopped session with this key (a history
 -- row's `key`): its key, character, startZone (nil when unknown),
 -- startedAt and stoppedAt; activeTime, rawGold, lootedItemValue, total,
--- gph and unreadableLines; and `items`, every item as { link, quantity,
--- itemValue, value, pricing }, most valuable first, equal values ordered
--- by link. Nil and a reason when no session has that key.
+-- gph and unreadableLines; spent, consumedValue, net, netGph,
+-- topDropValue and gphWithoutTop; `items`, every item as { link,
+-- quantity, itemValue, value, pricing, source, ageDays, rule }, most
+-- valuable first, equal values ordered by link; `consumed`, the
+-- consumables used, listed the same way, each with `fromPurchase`: the
+-- units bought during the session, valued at 0 (nil when none); and
+-- `spending`, { category,
+-- copper } per category spent in, most first (see
+-- Core/StoredSession.lua). Nil and a reason when no session has that key.
 function Tracker:sessionDetail(key)
   local stored = findStored(self.saved.history, key)
   if not stored then
@@ -316,7 +530,8 @@ function Tracker:chatLine(kind, text)
   elseif kind == "loot" then
     local link, quantity = self.lines:ownDrop(text)
     if link then
-      ns.Items.add(session, link, quantity, self:valuationPorts())
+      session.items = session.items or {}
+      ns.Items.add(session.items, link, quantity, self:valuationContext())
     end
   end
 end
@@ -337,13 +552,75 @@ function Tracker:lootWindowOpened(itemID)
   self.windowFromOldStock = nil
   local session = self:runningSession()
   if session and itemID then
-    self.windowFromOldStock = not ns.Items.remove(session, itemID)
+    self.windowFromOldStock = not ns.Items.remove(session.items, itemID)
   end
 end
 
 -- A notice that the loot window closed: lines count as usual again.
 function Tracker:lootWindowClosed()
   self.windowFromOldStock = nil
+end
+
+-- Spending: `copper` (a positive whole number) paid in a money category
+-- while the session runs. Only purchases, repairs and flights count
+-- (isSpendingCategory); any other category, and spending with no session
+-- running, is ignored. The session keeps the total per category.
+function Tracker:spent(category, copper)
+  local session = self:runningSession()
+  if not session or not isSpendingCategory[category] then
+    return
+  end
+  if type(copper) ~= "number" or copper <= 0 or copper ~= math.floor(copper) then
+    return
+  end
+  session.spending = session.spending or {}
+  session.spending[category] = (session.spending[category] or 0) + copper
+end
+
+local function isCount(quantity)
+  return type(quantity) == "number" and quantity > 0 and quantity == math.floor(quantity)
+end
+
+-- Consumables bought: `quantity` units of the item with this link bought
+-- from a merchant while the session runs. Their cost is already in the
+-- session's merchant spending, so the session keeps how many it bought,
+-- by item ID (session.bought), and values none of them when they are used
+-- (see Tracker:consumed). With no session running they are ignored.
+function Tracker:bought(link, quantity)
+  local session = self:runningSession()
+  local itemID = ns.ItemLinks.itemID(link)
+  if not session or not itemID or not isCount(quantity) then
+    return
+  end
+  session.bought = session.bought or {}
+  session.bought[itemID] = (session.bought[itemID] or 0) + quantity
+end
+
+-- Takes up to `quantity` units of the item with this item ID from those
+-- the session bought, and returns how many it took.
+local function takeBought(session, itemID, quantity)
+  local held = session.bought and itemID and session.bought[itemID] or 0
+  local taken = math.min(held, quantity)
+  if taken > 0 then
+    session.bought[itemID] = held > taken and held - taken or nil
+  end
+  return taken
+end
+
+-- Consumables used: `quantity` units of the item with this link were used
+-- up while the session runs, such as potions drunk or arrows shot. They
+-- are kept per item and valued like loot, item rules included; with no
+-- session running they are ignored. Units bought during the session are
+-- used first: they are listed with the rest but valued at 0, as their
+-- cost is already spending (see Core/Items.lua, fromPurchase).
+function Tracker:consumed(link, quantity)
+  local session = self:runningSession()
+  if not session then
+    return
+  end
+  local fromPurchase = takeBought(session, ns.ItemLinks.itemID(link), quantity)
+  session.consumed = session.consumed or {}
+  ns.Items.add(session.consumed, link, quantity, self:valuationContext(), fromPurchase)
 end
 
 -- A notice that a loot or coin line arrived secret, so its text could not
@@ -361,8 +638,22 @@ end
 function Tracker:refresh()
   local session = self:currentSession()
   if session then
-    ns.Items.refresh(session, self:valuationPorts())
+    refreshSession(session, self:valuationContext())
   end
+end
+
+-- How many of the current session's looted items are priced each way now,
+-- by pricing ("ah", "stale", "vendor" and so on; see Core/Items.lua), each
+-- item counted once however many units were looted: the frame says how
+-- many are stale. Empty with no current session. Read after refresh, so
+-- that pricing is current.
+function Tracker:pricingCounts()
+  local counts = {}
+  local session = self:currentSession()
+  for _, entry in pairs(session and session.items or {}) do
+    counts[entry.pricing] = (counts[entry.pricing] or 0) + 1
+  end
+  return counts
 end
 
 -- The commands that apply in each state, in the order the frame shows
@@ -380,6 +671,13 @@ function Tracker:frameFigures()
   local figures = figuresOf(session, self.ports.clock.now())
   figures.commands = COMMANDS[session.state]
   return figures
+end
+
+-- The history grouped by start zone, for `character` ("Name-Realm") or
+-- for every character when it is nil: one row per zone, highest GPH first
+-- (see Core/ZoneStats.lua). The current session is not in it.
+function Tracker:zoneStats(character)
+  return ns.ZoneStats.rows(self.saved.history, character)
 end
 
 ns.Tracker = Tracker

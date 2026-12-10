@@ -12,13 +12,29 @@ World of Warcraft: Forever, Blizzard's level 60 Classic+ game launched on 4 Nove
 **copper**:
 The smallest unit of money; 100 copper make a silver and 100 silver make a gold. All money in the code is whole copper.
 
+**ledger**:
+Every change of each character's money, whether or not a session runs, totalled per character, day and money category as income and spending, from the first day Kezan saw one. It is read for one character, for the characters of one faction (each faction has its own auction house), or for every character. It also keeps each character's money as last seen, with totals per faction kept apart.
+_Avoid_: history (the stopped sessions)
+
+**money category**:
+Where a change of money came from or went: loot, merchant (vendor sales and purchases), repair, flight, auction (AH sales, deposits and purchases), mail (other mail money, postage and cash on delivery), quest, trade, training or other. Kezan finds it from what was open when the change came or what the player had just done (ADR 0006).
+_Avoid_: source (said of price sources)
+
+**income**:
+Money a character gained, as the ledger counts it: every rise of its money, in any money category. Loot coin is the loot category's income; vendor sales and AH sales are income but never loot.
+_Avoid_: raw gold, earnings
+
+**spending**:
+Money a character paid, as the ledger counts it: every fall of its money, such as purchases, repairs, flights, AH deposits, postage and training. A session counts only the vendor purchases, repairs and flights paid while it runs, totalled per money category.
+_Avoid_: cost, loss
+
 ### Sessions
 
 **session**:
 One farming run of one character, started and stopped by the player. A session counts the loot that arrives while it is running.
 
 **paused**:
-The state of a session that is not running but not yet stopped. Loot arriving while paused is not counted, and paused time is not active time. A session found after logging back in is paused.
+The state of a session that is not running but not yet stopped. Loot arriving while paused is not counted, and paused time is not active time. A session found after logging back in is paused, and so is a running session when the player goes AFK, if the player turned AFK auto-pause on. Only the player resumes it.
 
 **active time**:
 A session's duration excluding paused time and time spent logged out.
@@ -43,7 +59,30 @@ Coin received as loot during a session: coin the player loots, and the player's 
 The sum over a session's drops of quantity times item value.
 
 **gold per hour (GPH)**:
-(Raw gold + looted item value) divided by the session's active time in hours. Gross: repairs, reagents and other spending are not subtracted.
+(Raw gold + looted item value) divided by the session's active time in hours. Gross: repairs, reagents and other spending are not subtracted; net GPH subtracts them.
+
+**consumables used**:
+Consumables and ammunition (items of the Consumable or Projectile class) used up from the bags while a session runs, such as potions drunk or arrows shot. Valued at their item value, item rules included, kept per item like the session's drops, and frozen at stop. Units bought from a merchant during the session are used first and valued at 0, since their cost is already the session's spending; they are still listed, with how many were bought. Items sold, mailed, traded, posted, banked, handed in, opened or deleted are not used.
+
+**net gold**:
+A session's raw gold and looted item value, less its spending and the value of its consumables used. A consumable bought and used in the same session counts once, as spending. Can be below zero.
+_Avoid_: profit
+
+**costs**:
+A session's spending and the value of its consumables used, together: Total less Costs is net gold. The GPH frame and the session detail show them as one figure.
+_Avoid_: spent (said of spending alone)
+
+**net GPH**:
+Net gold divided by the session's active time in hours.
+
+**top drop**:
+A session's single most valuable item: of its drops added up per item, the one with the highest quantity times item value.
+
+**GPH without top drop (GPH w/o top drop)**:
+GPH with the session's top drop left out, so that one lucky drop doesn't flatter it.
+
+**best GPH**:
+Of a start zone's sessions, the highest GPH any one of them reached.
 
 **start zone**:
 The zone a session started in, by the client's zone name; inside an instance, the instance. A session keeps it even when the player moves on.
@@ -58,7 +97,7 @@ _Avoid_: summary
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button or the addon compartment. It holds the history now and Kezan's later features.
+Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Gold (each character's money) and Ledger (income and spending by money category).
 _Avoid_: menu
 
 ### Items and prices
@@ -71,8 +110,11 @@ _Avoid_: BoP
 Not soulbound when looted. Includes items that bind when equipped.
 
 **price source**:
-Where AH values come from: Auctionator, or later a TradeSkillMaster custom price string. With no price source, every item takes its vendor value.
+Where AH values come from: a price addon Kezan reads through its public API, one of Auctionator, TradeSkillMaster, Goldwright, AHledger and auxForever. With no price source, every item takes its vendor value.
 _Avoid_: calling the vendor value a price source
+
+**TSM price string**:
+The TradeSkillMaster custom price string, such as `DBMarket`, that gives an item its AH value when TradeSkillMaster is the price source. The player chooses it; `DBMarket` by default.
 
 **AH value**:
 An item's auction house price from a price source. Missing when the item has not been scanned.
@@ -81,10 +123,25 @@ An item's auction house price from a price source. Missing when the item has not
 The price a merchant pays for one unit of an item. Zero for items that cannot be sold. Not the price a merchant charges for it.
 
 **item value**:
-The per-unit worth Kezan gives an item: its vendor value if it is of poor quality or soulbound, otherwise its AH value, falling back to its vendor value when the AH value is missing.
+The per-unit worth Kezan gives an item. Its item rule comes first. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing. Tradable uncommon and rare armor and weapons may take their disenchant value instead, as the player chooses.
+
+**item rule**:
+The player's overrule of how one item, by item ID, is valued: at its vendor value, at a fixed price the player gives, or ignored (worth zero but still listed). It changes item values from the moment it is set; stopped sessions keep theirs.
+_Avoid_: override, filter
+
+**AH cut**:
+The share of a sale the auction house keeps: none, 5% at a faction auction house or 15% at Blackwater, as the player chooses. AH values are taken net of it; vendor values and fixed prices are not.
+_Avoid_: AH fee, deposit
 
 **stale price**:
-An AH value last seen more than 3 days ago, or of unknown age.
+An AH value last seen more than 3 days ago, or of unknown age. A price source that can't tell ages at all, such as TradeSkillMaster or Goldwright, gives no stale prices. A stale price is used, or, if the player chooses, gives way to the vendor value when the item has one.
+
+**price detail**:
+Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored, unpriced or disenchant), the price source and age of its AH value, and the item rule applied. Kept with each item of a session and frozen at stop.
+
+**disenchant value**:
+The expected worth of disenchanting a tradable uncommon or rare piece of armor or a weapon: for each material the classic disenchant table gives at its item level, quality and class, its chance times its average quantity times its own item value. The player chooses whether such gear takes its AH value, its disenchant value or the higher of the two. A disenchant value of zero, when no material has a value, is never used.
+_Avoid_: DE value
 
 **unpriced item**:
 An item with neither an AH value nor a vendor value. It counts at zero and is listed as unpriced, never dropped.

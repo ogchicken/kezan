@@ -5,3 +5,9 @@ Kezan reads auction prices from Auctionator and TradeSkillMaster only through th
 ## Amendment, 27 November 2026: supported and undocumented Auctionator calls
 
 Auctionator's v1 README (version 354, read from the copy installed in the Forever client) supports only `GetAuctionPriceByItemID`, `GetAuctionPriceByItemLink` and `MultiSearch`, and says calling any other function "is not supported and may break without warning". The stability promise above covers those three only. Kezan's prices come from the two supported price calls. The one undocumented call it makes, `GetAuctionAgeByItemLink` for stale-price marks, is checked for existence and wrapped in `pcall`, and Kezan shows no stale marks when it is missing or fails. Kezan does not use `RegisterForDBUpdate`, `IsAuctionDataExact*` or `GetDisenchantPrice*`. Adding another undocumented call means guarding it the same way and listing it here.
+
+## Amendment, 10 December 2026: more price addons, found by their API
+
+Milestone 3 adds price addons beyond the two named above. The rule is the same for each: Kezan reads it only through the public Lua API its author documents for other addons, lists it in `## OptionalDeps`, copies none of its code, and works without it. The addons and their APIs are Goldwright (`GoldwrightAPI`), AHledger (`AHledgerAPI`, whose terms ask for its credit line to be shown) and auxForever (`AuxForeverAPI`); the research behind them is `research/2026-12-10-goldmaking-features/notes/r2-price-data.md`, claims C15 to C17.
+
+Every price addon is now found by its API table rather than by its addon name. Naowh Forever can answer `Auctionator.API.v1` while Auctionator is not installed, and a player who has it expects Kezan to read those prices. A source counts as loaded when its API table and the functions Kezan calls exist; every call goes through `pcall`, so an API that changes shape costs the player a price, never a Lua error.

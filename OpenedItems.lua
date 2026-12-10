@@ -8,20 +8,41 @@
 -- a map of bag item GUIDs, with C_Item.GetItemIDByGUID as a second try. A
 -- read-only hook on using a container item, and the Disenchant spellcast,
 -- are the fallback.
+--
+-- For other modules:
+--   ns.onItemOpened(handler) calls handler(itemID) when the player uses a
+--     container item that holds loot, or Disenchant succeeds on an item:
+--     that item is leaving the bags without being used up.
 
 local _, ns = ...
 
 local isSecret = ns.isSecret
+
+local openedListeners = {}
+
+function ns.onItemOpened(handler)
+  table.insert(openedListeners, handler)
+end
+
+local function itemOpened(itemID)
+  for _, listener in ipairs(openedListeners) do
+    listener(itemID)
+  end
+end
 
 -- Item ID by GUID of every item seen in the bags since the UI loaded. An
 -- entry is never removed: a GUID names one item for good, and the map must
 -- still answer once the last unit of a stack has been opened.
 local itemIDByGUID = {}
 
+-- One item location, moved to each slot in turn, rather than a new table
+-- per slot on every bag update.
+local location = ItemLocation:CreateEmpty()
+
 local function scanBags()
   for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
     for slot = 1, C_Container.GetContainerNumSlots(bag) do
-      local location = ItemLocation:CreateFromBagAndSlot(bag, slot)
+      location:SetBagAndSlot(bag, slot)
       if C_Item.DoesItemExist(location) then
         local guid = C_Item.GetItemGUID(location)
         local itemID = C_Container.GetContainerItemID(bag, slot)
@@ -62,6 +83,7 @@ hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot)
   local use = { itemID = info.itemID, at = GetTime() }
   if info.hasLoot then
     lastOpen = use
+    itemOpened(info.itemID)
   else
     -- Only a Disenchant cast tells that this use opens a loot window.
     lastTarget = use
@@ -78,6 +100,7 @@ ns.on("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
   lastTarget = nil
   if target and GetTime() - target.at <= CAST_WINDOW_SECONDS then
     lastOpen = { itemID = target.itemID, at = GetTime() }
+    itemOpened(target.itemID)
   end
 end)
 

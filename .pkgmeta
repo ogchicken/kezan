@@ -1,0 +1,33 @@
+# BigWigs packager settings: what a release zip holds. The release workflow
+# (.github/workflows/release.yml) runs the packager on a pushed v* tag.
+#
+# The zip holds the addon's files: Kezan.toc and the Lua files it loads,
+# LICENSE, which the MIT licence asks to ship with the code, and
+# CHANGELOG.md. Every development file is left out. The packager leaves out
+# names that start with a period anyway; they are listed too, so that this
+# list is the whole answer.
+
+package-as: Kezan
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  # Tests, plans, decisions and research.
+  - spec
+  - docs
+  - research
+  # CI, lint and git settings, and this file.
+  - .github
+  - .luacheckrc
+  - .gitattributes
+  - .gitignore
+  - .pkgmeta
+  # Instructions for coding agents and reviewers.
+  - AGENTS.md
+  - CLAUDE.md
+  - CODING_STANDARDS.md
+  - GLOSSARY.md
+  # The development README: players read the project page.
+  - README.md
