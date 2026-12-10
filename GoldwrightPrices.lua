@@ -3,8 +3,7 @@
 -- called; no Goldwright code is copied here.
 --
 -- Goldwright prices from its daily data pack, or the player's own scan of
--- the item when that is newer, for the player's own auction house
--- (research/2026-12-10-goldmaking-features/notes/r2-price-data.md, C15).
+-- the item when that is newer, for the player's own auction house.
 
 local _, ns = ...
 

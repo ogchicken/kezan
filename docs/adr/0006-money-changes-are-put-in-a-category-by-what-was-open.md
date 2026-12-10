@@ -19,7 +19,7 @@ Windows are read from `PLAYER_INTERACTION_MANAGER_FRAME_SHOW` and `_HIDE` for th
 
 - **One entry per change, with its source.** Rejected: totals per character, day and category keep the saved variables small, and the ledger never needs a single change back.
 - **Parsing chat lines for every source.** Rejected: vendor sales, repairs, postage and flights have no chat line, and quest money arrives on `CHAT_MSG_SYSTEM`, which is secret in dungeons (ADR 0004).
-- **The auction house's own events.** Not needed: `AUCTION_HOUSE_PURCHASE_COMPLETED` and its siblings fire, but the documented `COMMODITY_PURCHASED` and `ITEM_PURCHASED` do not (research/2026-12-10-goldmaking-features/notes/r1-forever-api.md, C10), and every deposit and purchase happens with the auction house open. A deposit was measured in game as the drop in `GetMoney()` after a post (C29).
+- **The auction house's own events.** Not needed: `AUCTION_HOUSE_PURCHASE_COMPLETED` and its siblings fire, but the documented `COMMODITY_PURCHASED` and `ITEM_PURCHASED` do not, per desk research of 10 December 2026 kept outside the repository, and every deposit and purchase happens with the auction house open. A deposit was measured in game as the drop in `GetMoney()` after a post.
 
 ## What it can get wrong
 

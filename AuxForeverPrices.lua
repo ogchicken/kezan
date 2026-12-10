@@ -3,8 +3,7 @@
 -- aux code is copied here.
 --
 -- aux learns prices from the player's own searches and full scans at the
--- auction house, and prices random-suffix items apart
--- (research/2026-12-10-goldmaking-features/notes/r2-price-data.md, C17).
+-- auction house, and prices random-suffix items apart.
 
 local _, ns = ...
 

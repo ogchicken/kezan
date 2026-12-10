@@ -3,8 +3,7 @@
 -- no AHledger code is copied here.
 --
 -- AHledger prices from player scans pooled at ahledger.com, which its sync
--- app brings in every 30 minutes
--- (research/2026-12-10-goldmaking-features/notes/r2-price-data.md, C16).
+-- app brings in every 30 minutes.
 -- Its terms ask for its credit line wherever its prices are shown.
 
 local _, ns = ...

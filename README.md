@@ -6,7 +6,7 @@ Kezan is named after the goblin homeland, seat of the trade cartels.
 
 ## Status
 
-Milestones 1 to 3 are on `main`, and their in-game checks are done (verification passes #28 and #40). Milestones 1 and 2 brought a session tracker with the GPH frame, and a main window with the session history, opened from a minimap button or the addon compartment. Milestone 3 brought more price sources, item rules and price detail, the gold ledger with the Gold and Ledger sections, the Zones section, net GPH, item tooltips and disenchant value, and a LibDataBroker feed. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) what comes next. The research behind the name, the target platform and milestone 3 is in [research/](research/).
+Milestones 1 to 3 are on `main`, and their in-game checks are done (verification passes #28 and #40). Milestones 1 and 2 brought a session tracker with the GPH frame, and a main window with the session history, opened from a minimap button or the addon compartment. Milestone 3 brought more price sources, item rules and price detail, the gold ledger with the Gold and Ledger sections, the Zones section, net GPH, item tooltips and disenchant value, and a LibDataBroker feed. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) what comes next. The research behind the name and the target platform is in [research/](research/).
 
 ## For players
 

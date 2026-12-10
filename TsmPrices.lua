@@ -10,8 +10,7 @@
 local _, ns = ...
 
 -- The price strings the settings panel offers, built from keys that hold
--- data on Forever
--- (research/2026-12-10-goldmaking-features/notes/r2-price-data.md, C3).
+-- data on Forever (plan section 6, question 3).
 -- The first is the default.
 ns.tsmPriceStringPresets = {
   "DBMarket",
