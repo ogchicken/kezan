@@ -8,6 +8,13 @@
 -- saved in KezanDB.frame. /kz show and /kz hide, and the settings toggle,
 -- all go through ns.setFrameShown; the settings' row toggles go through
 -- ns.setFrameRowsShown. The frame's height follows the rows shown.
+--
+-- It has two layouts (#54), saved in KezanDB.frame too: Full, the rows
+-- and buttons above, and Compact, two lines, one with the state, the
+-- active time and small buttons, the other with the total and GPH (net
+-- GPH while the costs rows are shown). Hovering the compact frame shows
+-- every row in a tooltip. The settings switch layouts through
+-- ns.setFrameLayout; the frame keeps its top left corner where it was.
 
 local addonName, ns = ...
 
@@ -22,6 +29,15 @@ local BUTTON_HEIGHT = 22
 local BUTTON_GAP = 6
 
 local DEFAULT_LAYOUT = { shown = true, point = "RIGHT", relativePoint = "RIGHT", x = -120, y = 120 }
+
+-- The compact layout: its padding, and its small buttons, along the
+-- right of the top line.
+local COMPACT_PADDING = 8
+local COMPACT_BUTTON_WIDTH = 52
+local COMPACT_BUTTON_HEIGHT = 18
+local COMPACT_BUTTON_GAP = 4
+
+local COMPACT = "compact"
 
 local STATE_LABELS = {
   none = "No session",
@@ -40,13 +56,20 @@ local BUTTON_LABELS = {
 
 -- The figures shown, one row each, top to bottom: label and how the
 -- frame figures read. A row with a `group` is shown only while that group
--- is (see ns.setFrameRowsShown).
+-- is (see ns.setFrameRowsShown), and one with `available` only while
+-- available() is true. The compact layout shows only rows with `compact`
+-- set, under its two lines; its tooltip shows them all.
 local ROWS = {
   { label = "Active time", text = function(f) return ns.activeTimeText(f.activeTime) end },
   { label = "Raw gold", text = function(f) return GetMoneyString(f.rawGold) end },
   { label = "Looted item value", text = function(f) return GetMoneyString(f.lootedItemValue) end },
   { label = "Total", text = function(f) return GetMoneyString(f.total) end },
   { label = "GPH", text = function(f) return GetMoneyString(f.gph) end },
+  -- The recent rate: GPH over the last 10 minutes of active time.
+  {
+    label = "Last 10 min", group = "recent",
+    text = function(f) return GetMoneyString(f.recentGph) end,
+  },
   {
     label = "GPH w/o top drop", group = "withoutTop",
     text = function(f) return GetMoneyString(f.gphWithoutTop) end,
@@ -61,6 +84,12 @@ local ROWS = {
     label = "Net GPH", group = "costs",
     text = function(f) return ns.signedMoneyText(f.netGph) end,
   },
+  -- XP per hour (Experience.lua), below the level cap only.
+  {
+    label = "XP per hour", group = "xp",
+    available = function() return ns.isGainingExperience() end,
+    text = function(f) return ns.experienceText(f.activeTime) end,
+  },
 }
 
 -- The optional row groups, each with the KezanDB.frame key that hides it.
@@ -68,34 +97,64 @@ local ROWS = {
 local ROW_GROUPS = {
   costs = "hideSpending",
   withoutTop = "hideWithoutTop",
+  recent = "hideRecent",
+  xp = "hideExperience",
 }
 
 -- KezanDB.frame: { shown, point, relativePoint, x, y, and hideSpending
--- (the costs rows) and hideWithoutTop, true when those rows are hidden,
--- and locked, true when the frame can't be dragged }. An optional table,
--- filled with defaults on first use; no schema change. A table saved
--- before the row toggles or the lock has none of those keys, so every row
--- shows and the frame moves.
+-- (the costs rows), hideWithoutTop, hideRecent and hideExperience, true
+-- when those rows are hidden, locked, true when the frame can't be
+-- dragged, and layout, "compact" for the compact layout }. An optional
+-- table, filled with defaults on first use; no schema change. A table
+-- saved before the row toggles, the lock or the layouts has none of those
+-- keys, so every row shows, the frame moves and its layout is Full.
 local function frameLayout()
   return ns.savedTable("frame", DEFAULT_LAYOUT)
 end
 
 local frame -- built at ADDON_LOADED
 local stateText, warning, pricedBy
--- Per row, in ROWS order: { label, value } font strings.
+-- Per row, in ROWS order: { label, value, shown } font strings, and
+-- whether the row is shown.
 local rowTexts = {}
-local buttons = {}
+-- The buttons of each layout, by command: buttons.full and
+-- buttons.compact.
+local buttons = { full = {}, compact = {} }
+-- The regions only one layout shows.
+local fullRegions, compactRegions = {}, {}
+-- The compact layout's font strings.
+local compact = {}
 -- True while the frame asks whether to stop.
 local confirmingStop = false
+-- The figures last shown, for the compact layout's tooltip.
+local lastFigures
 
--- Shows the named buttons side by side along the bottom, hiding the rest.
+local function isCompact()
+  return frameLayout().layout == COMPACT
+end
+
+-- Shows the named buttons of the layout shown, hiding the rest: side by
+-- side along the bottom in Full, small along the right of the top line
+-- in Compact.
 local function showButtons(names)
-  for _, button in pairs(buttons) do
-    button:Hide()
+  for _, set in pairs(buttons) do
+    for _, button in pairs(set) do
+      button:Hide()
+    end
+  end
+  if isCompact() then
+    for index, name in ipairs(names) do
+      local button = buttons.compact[name]
+      local fromRight = (#names - index) * (COMPACT_BUTTON_WIDTH + COMPACT_BUTTON_GAP)
+      button:ClearAllPoints()
+      button:SetPoint("TOPRIGHT", -COMPACT_PADDING - fromRight, -COMPACT_PADDING)
+      button:Show()
+    end
+    return
   end
   local width = (WIDTH - 2 * PADDING - BUTTON_GAP * (#names - 1)) / #names
   for index, name in ipairs(names) do
-    local button = buttons[name]
+    local button = buttons.full[name]
     button:SetWidth(width)
     button:ClearAllPoints()
     button:SetPoint("BOTTOMLEFT", PADDING + (index - 1) * (width + BUTTON_GAP), PADDING)
@@ -114,24 +173,86 @@ local function updatePricedBy()
   pricedBy.text:SetTextColor(color.r, color.g, color.b)
 end
 
--- The pinned goal's line (Goals.lua), between the rows and the buttons:
--- the goal's name, and "640/1000 g · 6h20m" at the right. With no goal
--- pinned there is no line, and no room is kept for it.
+local function isGroupShown(group)
+  return group == nil or not frameLayout()[ROW_GROUPS[group]]
+end
+
+-- Whether a row applies now, whatever the layout: its group is shown and
+-- it is available.
+local function isRowOn(row)
+  return isGroupShown(row.group) and (row.available == nil or row.available())
+end
+
+-- Whether a row is shown in the layout shown.
+local function isRowShown(row)
+  return isRowOn(row) and (row.compact or not isCompact())
+end
+
+-- Fills the compact layout's two lines: the state and active time, and
+-- the total and GPH, net GPH while the costs rows are shown, shortened to
+-- fit.
+local function updateCompact(figures)
+  if confirmingStop then
+    compact.state:SetText("Stop the session?")
+    compact.time:SetText("")
+  else
+    compact.state:SetText(STATE_LABELS[figures.state])
+    compact.time:SetText(figures.state == "none" and "" or ns.activeTimeText(figures.activeTime))
+  end
+  compact.totalValue:SetText(ns.shortMoneyText(figures.total))
+  if isGroupShown("costs") then
+    compact.gphLabel:SetText("Net GPH")
+    compact.gphValue:SetText(ns.shortMoneyText(figures.netGph))
+  else
+    compact.gphLabel:SetText("GPH")
+    compact.gphValue:SetText(ns.shortMoneyText(figures.gph))
+  end
+end
+
+-- The compact layout's tooltip: what the full layout shows, every row on.
+local function showFiguresTooltip()
+  if not lastFigures then
+    return
+  end
+  GameTooltip:SetOwner(frame, "ANCHOR_TOP")
+  GameTooltip:SetText("Kezan")
+  local text, isWarning = ns.pricedByText()
+  local color = isWarning and ns.PRICING_COLORS.stale or PRICED_BY_COLOR
+  GameTooltip:AddLine(text, color.r, color.g, color.b, true)
+  for _, row in ipairs(ROWS) do
+    if isRowOn(row) then
+      GameTooltip:AddDoubleLine(row.label, row.text(lastFigures), 1, 0.82, 0, 1, 1, 1)
+    end
+  end
+  GameTooltip:Show()
+end
+
+-- The pinned goal's line (Goals.lua), at the foot of the frame: above
+-- the buttons in Full, under the rows in Compact. It has the goal's name,
+-- and "640/1000 g · 6h20m" at the right. With no goal pinned there is no
+-- line, and no room is kept for it.
 local goalLine -- { label, value, shown }, made by buildGoalLine
 
 local function buildGoalLine()
-  local y = PADDING + BUTTON_HEIGHT + 6
   local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   local value = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  value:SetPoint("BOTTOMRIGHT", -PADDING, y)
   value:SetJustifyH("RIGHT")
-  label:SetPoint("BOTTOMLEFT", PADDING, y)
-  label:SetPoint("RIGHT", value, "LEFT", -6, 0)
   label:SetJustifyH("LEFT")
   label:SetWordWrap(false)
   label:Hide()
   value:Hide()
   goalLine = { label = label, value = value, shown = false }
+end
+
+-- Puts the goal line at the foot of the layout shown.
+local function placeGoalLine()
+  local padding = isCompact() and COMPACT_PADDING or PADDING
+  local y = isCompact() and COMPACT_PADDING or PADDING + BUTTON_HEIGHT + 6
+  goalLine.value:ClearAllPoints()
+  goalLine.value:SetPoint("BOTTOMRIGHT", -padding, y)
+  goalLine.label:ClearAllPoints()
+  goalLine.label:SetPoint("BOTTOMLEFT", padding, y)
+  goalLine.label:SetPoint("RIGHT", goalLine.value, "LEFT", -6, 0)
 end
 
 -- Fills the goal line from the pinned goal and shows or hides it, making
@@ -147,6 +268,7 @@ local function updateGoalLine(laidOut)
   goalLine.label:SetShown(shown)
   goalLine.value:SetShown(shown)
   if laidOut then
+    placeGoalLine()
     if shown then
       frame:SetHeight(frame:GetHeight() + ROW_HEIGHT)
     end
@@ -156,16 +278,24 @@ local function updateGoalLine(laidOut)
   goalLine.shown = shown
 end
 
+local layOutRows
+
 local function update()
   local tracker = ns.tracker
   tracker:refresh()
   local figures = tracker:frameFigures()
+  lastFigures = figures
   updatePricedBy()
   if figures.state == "none" then
     -- The session was stopped some other way, such as /kz stop.
     confirmingStop = false
   end
   for index, row in ipairs(ROWS) do
+    -- A row that has become available or unavailable, such as XP per hour
+    -- at the level cap, lays the rows out again.
+    if isRowShown(row) ~= rowTexts[index].shown then
+      layOutRows()
+    end
     rowTexts[index].value:SetText(row.text(figures))
   end
   warning.unreadableLines = figures.unreadableLines
@@ -176,6 +306,12 @@ local function update()
   else
     stateText:SetText(STATE_LABELS[figures.state])
     showButtons(figures.commands)
+  end
+  if isCompact() then
+    updateCompact(figures)
+    if GameTooltip:GetOwner() == frame then
+      showFiguresTooltip()
+    end
   end
   updateGoalLine()
 end
@@ -194,29 +330,58 @@ local function onButton(name)
   update()
 end
 
-local function isGroupShown(group)
-  return group == nil or not frameLayout()[ROW_GROUPS[group]]
-end
-
 -- Places the rows shown one under another, hides the rest, and sizes the
--- frame to fit them.
-local function layOutRows()
+-- frame to fit them: in Full, below the title row and the priced-by line
+-- and above the buttons; in Compact, below its two lines.
+function layOutRows()
+  local isCompactShown = isCompact()
   local shown = 0
   for index, row in ipairs(ROWS) do
     local texts = rowTexts[index]
-    local isShown = isGroupShown(row.group)
+    local isShown = isRowShown(row)
+    texts.shown = isShown
     texts.label:SetShown(isShown)
     texts.value:SetShown(isShown)
     if isShown then
       shown = shown + 1
-      -- Below the title row and the priced-by line.
-      local top = -PADDING - ROW_HEIGHT * (shown + 1) - 4
-      texts.label:SetPoint("TOPLEFT", PADDING, top)
-      texts.value:SetPoint("TOPRIGHT", -PADDING, top)
+      local top
+      if isCompactShown then
+        top = -COMPACT_PADDING - COMPACT_BUTTON_HEIGHT - 2 - ROW_HEIGHT * shown
+      else
+        top = -PADDING - ROW_HEIGHT * (shown + 1) - 4
+      end
+      texts.label:SetPoint("TOPLEFT", isCompactShown and COMPACT_PADDING or PADDING, top)
+      texts.value:SetPoint("TOPRIGHT", isCompactShown and -COMPACT_PADDING or -PADDING, top)
     end
   end
-  frame:SetHeight(PADDING + ROW_HEIGHT * (2 + shown) + 10 + BUTTON_HEIGHT + PADDING)
+  if isCompactShown then
+    frame:SetHeight(COMPACT_PADDING + COMPACT_BUTTON_HEIGHT + 2 + ROW_HEIGHT * (1 + shown) + COMPACT_PADDING)
+  else
+    frame:SetHeight(PADDING + ROW_HEIGHT * (2 + shown) + 10 + BUTTON_HEIGHT + PADDING)
+  end
   updateGoalLine(true)
+end
+
+-- Shows the regions of the layout chosen, hides the other's, and lays the
+-- rows out for it.
+local function applyLayout()
+  local isCompactShown = isCompact()
+  for _, region in ipairs(fullRegions) do
+    region:SetShown(not isCompactShown)
+  end
+  for _, region in ipairs(compactRegions) do
+    region:SetShown(isCompactShown)
+  end
+  warning:ClearAllPoints()
+  if isCompactShown then
+    warning:SetPoint("LEFT", compact.time, "RIGHT", 4, 0)
+  else
+    warning:SetPoint("RIGHT", stateText, "LEFT", -4, 0)
+  end
+  if not isCompactShown and GameTooltip:GetOwner() == frame then
+    GameTooltip:Hide()
+  end
+  layOutRows()
 end
 
 local function savePosition()
@@ -305,6 +470,31 @@ local function build()
     GameTooltip:Hide()
   end)
 
+  fullRegions = { title, stateText, pricedBy }
+
+  -- The compact layout's top line, the state and the active time, level
+  -- with its buttons, and its second line, the total on the left and GPH
+  -- on the right.
+  local lineTop = -COMPACT_PADDING - (COMPACT_BUTTON_HEIGHT - ROW_HEIGHT) / 2
+  compact.state = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  compact.state:SetPoint("TOPLEFT", COMPACT_PADDING, lineTop - 2)
+  compact.time = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  compact.time:SetPoint("LEFT", compact.state, "RIGHT", 6, 0)
+  local secondTop = -COMPACT_PADDING - COMPACT_BUTTON_HEIGHT - 2
+  compact.totalLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  compact.totalLabel:SetPoint("TOPLEFT", COMPACT_PADDING, secondTop)
+  compact.totalLabel:SetText("Total")
+  compact.totalValue = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  compact.totalValue:SetPoint("LEFT", compact.totalLabel, "RIGHT", 4, 0)
+  compact.gphValue = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  compact.gphValue:SetPoint("TOPRIGHT", -COMPACT_PADDING, secondTop)
+  compact.gphValue:SetJustifyH("RIGHT")
+  compact.gphLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  compact.gphLabel:SetPoint("RIGHT", compact.gphValue, "LEFT", -4, 0)
+  compactRegions = {
+    compact.state, compact.time, compact.totalLabel, compact.totalValue, compact.gphLabel, compact.gphValue,
+  }
+
   for index, row in ipairs(ROWS) do
     local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     label:SetText(row.label)
@@ -312,8 +502,6 @@ local function build()
     value:SetJustifyH("RIGHT")
     rowTexts[index] = { label = label, value = value }
   end
-  buildGoalLine()
-  layOutRows()
 
   for name, label in pairs(BUTTON_LABELS) do
     local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
@@ -322,8 +510,32 @@ local function build()
     button:SetScript("OnClick", function()
       onButton(name)
     end)
-    buttons[name] = button
+    buttons.full[name] = button
+
+    local small = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    small:SetSize(COMPACT_BUTTON_WIDTH, COMPACT_BUTTON_HEIGHT)
+    small:SetNormalFontObject("GameFontNormalSmall")
+    small:SetHighlightFontObject("GameFontHighlightSmall")
+    small:SetText(label)
+    small:SetScript("OnClick", function()
+      onButton(name)
+    end)
+    buttons.compact[name] = small
   end
+  buildGoalLine()
+  applyLayout()
+
+  -- Hovering the compact frame shows every figure.
+  frame:SetScript("OnEnter", function()
+    if isCompact() then
+      showFiguresTooltip()
+    end
+  end)
+  frame:SetScript("OnLeave", function()
+    if GameTooltip:GetOwner() == frame then
+      GameTooltip:Hide()
+    end
+  end)
 
   -- OnUpdate runs only while the frame is shown, so a hidden frame costs
   -- nothing.
@@ -369,6 +581,37 @@ end
 -- ADDON_LOADED.
 function ns.areFrameRowsShown(group)
   return isGroupShown(group)
+end
+
+-- Keeps the frame's top left corner where it is while its height
+-- changes, by anchoring it there, and saves it so.
+local function anchorTopLeft()
+  local left, top = frame:GetLeft(), frame:GetTop()
+  if not left or not top then
+    return
+  end
+  frame:ClearAllPoints()
+  frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+  savePosition()
+end
+
+-- Switches the frame's layout, "full" or "compact", for the settings,
+-- keeping its top left corner in place. The choice is saved. Call it
+-- after ADDON_LOADED.
+function ns.setFrameLayout(layout)
+  frameLayout().layout = layout == COMPACT and COMPACT or nil
+  if frame then
+    anchorTopLeft()
+    applyLayout()
+    if frame:IsShown() then
+      update()
+    end
+  end
+end
+
+-- The frame's layout: "full" or "compact". Call it after ADDON_LOADED.
+function ns.frameLayoutChoice()
+  return isCompact() and COMPACT or "full"
 end
 
 -- Locks the frame in place, so that it can't be dragged, or frees it, for

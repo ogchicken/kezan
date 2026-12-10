@@ -18,6 +18,7 @@ describe("a tracker with no session", function()
       netGph = 0,
       topDropValue = 0,
       gphWithoutTop = 0,
+      recentGph = 0,
       commands = { "start" },
     }, tracker:frameFigures())
   end)

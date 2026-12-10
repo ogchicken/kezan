@@ -14,6 +14,8 @@ Core\Money.lua
 Core\ItemRules.lua
 Core\Disenchant.lua
 Core\SaleRate.lua
+Core\Timeline.lua
+Core\ValuableDrop.lua
 Core\Valuation.lua
 Core\Items.lua
 Core\StoredSession.lua
@@ -49,6 +51,8 @@ SyndicatorInventory.lua
 Sales.lua
 Commands.lua
 AfkPause.lua
+Experience.lua
+Alerts.lua
 Frame.lua
 MinimapButton.lua
 Settings.lua
