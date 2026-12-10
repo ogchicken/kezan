@@ -324,16 +324,33 @@ local function byValue(a, b)
   return a.group < b.group
 end
 
+-- The value port, asked once for each item, link and binding: a report
+-- holds the same items many times over, across groups and characters.
+-- An item not valued yet stays so for the rest of the report.
+local function valuedOnce(itemValue)
+  local values = {}
+  return function(itemID, link, bound)
+    local key = ("%s|%s|%s"):format(tostring(itemID), tostring(link), tostring(bound))
+    local known = values[key]
+    if not known then
+      known = { value = itemValue(itemID, link, bound) }
+      values[key] = known
+    end
+    return known.value
+  end
+end
+
 -- Every character's net worth, for the Gold section. input:
 -- - known: Kezan's own characters, as ledger:characters().characters gives
 --   them: { character, money, faction, class, seenAt } each;
 -- - syndicator, optional: the characters Syndicator knows, { name, money,
 --   faction, class, bags, bank, mail } each, the groups as holdings (nil
 --   when Syndicator has none of that group);
--- - listings, optional: listings(character), the character's open AH
---   listings as a holding, or nil when it has none. Without it the report
+-- - listings, optional: listings(character), the character's AH listings
+--   still up as a holding, or nil when it has none. Without it the report
 --   has no listings at all;
--- - itemValue: the value port, as NetWorth.valueHolding's;
+-- - itemValue: the value port, as NetWorth.valueHolding's, asked once
+--   for each item, link and binding in a report;
 -- - today, optional: "YYYY-MM-DD", for the change over each of PERIODS.
 --
 -- Syndicator's data wins over Kezan's own for a character it knows: its
@@ -357,7 +374,7 @@ end
 -- - accountBank: { value, seenAt }, or nil when Kezan never saw one;
 -- - pending: how many items were not valued yet, across the report.
 function NetWorth:report(input)
-  local itemValue = input.itemValue
+  local itemValue = valuedOnce(input.itemValue)
   local inventory = self:inventory(false) or {}
   local ownGroups = inventory.characters or {}
   local rows, order = {}, {}

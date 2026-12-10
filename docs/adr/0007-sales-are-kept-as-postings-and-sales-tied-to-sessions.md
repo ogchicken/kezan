@@ -18,11 +18,17 @@ An expired or cancelled auction comes back as a mail with the item and no invoic
 
 The client gives a mail no ID, its index shifts as mails go, and its days left stand still while the mailbox is open. So Kezan knows a mail by a signature of its subject, money, number of items and first item, never by its index alone, its days left or whether it was read. A take of the same mail at the same index with no change to the inbox in between is the same take and is ignored.
 
-When Blizzard's Auctions tab or another addon has the client list the player's auctions (`OWNED_AUCTIONS_UPDATED`), the open postings still listed are marked as seen, by the auction IDs the auction house gave them. Kezan never asks for that list itself.
+When Blizzard's Auctions tab or another addon has the client list the player's auctions (`OWNED_AUCTIONS_UPDATED`), the open postings still listed are marked as seen, by the auction IDs the auction house gave them, and keep when each ends where the client says (`timeLeftSeconds`). Kezan never asks for that list itself.
+
+## Listings and mail awaited
+
+A posting with units neither sold nor back is a listing only while its auction can still be up: until its duration has run from when it was posted (12, 24 or 48 hours by the index the auction house was asked for, 48 when unknown), or until the end the owned auctions gave, or while they showed it within the last hour. After that it is awaiting mail: its auction has ended, sold, expired or cancelled, and its mail has not been taken. Listings count in net worth; postings awaiting mail do not, since what they became is in the mail, which Syndicator may already count, and a sale Kezan missed would otherwise stay in net worth until the posting is pruned. The Sales section shows the two apart.
 
 ## Session figures
 
-A stopped session's figures are worked out when asked, never frozen: units listed, sold, expired, cancelled and still listed; the money its units sold brought, net of the AH cut; and the estimate of those units, at the item values frozen when the session stopped. A posting's units sell, and then come back, in share order, so a partial sale settles the oldest session's units first, and a sale's money is split between sessions by units. Deposits are not taken off: the ledger already counts them as auction house spending, and a sale gives its deposit back.
+A session's figures are worked out when asked, never frozen: units listed, sold, expired, cancelled and still listed; the money its units sold brought, net of the AH cut; and the estimate of those units, at the item values frozen when the session stopped. Re-pricing a session changes its item values, so the first re-pricing keeps the values from stop beside them (`stopValues`, by item ID), and the estimate goes on reading those. The running session's figures read its item values now; the Session section shows them as its loot sells.
+
+Each share of a posting keeps its own counters, units sold, expired and cancelled and the money received, added to when each sale or return is recorded: the oldest share with units still out first, the unattributed units last, and a sale's money split between shares by units. So a partial sale settles the oldest session's units first, and what was recorded stays where it was: a return recorded before a later sale of the same posting is not moved onto another share by it. Postings saved before shares kept counters are given them once, as their totals were then read, sold first, then expired, then cancelled, in share order. Deposits are not taken off: the ledger already counts them as auction house spending, and a sale gives its deposit back.
 
 Postings settled, and postings made, more than 90 days ago are folded into an archive that keeps their counts per session and per item, so the figures outlive them; the activity list keeps 90 days.
 
@@ -47,3 +53,5 @@ It does not scan the auction house, post, cancel, buy, query the owned auctions 
 - A returned mail is counted by the inbox; a mail of the same signature that arrives just as one is taken can delay it until the next change.
 - A sale on another character, of loot from this one, is not tied to its session: postings tie only to the poster's sessions.
 - A deleted session keeps its shares in the postings; they count for nothing.
+- A posting whose mail is taken while Kezan is not loaded, or whose sale Kezan misses, awaits mail until it is pruned, 90 days after it was posted.
+- The hours of each duration index are the Auction House UI's (12, 24 and 48); a client that gives other durations is corrected only when the owned auctions are listed.

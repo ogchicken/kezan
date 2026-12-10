@@ -16,21 +16,31 @@
 -- by then. Only item IDs and counts are kept, with how many are bound.
 --
 -- The report adds, when they are there, Syndicator's characters
--- (SyndicatorInventory.lua) and each character's open AH listings from
+-- (SyndicatorInventory.lua) and each character's AH listings still up from
 -- the sales store, which Kezan reads through ns.openListings(character):
 -- a list of { itemID, quantity, link } listings, link optional, or nil.
--- Without that function the report has no listings.
+-- Without that function the report has no listings. A posting whose
+-- auction has ended is not in it: what it became waits in the mail.
+--
+-- A report values each item once, by its link and binding, and without
+-- its sales unless the slow-seller rule needs them (Tracker:itemValue).
+-- An item the client has not loaded is asked for and counts as pending;
+-- ns.netWorthWaitsFor(itemID) says whether the last report waited for it,
+-- so that the Gold section rebuilds only for item info it needs.
 --
 -- Once a day per character the report's net worth is kept as a snapshot,
 -- a little after login and at each report after that, so a character's
 -- first report of the day sets it; a character whose items are still
--- loading waits for a later one.
+-- loading waits for a later one: one more try after login, then the
+-- next report.
 --
 -- For other modules:
 --   ns.netWorth, the session core's net worth, nil until the saved
 --     variables load.
 --   ns.netWorthReport() builds the report (NetWorth:report), keeping
 --     today's snapshots; nil before the saved variables load.
+--   ns.netWorthWaitsFor(itemID) is true when the last report could not
+--     value that item yet, its info not loaded.
 --   ns.onInventoryChange(handler) calls handler() after Kezan or
 --     Syndicator sees an inventory change; ns.inventoryChanged() tells
 --     the handlers.
@@ -41,12 +51,13 @@ local isSecret = ns.isSecret
 
 local READ_DELAY = 1 -- seconds from the first bag update to the read
 local SNAPSHOT_DELAY = 10 -- seconds from login to the first snapshot
-local SNAPSHOT_RETRY = 30 -- seconds between tries while items load
-local SNAPSHOT_TRIES = 5
+local SNAPSHOT_RETRY = 60 -- seconds to the one more try while items load
 
 local listeners = {}
 local bankOpen = false
 local readPending = false
+-- The items the last report could not value yet, by item ID.
+local waitingFor = {}
 
 function ns.onInventoryChange(handler)
   table.insert(listeners, handler)
@@ -228,19 +239,26 @@ local function itemValue(itemID, link, bound)
   if not link then
     link = select(2, C_Item.GetItemInfo(itemID))
     if not link or isSecret(link) then
+      waitingFor[itemID] = true
       return nil
     end
   end
   if not ns.itemFacts.lookup(link) then
+    waitingFor[itemID] = true
     return nil
   end
-  return (ns.tracker:itemValue(link, bound))
+  return (ns.tracker:itemValue(link, bound, true))
+end
+
+function ns.netWorthWaitsFor(itemID)
+  return waitingFor[itemID] == true
 end
 
 function ns.netWorthReport()
   if not ns.netWorth or not ns.ledger or not ns.tracker then
     return nil
   end
+  waitingFor = {}
   local day = today()
   local report = ns.netWorth:report({
     known = ns.ledger:characters().characters,
@@ -253,12 +271,14 @@ function ns.netWorthReport()
   return report
 end
 
--- Snapshots after login: tries again while items are still loading.
-local function snapshotSoon(triesLeft)
-  C_Timer.After(triesLeft == SNAPSHOT_TRIES and SNAPSHOT_DELAY or SNAPSHOT_RETRY, function()
+-- Snapshots after login, trying once more while items are still loading.
+-- A character still loading after that waits for the next report, as when
+-- the Gold section is shown.
+local function snapshotSoon(delay, retry)
+  C_Timer.After(delay, function()
     local report = ns.netWorthReport()
-    if report and report.pending > 0 and triesLeft > 1 then
-      snapshotSoon(triesLeft - 1)
+    if report and report.pending > 0 and retry then
+      snapshotSoon(SNAPSHOT_RETRY, false)
     end
   end)
 end
@@ -274,5 +294,5 @@ end)
 
 ns.on("PLAYER_LOGIN", function()
   readSoon()
-  snapshotSoon(SNAPSHOT_TRIES)
+  snapshotSoon(SNAPSHOT_DELAY, true)
 end)

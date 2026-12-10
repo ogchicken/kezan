@@ -19,7 +19,8 @@
 --   so their takes are seen the same way.
 -- - Owned auctions: when the auction house UI, or another addon, has the
 --   client list them (OWNED_AUCTIONS_UPDATED), the open postings still
---   listed are marked as seen.
+--   listed are marked as seen, with when each ends where the client says
+--   (timeLeftSeconds).
 --
 -- A mail has no ID. Kezan knows one by its signature: its subject, money,
 -- attachments and first item, never its days left, which stand still
@@ -28,9 +29,10 @@
 --
 -- For other modules:
 --   ns.sales, the sales record, nil until the saved variables load.
---   ns.openListings(character) lists the character's open postings, or
---     every character's when it is nil: { itemID, link, name, quantity,
---     unitPrice, ... } each (Sales:openListings); empty before load.
+--   ns.openListings(character) lists the character's open postings still
+--     up, or every character's when it is nil: { itemID, link, name,
+--     quantity, unitPrice, ... } each (Sales:openListings); empty before
+--     load.
 --   ns.onSalesChange(handler) calls handler() after a posting, sale or
 --     return is recorded.
 
@@ -202,6 +204,7 @@ ns.on("OWNED_AUCTIONS_UPDATED", function()
         auctionID = readable(info.auctionID),
         itemID = type(itemKey) == "table" and readable(itemKey.itemID) or nil,
         active = readable(info.status) ~= sold,
+        timeLeftSeconds = readable(info.timeLeftSeconds),
       })
     end
   end

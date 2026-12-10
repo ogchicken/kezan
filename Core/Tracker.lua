@@ -157,10 +157,15 @@ end
 -- and its detail, { source, ageDays, rule } (see Valuation.itemValue).
 -- link: an item link. bound: true when this very item is bound to the
 -- player, as a bind-on-equip item in the bags once equipped: it can't be
--- sold on the AH, so it is valued as soulbound.
-function Tracker:itemValue(link, bound)
+-- sold on the AH, so it is valued as soulbound. valueOnly: true when only
+-- the value is wanted, as for net worth; the item's sales are then looked
+-- up only when the slow-seller rule needs them for the value.
+function Tracker:itemValue(link, bound, valueOnly)
   local context = self:valuationContext()
   context.bound = bound or nil
+  if valueOnly and not context.slowSellersBelow then
+    context.saleRates = nil
+  end
   return ns.Valuation.itemValue(link, context)
 end
 
