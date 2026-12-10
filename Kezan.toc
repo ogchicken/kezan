@@ -30,3 +30,4 @@ Settings.lua
 MainWindow.lua
 ListView.lua
 History.lua
+Zones.lua
