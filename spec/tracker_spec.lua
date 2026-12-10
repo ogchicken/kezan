@@ -12,6 +12,12 @@ describe("a tracker with no session", function()
       total = 0,
       gph = 0,
       unreadableLines = 0,
+      spent = 0,
+      consumedValue = 0,
+      net = 0,
+      netGph = 0,
+      topDropValue = 0,
+      gphWithoutTop = 0,
       commands = { "start" },
     }, tracker:frameFigures())
   end)

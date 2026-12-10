@@ -1,15 +1,18 @@
--- The looted items of a session: one entry per distinct item, holding the
--- quantity looted and the item value it was last given. Internal to the
--- session core; only the tracker calls it.
+-- The items a session keeps: its looted items (session.items) and its
+-- consumables used (session.consumed), each one entry per distinct item,
+-- holding the quantity and the item value it was last given. Internal to
+-- the session core; only the tracker and the history call it. Every
+-- function takes the table of entries, so both kinds are kept the same
+-- way.
 --
--- An entry is keyed by the link the item was first looted with: a real
+-- An entry is keyed by the link the item was first seen with: a real
 -- link, which the session detail shows and the price source and item
--- facts are asked about. A later drop of the same item adds to it even when its link
--- differs in a field that describes the looting player rather than the
--- item (see ItemLinks.sameItemKey).
+-- facts are asked about. A later drop or use of the same item adds to it
+-- even when its link differs in a field that describes the player rather
+-- than the item (see ItemLinks.sameItemKey).
 --
--- session.items[itemLink] = {
---   quantity = <n>,          -- every drop of the item added up
+-- entries[itemLink] = {
+--   quantity = <n>,          -- every drop (or use) of the item added up
 --   itemValue = <copper>,    -- per unit, from the last valuation
 --   pricing = "ah" | "stale" | "vendor" | "fixed" | "ignored" | "unpriced",
 --   source = <id or nil>,    -- the price source an AH value came from
@@ -29,13 +32,13 @@ local function value(entry, link, context)
   entry.source, entry.ageDays, entry.rule = detail.source, detail.ageDays, detail.rule
 end
 
--- The link the session holds the item under, or nil if it holds none.
-local function heldLink(session, link)
-  if session.items[link] then
+-- The link `entries` hold the item under, or nil if they hold none.
+local function heldLink(entries, link)
+  if entries[link] then
     return link
   end
   local key = ns.ItemLinks.sameItemKey(link)
-  for held in pairs(session.items) do
+  for held in pairs(entries) do
     if ns.ItemLinks.sameItemKey(held) == key then
       return held
     end
@@ -43,29 +46,28 @@ local function heldLink(session, link)
   return nil
 end
 
--- Adds a drop of `quantity` units of the item to the session, and values
--- the item in `context`.
-function Items.add(session, link, quantity, context)
-  session.items = session.items or {}
-  link = heldLink(session, link) or link
-  local entry = session.items[link]
+-- Adds `quantity` units of the item to `entries`, and values the item in
+-- `context`.
+function Items.add(entries, link, quantity, context)
+  link = heldLink(entries, link) or link
+  local entry = entries[link]
   if not entry then
     entry = { quantity = 0 }
-    session.items[link] = entry
+    entries[link] = entry
   end
   entry.quantity = entry.quantity + quantity
   value(entry, link, context)
 end
 
--- Takes one unit of the item with this item ID out of the session, for an
--- opened item. An item whose quantity reaches 0 leaves the session. Returns
--- true if the session held a unit, else false.
-function Items.remove(session, itemID)
-  for link, entry in pairs(session.items or {}) do
+-- Takes one unit of the item with this item ID out of `entries`, for an
+-- opened item. An item whose quantity reaches 0 leaves them. Returns true
+-- if they held a unit, else false. entries: nil holds nothing.
+function Items.remove(entries, itemID)
+  for link, entry in pairs(entries or {}) do
     if ns.ItemLinks.itemID(link) == itemID and entry.quantity > 0 then
       entry.quantity = entry.quantity - 1
       if entry.quantity == 0 then
-        session.items[link] = nil
+        entries[link] = nil
       end
       return true
     end
@@ -73,20 +75,32 @@ function Items.remove(session, itemID)
   return false
 end
 
--- Re-values every item of the session in `context`.
-function Items.refresh(session, context)
-  for link, entry in pairs(session.items or {}) do
+-- Re-values every item of `entries` in `context`. entries: nil holds
+-- nothing.
+function Items.refresh(entries, context)
+  for link, entry in pairs(entries or {}) do
     value(entry, link, context)
   end
 end
 
--- The sum over the session's items of quantity times item value.
-function Items.lootedItemValue(session)
+-- The sum over `entries` of quantity times item value: a session's looted
+-- item value, or the value of its consumables used. 0 for nil.
+function Items.value(entries)
   local total = 0
-  for _, entry in pairs(session.items or {}) do
+  for _, entry in pairs(entries or {}) do
     total = total + entry.quantity * entry.itemValue
   end
   return total
+end
+
+-- The value of the single most valuable entry, by quantity times item
+-- value: a session's top drop. 0 when there is none.
+function Items.topValue(entries)
+  local top = 0
+  for _, entry in pairs(entries or {}) do
+    top = math.max(top, entry.quantity * entry.itemValue)
+  end
+  return top
 end
 
 ns.Items = Items
