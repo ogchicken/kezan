@@ -6,7 +6,7 @@ Kezan is named after the goblin homeland, seat of the trade cartels.
 
 ## Status
 
-Milestones 1 and 2 are on `main`: a session tracker with the GPH frame, and a main window with the session history, opened from a minimap button or the addon compartment. Their in-game checks are pending, in verification pass #28. Milestone 3 is complete on the `milestone-3` branch and awaits its own in-game verification pass, #40, before it merges into `main`: more price sources, item rules and price detail, the gold ledger with the Gold and Ledger sections, the Zones section, net GPH, item tooltips and disenchant value, and a LibDataBroker feed. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) what comes next. The research behind the name, the target platform and milestone 3 is in [research/](research/).
+Milestones 1 to 3 are on `main`, and their in-game checks are done (verification passes #28 and #40). Milestones 1 and 2 brought a session tracker with the GPH frame, and a main window with the session history, opened from a minimap button or the addon compartment. Milestone 3 brought more price sources, item rules and price detail, the gold ledger with the Gold and Ledger sections, the Zones section, net GPH, item tooltips and disenchant value, and a LibDataBroker feed. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) what comes next. The research behind the name, the target platform and milestone 3 is in [research/](research/).
 
 ## For players
 
@@ -48,7 +48,7 @@ Right-click the minimap button, or press Settings in the main window, to open th
 
 ## Start here
 
-Set up the addon for development (below); `/kezan` in game prints the version. The work waiting is in game: verification pass #28 runs the deferred checks of milestones 1 and 2, and pass #40 those of milestone 3, on the `milestone-3` branch. Plan section 6 lists the open questions that need the live client.
+Set up the addon for development (below); `/kezan` in game prints the version. No in-game checks are pending; plan section 6 records the open questions and how they were settled.
 
 ## Install for development
 
