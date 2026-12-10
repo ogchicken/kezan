@@ -1,12 +1,14 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
--- AddOns). It chooses the price source and shows or hides the frame and
--- the minimap button. All are proxy settings: the tracker, Frame.lua and
+-- AddOns). It chooses the price source, the AH cut and what stale prices
+-- do, and shows or hides the frame and the minimap button. All are proxy settings: the tracker, Frame.lua and
 -- MinimapButton.lua keep the values, so the panel never holds a copy that
 -- could disagree with /kz show and hide.
 
 local addonName, ns = ...
 
 local PRICE_SOURCE_VARIABLE = "KEZAN_PRICE_SOURCE"
+local AH_CUT_VARIABLE = "KEZAN_AH_CUT"
+local STALE_PRICES_VARIABLE = "KEZAN_STALE_PRICES"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
@@ -62,6 +64,62 @@ local function addPriceSource(category)
   Settings.CreateDropdown(category, setting, options, tooltip)
 end
 
+-- A dropdown over a value the tracker keeps. dropdown: { variable,
+-- varType, name, default, get(), set(value), tooltip, and choices, each
+-- { value, label }, in order }. The tracker re-values the running session
+-- when the value changes.
+local function addTrackerDropdown(category, dropdown)
+  local setting = Settings.RegisterProxySetting(category, dropdown.variable, dropdown.varType,
+    dropdown.name, dropdown.default, dropdown.get, dropdown.set)
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    for _, choice in ipairs(dropdown.choices) do
+      container:Add(choice[1], choice[2])
+    end
+    return container:GetData()
+  end
+  Settings.CreateDropdown(category, setting, options, dropdown.tooltip)
+end
+
+-- The AH cut dropdown: tracker:ahCut, a whole percent.
+local function addAhCut(category)
+  addTrackerDropdown(category, {
+    variable = AH_CUT_VARIABLE,
+    varType = Settings.VarType.Number,
+    name = "Auction house cut",
+    default = 0,
+    get = function()
+      return ns.tracker:ahCut()
+    end,
+    set = function(percent)
+      ns.tracker:setAhCut(percent)
+    end,
+    choices = { { 0, "None" }, { 5, "Faction auction house (5%)" }, { 15, "Blackwater (15%)" } },
+    tooltip = "AH values are taken net of the share of a sale the auction house keeps."
+      .. " Vendor values and fixed prices are not. Stopped sessions keep their values.",
+  })
+end
+
+-- The stale prices dropdown: tracker:stalePrices.
+local function addStalePrices(category)
+  addTrackerDropdown(category, {
+    variable = STALE_PRICES_VARIABLE,
+    varType = Settings.VarType.String,
+    name = "Stale prices",
+    default = "use",
+    get = function()
+      return ns.tracker:stalePrices()
+    end,
+    set = function(policy)
+      ns.tracker:setStalePrices(policy)
+    end,
+    choices = { { "use", "Use them" }, { "vendor", "Use the vendor value" } },
+    tooltip = "An AH value last seen more than 3 days ago, or of unknown age, is stale."
+      .. " Either use it, or value the item at its vendor value when it has one."
+      .. " Stopped sessions keep their values.",
+  })
+end
+
 -- The frame checkbox. /kz show and /kz hide also go through
 -- ns.setFrameShown; the hook tells the checkbox to read the value again.
 local function addFrameShown(category)
@@ -102,6 +160,8 @@ ns.on("ADDON_LOADED", function(loadedName)
   end
   category = Settings.RegisterVerticalLayoutCategory("Kezan")
   addPriceSource(category)
+  addAhCut(category)
+  addStalePrices(category)
   addFrameShown(category)
   addMinimapButtonShown(category)
   Settings.RegisterAddOnCategory(category)

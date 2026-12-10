@@ -30,3 +30,4 @@ MinimapButton.lua
 Settings.lua
 MainWindow.lua
 History.lua
+Values.lua
