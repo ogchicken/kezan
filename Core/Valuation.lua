@@ -1,7 +1,8 @@
 -- Valuation step: the per-unit item value of one item, how it was priced
 -- and why, by the rules of spec #3 ("Valuation rules"), spec #34 (item
--- rules, the AH cut and stale prices), #38 (the disenchant value) and #52
--- (sale rates and slow sellers).
+-- rules, the AH cut and stale prices), #38 (the disenchant value), #52
+-- (sale rates and slow sellers) and #49 (the buying price of consumables
+-- used).
 -- Internal to the session core; the session's items and tracker:itemValue
 -- call it.
 
@@ -30,6 +31,11 @@ Valuation.VENDOR_FOR_STALE = "vendor"
 Valuation.GEAR_AH = "ah"
 Valuation.GEAR_DISENCHANT = "disenchant"
 Valuation.GEAR_BEST = "best"
+
+-- How consumables used are valued: at their buying price, or at their
+-- selling price, the item value any other item takes.
+Valuation.BUYING_PRICE = "buying"
+Valuation.SELLING_PRICE = "selling"
 
 -- Item quality of a grey (Enum.ItemQuality.Poor).
 local POOR = 0
@@ -70,19 +76,23 @@ local function ruled(rule, facts)
 end
 
 -- The AH value from the price source, net of the AH cut, its pricing and
--- its detail, or nil when the source has none.
+-- its detail, or nil when the source has none. At the buying price no cut
+-- is taken: the buyer pays the whole price.
 local function ahValue(link, context)
   local answer, ageDays, ageUnsupported = context.priceSource.ahValue(link)
   local copper = wholeCopper(answer)
   if not copper then
     return nil
   end
-  local detail = { source = context.priceSourceId, ageDays = ageDays }
+  local detail = { source = context.priceSourceId, ageDays = ageDays, buyingPrice = context.buyingPrice }
   -- An unknown age is stale, unless the source can't tell ages at all:
   -- then nothing is marked stale.
   local pricing = Valuation.AH
   if not ageUnsupported and (ageDays == nil or ageDays > FRESH_DAYS) then
     pricing = Valuation.STALE
+  end
+  if context.buyingPrice then
+    return copper, pricing, detail
   end
   return netOfCut(copper, context.ahCut), pricing, detail
 end
@@ -99,12 +109,14 @@ end
 -- soulbound, by today's rules: its AH value net of the AH cut, falling
 -- back to its vendor value. A slow seller (see Core/SaleRate.lua) gives
 -- its AH value up for its vendor value, when it has one and the player
--- turned the rule on. sales: the item's sales, or nil when unknown. Its
--- pricing and detail as Valuation.itemValue.
+-- turned the rule on; not at the buying price, since how fast an item
+-- sells doesn't change what buying it costs. sales: the item's sales, or
+-- nil when unknown. Its pricing and detail as Valuation.itemValue.
 local function marketValue(link, facts, context, sales)
   if context.priceSource then
     local copper, pricing, detail = ahValue(link, context)
-    if copper and hasVendorValue(facts) and ns.SaleRate.isSlow(sales, context.slowSellersBelow) then
+    local slowSeller = not context.buyingPrice and ns.SaleRate.isSlow(sales, context.slowSellersBelow)
+    if copper and hasVendorValue(facts) and slowSeller then
       return facts.vendorValue, Valuation.VENDOR, { slowSeller = true }
     end
     local staleGivesWay = pricing == Valuation.STALE
@@ -155,12 +167,18 @@ end
 --   valued as soulbound. Nil for loot, which arrives unbound.
 -- - saleRates: the sale-rate port (see Core/SaleRate.lua), or nil;
 -- - slowSellersBelow: the slow-seller threshold, a whole percent, or nil
---   while the player has the slow-seller rule off.
+--   while the player has the slow-seller rule off;
+-- - buyingPrice: true to value the item at its buying price, as
+--   consumables used are unless the player chooses otherwise (#49): its
+--   AH value with no AH cut taken off, the slow-seller rule and the gear
+--   value policy left out. Item rules, greys, soulbound items, stale
+--   prices and the vendor value fallback are as for any item.
 -- Returns the item value in whole copper, how it was priced, and the
 -- detail: a new table of `source` (the price source id) and `ageDays` (the
 -- AH value's age in days, nil when unknown) when an AH value was used,
 -- `rule` (the rule's kind) when an item rule applied, `slowSeller` (true)
--- when a slow seller took its vendor value, and `saleRate` and
+-- when a slow seller took its vendor value, `buyingPrice` (true) when an
+-- AH value was taken at the buying price, and `saleRate` and
 -- `soldPerDay` when the sale-rate port knows them, whatever the pricing,
 -- for any item that is not soulbound.
 --
@@ -189,7 +207,7 @@ function Valuation.itemValue(link, context)
   if facts.quality == POOR then
     return withSales(sales, vendorValue(facts))
   end
-  local gearValue = context.gearValue or Valuation.GEAR_AH
+  local gearValue = not context.buyingPrice and context.gearValue or Valuation.GEAR_AH
   local disenchant = gearValue ~= Valuation.GEAR_AH and disenchantValue(facts, context)
   if disenchant and disenchant > 0 and gearValue == Valuation.GEAR_DISENCHANT then
     return withSales(sales, disenchant, Valuation.DISENCHANT, {})

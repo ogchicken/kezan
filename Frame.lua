@@ -425,6 +425,13 @@ local function build()
   frame:SetFrameStrata("MEDIUM")
   frame:SetClampedToScreen(true)
   ns.styleWindow(frame, 0.8, savePosition, isLocked)
+  -- Right-clicking the frame marks the session as a raid night, or not
+  -- (Raid.lua).
+  frame:SetScript("OnMouseUp", function(self, button)
+    if button == "RightButton" then
+      ns.openRaidNightMenu(self)
+    end
+  end)
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", PADDING, -PADDING)

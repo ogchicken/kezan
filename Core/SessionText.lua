@@ -163,6 +163,32 @@ local STALE_PRICES_TEXT = {
   vendor = "stale prices give way to the vendor value",
 }
 
+-- A count and its noun, "1 kill" or "2 kills".
+local function counted(count, noun)
+  return ("%d %s%s"):format(count, noun, count == 1 and "" or "s")
+end
+
+-- A raid night's lines (see Raid.summary): its pulls, kills, wipes and
+-- deaths, its cost per boss when a boss died, and each boss's pulls and
+-- cost.
+local function raidLines(detail)
+  local raid = detail.raid
+  local lines = {
+    ("Raid night: %s · %s: %s, %s · %s"):format(raid.instance or detail.startZone or "Unknown",
+      counted(raid.pulls, "pull"), counted(raid.bossKills, "kill"), counted(raid.wipes, "wipe"),
+      counted(raid.deaths, "death")),
+  }
+  if raid.costPerBoss then
+    table.insert(lines, "Cost per boss: " .. ns.Money.text(raid.costPerBoss))
+  end
+  for _, encounter in ipairs(raid.encounters) do
+    table.insert(lines, ("%s: %s (%s), %s"):format(encounter.name or "Unknown boss", counted(encounter.pulls, "pull"),
+      counted(encounter.kills, "kill"), ns.Money.text(encounter.cost)))
+  end
+  table.insert(lines, "Between pulls: " .. ns.Money.text(raid.betweenPulls.cost))
+  return lines
+end
+
 local function settingsLine(settings)
   local source = "no price source"
   if settings.priceSource ~= NONE then
@@ -194,8 +220,9 @@ end
 -- A session as plain text, one figure per line: its start zone and
 -- character, its note when it has one, its start and active time, when
 -- it was re-priced if it was, its figures from raw gold to net GPH, its
--- kills and nodes when it has any, its top 5 items with their value and how they were priced, and the price
--- settings now. detail: a session detail as the tracker gives it, of a
+-- kills and nodes when it has any, a raid night's pulls and cost per
+-- boss, its top 5 items with their value and how they were priced, and the
+-- price settings now. detail: a session detail as the tracker gives it, of a
 -- stopped session or of the current one, which reads "in progress".
 -- settings: { priceSource (an id, or "none"), sourceLabel(id), ahCut,
 -- stalePrices, timestamp(seconds), a moment as the player reads it }.
@@ -227,6 +254,11 @@ function SessionText.of(detail, settings)
   local killsLine = SessionText.killsLine(detail)
   if killsLine then
     table.insert(lines, killsLine)
+  end
+  if detail.raid then
+    for _, line in ipairs(raidLines(detail)) do
+      table.insert(lines, line)
+    end
   end
   if #detail.items == 0 then
     table.insert(lines, "Top items: none")

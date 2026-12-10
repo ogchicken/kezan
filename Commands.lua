@@ -15,9 +15,13 @@ local function sessionCommand(name, help, run)
   ns.addCommand(name, help, run)
 end
 
-sessionCommand("start", "start a session", function()
-  local ok, reason = ns.tracker:start(ns.currentZone())
-  ns.print(ok and "Session started." or reason)
+-- A session started in a raid is a raid night (Raid.lua), and so is one
+-- started with /kz start raid.
+sessionCommand("start", "start a session; /kz start raid starts a raid night", function(rest)
+  local instance = ns.raidInstance()
+  local isRaidNight = instance ~= nil or (rest or ""):lower() == "raid"
+  local ok, reason = ns.tracker:start(ns.currentZone(), isRaidNight and "raid" or nil, instance)
+  ns.print(ok and (isRaidNight and "Raid night started." or "Session started.") or reason)
   return ok
 end)
 

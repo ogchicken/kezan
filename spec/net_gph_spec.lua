@@ -87,7 +87,7 @@ end)
 
 -- Consumables used (spec #37): valued like loot, kept per item.
 describe("consumables used", function()
-  it("are valued at their item value and kept per item", function()
+  it("are valued at their buying price and kept per item", function()
     local tracker = newTracker()
     tracker:start()
     tracker:consumed(POTION, 1)
@@ -99,6 +99,7 @@ describe("consumables used", function()
     assert.are.same({ link = ARROW, quantity = 200, itemValue = 1, value = 200, pricing = "vendor" }, consumed[2])
     assert.are.same({
       link = POTION, quantity = 3, itemValue = 200, value = 600, pricing = "ah", source = "auctionator", ageDays = 0,
+      buyingPrice = true,
     }, consumed[1])
   end)
 
@@ -334,7 +335,9 @@ describe("a stopped session's spending", function()
 
     assert.are.same({ merchant = 100 }, stored.spending)
     assert.are.same({
-      [POTION] = { quantity = 2, itemValue = 200, pricing = "ah", source = "auctionator", ageDays = 0 },
+      [POTION] = {
+        quantity = 2, itemValue = 200, pricing = "ah", source = "auctionator", ageDays = 0, buyingPrice = true,
+      },
     }, stored.consumed)
     for key, value in pairs({
       total = 1000, spent = 100, consumedValue = 400, net = 500, netGph = 500, topDropValue = 1000, gphWithoutTop = 0,

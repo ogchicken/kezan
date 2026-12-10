@@ -82,7 +82,7 @@ The sum over a session's drops of quantity times item value.
 (Raw gold + looted item value) divided by the session's active time in hours. Gross: repairs, reagents and other spending are not subtracted; net GPH subtracts them.
 
 **consumables used**:
-Consumables and ammunition (items of the Consumable or Projectile class) used up from the bags while a session runs, such as potions drunk or arrows shot. Valued at their item value, item rules included, kept per item like the session's drops, and frozen at stop. Units bought from a merchant during the session are used first and valued at 0, since their cost is already the session's spending; they are still listed, with how many were bought. Items sold, mailed, traded, posted, banked, handed in, opened or deleted are not used.
+Consumables and ammunition (items of the Consumable or Projectile class) used up from the bags while a session runs, such as potions drunk or arrows shot. Valued at their buying price or, as the player chooses, at their item value (the selling price), item rules included either way, kept per item like the session's drops, and frozen at stop. Units bought from a merchant during the session are used first and valued at 0, since their cost is already the session's spending; they are still listed, with how many were bought. Items sold, mailed, traded, posted, banked, handed in, opened or deleted are not used.
 
 **net gold**:
 A session's raw gold and looted item value, less its spending and the value of its consumables used. A consumable bought and used in the same session counts once, as spending. Can be below zero.
@@ -117,6 +117,18 @@ The zone a session started in, by the client's zone name; inside an instance, th
 **history**:
 Every stopped session, kept with its character and every item, its item values frozen at stop unless the player re-prices it.
 
+**raid night**:
+A session played in a raid: one started inside a raid instance, started with `/kz start raid`, or marked as one by the player. It counts loot, spending and consumables used like any session, and its detail also shows its pulls, the player's deaths, the cost per boss and what the night cost in hours of the character's own farming: the night's costs over the net GPH of the character's sessions that aren't raid nights, over the 30 days up to the night's end. An opt-in setting starts one on entering a raid and pauses it on leaving.
+_Avoid_: raid session, raid run
+
+**pull**:
+One attempt at a boss, from the encounter's start to its end: a kill or a wipe, or unknown when its end wasn't seen. The deaths, spending and consumables used that happen during a pull are its own; the rest of a raid night's are between pulls. A boss's cost adds up its pulls.
+_Avoid_: attempt, fight
+
+**raid week**:
+The days from one weekly reset to the next, as the game gives the reset. The Raids section totals raid nights per raid week, each night in the week it started.
+_Avoid_: lockout (said of the instance's saved state)
+
 **session detail**:
 Everything the history keeps of one stopped session: its figures, when it started and stopped, and every item by value, each with how it was priced. The current session has one too, shaped the same, that the Session section shows as it goes.
 _Avoid_: summary
@@ -144,7 +156,7 @@ How long a gold goal still takes: what is left of it over the recent net GPH of 
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: Session (the current session, live), History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Mobs (the history by mob), Gold (each character's money), Goals (the gold goals) and Ledger (income and spending by money category).
+Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: Session (the current session, live), History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Mobs (the history by mob), Raids (the raid nights by raid week), Gold (each character's money), Goals (the gold goals) and Ledger (income and spending by money category).
 _Avoid_: menu
 
 ### Items and prices
@@ -192,6 +204,10 @@ _Avoid_: sell-through (said of the player's own postings)
 
 **sales per day**:
 How many units of an item sell a day across the region, from TradeSkillMaster's region data, known and unknown as the sale rate is.
+
+**buying price**:
+What a consumable used costs to replace: its AH value with no AH cut taken off, since the buyer pays the whole price. The slow-seller rule doesn't apply, as how fast an item sells doesn't change what buying it costs; item rules come first, and greys, soulbound items, stale prices and items with no AH value are valued as for the item value. Consumables used take it by default; the player can choose their item value instead.
+_Avoid_: replacement cost, market price
 
 **slow seller**:
 A tradable item whose known sale rate is below the threshold the player sets (5% by default), under the opt-in setting "Value slow sellers at vendor value": it takes its vendor value instead of its AH value, when it has a vendor value. An item of unknown sale rate is never one, and an item rule comes first.

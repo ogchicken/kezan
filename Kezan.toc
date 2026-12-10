@@ -23,6 +23,7 @@ Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
 Core\ZoneStats.lua
+Core\Raid.lua
 Core\SessionText.lua
 Core\Tracker.lua
 Core\MoneyContext.lua
@@ -61,11 +62,13 @@ Settings.lua
 MainWindow.lua
 ListView.lua
 SessionDetail.lua
+Raid.lua
 Session.lua
 History.lua
 Values.lua
 Zones.lua
 Mobs.lua
+RaidsSection.lua
 Gold.lua
 Goals.lua
 Ledger.lua
