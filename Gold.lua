@@ -154,10 +154,12 @@ local function showTotals(characters)
   listBlock:SetPoint("TOPLEFT", 0, -#lines * FIGURE_HEIGHT - SECTION_GAP)
 end
 
+-- The list keeps its scroll position, since it is rebuilt at every change
+-- of money while the player may be scrolling it.
 local function rebuild()
   local characters = ns.ledger:characters()
   showTotals(characters)
-  scrollBox:SetDataProvider(CreateDataProvider(characters.characters))
+  scrollBox:SetDataProvider(CreateDataProvider(characters.characters), ScrollBoxConstants.RetainScrollPosition)
   noCharacters:SetShown(#characters.characters == 0)
 end
 
