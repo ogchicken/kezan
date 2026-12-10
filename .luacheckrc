@@ -30,6 +30,7 @@ stds.wow = {
     "CreateFrame",
     "CreateScrollBoxListLinearView",
     "date",
+    "Enum",
     "GameTooltip",
     "GetCursorPosition",
     "GetLootSourceInfo",
@@ -45,6 +46,7 @@ stds.wow = {
     "hooksecurefunc",
     "issecretvalue",
     "ItemLocation",
+    "ItemRefTooltip",
     -- From other addons, not the game: DataBroker.lua checks it exists.
     "LibStub",
     "LOOT_ITEM_SELF",
@@ -60,6 +62,7 @@ stds.wow = {
     "Settings",
     "SILVER_AMOUNT",
     "time",
+    "TooltipDataProcessor",
     "TSM_API", -- TradeSkillMaster's public API, not Blizzard's (ADR 0001)
     "UIParent",
     "UISpecialFrames",

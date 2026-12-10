@@ -24,6 +24,7 @@ Windows.lua
 Lifecycle.lua
 Chat.lua
 ItemFacts.lua
+Tooltip.lua
 AuctionatorPrices.lua
 TsmPrices.lua
 GoldwrightPrices.lua

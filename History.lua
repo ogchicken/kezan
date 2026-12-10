@@ -85,6 +85,7 @@ local PRICING_COLORS = {
   fixed = { r = 0.5, g = 0.8, b = 1 },
   ignored = { r = 0.6, g = 0.6, b = 0.6 },
   unpriced = { r = 0.6, g = 0.6, b = 0.6 },
+  disenchant = { r = 0.8, g = 0.6, b = 1 },
 }
 
 -- The items table's columns, left to right, as LIST_COLUMNS, reading a

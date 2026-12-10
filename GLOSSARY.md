@@ -84,7 +84,7 @@ An item's auction house price from a price source. Missing when the item has not
 The price a merchant pays for one unit of an item. Zero for items that cannot be sold. Not the price a merchant charges for it.
 
 **item value**:
-The per-unit worth Kezan gives an item. Its item rule comes first. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing.
+The per-unit worth Kezan gives an item. Its item rule comes first. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing. Tradable uncommon and rare armor and weapons may take their disenchant value instead, as the player chooses.
 
 **item rule**:
 The player's overrule of how one item, by item ID, is valued: at its vendor value, at a fixed price the player gives, or ignored (worth zero but still listed). It changes item values from the moment it is set; stopped sessions keep theirs.
@@ -98,7 +98,11 @@ _Avoid_: AH fee, deposit
 An AH value last seen more than 3 days ago, or of unknown age. A price source that can't tell ages at all, such as TradeSkillMaster or Goldwright, gives no stale prices. A stale price is used, or, if the player chooses, gives way to the vendor value when the item has one.
 
 **price detail**:
-Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored or unpriced), the price source and age of its AH value, and the item rule applied. Kept with each item of a session and frozen at stop.
+Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored, unpriced or disenchant), the price source and age of its AH value, and the item rule applied. Kept with each item of a session and frozen at stop.
+
+**disenchant value**:
+The expected worth of disenchanting a tradable uncommon or rare piece of armor or a weapon: for each material the classic disenchant table gives at its item level, quality and class, its chance times its average quantity times its own item value. The player chooses whether such gear takes its AH value, its disenchant value or the higher of the two. A disenchant value of zero, when no material has a value, is never used.
+_Avoid_: DE value
 
 **unpriced item**:
 An item with neither an AH value nor a vendor value. It counts at zero and is listed as unpriced, never dropped.

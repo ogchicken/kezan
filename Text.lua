@@ -67,13 +67,15 @@ function ns.ruleText(rule)
   return "Vendor value"
 end
 
-local SHORT_PRICING = { vendor = "Vendor", fixed = "Fixed", ignored = "Ignored", unpriced = "Unpriced" }
+local SHORT_PRICING = {
+  vendor = "Vendor", fixed = "Fixed", ignored = "Ignored", unpriced = "Unpriced", disenchant = "Disenchant",
+}
 
 -- How an item was priced, in short, for a column: "Auctionator, 2 d",
--- "TSM", "Vendor", "Fixed", "Ignored" or "Unpriced". pricing: as the
--- tracker gives it; detail: a table with the price detail's source,
--- ageDays and rule, such as a session detail's item. An item stored
--- before price detail has no source and reads "AH".
+-- "TSM", "Vendor", "Fixed", "Ignored", "Unpriced" or "Disenchant".
+-- pricing: as the tracker gives it; detail: a table with the price
+-- detail's source, ageDays and rule, such as a session detail's item. An
+-- item stored before price detail has no source and reads "AH".
 function ns.pricedText(pricing, detail)
   if SHORT_PRICING[pricing] then
     return SHORT_PRICING[pricing]
@@ -116,6 +118,8 @@ function ns.pricedExplanation(pricing, detail)
     return "Fixed price, by your item rule."
   elseif pricing == "ignored" then
     return "Ignored by your item rule, so it counts as 0."
+  elseif pricing == "disenchant" then
+    return "Disenchant value: the materials it is expected to give, each at its own value."
   elseif detail.rule then
     return "Unpriced: your item rule asks for the vendor value, and the item has none."
   end
