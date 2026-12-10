@@ -75,6 +75,7 @@ Added 10 December 2026 from the research in `research/2026-12-10-goldmaking-feat
 | Per-zone comparison | A Zones section compares the history by start zone: sessions, active time, total, average GPH and best GPH, sortable by each. |
 | Net gold per hour | A session counts its spending: vendor purchases, repairs and flights paid while it runs, and consumables used at their item value; the frame, the history and the session detail show spending, net gold and net GPH, and GPH without the session's most valuable drop. |
 | Item tooltips and disenchant value | Item tooltips show Kezan's item value and how it was found (source, age, rule), behind a setting; unbound uncommon and rare gear can be valued at its expected disenchant value. |
+| Trust and convenience extras | Added 10 December 2026 from the product review of the finished branch (#42). The frame says how its number is priced; a session can be copied as plain text; the History list filters by character; the frame can be locked and both windows reset; an opt-in AFK auto-pause pauses a running session without ever reading `PLAYER_FLAGS_CHANGED`. |
 | LibDataBroker feed and release packaging | When another addon has loaded LibDataBroker, Kezan publishes a feed with the session's GPH and the minimap button's clicks and tooltip (ADR 0005); a tagged release builds the addon zip without development files. |
 
 ### Later (unordered)
