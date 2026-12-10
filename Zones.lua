@@ -56,12 +56,12 @@ local COLUMNS = {
     sortValue = function(row) return row.total end,
   },
   {
-    heading = "Per hour", width = 92, justify = "RIGHT",
+    heading = "GPH", width = 92, justify = "RIGHT",
     text = function(row) return GetMoneyString(row.gph) end,
     sortValue = function(row) return row.gph end,
   },
   {
-    heading = "Best per hour", width = 92, justify = "RIGHT",
+    heading = "Best GPH", width = 92, justify = "RIGHT",
     text = function(row) return GetMoneyString(row.bestGph) end,
     sortValue = function(row) return row.bestGph end,
   },

@@ -257,11 +257,11 @@ ns.on("ADDON_LOADED", function(loadedName)
   addGearValue(category)
   addTooltipValuesShown(category)
   addFrameShown(category)
-  addFrameRows(category, FRAME_SPENDING_VARIABLE, "spending", "Show spending on the frame",
-    "Spent (purchases, repairs, flights and consumables used) and Net per hour, the session's GPH"
-      .. " after what it cost.")
-  addFrameRows(category, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH without the top drop",
-    "Per hour w/o top drop: the session's GPH with its single most valuable item left out,"
+  addFrameRows(category, FRAME_SPENDING_VARIABLE, "costs", "Show costs on the frame",
+    "Costs: the session's spending (vendor purchases, repairs and flights) and the value of its"
+      .. " consumables used, so that Total less Costs is its net gold. Net GPH: net gold per hour.")
+  addFrameRows(category, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH w/o top drop",
+    "GPH w/o top drop: the session's GPH with its single most valuable item left out,"
       .. " so one lucky drop doesn't flatter it.")
   addMinimapButtonShown(category)
   Settings.RegisterAddOnCategory(category)

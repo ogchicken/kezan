@@ -45,9 +45,9 @@ function ns.stopSessionAndShowDetail()
   ns.refreshHistory()
   ns.refreshZones()
   ns.print(("Session stopped after %s of active time."):format(ns.activeTimeText(stopped.activeTime)))
-  print(("  Raw gold %s, looted item value %s, total %s: %s per hour."):format(
+  print(("  Raw gold %s, looted item value %s, total %s: GPH %s, net GPH %s."):format(
     GetMoneyString(stopped.rawGold), GetMoneyString(stopped.lootedItemValue),
-    GetMoneyString(stopped.total), GetMoneyString(stopped.gph)))
+    GetMoneyString(stopped.total), GetMoneyString(stopped.gph), ns.signedMoneyText(stopped.netGph)))
   ns.openSessionDetail(stopped)
   return true
 end

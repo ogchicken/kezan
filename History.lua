@@ -159,9 +159,21 @@ local TABLE_VIEWS = {
 }
 local VIEW_BUTTON_WIDTH = 110
 
+-- A session's costs: its spending and the value of its consumables used,
+-- so that Total less Costs is net gold. Nil for a session stored before
+-- either was counted.
+local function costs(detail)
+  if detail.spent == nil and detail.consumedValue == nil then
+    return nil
+  end
+  return (detail.spent or 0) + (detail.consumedValue or 0)
+end
+
 -- The detail's figure rows in two columns, top to bottom: label and how a
--- session detail's figure reads. A session stored before spending was
--- counted has no spending figures; ns.signedMoneyText shows "—" for them.
+-- session detail's figure reads. The first column says what the session
+-- was and what it earned, the second its rates and costs. A session
+-- stored before spending was counted has no spending figures;
+-- ns.signedMoneyText shows "—" for them.
 local FIGURE_COLUMNS = {
   {
     { label = "Character", text = function(d) return ns.characterText(d.character) end },
@@ -171,15 +183,16 @@ local FIGURE_COLUMNS = {
     { label = "Active time", text = function(d) return ns.activeTimeText(d.activeTime) end },
     { label = "Raw gold", text = function(d) return GetMoneyString(d.rawGold) end },
     { label = "Looted item value", text = function(d) return GetMoneyString(d.lootedItemValue) end },
+    { label = "Total", text = function(d) return GetMoneyString(d.total) end },
   },
   {
-    { label = "Total", text = function(d) return GetMoneyString(d.total) end },
-    { label = "Per hour", text = function(d) return GetMoneyString(d.gph) end },
-    { label = "Without top drop", text = function(d) return GetMoneyString(d.gphWithoutTop) end },
+    { label = "GPH", text = function(d) return GetMoneyString(d.gph) end },
+    { label = "GPH w/o top drop", text = function(d) return GetMoneyString(d.gphWithoutTop) end },
     { label = "Spent", text = function(d) return ns.signedMoneyText(d.spent) end },
     { label = "Consumables used", text = function(d) return ns.signedMoneyText(d.consumedValue) end },
-    { label = "Net", text = function(d) return ns.signedMoneyText(d.net) end },
-    { label = "Net per hour", text = function(d) return ns.signedMoneyText(d.netGph) end },
+    { label = "Costs", text = function(d) return ns.signedMoneyText(costs(d)) end },
+    { label = "Net gold", text = function(d) return ns.signedMoneyText(d.net) end },
+    { label = "Net GPH", text = function(d) return ns.signedMoneyText(d.netGph) end },
   },
 }
 local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])

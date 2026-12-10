@@ -43,33 +43,35 @@ local ROWS = {
   { label = "Raw gold", text = function(f) return GetMoneyString(f.rawGold) end },
   { label = "Looted item value", text = function(f) return GetMoneyString(f.lootedItemValue) end },
   { label = "Total", text = function(f) return GetMoneyString(f.total) end },
-  { label = "Per hour", text = function(f) return GetMoneyString(f.gph) end },
+  { label = "GPH", text = function(f) return GetMoneyString(f.gph) end },
   {
-    label = "Per hour w/o top drop", group = "withoutTop",
+    label = "GPH w/o top drop", group = "withoutTop",
     text = function(f) return GetMoneyString(f.gphWithoutTop) end,
   },
-  -- Spent here is all the session cost: spending and consumables used,
-  -- so that Total less Spent is net gold.
+  -- Costs: spending and consumables used, so that Total less Costs is
+  -- net gold.
   {
-    label = "Spent", group = "spending",
+    label = "Costs", group = "costs",
     text = function(f) return GetMoneyString(f.spent + f.consumedValue) end,
   },
   {
-    label = "Net per hour", group = "spending",
+    label = "Net GPH", group = "costs",
     text = function(f) return ns.signedMoneyText(f.netGph) end,
   },
 }
 
 -- The optional row groups, each with the KezanDB.frame key that hides it.
+-- The costs rows keep the key they had when the row was called Spent.
 local ROW_GROUPS = {
-  spending = "hideSpending",
+  costs = "hideSpending",
   withoutTop = "hideWithoutTop",
 }
 
 -- KezanDB.frame: { shown, point, relativePoint, x, y, and hideSpending
--- and hideWithoutTop, true when those rows are hidden }. An optional
--- table, filled with defaults on first use; no schema change. A table
--- saved before the row toggles has neither key, so every row shows.
+-- (the costs rows) and hideWithoutTop, true when those rows are hidden }.
+-- An optional table, filled with defaults on first use; no schema change.
+-- A table saved before the row toggles has neither key, so every row
+-- shows.
 local function frameLayout()
   return ns.savedTable("frame", DEFAULT_LAYOUT)
 end
@@ -247,8 +249,8 @@ function ns.isFrameShown()
 end
 
 -- Shows or hides a group of the frame's optional rows, for the settings:
--- "spending" (Spent and Net per hour) or "withoutTop" (Per hour w/o top
--- drop). The choice is saved. Call it after ADDON_LOADED.
+-- "costs" (Costs and Net GPH) or "withoutTop" (GPH w/o top drop). The
+-- choice is saved. Call it after ADDON_LOADED.
 function ns.setFrameRowsShown(group, shown)
   frameLayout()[ROW_GROUPS[group]] = not shown or nil
   if frame then
