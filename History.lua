@@ -27,6 +27,11 @@
 --
 -- Copy opens the session detail view's copy box over the detail view.
 --
+-- When any of a session's loot was posted at the auction house, the detail
+-- also shows what it sold for, under the figures, and each item row how
+-- many of it sold: SalesSection.lua adds them (ns.addSalesToDetail, and a
+-- session detail block).
+--
 -- The list is rebuilt whenever the pane is shown (the section selected or
 -- the window opened) and, through ns.refreshHistory, whenever a session
 -- stops or a note changes while the window is open, whichever view is
@@ -180,6 +185,7 @@ local function showList()
 end
 
 local function showDetail(detail)
+  ns.addSalesToDetail(detail)
   shownDetail = detail
   setConfirmingDelete(false)
   sessionDetail:show(detail)

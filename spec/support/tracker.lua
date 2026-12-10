@@ -107,6 +107,29 @@ function support.fakePriceSource(pricesByLink, options)
   return priceSource
 end
 
+-- Sale-rate port: `lookup(itemLink)` returns the item's sale rate, a
+-- fraction from 0 to 1, and its sales per day, each nil when unknown, as
+-- given in `salesByLink`: { saleRate, soldPerDay } per link.
+-- `set(itemLink, saleRate, soldPerDay)` changes an item's sales.
+function support.fakeSaleRates(salesByLink)
+  local sales = {}
+  for link, entry in pairs(salesByLink or {}) do
+    sales[link] = entry
+  end
+  local saleRates = {}
+  function saleRates.lookup(itemLink)
+    local entry = sales[itemLink]
+    if not entry then
+      return nil, nil
+    end
+    return entry.saleRate, entry.soldPerDay
+  end
+  function saleRates.set(itemLink, saleRate, soldPerDay)
+    sales[itemLink] = { saleRate = saleRate, soldPerDay = soldPerDay }
+  end
+  return saleRates
+end
+
 -- A session detail's items (as tracker:stop() and tracker:sessionDetail()
 -- return them) by link, each as { quantity, itemValue, pricing }, for
 -- tests about how loot was counted and valued rather than its order.
@@ -122,10 +145,12 @@ end
 -- 0, no item facts, the enUS loot strings, and Auctionator loaded with no
 -- prices. `priceSource = <port>` is short for
 -- `priceSources = { auctionator = <port> }`; pass `priceSources = {}` for
--- no price addon loaded, and `priceSourceOrder` for an order of preference. Options left out get
--- an empty saved state and the character "Farmer-Realm"; pass one
--- `savedState` to two trackers to see what a later tracker finds. Returns
--- the tracker and the ports it was built with.
+-- no price addon loaded, and `priceSourceOrder` for an order of
+-- preference. `saleRates` is optional: without it no sales are known.
+-- Options left out get an empty saved state and the character
+-- "Farmer-Realm"; pass one `savedState` to two trackers to see what a
+-- later tracker finds. Returns the tracker and the ports it was built
+-- with.
 function support.newTracker(ports)
   ports = ports or {}
   local ns = support.loadCore()
@@ -134,6 +159,7 @@ function support.newTracker(ports)
     itemFacts = ports.itemFacts or support.fakeItemFacts(),
     priceSources = ports.priceSources or { auctionator = ports.priceSource or support.fakePriceSource() },
     priceSourceOrder = ports.priceSourceOrder,
+    saleRates = ports.saleRates,
     lootStrings = ports.lootStrings or support.enUSLootStrings,
     savedState = ports.savedState or {},
     character = ports.character or "Farmer-Realm",

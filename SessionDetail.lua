@@ -101,18 +101,26 @@ local SPENDING_TEXT = {
 -- session: those units count 0, so Qty times Each is more than Value.
 local BOUGHT_NOTE = " |cff999999(%d bought)|r"
 
+-- The note after a looted item some of which sold at the auction house
+-- (SalesSection.lua, ns.addSalesToDetail).
+local SOLD_NOTE = " |cff999999(%d sold)|r"
+
 -- The tables' helpers, shared with the other sections (ListView.lua).
 local cells, headings = ListView.cells, ListView.headings
 local scrollList, emptyText = ListView.scrollList, ListView.emptyText
 
 -- An item cell: the item's link, with how many were bought during the
--- session for a consumable used; a money category's label.
+-- session for a consumable used, or how many sold for a looted item; a
+-- money category's label.
 local function itemCellText(item)
   if not item.link then
     return item.label
   end
   if item.fromPurchase and item.fromPurchase > 0 then
     return item.link .. BOUGHT_NOTE:format(item.fromPurchase)
+  end
+  if item.sold then
+    return item.link .. SOLD_NOTE:format(item.sold)
   end
   return item.link
 end
@@ -262,9 +270,17 @@ local function initItemRow(row, item)
       GameTooltip:SetHyperlink(shown.link)
       GameTooltip:AddLine(" ")
       GameTooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
+      local sales = ns.salesText(shown)
+      if sales then
+        GameTooltip:AddLine(sales, 1, 1, 1, true)
+      end
       if shown.fromPurchase and shown.fromPurchase > 0 then
         GameTooltip:AddLine(("%d of the %d used were bought during the session. Their cost is in Vendor"
           .. " purchases, so they count 0 here."):format(shown.fromPurchase, shown.quantity), 1, 1, 1, true)
+      end
+      if shown.sold then
+        GameTooltip:AddLine(("%d of the %d looted sold at the auction house."):format(shown.sold, shown.quantity),
+          1, 1, 1, true)
       end
       GameTooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
       GameTooltip:Show()

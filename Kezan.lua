@@ -158,6 +158,9 @@ ns.on("ADDON_LOADED", function(loadedName)
     -- loaded when it needs a price, so an addon that loads late counts.
     priceSources = ns.priceSources,
     priceSourceOrder = ns.priceSourceOrder,
+    -- Sale rates from TradeSkillMaster's region data (TsmPrices.lua),
+    -- whatever the price source.
+    saleRates = ns.tsmSaleRates,
     lootStrings = lootStrings,
     savedState = KezanDB,
     character = characterKey(),
