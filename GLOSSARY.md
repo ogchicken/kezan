@@ -21,7 +21,7 @@ Where a change of money came from or went: loot, merchant (vendor sales and purc
 _Avoid_: source (said of price sources)
 
 **net worth**:
-What a character is worth: its gold plus the item value now of everything it holds in its bags, its bank and, where Kezan has them, its mail (from Syndicator) and its open AH listings. Shown per character, totalled per faction and overall; an account bank, where the game has one, counts in the overall total only. Once a day Kezan keeps each character's net worth, for 90 days, to show its change over 7 and 30 days.
+What a character is worth: its gold plus the item value now of everything it holds in its bags, its bank and, where Kezan has them, its mail (from Syndicator) and its AH listings still up (postings awaiting mail are left out: what they became is in the mail). Shown per character, totalled per faction and overall; an account bank, where the game has one, counts in the overall total only. Once a day Kezan keeps each character's net worth, for 90 days, to show its change over 7 and 30 days.
 _Avoid_: wealth, total gold
 
 **inventory snapshot**:
@@ -141,7 +141,7 @@ _Avoid_: delete (said of a stopped session)
 A short text of at most 60 characters the player gives a session, such as what was farmed. Set on the current session or a stopped one; it goes into the history with the session at stop, and the history list shows and searches it.
 
 **re-price**:
-To value a stopped session's items and consumables used again at today's item values: the price source, item rules and AH cut now. Its figures follow; raw gold, spending and quantities never change. The session detail says when it was re-priced.
+To value a stopped session's items and consumables used again at today's item values: the price source, item rules and AH cut now. Its figures follow; raw gold, spending and quantities never change. The session detail says when it was re-priced. The first re-pricing keeps the item values from stop, which estimated versus sold goes on comparing with.
 _Avoid_: refresh (said of the current session's values)
 
 ### Goals
@@ -222,8 +222,14 @@ An item with neither an AH value nor a vendor value. It counts at zero and is li
 ### Selling
 
 **posting**:
-One post of an item at the auction house by the player, kept from the moment the auction house confirms it: its character, item, units, price per unit, deposit and when. A posting is tied to the sessions of its character that looted the item, oldest first, each giving at most what it looted and has not yet posted; the rest is unattributed (ADR 0007).
+One post of an item at the auction house by the player, kept from the moment the auction house confirms it: its character, item, units, price per unit, deposit and when. A posting is tied to the sessions of its character that looted the item, oldest first, each giving at most what it looted and has not yet posted; the rest is unattributed (ADR 0007). Each session's share keeps its own count of units sold, expired and cancelled, added to as each is recorded, the oldest share with units still out first.
 _Avoid_: listing (said of what is still up), auction (said of the auction house's own)
+
+**listing**:
+A posting with units neither sold nor back whose auction can still be up: until its duration has run from when it was posted (48 hours when the duration is unknown), or the end the owned auctions gave, or while they showed it a moment ago. Counted in net worth.
+
+**awaiting mail**:
+A posting with units neither sold nor back whose auction has ended: sold, expired or cancelled, its mail not taken yet. Shown in the Sales section apart from the listings, and left out of net worth.
 
 **sale**:
 Units of a posting sold, counted once, when the player takes the money from the mailbox and it arrives. A sale is matched to a posting by character, item name and price per unit, the oldest posting first, and can settle part of one. Expired and cancelled auctions come back to the posting as units unsold.
@@ -237,4 +243,4 @@ _Avoid_: profit, proceeds
 Of an item's units that left the auction house, the share that sold: units sold over units sold plus units expired. Cancelled units and units still listed are left out.
 
 **estimated versus sold**:
-A stopped session's loot as its item values estimated it, beside what the units posted from it actually sold for: units listed, sold, expired and still listed, the realised value of those sold and their estimate, worked out whenever it is read.
+A session's loot as its item values estimated it, beside what the units posted from it actually sold for: units listed, sold, expired and still listed, the realised value of those sold and their estimate, worked out whenever it is read. The estimate is at the item values from stop, kept when the session is re-priced; for the running session, at its values now.
