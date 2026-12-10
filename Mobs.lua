@@ -258,7 +258,7 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tool
     return
   end
   local guid = data.guid
-  if guid == nil or ns.isSecret(guid) then
+  if ns.isSecret(guid) or guid == nil then
     return
   end
   local kind, npcID = ns.Kills.source(guid)

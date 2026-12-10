@@ -92,7 +92,7 @@ end
 function ns.currentZone()
   for _, read in ipairs({ GetRealZoneText, GetZoneText }) do
     local zone = read()
-    if zone ~= nil and not ns.isSecret(zone) and zone ~= "" then
+    if not ns.isSecret(zone) and zone ~= nil and zone ~= "" then
       return zone
     end
   end

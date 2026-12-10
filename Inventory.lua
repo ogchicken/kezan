@@ -227,7 +227,7 @@ end
 local function itemValue(itemID, link, bound)
   if not link then
     link = select(2, C_Item.GetItemInfo(itemID))
-    if not link or isSecret(link) then
+    if isSecret(link) or not link then
       return nil
     end
   end

@@ -133,7 +133,7 @@ local function isConsumable(itemID)
   local known = isConsumableByItemID[itemID]
   if known == nil then
     local classID = select(6, C_Item.GetItemInfoInstant(itemID))
-    known = classID ~= nil and not isSecret(classID) and CONSUMABLE_CLASSES[classID] or false
+    known = not isSecret(classID) and classID ~= nil and CONSUMABLE_CLASSES[classID] or false
     isConsumableByItemID[itemID] = known
   end
   return known

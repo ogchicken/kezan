@@ -46,7 +46,7 @@ local function scanBags()
       if C_Item.DoesItemExist(location) then
         local guid = C_Item.GetItemGUID(location)
         local itemID = C_Container.GetContainerItemID(bag, slot)
-        if guid and itemID and not isSecret(guid) and not isSecret(itemID) then
+        if not isSecret(guid) and not isSecret(itemID) and guid and itemID then
           itemIDByGUID[guid] = itemID
         end
       end

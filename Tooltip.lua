@@ -36,7 +36,7 @@ local function shownLink(tooltip, data)
   local link
   if type(data) == "table" then
     local guid = data.guid
-    if guid ~= nil and not ns.isSecret(guid) then
+    if not ns.isSecret(guid) and guid ~= nil then
       link = C_Item.GetItemLinkByGUID(guid)
     end
     if link == nil then
