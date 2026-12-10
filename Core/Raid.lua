@@ -9,7 +9,9 @@
 --
 -- A running session records its pulls and deaths whether or not it is a
 -- raid night, so that a session marked as one after the first boss still
--- has that boss. Only a raid night's detail shows them.
+-- has that boss. Only a raid night's detail shows them, and only a raid
+-- night keeps its pulls in the history: an ordinary session, such as a
+-- dungeon farmed, drops them at stop.
 --
 -- The fields a session gains, current and stored alike, none of which a
 -- session from before raid nights has (it is then an ordinary session,
@@ -26,8 +28,9 @@
 --     spending = { [category] = <copper> },
 --     consumed = { [link] = { quantity, fromPurchase } },
 --   } },
--- and on the current session only, autoPaused = true while it is paused
--- because the player left the raid (see Raid.instanceEntered).
+-- and on the current session only, while it is paused because the player
+-- left the raid (see Raid.instanceEntered), autoPaused = true and
+-- autoPausedAt = <s>, when it was paused.
 --
 -- A pull's consumables used are keyed by the link the session's own
 -- consumables used hold the item under (Items.add), and take their item
@@ -52,6 +55,11 @@ local WEEK = 7 * DAY
 -- How far back the farming that prices a raid night goes.
 local FARMING_DAYS = 30
 
+-- How long a raid night paused on leaving the raid waits for the player
+-- to go back in: it resumes within that time, in the same raid week, and
+-- counts spending meanwhile.
+Raid.RESUME_SECONDS = 12 * 60 * 60
+
 -- Whether a session, current or stored, is a raid night.
 function Raid.isRaidNight(session)
   return session.kind == Raid.RAID
@@ -65,7 +73,7 @@ function Raid.mark(session, instance)
 end
 
 -- Makes a raid night an ordinary session again. Its pulls and deaths stay,
--- should it be marked again.
+-- should it be marked again before it stops.
 function Raid.unmark(session)
   session.kind = nil
 end
@@ -184,12 +192,13 @@ local function copyTable(source)
 end
 
 -- Copies a session's raid night fields into `stored`, what the history
--- keeps of it (see StoredSession.new), so that they no longer change.
+-- keeps of it (see StoredSession.new), so that they no longer change. An
+-- ordinary session's pulls are left out: only a raid night shows them.
 function Raid.copy(session, stored)
   stored.kind = session.kind
   stored.instance = session.instance
   stored.deaths = session.deaths
-  stored.pulls = session.pulls and copyTable(session.pulls) or nil
+  stored.pulls = Raid.isRaidNight(session) and session.pulls and copyTable(session.pulls) or nil
 end
 
 local function sum(byKey)
@@ -452,42 +461,86 @@ function Raid.weeks(history, character, nextReset)
   return weeks
 end
 
--- The player entered a new zone or instance (after a loading screen):
--- instanceType as IsInInstance() gives it ("raid" inside a raid; nil
--- when unknown), and the instance's name (nil when unknown). A raid night
--- that doesn't know its instance yet, as one started outside, takes the
--- first raid's name. With auto-start on:
--- - entering a raid with no current session starts a raid night there;
---   a raid night paused on leaving the raid resumes, so that a corpse run
---   or a trip out to repair doesn't split the night;
+-- Whether `session` is a raid night paused on leaving the raid that may
+-- still resume at `now` (see Raid.RESUME_SECONDS). Its spending counts
+-- meanwhile: a repair after the raid is part of the night's cost.
+function Raid.isAwaitingReturn(session, now)
+  return session.state == "paused" and session.autoPaused == true and Raid.isRaidNight(session)
+    and type(session.autoPausedAt) == "number" and now - session.autoPausedAt <= Raid.RESUME_SECONDS
+end
+
+-- Whether a raid night paused on leaving the raid resumes on entering
+-- the raid `name` at `now`: within RESUME_SECONDS of the pause, in the
+-- same raid week (when the reset is known; see Raid.weekStart) and the
+-- same instance (when both are known).
+local function resumesIn(session, name, now, nextReset)
+  if not Raid.isAwaitingReturn(session, now) then
+    return false
+  elseif nextReset and Raid.weekStart(session.autoPausedAt, nextReset) ~= Raid.weekStart(now, nextReset) then
+    return false
+  end
+  return name == nil or session.instance == nil or session.instance == name
+end
+
+-- The player entered a new zone or instance (after a loading screen) at
+-- `now`: instanceType as IsInInstance() gives it ("raid" inside a raid;
+-- nil when unknown), and the instance's name (nil when unknown). Leaving
+-- a raid ends the pull running, if any. A raid night that doesn't know
+-- its instance yet, as one started outside, takes the first raid's name.
+-- With auto-start on:
+-- - entering a raid from outside one, with no current session, starts a
+--   raid night there. A raid night paused on leaving the raid resumes, so
+--   that a corpse run or a trip out to repair doesn't split the night,
+--   if it may (see resumesIn); else it stops, kept in the history, and a
+--   new one starts;
 -- - leaving a raid for anywhere else pauses a running raid night.
--- A session the player paused is never resumed, and one that is not a raid
--- night is never touched. tracker: the tracker, whose start, pause and
--- resume this calls; wasInRaid: whether the player was in a raid before,
--- nil when unknown, as after a reload. Returns what it did: "started",
--- "resumed", "paused", "busy" (entering a raid while another session is
+-- Only a real entry starts or resumes one: a loading screen inside the
+-- raid, or the first after a login or reload, does nothing, so that a
+-- night the player stopped or discarded there doesn't start again before
+-- they leave. A session the player paused is never resumed, and one that
+-- is not a raid night is never touched. tracker: the tracker, whose start,
+-- pause, resume and stop this calls; wasInRaid: whether the player was in
+-- a raid before, nil when unknown, as after a login or reload; nextReset:
+-- the next weekly reset, nil when unknown. Returns what it did:
+-- "started", "resumed", "restarted" (a new night after stopping the old
+-- one), "paused", "busy" (entering a raid while another session is
 -- current, so none started) or nil.
-function Raid.instanceEntered(tracker, instanceType, name, wasInRaid)
+function Raid.instanceEntered(tracker, instanceType, name, wasInRaid, now, nextReset)
   local session = tracker:currentSession()
   local inRaid = instanceType == Raid.RAID_INSTANCE
+  if session and wasInRaid and not inRaid then
+    -- Its end was not seen, so its result stays unknown.
+    Raid.endOpenPull(session, now)
+  end
   if inRaid and session and Raid.isRaidNight(session) and not session.instance then
     session.instance = name
   end
   if not tracker:raidAutoStart() then
     return nil
   end
-  if inRaid and not session then
+  if not inRaid then
+    if wasInRaid and session and session.state == "running" and Raid.isRaidNight(session) then
+      tracker:pause()
+      session.autoPaused = true
+      session.autoPausedAt = now
+      return "paused"
+    end
+    return nil
+  elseif wasInRaid ~= false then
+    return nil
+  elseif not session then
     tracker:start(name, Raid.RAID, name)
     return "started"
-  elseif inRaid and not Raid.isRaidNight(session) then
-    return wasInRaid and nil or "busy"
-  elseif inRaid and session.state == "paused" and session.autoPaused then
-    tracker:resume()
-    return "resumed"
-  elseif not inRaid and wasInRaid and session and session.state == "running" and Raid.isRaidNight(session) then
-    tracker:pause()
-    session.autoPaused = true
-    return "paused"
+  elseif not Raid.isRaidNight(session) then
+    return "busy"
+  elseif session.state == "paused" and session.autoPaused then
+    if resumesIn(session, name, now, nextReset) then
+      tracker:resume()
+      return "resumed"
+    end
+    tracker:stop()
+    tracker:start(name, Raid.RAID, name)
+    return "restarted"
   end
   return nil
 end

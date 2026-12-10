@@ -148,6 +148,23 @@ describe("pulls", function()
     tracker:markRaidNight(true, "Molten Core")
 
     assert.are.equal(1, tracker:currentDetail().raid.bossKills)
+    tracker:stop()
+    assert.are.equal(1, #tracker:history())
+    assert.are.equal(1, tracker:sessionDetail(tracker:history()[1].key).raid.bossKills)
+  end)
+
+  it("are dropped at stop from a session that is not a raid night", function()
+    local savedState = {}
+    local tracker = newTracker({ savedState = savedState })
+    tracker:start("Blackrock Depths")
+    pull(tracker, LUCIFRON)
+    endPull(tracker, LUCIFRON, true)
+    tracker:died()
+
+    tracker:stop()
+
+    assert.is_nil(savedState.history[1].pulls)
+    assert.are.equal(1, savedState.history[1].deaths)
   end)
 
   it("treat what the game kept secret as unknown, and fill it in from the end", function()
@@ -625,6 +642,13 @@ describe("raid weeks", function()
   end)
 end)
 
+-- Enters the raid `name` from outside one, after a loading screen
+-- elsewhere. Returns what auto-start did on entering.
+local function enterRaid(tracker, name)
+  tracker:instanceEntered("none", "Burning Steppes")
+  return tracker:instanceEntered("raid", name or "Molten Core")
+end
+
 -- The opt-in auto-start: "Start a raid night when I enter a raid".
 describe("auto-start", function()
   it("is off until turned on, and then starts a raid night on entering a raid", function()
@@ -634,8 +658,7 @@ describe("auto-start", function()
     assert.is_nil(tracker:currentSession())
 
     tracker:setRaidAutoStart(true)
-    tracker:instanceEntered(nil, nil)
-    assert.are.equal("started", tracker:instanceEntered("raid", "Molten Core"))
+    assert.are.equal("started", enterRaid(tracker))
 
     local detail = tracker:currentDetail()
     assert.are.same({ "running", "raid", "Molten Core", "Molten Core" },
@@ -645,7 +668,7 @@ describe("auto-start", function()
   it("pauses the raid night on leaving the raid, and resumes it on coming back", function()
     local tracker, _, clock = newTracker()
     tracker:setRaidAutoStart(true)
-    tracker:instanceEntered("raid", "Molten Core")
+    enterRaid(tracker)
     clock.set(100)
 
     assert.are.equal("paused", tracker:instanceEntered("none", "Burning Steppes"))
@@ -662,7 +685,7 @@ describe("auto-start", function()
   it("never resumes a raid night the player paused", function()
     local tracker = newTracker()
     tracker:setRaidAutoStart(true)
-    tracker:instanceEntered("raid", "Molten Core")
+    enterRaid(tracker)
     tracker:instanceEntered("none", "Burning Steppes")
     tracker:resume()
     tracker:pause()
@@ -676,7 +699,7 @@ describe("auto-start", function()
     tracker:setRaidAutoStart(true)
     tracker:start("Burning Steppes")
 
-    assert.are.equal("busy", tracker:instanceEntered("raid", "Molten Core"))
+    assert.are.equal("busy", enterRaid(tracker))
     assert.is_nil(tracker:instanceEntered("none", "Burning Steppes"))
     assert.are.same({ "running" }, { tracker:currentSession().state })
     assert.is_nil(tracker:currentDetail().kind)
@@ -689,6 +712,125 @@ describe("auto-start", function()
 
     assert.is_nil(tracker:instanceEntered("none", "Burning Steppes"))
     assert.are.equal("running", tracker:currentSession().state)
+  end)
+
+  it("starts nothing on the first loading screen after a login or reload, even inside a raid", function()
+    local tracker = newTracker()
+    tracker:setRaidAutoStart(true)
+
+    assert.is_nil(tracker:instanceEntered("raid", "Molten Core"))
+    assert.is_nil(tracker:currentSession())
+  end)
+
+  it("doesn't start again in the raid where the player stopped or discarded one, until they leave it", function()
+    local savedState = {}
+    local tracker, _, clock = newTracker({ savedState = savedState })
+    tracker:setRaidAutoStart(true)
+    enterRaid(tracker)
+    clock.set(100)
+    tracker:stop()
+
+    assert.is_nil(tracker:instanceEntered("raid", "Molten Core"))
+    local reloaded = newTracker({ savedState = savedState, clock = clock })
+    assert.is_nil(reloaded:instanceEntered("raid", "Molten Core"))
+    assert.is_nil(reloaded:currentSession())
+    assert.are.equal("started", enterRaid(reloaded))
+    reloaded:discard()
+    assert.is_nil(reloaded:instanceEntered("raid", "Molten Core"))
+    assert.is_nil(reloaded:currentSession())
+  end)
+
+  it("stops a night paused more than 12 hours ago and starts a new one", function()
+    local tracker, _, clock = newTracker()
+    tracker:setRaidAutoStart(true)
+    enterRaid(tracker)
+    clock.set(HOUR)
+    tracker:instanceEntered("none", "Burning Steppes")
+    clock.set(HOUR + 12 * HOUR + 1)
+
+    assert.are.equal("restarted", tracker:instanceEntered("raid", "Molten Core"))
+
+    assert.are.equal(1, #tracker:history())
+    assert.are.equal("raid", tracker:sessionDetail(tracker:history()[1].key).kind)
+    assert.are.equal(HOUR, tracker:history()[1].activeTime)
+    local current = tracker:currentSession()
+    assert.are.same({ "running", "raid", HOUR + 12 * HOUR + 1 }, { current.state, current.kind, current.startedAt })
+  end)
+
+  it("resumes a night paused within 12 hours only in the same raid week", function()
+    local nextReset = 10 * DAY
+    local tracker, _, clock = newTracker({ clock = support.fakeClock(nextReset - 2 * HOUR) })
+    tracker:setRaidAutoStart(true)
+    enterRaid(tracker)
+    clock.set(nextReset - HOUR)
+    tracker:instanceEntered("none", "Burning Steppes", nextReset)
+    clock.set(nextReset + HOUR)
+
+    assert.are.equal("restarted", tracker:instanceEntered("raid", "Molten Core", nextReset + 7 * DAY))
+    assert.are.equal(1, #tracker:history())
+  end)
+
+  it("resumes a night paused within 12 hours only in the same raid", function()
+    local tracker, _, clock = newTracker()
+    tracker:setRaidAutoStart(true)
+    enterRaid(tracker)
+    clock.set(HOUR)
+    tracker:instanceEntered("none", "Burning Steppes")
+    clock.set(2 * HOUR)
+
+    assert.are.equal("restarted", tracker:instanceEntered("raid", "Onyxia's Lair"))
+    assert.are.equal("Onyxia's Lair", tracker:currentDetail().raid.instance)
+    assert.are.equal("Molten Core", tracker:sessionDetail(tracker:history()[1].key).raid.instance)
+  end)
+
+  it("ends the pull running on leaving the raid, its result unknown, auto-start on or off", function()
+    for _, on in ipairs({ true, false }) do
+      local tracker, _, clock = newTracker()
+      tracker:setRaidAutoStart(on)
+      tracker:instanceEntered("none", "Burning Steppes")
+      tracker:start("Molten Core", "raid", "Molten Core")
+      tracker:instanceEntered("raid", "Molten Core")
+      pull(tracker, LUCIFRON)
+      clock.set(60)
+
+      tracker:instanceEntered("none", "Burning Steppes")
+      clock.set(120)
+
+      local pulled = tracker:currentDetail().raid.pullList[1]
+      assert.are.same({ 60, 60 }, { pulled.endedAt, pulled.duration })
+      assert.is_nil(pulled.result)
+      assert.is_nil(pulled.running)
+    end
+  end)
+
+  it("counts spending while the night is paused on leaving the raid, between pulls, for 12 hours", function()
+    local tracker, _, clock = newTracker()
+    tracker:setRaidAutoStart(true)
+    enterRaid(tracker)
+    pull(tracker, LUCIFRON)
+    clock.set(HOUR)
+    tracker:instanceEntered("none", "Burning Steppes")
+
+    tracker:spent("repair", 5000)
+    tracker:bought(POTION, 2)
+    tracker:spent("merchant", 4000)
+    clock.set(HOUR + 12 * HOUR + 1)
+    tracker:spent("repair", 9000)
+
+    local detail = tracker:currentDetail()
+    assert.are.same({ 9000, 9000, 5000 }, { detail.spent, detail.raid.betweenPulls.spent,
+      detail.raid.betweenPulls.repairs })
+    assert.are.equal(0, detail.raid.pullList[1].spent)
+    assert.are.same({ [13446] = 2 }, tracker:currentSession().bought)
+  end)
+
+  it("counts no spending while the player paused the night", function()
+    local tracker = raidNight()
+    tracker:pause()
+
+    tracker:spent("repair", 5000)
+
+    assert.are.equal(0, tracker:currentDetail().spent)
   end)
 
   it("is kept in saved state", function()

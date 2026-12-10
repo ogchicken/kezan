@@ -14,6 +14,9 @@
 -- History section, where its bosses and pulls are listed. Money cells drop
 -- their smaller coins (ns.shortMoneyText).
 --
+-- The current raid night is not in it until it stops: it is in the
+-- Session section, as the empty table says.
+--
 -- The table is rebuilt whenever the pane is shown (the section selected
 -- or the window opened). It reads nothing but the tracker's calls.
 
@@ -94,24 +97,10 @@ local function chosenScope()
   end
 end
 
--- The next weekly reset, in seconds since the epoch, or nil when the game
--- doesn't say.
-local function nextReset()
-  local dateAndTime = C_DateAndTime
-  if not dateAndTime or type(dateAndTime.GetSecondsUntilWeeklyReset) ~= "function" then
-    return nil
-  end
-  local ok, seconds = pcall(dateAndTime.GetSecondsUntilWeeklyReset)
-  if not ok or ns.isSecret(seconds) or type(seconds) ~= "number" then
-    return nil
-  end
-  return time() + seconds
-end
-
 -- The weeks and their nights as one list, each week before its nights.
 local function rows()
   local list = {}
-  for _, week in ipairs(ns.tracker:raidWeeks(chosenScope().character(), nextReset())) do
+  for _, week in ipairs(ns.tracker:raidWeeks(chosenScope().character(), ns.nextWeeklyReset())) do
     table.insert(list, week)
     for _, night in ipairs(week.nightList) do
       table.insert(list, night)
@@ -125,7 +114,10 @@ end
 local function rebuild(retainScroll)
   local list = rows()
   scrollBox:SetDataProvider(CreateDataProvider(list), retainScroll and ScrollBoxConstants.RetainScrollPosition)
-  noNights:SetText(chosenScope().empty)
+  local current = ns.tracker:currentSession()
+  local running = current and ns.Raid.isRaidNight(current)
+  noNights:SetText(running and "No raid nights yet: the current one shows here once stopped, and in the"
+    .. " Session section until then." or chosenScope().empty)
   noNights:SetShown(#list == 0)
   for id, button in pairs(scopeButtons) do
     button:SetSelected(id == scope)

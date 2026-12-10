@@ -475,7 +475,7 @@ function Tracker:resume()
   end
   session.runStartedAt = self.ports.clock.now()
   session.state = RUNNING
-  session.autoPaused = nil
+  session.autoPaused, session.autoPausedAt = nil, nil
   return true
 end
 
@@ -815,12 +815,24 @@ function Tracker:lootWindowClosed()
   self.windowFromOldStock = nil
 end
 
+-- The session spending goes to: the running one, or a raid night paused
+-- on leaving the raid while it may resume (Raid.isAwaitingReturn), so
+-- that the repair after the raid is its cost. Else nil.
+function Tracker:spendingSession()
+  local session = self:currentSession()
+  if session and (session.state == RUNNING or ns.Raid.isAwaitingReturn(session, self.ports.clock.now())) then
+    return session
+  end
+  return nil
+end
+
 -- Spending: `copper` (a positive whole number) paid in a money category
--- while the session runs. Only purchases, repairs and flights count
--- (isSpendingCategory); any other category, and spending with no session
--- running, is ignored. The session keeps the total per category.
+-- while the session runs (see Tracker:spendingSession). Only purchases,
+-- repairs and flights count (isSpendingCategory); any other category, and
+-- spending with no session running, is ignored. The session keeps the
+-- total per category.
 function Tracker:spent(category, copper)
-  local session = self:runningSession()
+  local session = self:spendingSession()
   if not session or not isSpendingCategory[category] then
     return
   end
@@ -840,9 +852,10 @@ end
 -- from a merchant while the session runs. Their cost is already in the
 -- session's merchant spending, so the session keeps how many it bought,
 -- by item ID (session.bought), and values none of them when they are used
--- (see Tracker:consumed). With no session running they are ignored.
+-- (see Tracker:consumed). With no session running they are ignored, as
+-- spending is (see Tracker:spendingSession).
 function Tracker:bought(link, quantity)
-  local session = self:runningSession()
+  local session = self:spendingSession()
   local itemID = ns.ItemLinks.itemID(link)
   if not session or not itemID or not isCount(quantity) then
     return
@@ -1036,13 +1049,15 @@ end
 
 -- A notice that the player entered a zone or instance, after a loading
 -- screen: instanceType as IsInInstance() gives it ("raid" in a raid, nil
--- when unknown) and the instance's name. Starts, pauses or resumes a raid
--- night with auto-start on (see Raid.instanceEntered), and returns what it
--- did.
-function Tracker:instanceEntered(instanceType, name)
+-- when unknown), the instance's name, and nextReset, the next weekly
+-- reset in seconds since the epoch, nil when unknown. Starts, pauses or
+-- resumes a raid night with auto-start on (see Raid.instanceEntered), and
+-- returns what it did. The first notice after a login or reload starts
+-- nothing: whether the player was in a raid before is unknown.
+function Tracker:instanceEntered(instanceType, name, nextReset)
   local wasInRaid = self.inRaid
   self.inRaid = instanceType == ns.Raid.RAID_INSTANCE
-  return ns.Raid.instanceEntered(self, instanceType, name, wasInRaid)
+  return ns.Raid.instanceEntered(self, instanceType, name, wasInRaid, self.ports.clock.now(), nextReset)
 end
 
 -- The farming rate a raid night's cost is put in hours of: `character`'s
