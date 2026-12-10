@@ -27,10 +27,33 @@ describe("a typed price", function()
     assert.are.equal(12005, Money.parse("5c 1g 20s"))
   end)
 
-  it("gives nil for anything else", function()
+  it("gives nil and a reason for anything else", function()
     for _, text in ipairs({ "", "  ", "g", "1x", "1g1g", "-1g", "1.5g", "1g 20", "abc", "1.2.3", "1,5" }) do
-      assert.is_nil(Money.parse(text), text)
+      local copper, reason = Money.parse(text)
+      assert.is_nil(copper, text)
+      assert.is_string(reason, text)
     end
+  end)
+
+  it("reads up to 2^31 - 1 copper, the most the client keeps, and refuses more", function()
+    assert.are.equal(2147483647, Money.parse("214748g 36s 47c"))
+    assert.are.equal(2147483647, Money.parse("2147483647c"))
+    for _, text in ipairs({ "214748g 36s 48c", "214749", "99999999999999999999", "300000g" }) do
+      local copper, reason = Money.parse(text)
+      assert.is_nil(copper, text)
+      assert.matches("at most", reason, nil, true)
+    end
+  end)
+
+  it("refuses a bare number that rounds to 0 copper, but reads 0 typed as 0", function()
+    for _, text in ipairs({ "0.00001", "0.000049", ".00001" }) do
+      local copper, reason = Money.parse(text)
+      assert.is_nil(copper, text)
+      assert.matches("below 1 copper", reason, nil, true)
+    end
+    assert.are.equal(0, Money.parse("0.0"))
+    assert.are.equal(0, Money.parse("0g"))
+    assert.are.equal(0, Money.parse("0c"))
   end)
 end)
 

@@ -10,19 +10,17 @@ local Money = {}
 local COPPER_PER = { g = 10000, s = 100, c = 1 }
 local SECONDS_PER_HOUR = 3600
 
--- A price as typed, in whole copper, or nil when the text is not one. A
--- price is either amounts of gold, silver and copper, each a whole number
--- followed by g, s or c, in any order and each at most once ("1g20s",
--- "1g 20s 5c"); or a bare number of gold, rounded to the nearest copper
--- ("1.5").
-function Money.parse(text)
-  text = text:lower():match("^%s*(.-)%s*$")
-  if text:match("^%d+%.?%d*$") or text:match("^%.%d+$") then
-    return math.floor(tonumber(text) * COPPER_PER.g + 0.5)
-  end
-  if text == "" then
-    return nil
-  end
+-- The most copper a typed price may be: the largest whole number the
+-- client keeps money in (2^31 - 1), about 214,748 gold.
+Money.MAX_COPPER = 2147483647
+
+local NOT_A_PRICE = "Type a price such as 1g20s, 1g 20s 5c or 1.5 (gold)."
+local TOO_MUCH = "A price is at most 214748g 36s 47c."
+local BELOW_COPPER = "A price below 1 copper can't be kept; type 0 for no value."
+
+-- The copper amounts of a price typed as gold, silver and copper ("1g20s",
+-- "1g 20s 5c"), or nil when the text is not one.
+local function coinAmounts(text)
   local copper, seen = 0, {}
   while text ~= "" do
     local amount, unit, rest = text:match("^(%d+)%s*([gsc])%s*(.*)$")
@@ -32,6 +30,33 @@ function Money.parse(text)
     seen[unit] = true
     copper = copper + tonumber(amount) * COPPER_PER[unit]
     text = rest
+  end
+  return copper
+end
+
+-- A price as typed, in whole copper, or nil and a reason the player can
+-- read. A price is either amounts of gold, silver and copper, each a whole
+-- number followed by g, s or c, in any order and each at most once
+-- ("1g20s", "1g 20s 5c"); or a bare number of gold, rounded to the nearest
+-- copper ("1.5"). It is at most Money.MAX_COPPER, and a bare number that
+-- rounds to 0 copper is refused unless it is 0 itself, so that a price
+-- typed as "0.00001" never becomes a fixed 0 by surprise.
+function Money.parse(text)
+  text = text:lower():match("^%s*(.-)%s*$")
+  local copper
+  if text:match("^%d+%.?%d*$") or text:match("^%.%d+$") then
+    local gold = tonumber(text)
+    copper = math.floor(gold * COPPER_PER.g + 0.5)
+    if copper == 0 and gold ~= 0 then
+      return nil, BELOW_COPPER
+    end
+  elseif text ~= "" then
+    copper = coinAmounts(text)
+  end
+  if not copper then
+    return nil, NOT_A_PRICE
+  elseif copper > Money.MAX_COPPER then
+    return nil, TOO_MUCH
   end
   return copper
 end

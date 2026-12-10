@@ -183,6 +183,7 @@ describe("item rules", function()
       { kind = "fixed" },
       { kind = "fixed", copper = -5 },
       { kind = "fixed", copper = 1.5 },
+      { kind = "fixed", copper = 2147483648 },
     }) do
       local ok, reason = tracker:setItemRule(4306, rule)
       assert.is_nil(ok)
@@ -218,8 +219,22 @@ describe("the value command's arguments", function()
     assert.are.same({ 4306, { kind = "ignore" } }, { ItemRules.parseCommand("4306 IGNORE") })
   end)
 
-  it("read auto as removing the rule", function()
+  it("read auto, or remove, as removing the rule", function()
     assert.are.same({ 4306, false }, { ItemRules.parseCommand("4306 auto") })
+    assert.are.same({ 4306, false }, { ItemRules.parseCommand("4306 remove") })
+    assert.are.same({ 4306, false }, { ItemRules.parseCommand("4306 Remove") })
+  end)
+
+  it("refuse a price above 2^31 - 1 copper, or one that rounds to 0, saying why", function()
+    local itemID, reason = ItemRules.parseCommand("4306 300000g")
+    assert.is_nil(itemID)
+    assert.matches("at most", reason, nil, true)
+
+    itemID, reason = ItemRules.parseCommand("4306 0.00001")
+    assert.is_nil(itemID)
+    assert.matches("below 1 copper", reason, nil, true)
+
+    assert.are.same({ 4306, { kind = "fixed", copper = 0 } }, { ItemRules.parseCommand("4306 0") })
   end)
 
   it("read an item link, with spaces in its name, and a price", function()
