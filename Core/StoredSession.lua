@@ -18,6 +18,10 @@
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
 --   note = <text or nil>, repricedAt = <s or nil>,
+--   kills = <n>, killsPerHour = <n>, valuePerKill = <copper or nil>,
+--   nodes = <n>, hiddenLootWindows = <n>,
+--   mobs = { [npcID] = { kills, coin, items = { [itemLink] = <n> } } },
+--   objects = { [objectID] = { count, coin, items } },
 --   kind, instance, deaths, pulls: a raid night's (see Core/Raid.lua),
 -- }
 --
@@ -31,9 +35,12 @@
 -- without it from their items, and gives nil for the rest, which can't be
 -- known: no schema change. Sessions stored before notes and re-pricing
 -- (spec #47) have neither; those read as nil, no note and never
--- re-priced. Sessions stored before raid nights (#49) have no kind,
--- deaths or pulls: ordinary sessions, their deaths unknown; those stored
--- before buying prices have no buyingPrice on their consumables used.
+-- re-priced. Those stored before kills were counted (#48) have no kill
+-- figures, mobs or objects: their detail gives nil for the figures and
+-- no mobs or nodes (see Core/Kills.lua). Sessions stored before raid nights
+-- (#49) have no kind, deaths or pulls: ordinary sessions, their deaths
+-- unknown; those stored before buying prices have no buyingPrice on
+-- their consumables used.
 
 local _, ns = ...
 
@@ -142,6 +149,7 @@ function StoredSession.new(session, figures, character, now)
     consumed = copyItems(session.consumed),
     spending = copySpending(session.spending),
   }
+  ns.Kills.store(stored, session)
   ns.Raid.copy(session, stored)
   for key, value in pairs(figures) do
     if key ~= "state" then
@@ -180,7 +188,9 @@ end
 -- (nil when it wasn't known), start and stop times, figures, `items` and
 -- `consumed`, every item by value (see itemsByValue), `spending` (see
 -- spendingByAmount), its note and when it was re-priced (each nil when
--- it has none), and a raid night's `kind`, `deaths` and `raid` (see
+-- it has none), its kill figures, `mobs`, each mob killed by value,
+-- `objects`, each kind of gathering node by value (see Kills.mobList and
+-- Kills.nodeList), and a raid night's `kind`, `deaths` and `raid` (see
 -- Raid.addToDetail). New tables throughout, so a caller can't change the
 -- history through it.
 function StoredSession.detail(stored)
@@ -208,6 +218,13 @@ function StoredSession.detail(stored)
     spending = spendingByAmount(stored.spending),
     note = stored.note,
     repricedAt = stored.repricedAt,
+    kills = stored.kills,
+    killsPerHour = stored.killsPerHour,
+    valuePerKill = stored.valuePerKill,
+    nodes = stored.nodes,
+    hiddenLootWindows = stored.hiddenLootWindows,
+    mobs = ns.Kills.mobList(stored),
+    objects = ns.Kills.nodeList(stored),
   }
   ns.Raid.addToDetail(detail, stored)
   return detail

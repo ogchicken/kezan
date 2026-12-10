@@ -14,8 +14,11 @@ Core\Money.lua
 Core\ItemRules.lua
 Core\Disenchant.lua
 Core\SaleRate.lua
+Core\Timeline.lua
+Core\ValuableDrop.lua
 Core\Valuation.lua
 Core\Items.lua
+Core\Kills.lua
 Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
@@ -28,6 +31,7 @@ Core\Ledger.lua
 Core\Consumption.lua
 Core\NetWorth.lua
 Core\Sales.lua
+Core\Goals.lua
 Kezan.lua
 Text.lua
 Windows.lua
@@ -43,12 +47,15 @@ AhledgerPrices.lua
 AuxForeverPrices.lua
 AuctionMasterPrices.lua
 OpenedItems.lua
+LootSources.lua
 Spending.lua
 Inventory.lua
 SyndicatorInventory.lua
 Sales.lua
 Commands.lua
 AfkPause.lua
+Experience.lua
+Alerts.lua
 Frame.lua
 MinimapButton.lua
 Settings.lua
@@ -60,8 +67,10 @@ Session.lua
 History.lua
 Values.lua
 Zones.lua
+Mobs.lua
 RaidsSection.lua
 Gold.lua
+Goals.lua
 Ledger.lua
 SalesSection.lua
 DataBroker.lua

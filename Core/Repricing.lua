@@ -8,7 +8,8 @@
 -- tracker gives (the price source, the item rules, the AH cut and the
 -- stale price and gear value policies of today), and works out again
 -- every figure that follows from them. What was counted, not valued,
--- never changes: raw gold, spending, quantities, active time. The session
+-- never changes: raw gold, spending, quantities, active time, kills. The
+-- value per kill follows the items (Core/Kills.lua). The session
 -- keeps when it was re-priced, `repricedAt`, which its detail shows.
 
 local _, ns = ...
@@ -38,6 +39,7 @@ function Repricing.reprice(stored, context, now, consumedContext)
     stored.net = stored.total - stored.spent - stored.consumedValue
     stored.netGph = ns.Money.perHour(stored.net, seconds)
   end
+  ns.Kills.revalue(stored)
   stored.repricedAt = now
 end
 

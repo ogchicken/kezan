@@ -88,7 +88,8 @@ end
 
 -- Takes one unit of the item with this item ID out of `entries`, for an
 -- opened item. An item whose quantity reaches 0 leaves them. Returns true
--- if they held a unit, else false. entries: nil holds nothing.
+-- and the link they held it under if they held a unit, else false.
+-- entries: nil holds nothing.
 function Items.remove(entries, itemID)
   for link, entry in pairs(entries or {}) do
     if ns.ItemLinks.itemID(link) == itemID and entry.quantity > 0 then
@@ -96,7 +97,7 @@ function Items.remove(entries, itemID)
       if entry.quantity == 0 then
         entries[link] = nil
       end
-      return true
+      return true, link
     end
   end
   return false

@@ -54,6 +54,12 @@ describe("the history of stopped sessions", function()
         items = { [LINEN] = { quantity = 5, itemValue = 13, pricing = "vendor" } },
         consumed = {},
         spending = {},
+        kills = 0,
+        killsPerHour = 0,
+        nodes = 0,
+        hiddenLootWindows = 0,
+        mobs = {},
+        objects = {},
       },
       {
         character = "Fizzle-Stormreaver",
@@ -75,6 +81,12 @@ describe("the history of stopped sessions", function()
         items = {},
         consumed = {},
         spending = {},
+        kills = 0,
+        killsPerHour = 0,
+        nodes = 0,
+        hiddenLootWindows = 0,
+        mobs = {},
+        objects = {},
       },
       {
         character = "Grimble-Stormreaver",
@@ -96,6 +108,12 @@ describe("the history of stopped sessions", function()
         items = {},
         consumed = {},
         spending = {},
+        kills = 0,
+        killsPerHour = 0,
+        nodes = 0,
+        hiddenLootWindows = 0,
+        mobs = {},
+        objects = {},
       },
     }, savedState.history)
   end)

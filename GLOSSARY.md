@@ -55,9 +55,22 @@ _Avoid_: income, earnings
 One item stack received as loot in one go, such as one Black Lotus or three Peacebloom.
 _Avoid_: arrival, pickup
 
+**valuable drop**:
+A drop looted while a session runs whose value, its quantity times its item value, is at least the threshold the player sets (10 gold by default). Kezan plays a sound and shows a message naming it, unless the player turned the alert off.
+
 **opened item**:
 An item that turns into loot when used: a clam, a lockbox, or an item being disenchanted. Its contents take its place in the session.
 _Avoid_: container (when disenchanting is meant too)
+
+**kill**:
+A mob whose corpse the player loots while a session runs, counted once per corpse however often it is opened again, skinned or looted. Kezan reads no combat log, so a mob whose corpse holds nothing, or that someone else loots, is no kill; nor is a Pick Pocket, nor a corpse the player only skins. Inside instances the game can hide which mob a corpse was: its loot counts, no kill does, and the session says how many loot windows that was.
+_Avoid_: death (a mob can die without being a kill)
+
+**node**:
+A gathering node the player loots while a session runs, such as a herb, a vein or a chest, counted once per node however often it is opened. A node is never a kill, and fishing is neither.
+
+**value per kill**:
+What a session's kills were worth each: the item value of the loot and the coin that came from the corpses killed, their skinning included, divided by the kills. Loot that came from no kill, such as a Pick Pocket's or a node's, is not in it. Unknown with no kills.
 
 **raw gold**:
 Coin received as loot during a session: coin the player loots, and the player's share of coin split in a group.
@@ -87,6 +100,13 @@ A session's single most valuable item: of its drops added up per item, the one w
 
 **GPH without top drop (GPH w/o top drop)**:
 GPH with the session's top drop left out, so that one lucky drop doesn't flatter it.
+
+**recent rate**:
+GPH over the last 10 minutes of a session's active time: the raw gold and looted item value received in that window, divided by the active time in it. Paused time doesn't count. The GPH frame shows it as "Last 10 min"; the history doesn't keep it.
+_Avoid_: current GPH
+
+**XP per hour**:
+The experience the player gains while a session runs, divided by its active time in hours, and the time to the next level at that rate. Shown only below the level cap; the history doesn't keep it.
 
 **best GPH**:
 Of a start zone's sessions, the highest GPH any one of them reached.
@@ -124,10 +144,19 @@ A short text of at most 60 characters the player gives a session, such as what w
 To value a stopped session's items and consumables used again at today's item values: the price source, item rules and AH cut now. Its figures follow; raw gold, spending and quantities never change. The session detail says when it was re-priced.
 _Avoid_: refresh (said of the current session's values)
 
+### Goals
+
+**gold goal**:
+A sum of gold the player saves toward, such as 1,000 g for epic riding, for one character or for all characters. Its progress is that character's gold as last seen, or every character's together. Once its progress first reaches the sum it is reached, and stays reached until the player removes it, even after the gold is spent. The frame can show one, the pinned goal.
+_Avoid_: savings goal, target (said of the sum alone)
+
+**ETA**:
+How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH while one runs, else the net gold of the sessions stopped in the last 30 days over their active time. There is none when that rate is zero or below, or when there are no such sessions.
+
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: Session (the current session, live), History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Raids (the raid nights by raid week), Gold (each character's money) and Ledger (income and spending by money category).
+Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: Session (the current session, live), History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Mobs (the history by mob), Raids (the raid nights by raid week), Gold (each character's money), Goals (the gold goals) and Ledger (income and spending by money category).
 _Avoid_: menu
 
 ### Items and prices
