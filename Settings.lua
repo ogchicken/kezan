@@ -1,11 +1,13 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
--- AddOns). It chooses the price source, TradeSkillMaster's price string,
--- the AH cut, what stale prices do and how uncommon and rare gear is
--- valued, and shows or hides values in item tooltips, the frame, its
--- optional rows and the minimap button. All are proxy settings: the
--- tracker, TsmPrices.lua, Tooltip.lua, Frame.lua and
--- MinimapButton.lua keep the values, so the panel never holds a copy that
--- could disagree with /kz tsm, show and hide.
+-- AddOns), in three sections under headers:
+-- - Item values: the price source, TradeSkillMaster's price string, the
+--   AH cut, what stale prices do and how uncommon and rare gear is valued;
+-- - GPH frame: whether the frame is shown, and under it its optional rows,
+--   greyed while the frame is hidden;
+-- - Display: values in item tooltips and the minimap button.
+-- All are proxy settings: the tracker, TsmPrices.lua, Tooltip.lua,
+-- Frame.lua and MinimapButton.lua keep the values, so the panel never
+-- holds a copy that could disagree with /kz tsm, show and hide.
 
 local addonName, ns = ...
 
@@ -25,19 +27,27 @@ local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 -- With none loaded, the one option is None, labelled with the tracker's
 -- reason, which the tooltip repeats. A source whose terms ask for credit
 -- shows it in the tooltip. Returns the dropdown's initializer.
+--
+-- Choosing the default, as the panel's Defaults button does, clears the
+-- saved choice rather than keeping the default as one: with no choice,
+-- the tracker takes the first loaded source each time it asks, so a price
+-- addon installed later is picked up.
 local function addPriceSource(category)
   local function getValue()
     return (ns.tracker:priceSource())
-  end
-
-  local function setValue(name)
-    ns.tracker:setPriceSource(name)
   end
 
   -- The default is what the tracker picks with no choice made: the first
   -- loaded source in order of preference.
   local loaded = ns.tracker:loadedPriceSources()
   local default = loaded[1] or "none"
+
+  local function setValue(name)
+    if name == default then
+      name = nil
+    end
+    ns.tracker:setPriceSource(name)
+  end
   local setting = Settings.RegisterProxySetting(category, PRICE_SOURCE_VARIABLE,
     Settings.VarType.String, "Price source", default, getValue, setValue)
 
@@ -171,7 +181,7 @@ local function addGearValue(category)
   addTrackerDropdown(category, {
     variable = GEAR_VALUE_VARIABLE,
     varType = Settings.VarType.String,
-    name = "Uncommon and rare gear",
+    name = "Value uncommon and rare gear at",
     default = "ah",
     get = function()
       return ns.tracker:gearValue()
@@ -199,20 +209,23 @@ end
 
 -- The frame checkbox. /kz show and /kz hide also go through
 -- ns.setFrameShown; the hook tells the checkbox to read the value again.
+-- Returns the checkbox's initializer, the parent of the row checkboxes.
 local function addFrameShown(category)
   local setting = Settings.RegisterProxySetting(category, FRAME_SHOWN_VARIABLE,
     Settings.VarType.Boolean, "Show the frame", Settings.Default.True,
     ns.isFrameShown, ns.setFrameShown)
-  Settings.CreateCheckbox(category, setting,
+  local initializer = Settings.CreateCheckbox(category, setting,
     "The small frame with the session's figures and its buttons. /kz show and /kz hide do the same.")
   hooksecurefunc(ns, "setFrameShown", function()
     setting:NotifyUpdate()
   end)
+  return initializer
 end
 
 -- A checkbox for a group of the frame's optional rows, kept by Frame.lua
--- (ns.setFrameRowsShown).
-local function addFrameRows(category, variable, group, name, tooltip)
+-- (ns.setFrameRowsShown), under the frame checkbox and greyed while the
+-- frame is hidden.
+local function addFrameRows(category, frameShownInitializer, variable, group, name, tooltip)
   local setting = Settings.RegisterProxySetting(category, variable,
     Settings.VarType.Boolean, name, Settings.Default.True,
     function()
@@ -221,14 +234,15 @@ local function addFrameRows(category, variable, group, name, tooltip)
     function(shown)
       ns.setFrameRowsShown(group, shown)
     end)
-  Settings.CreateCheckbox(category, setting, tooltip)
+  local initializer = Settings.CreateCheckbox(category, setting, tooltip)
+  initializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
 end
 
 -- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,
 -- kept by MinimapButton.lua; showing the button again never moves it.
 local function addMinimapButtonShown(category)
   local setting = Settings.RegisterProxySetting(category, MINIMAP_BUTTON_SHOWN_VARIABLE,
-    Settings.VarType.Boolean, "Show minimap button", Settings.Default.True,
+    Settings.VarType.Boolean, "Show the minimap button", Settings.Default.True,
     ns.isMinimapButtonShown, ns.setMinimapButtonShown)
   Settings.CreateCheckbox(category, setting,
     "The Kezan button on the minimap's edge. Kezan stays in the addon compartment either way.")
@@ -237,8 +251,14 @@ end
 local category -- registered at ADDON_LOADED
 
 -- Opens Kezan's category in the game's Settings, for the main window's
--- Settings button. Call it after ADDON_LOADED.
+-- Settings button and the minimap button. Opening the Settings panel is
+-- restricted in combat (C_SettingsUtil.OpenSettingsPanel), so in combat
+-- it says so instead. Call it after ADDON_LOADED.
 function ns.openSettings()
+  if InCombatLockdown() then
+    ns.print("Settings can't be opened in combat. Try again once it ends.")
+    return
+  end
   Settings.OpenToCategory(category:GetID())
 end
 
@@ -249,20 +269,27 @@ ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
     return
   end
-  category = Settings.RegisterVerticalLayoutCategory("Kezan")
+  local layout
+  category, layout = Settings.RegisterVerticalLayoutCategory("Kezan")
+
+  layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Item values"))
   local priceSourceInitializer = addPriceSource(category)
   addTsmPriceString(category, priceSourceInitializer)
   addAhCut(category)
   addStalePrices(category)
   addGearValue(category)
-  addTooltipValuesShown(category)
-  addFrameShown(category)
-  addFrameRows(category, FRAME_SPENDING_VARIABLE, "spending", "Show spending on the frame",
-    "Spent (purchases, repairs, flights and consumables used) and Net per hour, the session's GPH"
-      .. " after what it cost.")
-  addFrameRows(category, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH without the top drop",
-    "Per hour w/o top drop: the session's GPH with its single most valuable item left out,"
+
+  layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("GPH frame"))
+  local frameShownInitializer = addFrameShown(category)
+  addFrameRows(category, frameShownInitializer, FRAME_SPENDING_VARIABLE, "costs", "Show costs on the frame",
+    "Costs: the session's spending (vendor purchases, repairs and flights) and the value of its"
+      .. " consumables used, so that Total less Costs is its net gold. Net GPH: net gold per hour.")
+  addFrameRows(category, frameShownInitializer, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH w/o top drop",
+    "GPH w/o top drop: the session's GPH with its single most valuable item left out,"
       .. " so one lucky drop doesn't flatter it.")
+
+  layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Display"))
+  addTooltipValuesShown(category)
   addMinimapButtonShown(category)
   Settings.RegisterAddOnCategory(category)
 end)

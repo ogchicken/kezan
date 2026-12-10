@@ -1,30 +1,30 @@
 # Kezan
 
-An open-source gold-making addon for World of Warcraft: Forever. The first module tracks a farming session: raw gold looted, the auction value of looted items, and gold per hour. Item values come from a price addon when one is installed (Auctionator, TradeSkillMaster, Goldwright, AHledger or auxForever), with the vendor price as the fallback. More gold-making tools follow once the tracker works.
+An open-source gold-making addon for World of Warcraft: Forever. It tracks a farming session: the raw gold you loot, the value of the items you loot, what the session costs you, and gold per hour before and after those costs. It also keeps a ledger of every character's gold, where it came from and where it went. Item values follow your own item rules first, then a price addon when one is installed (Auctionator, TradeSkillMaster, Goldwright, AHledger or auxForever), with the vendor value as the fallback.
 
 Kezan is named after the goblin homeland, seat of the trade cartels.
 
 ## Status
 
-Milestones 1 and 2 are on `main`: a session tracker with the GPH frame, item values from Auctionator or the vendor price, and a main window with the session history, opened from a minimap button or the addon compartment. Milestone 3 is being built on the `milestone-3` branch, with its in-game checks pending: more price sources, item value rules and price detail, the gold ledger and the Gold section, the Zones section, net gold per hour, item tooltips and disenchant value, and a LibDataBroker feed. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) what comes next. The research behind the name and the target platform is in [research/](research/).
+Milestones 1 and 2 are on `main`: a session tracker with the GPH frame, and a main window with the session history, opened from a minimap button or the addon compartment. Their in-game checks are pending, in verification pass #28. Milestone 3 is complete on the `milestone-3` branch and awaits its own in-game verification pass, #40, before it merges into `main`: more price sources, item rules and price detail, the gold ledger with the Gold and Ledger sections, the Zones section, net GPH, item tooltips and disenchant value, and a LibDataBroker feed. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) what comes next. The research behind the name, the target platform and milestone 3 is in [research/](research/).
 
 ## For players
 
-Kezan tells you how much gold a farming session earns per hour: the coin you loot plus what the items you loot are worth.
+Kezan tells you how much gold a farming session earns per hour: the coin you loot plus what the items you loot are worth, and what is left after what the session costs you.
 
-**A session.** Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't. `/kz stop` ends it and opens its detail. A session survives a reload or a logout and comes back paused.
+**A session.** Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't. Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs. `/kz stop` ends it, prints its figures and opens its detail. A session survives a reload or a logout and comes back paused.
 
-**The frame** is the small movable window with the running session's active time, raw gold, looted item value, total and gold per hour, and its Start, Pause, Resume and Stop buttons. It also shows gold per hour without the session's most valuable drop, what the session has spent (vendor purchases, repairs, flights and consumables used) and its net gold per hour; the settings hide these rows.
+**The frame** is the small movable window with the running session's active time, raw gold, looted item value, total and GPH, and its Start, Pause, Resume and Stop buttons. It also shows GPH w/o top drop (GPH without the session's most valuable item), Costs (spending plus consumables used, so that Total less Costs is net gold) and Net GPH; the settings hide these rows.
 
 **The main window** opens from the minimap button, the addon compartment or `/kz open`. Its sections:
 
-- **History**: every character's stopped sessions, newest first. Click one for its detail: every item by value and where the value came from, or what the session spent, by category and consumable, with Delete.
-- **Values**: the item value rules you've given, such as "always the vendor value", a fixed price or "ignore".
-- **Zones**: the history by start zone, with average and best gold per hour.
-- **Gold**: each character's gold, and the total per faction.
-- **Ledger**: income and spending by category, such as loot, vendor sales, AH sales and repairs, for today, 7 days, 30 days or all time.
+- **History**: every character's stopped sessions, newest first, with total, GPH and net GPH; hover a row for its start zone and time in full. Click one for its detail: its figures, from raw gold to net GPH, and either every item by value, with how it was priced (the price source and age of its AH value, or the item rule), or what the session spent, by category and consumable used. Right-click an item to give it an item rule. Delete removes the session after asking.
+- **Values**: your item rules, each valuing one item at its vendor value, at a fixed price, or not at all. Add a rule by shift-clicking an item into the item box, and remove one with Remove rule. A rule changes values from now on; stopped sessions keep theirs.
+- **Zones**: the history by start zone, for this character or all characters: sessions, active time, total, GPH and best GPH. Click a heading to sort by it.
+- **Gold**: each character's gold, with the total per faction and overall.
+- **Ledger**: income, spending and net by money category, such as loot, vendor, auction house and repairs, for today, the last 7 days, the last 30 days or all time, for this character, this faction or all characters.
 
-Right-click the minimap button, or press Settings in the main window, to open the settings. With a broker display such as a datatext panel, Kezan also shows its gold per hour there.
+Right-click the minimap button, or press Settings in the main window, to open the settings. With a broker display such as a datatext panel, Kezan also shows its GPH there.
 
 **Commands.** `/kz` alone lists them; `/kezan` works too.
 
@@ -34,18 +34,20 @@ Right-click the minimap button, or press Settings in the main window, to open th
 | `/kz last` | Show your latest session's detail again. |
 | `/kz show`, `hide` | Show or hide the frame. |
 | `/kz open` | Open or close the main window. |
-| `/kz value <item> vendor\|ignore\|auto\|<price>` | Give an item a value rule; `auto` removes it, and `/kz value` alone lists the rules. |
+| `/kz value <item> vendor\|ignore\|<price>\|remove` | Give an item an item rule, or remove it (`auto` also removes it); `/kz value` alone lists the rules. |
 | `/kz tsm <price string>` | Set the TradeSkillMaster price string; `/kz tsm` alone prints it. |
 
-**Prices.** A tradable item takes its auction house value from the price source you choose: Auctionator, TradeSkillMaster, Goldwright, AHledger or auxForever, whichever is installed. With none, or when the source has no price, it takes its vendor value. Poor-quality and soulbound items always take their vendor value.
+**Item values.** An item's item rule comes first. Without one, a poor-quality or soulbound item takes its vendor value. Any other item takes its auction house value from the price source you choose, net of the auction house cut, or its vendor value when the source has no price for it or no price addon is installed. Tradable uncommon and rare armor and weapons can take their disenchant value instead, as you choose.
 
-**Settings** (Options > AddOns > Kezan): the price source, and TradeSkillMaster's price string; the auction house cut taken off AH values; whether stale prices fall back to the vendor value; how uncommon and rare gear is valued (AH value, disenchant value or the higher); whether item tooltips show Kezan's value; and whether the frame, its spending rows and the minimap button are shown.
+**Settings** (Options > AddOns > Kezan), in three sections:
+
+- **Item values**: the price source, and TradeSkillMaster's price string when TSM is the source; the auction house cut taken off AH values; whether stale prices give way to the vendor value; and what uncommon and rare gear is valued at (AH value, disenchant value or the higher).
+- **GPH frame**: whether the frame is shown, and its Costs and Net GPH rows and its GPH w/o top drop row.
+- **Display**: whether item tooltips show Kezan's value, and whether the minimap button is shown.
 
 ## Start here
 
-1. Link this checkout into the game's AddOns folder (below) and confirm the addon loads in the Forever client: `/kezan` prints the version. This settles the Interface number (16001) on the live client.
-2. In game, confirm that `CHAT_MSG_LOOT`, `CHAT_MSG_MONEY` and `GetMoney()` return readable values for addons on Forever (plan section 3). The whole tracker depends on them.
-3. Work through milestone 1 in plan section 5.
+Set up the addon for development (below); `/kezan` in game prints the version. The work waiting is in game: verification pass #28 runs the deferred checks of milestones 1 and 2, and pass #40 those of milestone 3, on the `milestone-3` branch. Plan section 6 lists the open questions that need the live client.
 
 ## Install for development
 
@@ -109,7 +111,7 @@ The compiler is needed only while installing rocks. hererocks can install LuaRoc
 
 - [Project plan](docs/PROJECT_PLAN.md): platform facts, scope, price sources, milestones and open questions.
 - [Glossary](GLOSSARY.md): the gold-making and WoW terms used in the plan and the code.
-- [Architectural decisions](docs/adr/): price addons are optional and called only through their public APIs; the Forever client comes first; session logic is plain Lua tested with busted; a session counts loot when it arrives; the minimap button is hand-rolled and LibDataBroker is never embedded; and the decisions milestone 3 adds.
+- [Architectural decisions](docs/adr/): price addons are optional and called only through their public APIs (0001); the Forever client comes first (0002); session logic is plain Lua tested with busted (0003); a session counts loot when it arrives (0004); the minimap button is hand-rolled and LibDataBroker is never embedded (0005); money changes are put in a category by what was open (0006).
 - [Changelog](CHANGELOG.md): what each milestone brought.
 - [Coding standards](CODING_STANDARDS.md): the checks a reviewer makes.
 - [Agent instructions](AGENTS.md): repository instructions for coding agents. [CLAUDE.md](CLAUDE.md) imports them. The issue-tracker, triage-label, domain and pull-request conventions are in [docs/agents/](docs/agents/).
@@ -119,11 +121,23 @@ The compiler is needed only while installing rocks. hererocks can install LuaRoc
 ```text
 Kezan.toc                addon manifest (Interface 16001); loads Core/ first
 Core/                    session core: plain Lua 5.1, no WoW globals
+  Tracker.lua            the session tracker: sessions, history, item rules, settings
+  LootLines.lua, ItemLinks.lua, Money.lua
+                         loot lines, item links, typed prices and money per hour
+  Items.lua, Valuation.lua, ItemRules.lua, Disenchant.lua
+                         a session's items and how each is valued
+  StoredSession.lua      stopped sessions: history rows and session detail
+  ZoneStats.lua          the history by start zone
+  Consumption.lua        consumables used
+  Ledger.lua, MoneyContext.lua
+                         the gold ledger, and the money category of a change
 Kezan.lua                in-game layer: entry point; event, command and price-source registries
 Text.lua, Windows.lua    in-game layer: shared text helpers and window style
 Lifecycle.lua            in-game layer: login, reload and logout
 Chat.lua                 in-game layer: chat-event adapters
+Money.lua                in-game layer: changes of money, for the ledger and the session
 ItemFacts.lua            in-game layer: item facts from the game
+Tooltip.lua              in-game layer: Kezan's value on item tooltips
 OpenedItems.lua          in-game layer: which item a loot window was opened from
 Spending.lua             in-game layer: a session's spending and consumables used
 *Prices.lua              in-game layer: price-source adapters, one per price addon
@@ -131,8 +145,13 @@ Commands.lua             in-game layer: the /kz session commands
 Frame.lua                in-game layer: the GPH frame
 MinimapButton.lua        in-game layer: minimap button and addon compartment entry
 Settings.lua             in-game layer: the Settings panel
-MainWindow.lua           in-game layer: the main window and its sections
+MainWindow.lua           in-game layer: the main window and its sidebar
+ListView.lua             in-game layer: the tables the main window's sections share
 History.lua              in-game layer: the History section and session detail
+Values.lua               in-game layer: the Values section and /kz value
+Zones.lua                in-game layer: the Zones section
+Gold.lua                 in-game layer: the Gold section
+Ledger.lua               in-game layer: the Ledger section
 DataBroker.lua           in-game layer: the LibDataBroker feed
 spec/                    busted tests of the session core, and their fakes
 .luacheckrc              lint rules, including the session core's

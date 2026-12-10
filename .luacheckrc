@@ -31,6 +31,7 @@ stds.wow = {
     "CreateDataProvider",
     "CreateFrame",
     "CreateScrollBoxListLinearView",
+    "CreateSettingsListSectionHeaderInitializer",
     "date",
     "DeleteCursorItem",
     "Enum",
@@ -52,6 +53,7 @@ stds.wow = {
     "GOLD_AMOUNT",
     "GoldwrightAPI", -- Goldwright's public API, not Blizzard's (ADR 0001)
     "hooksecurefunc",
+    "InCombatLockdown",
     "InRepairMode",
     "issecretvalue",
     "ItemLocation",

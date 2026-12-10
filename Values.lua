@@ -5,7 +5,8 @@
 -- The section has, top to bottom: a line saying what rules change, an
 -- "Add a rule" row (an item box, a rule dropdown, a price box for fixed
 -- prices and an Add button), and every item rule in a ScrollBox list, one
--- row each with the item, the rule and a Remove button.
+-- row each with the item, the rule and a Remove rule button, as the
+-- session detail's right-click menu words it.
 --
 -- The item box takes an item ID typed in, or a link shift-clicked into it
 -- while it has focus: the client puts shift-clicked links through
@@ -27,17 +28,19 @@ local _, ns = ...
 
 local ListView = ns.ListView
 local HEADING_HEIGHT = ListView.HEADING_HEIGHT
--- Taller than ListView's rows, to fit the Remove button.
+-- Taller than ListView's rows, to fit the Remove rule button.
 local ROW_HEIGHT = 20
 local INPUT_HEIGHT = 20
 local BUTTON_HEIGHT = 22
 local SECTION_GAP = 8
-local INTRO_HEIGHT = 28
+-- Room for three lines of the intro, which wraps to two or three as the
+-- font allows; the "Add a rule" row starts below it.
+local INTRO_HEIGHT = 40
 local ITEM_BOX_WIDTH = 200
 local KIND_WIDTH = 130
 local PRICE_BOX_WIDTH = 80
 local ADD_WIDTH = 60
-local REMOVE_WIDTH = 70
+local REMOVE_WIDTH = 90
 -- InputBoxTemplate draws its border 5 pixels outside the box, so a box
 -- sits this far in from what it lines up with.
 local INPUT_INSET = 6
@@ -63,7 +66,7 @@ end
 
 -- The rules list's columns, left to right, as ListView.lua's: heading,
 -- width, justification and how a rule's cell reads. Each row also has a
--- Remove button at its right end.
+-- Remove rule button at its right end.
 local COLUMNS = {
   { heading = "Item", width = 280, justify = "LEFT", text = function(rule) return itemText(rule.itemID) end },
   { heading = "Rule", width = 160, justify = "LEFT", text = function(rule) return ns.ruleText(rule) end },
@@ -180,7 +183,7 @@ local function initRow(row, rule)
     row.remove = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
     row.remove:SetSize(REMOVE_WIDTH, ROW_HEIGHT)
     row.remove:SetPoint("RIGHT")
-    row.remove:SetText("Remove")
+    row.remove:SetText("Remove rule")
     row.remove:SetScript("OnClick", function(self)
       ns.setItemRule(self:GetParent().itemID, nil)
     end)
@@ -244,8 +247,10 @@ end
 ns.on("GET_ITEM_INFO_RECEIVED", ns.refreshValues)
 
 -- /kz value alone lists the item rules; with an item and a rule word it
--- sets or removes one (see ItemRules.parseCommand).
-ns.addCommand("value", "list item rules; /kz value <item link or ID> vendor, ignore, auto or a price sets one",
+-- sets or removes one (see ItemRules.parseCommand): remove, or its alias
+-- auto, removes it.
+ns.addCommand("value", "list item rules; /kz value <item link or ID> vendor, ignore or a price sets one,"
+  .. " remove removes it",
   function(rest)
     if rest == "" then
       local rules = ns.tracker:itemRules()

@@ -5,10 +5,11 @@
 -- Clicking a column heading sorts the rows by that column, and clicking it
 -- again reverses the order; an arrow beside the heading shows which column
 -- and which way. Numbers sort highest first, the zone A to Z, and the rows
--- start by average GPH, the order the tracker gives them in. A button above
--- the table, "Showing <scope>", switches between every character's sessions
--- and this character's alone. Neither choice is saved: the section opens on every
--- character, by GPH, after a reload.
+-- start by average GPH, the order the tracker gives them in. A row of
+-- choice buttons above the table, This character and All characters, as
+-- the Ledger's, picks whose sessions it counts. Neither choice is saved:
+-- the section opens on all characters, by GPH, after a reload. Money cells
+-- drop their smaller coins (ns.shortMoneyText).
 --
 -- Hovering a row shows when the zone was last played.
 --
@@ -22,8 +23,9 @@
 local _, ns = ...
 
 local HEADING_HEIGHT = ns.ListView.HEADING_HEIGHT
-local BUTTON_WIDTH = 120
+local SCOPE_BUTTON_WIDTH = 120
 local BUTTON_HEIGHT = 22
+local BUTTON_GAP = 4
 local SECTION_GAP = 8
 local ARROW_GAP = 2
 
@@ -36,7 +38,7 @@ local SORT_ARROW = "auctionhouse-ui-sortarrow"
 -- lowest first on its first click; the others sort highest first.
 local COLUMNS = {
   {
-    heading = "Zone", width = 130, justify = "LEFT", ascendingFirst = true,
+    heading = "Zone", width = 160, justify = "LEFT", ascendingFirst = true,
     text = function(row) return ns.startZoneText(row.zone) end,
     sortValue = function(row) return ns.startZoneText(row.zone) end,
   },
@@ -51,37 +53,54 @@ local COLUMNS = {
     sortValue = function(row) return row.activeTime end,
   },
   {
-    heading = "Total", width = 92, justify = "RIGHT",
-    text = function(row) return GetMoneyString(row.total) end,
+    heading = "Total", width = 80, justify = "RIGHT",
+    text = function(row) return ns.shortMoneyText(row.total) end,
     sortValue = function(row) return row.total end,
   },
   {
-    heading = "Per hour", width = 92, justify = "RIGHT",
-    text = function(row) return GetMoneyString(row.gph) end,
+    heading = "GPH", width = 80, justify = "RIGHT",
+    text = function(row) return ns.shortMoneyText(row.gph) end,
     sortValue = function(row) return row.gph end,
   },
   {
-    heading = "Best per hour", width = 92, justify = "RIGHT",
-    text = function(row) return GetMoneyString(row.bestGph) end,
+    heading = "Best GPH", width = 80, justify = "RIGHT",
+    text = function(row) return ns.shortMoneyText(row.bestGph) end,
     sortValue = function(row) return row.bestGph end,
   },
 }
 local GPH_COLUMN = 5
 
--- The scopes the button switches between: the character to ask the
--- tracker for (nil for every character) and the button's text.
+-- The scopes, in button order: the character to ask the tracker for (nil
+-- for every character), and what the table says with no sessions.
 local SCOPES = {
-  { text = "All characters", character = function() return nil end },
-  { text = "This character", character = function() return ns.tracker.character end },
+  {
+    id = "character", label = "This character",
+    character = function() return ns.tracker.character end,
+    empty = "No sessions on this character yet.",
+  },
+  {
+    id = "all", label = "All characters",
+    character = function() return nil end,
+    empty = "No sessions yet. Press Start on the frame, or type /kz start where you farm.",
+  },
 }
 
 local pane -- the section's pane, built with the main window
-local scrollBox, noSessions, scopeButton
+local scrollBox, noSessions
+local scopeButtons = {} -- each scope's button, by scope id
 local arrows = {} -- each column's sort arrow, by column index
 
 -- The choices on screen: the sorted column, its direction and the scope.
 local sortColumn, descending = GPH_COLUMN, true
-local scope = 1
+local scope = "all"
+
+local function chosenScope()
+  for _, entry in ipairs(SCOPES) do
+    if entry.id == scope then
+      return entry
+    end
+  end
+end
 
 -- `rows` in the chosen column's order. Rows the column holds equal keep
 -- the tracker's order, so that ties never shuffle between rebuilds.
@@ -118,10 +137,14 @@ end
 -- Rebuilds the table. `retainScroll` keeps the scroll position, for a
 -- refresh of the same view; a new order or scope starts at the top.
 local function rebuild(retainScroll)
-  local rows = sorted(ns.tracker:zoneStats(SCOPES[scope].character()))
+  local chosen = chosenScope()
+  local rows = sorted(ns.tracker:zoneStats(chosen.character()))
   scrollBox:SetDataProvider(CreateDataProvider(rows), retainScroll and ScrollBoxConstants.RetainScrollPosition)
+  noSessions:SetText(chosen.empty)
   noSessions:SetShown(#rows == 0)
-  scopeButton:SetText(SCOPES[scope].text)
+  for id, button in pairs(scopeButtons) do
+    button:SetSelected(id == scope)
+  end
   showSortArrow()
 end
 
@@ -188,22 +211,19 @@ local function buildHeadings(y)
 end
 
 local function build()
-  local showing = pane:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  showing:SetPoint("LEFT", pane, "TOPLEFT", 0, -BUTTON_HEIGHT / 2)
-  showing:SetText("Showing")
-
-  scopeButton = CreateFrame("Button", nil, pane, "UIPanelButtonTemplate")
-  scopeButton:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-  scopeButton:SetPoint("LEFT", showing, "RIGHT", SECTION_GAP, 0)
-  scopeButton:SetScript("OnClick", function()
-    scope = scope % #SCOPES + 1
-    rebuild()
-  end)
+  for index, entry in ipairs(SCOPES) do
+    local button = ns.choiceButton(pane, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
+      scope = entry.id
+      rebuild()
+    end)
+    button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + BUTTON_GAP), 0)
+    scopeButtons[entry.id] = button
+  end
 
   local y = -BUTTON_HEIGHT - SECTION_GAP
   buildHeadings(y)
   scrollBox = ns.ListView.scrollList(pane, y - HEADING_HEIGHT, initRow)
-  noSessions = ns.ListView.emptyText(pane, "No sessions yet.")
+  noSessions = ns.ListView.emptyText(pane, "")
   noSessions:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
 end
 
