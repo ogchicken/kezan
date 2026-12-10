@@ -11,17 +11,22 @@
 -- session.items[itemLink] = {
 --   quantity = <n>,          -- every drop of the item added up
 --   itemValue = <copper>,    -- per unit, from the last valuation
---   pricing = "ah" | "stale" | "vendor" | "unpriced",
+--   pricing = "ah" | "stale" | "vendor" | "fixed" | "ignored" | "unpriced",
+--   source = <id or nil>,    -- the price source an AH value came from
+--   ageDays = <n or nil>,    -- that AH value's age, nil when unknown
+--   rule = <kind or nil>,    -- the item rule applied, if any
 -- }
 
 local _, ns = ...
 
 local Items = {}
 
--- Gives one item its item value from the ports.
-local function value(entry, link, ports)
-  entry.itemValue, entry.pricing =
-    ns.Valuation.itemValue(link, ports.itemFacts.lookup(link), ports.priceSource)
+-- Gives one item its item value and price detail (see Valuation.itemValue
+-- for the context).
+local function value(entry, link, context)
+  local detail
+  entry.itemValue, entry.pricing, detail = ns.Valuation.itemValue(link, context)
+  entry.source, entry.ageDays, entry.rule = detail.source, detail.ageDays, detail.rule
 end
 
 -- The link the session holds the item under, or nil if it holds none.
@@ -39,8 +44,8 @@ local function heldLink(session, link)
 end
 
 -- Adds a drop of `quantity` units of the item to the session, and values
--- the item.
-function Items.add(session, link, quantity, ports)
+-- the item in `context`.
+function Items.add(session, link, quantity, context)
   session.items = session.items or {}
   link = heldLink(session, link) or link
   local entry = session.items[link]
@@ -49,7 +54,7 @@ function Items.add(session, link, quantity, ports)
     session.items[link] = entry
   end
   entry.quantity = entry.quantity + quantity
-  value(entry, link, ports)
+  value(entry, link, context)
 end
 
 -- Takes one unit of the item with this item ID out of the session, for an
@@ -68,10 +73,10 @@ function Items.remove(session, itemID)
   return false
 end
 
--- Re-values every item of the session from the ports.
-function Items.refresh(session, ports)
+-- Re-values every item of the session in `context`.
+function Items.refresh(session, context)
   for link, entry in pairs(session.items or {}) do
-    value(entry, link, ports)
+    value(entry, link, context)
   end
 end
 

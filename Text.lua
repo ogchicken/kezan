@@ -1,7 +1,7 @@
 -- In-game layer: text the commands and windows share. Active time,
--- timestamps, character names and start zones as the player reads them,
--- and the name of the zone the player is in. Money needs no helper here:
--- GetMoneyString formats it.
+-- timestamps, character names, start zones, item rules and how items were
+-- priced as the player reads them, and the name of the zone the player is
+-- in. Money needs no helper here: GetMoneyString formats it.
 
 local _, ns = ...
 
@@ -44,4 +44,80 @@ function ns.currentZone()
     end
   end
   return nil
+end
+
+-- A price source as the player reads it: the label it registered with
+-- (Kezan.lua, ns.registerPriceSource), or its id when this build has no
+-- such source, as for a session stored with a source since removed.
+local function sourceText(id)
+  if ns.priceSources[id] then
+    return ns.priceSourceLabel(id)
+  end
+  return id
+end
+
+-- An item rule as the player reads it (see Core/ItemRules.lua): "Vendor
+-- value", "Fixed: 1g 20s" or "Ignored".
+function ns.ruleText(rule)
+  if rule.kind == "fixed" then
+    return "Fixed: " .. GetMoneyString(rule.copper)
+  elseif rule.kind == "ignore" then
+    return "Ignored"
+  end
+  return "Vendor value"
+end
+
+local SHORT_PRICING = { vendor = "Vendor", fixed = "Fixed", ignored = "Ignored", unpriced = "Unpriced" }
+
+-- How an item was priced, in short, for a column: "Auctionator, 2 d",
+-- "TSM", "Vendor", "Fixed", "Ignored" or "Unpriced". pricing: as the
+-- tracker gives it; detail: a table with the price detail's source,
+-- ageDays and rule, such as a session detail's item. An item stored
+-- before price detail has no source and reads "AH".
+function ns.pricedText(pricing, detail)
+  if SHORT_PRICING[pricing] then
+    return SHORT_PRICING[pricing]
+  end
+  local text = detail.source and sourceText(detail.source) or "AH"
+  if detail.ageDays then
+    return ("%s, %d d"):format(text, detail.ageDays)
+  elseif pricing == "stale" then
+    return text .. ", stale"
+  end
+  return text
+end
+
+local function ageText(ageDays)
+  if ageDays == 0 then
+    return "seen today"
+  elseif ageDays == 1 then
+    return "seen 1 day ago"
+  end
+  return ("seen %d days ago"):format(ageDays)
+end
+
+-- How an item was priced, in full, for a tooltip line; arguments as
+-- ns.pricedText.
+function ns.pricedExplanation(pricing, detail)
+  if pricing == "ah" or pricing == "stale" then
+    local text = pricing == "stale" and "Stale AH value" or "AH value"
+    if detail.source then
+      text = text .. " from " .. sourceText(detail.source)
+    end
+    if detail.ageDays then
+      return ("%s, %s."):format(text, ageText(detail.ageDays))
+    elseif pricing == "stale" then
+      return text .. ", of unknown age."
+    end
+    return text .. "."
+  elseif pricing == "vendor" then
+    return detail.rule and "Vendor value, by your item rule." or "Vendor value."
+  elseif pricing == "fixed" then
+    return "Fixed price, by your item rule."
+  elseif pricing == "ignored" then
+    return "Ignored by your item rule, so it counts as 0."
+  elseif detail.rule then
+    return "Unpriced: your item rule asks for the vendor value, and the item has none."
+  end
+  return "Unpriced: no AH value or vendor value."
 end

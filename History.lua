@@ -24,6 +24,11 @@
 -- List rows are buttons that keep their history row's key in `row.key`;
 -- clicking one asks the tracker for that session's detail and shows it.
 --
+-- Item rows show how each item was priced in the Priced column, and their
+-- tooltip says it in full. Right-clicking one opens a menu that gives the
+-- item an item rule, or removes its rule, through the tracker. A rule
+-- changes values from now on: the detail shown keeps its frozen values.
+--
 -- For other modules:
 --   ns.refreshHistory() rebuilds the list if the section is on screen.
 --   ns.openSessionDetail(detail) opens the main window on History, showing
@@ -72,18 +77,20 @@ local LIST_COLUMNS = {
   },
 }
 
--- How each pricing mark reads, with its colour.
-local PRICING = {
-  ah = { text = "AH", r = 1, g = 1, b = 1 },
-  stale = { text = "AH, stale", r = 1, g = 0.6, b = 0.2 },
-  vendor = { text = "Vendor", r = 1, g = 1, b = 1 },
-  unpriced = { text = "Unpriced", r = 0.6, g = 0.6, b = 0.6 },
+-- The colour of each pricing mark; its text is ns.pricedText's.
+local PRICING_COLORS = {
+  ah = { r = 1, g = 1, b = 1 },
+  stale = { r = 1, g = 0.6, b = 0.2 },
+  vendor = { r = 1, g = 1, b = 1 },
+  fixed = { r = 0.5, g = 0.8, b = 1 },
+  ignored = { r = 0.6, g = 0.6, b = 0.6 },
+  unpriced = { r = 0.6, g = 0.6, b = 0.6 },
 }
 
 -- The items table's columns, left to right, as LIST_COLUMNS, reading a
 -- session detail's item.
 local ITEM_COLUMNS = {
-  { heading = "Item", width = 214, justify = "LEFT", text = function(item) return item.link end },
+  { heading = "Item", width = 190, justify = "LEFT", text = function(item) return item.link end },
   { heading = "Qty", width = 40, justify = "RIGHT", text = function(item) return tostring(item.quantity) end },
   {
     heading = "Each", width = 92, justify = "RIGHT",
@@ -94,8 +101,8 @@ local ITEM_COLUMNS = {
     text = function(item) return GetMoneyString(item.value) end,
   },
   {
-    heading = "Priced", width = 70, justify = "RIGHT",
-    text = function(item) return PRICING[item.pricing].text end,
+    heading = "Priced", width = 94, justify = "RIGHT",
+    text = function(item) return ns.pricedText(item.pricing, item) end,
   },
 }
 local PRICED_COLUMN = #ITEM_COLUMNS
@@ -208,27 +215,65 @@ local function initListRow(row, entry)
   end
 end
 
+-- The right-click menu of an item row: the item rules it can be given,
+-- and Remove rule when it has one, each set through ns.setItemRule
+-- (Values.lua). A fixed price needs typing, so that opens the Values
+-- section with the item filled in.
+local function openItemMenu(row)
+  local link = row.item.link
+  local itemID = ns.ItemLinks.itemID(link)
+  if not itemID then
+    return
+  end
+  local name = link:match("|h%[(.-)%]|h") or link
+  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
+    rootDescription:CreateTitle(name)
+    rootDescription:CreateButton("Value at vendor value", function()
+      ns.setItemRule(itemID, { kind = "vendor" })
+    end)
+    rootDescription:CreateButton("Ignore this item", function()
+      ns.setItemRule(itemID, { kind = "ignore" })
+    end)
+    rootDescription:CreateButton("Set a fixed price…", function()
+      ns.openValueRule(link)
+    end)
+    if ns.tracker:itemRule(itemID) then
+      rootDescription:CreateButton("Remove rule", function()
+        ns.setItemRule(itemID, nil)
+      end)
+    end
+  end)
+end
+
 -- Fills an items table row from a session detail's item; hovering it
--- shows the item's tooltip.
+-- shows the item's tooltip and how it was priced, and right-clicking it
+-- opens its menu.
 local function initItemRow(row, item)
   if not row.cells then
     row.cells = cells(row, ITEM_COLUMNS, "GameFontHighlightSmall")
     ns.addRowHighlight(row)
+    row:RegisterForClicks("RightButtonUp")
+    row:SetScript("OnClick", openItemMenu)
     row:SetScript("OnEnter", function(self)
+      local shown = self.item
+      local color = PRICING_COLORS[shown.pricing]
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetHyperlink(self.link)
+      GameTooltip:SetHyperlink(shown.link)
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
+      GameTooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
     end)
   end
-  row.link = item.link
+  row.item = item
   for index, column in ipairs(ITEM_COLUMNS) do
     row.cells[index]:SetText(column.text(item))
   end
-  local mark = PRICING[item.pricing]
-  row.cells[PRICED_COLUMN]:SetTextColor(mark.r, mark.g, mark.b)
+  local color = PRICING_COLORS[item.pricing]
+  row.cells[PRICED_COLUMN]:SetTextColor(color.r, color.g, color.b)
 end
 
 local function buildList()

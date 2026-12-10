@@ -10,6 +10,8 @@
 
 Core\LootLines.lua
 Core\ItemLinks.lua
+Core\Money.lua
+Core\ItemRules.lua
 Core\Valuation.lua
 Core\Items.lua
 Core\StoredSession.lua
@@ -34,5 +36,6 @@ Settings.lua
 MainWindow.lua
 ListView.lua
 History.lua
+Values.lua
 Zones.lua
 DataBroker.lua

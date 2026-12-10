@@ -96,7 +96,9 @@ describe("the history of stopped sessions", function()
     })
     later:refresh()
 
-    assert.are.same({ quantity = 2, itemValue = 250, pricing = "ah" }, savedState.history[1].items[SILK])
+    assert.are.same(
+      { quantity = 2, itemValue = 250, pricing = "ah", source = "auctionator", ageDays = 0 },
+      savedState.history[1].items[SILK])
     assert.are.equal(500, savedState.history[1].lootedItemValue)
     assert.are.equal(250, later:latestDetail().items[1].itemValue)
   end)
