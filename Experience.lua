@@ -123,7 +123,7 @@ local function groupedNumber(number)
 end
 
 -- The frame's XP per hour as text over `activeTime`, the current
--- session's active time in seconds: "45,210, level in 0:42:10", or "—"
+-- session's active time in seconds: "45,210, level in 42m", or "—"
 -- while no XP has been gained.
 function ns.experienceText(activeTime)
   local perHour, toLevel = ns.experienceRate(activeTime)
@@ -132,5 +132,5 @@ function ns.experienceText(activeTime)
   elseif not toLevel then
     return groupedNumber(perHour)
   end
-  return ("%s, level in %s"):format(groupedNumber(perHour), ns.activeTimeText(toLevel))
+  return ("%s, level in %s"):format(groupedNumber(perHour), ns.durationText(toLevel))
 end

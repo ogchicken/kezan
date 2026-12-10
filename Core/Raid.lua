@@ -387,12 +387,10 @@ function Raid.farmingHours(cost, rate)
   return cost / rate
 end
 
--- Hours of farming as read: one decimal, "4.2 h", and "<0.1 h" for less.
+-- Hours of farming as read, as every estimate reads: "4h 12m", "35m"
+-- (SessionText.duration).
 function Raid.hoursText(hours)
-  if hours < 0.05 then
-    return "<0.1 h"
-  end
-  return ("%.1f h"):format(hours)
+  return ns.SessionText.duration(math.floor(hours * 3600 + 0.5))
 end
 
 -- The start of the raid week holding the moment `at`: the weekly reset

@@ -120,6 +120,7 @@ stds.wow = {
     StaticPopupDialogs = {
       fields = {
         KEZAN_DISCARD_SESSION = { read_only = false },
+        KEZAN_REMOVE_GOAL = { read_only = false },
         KEZAN_REPRICE_SESSION = { read_only = false },
         KEZAN_STOP_SESSION = { read_only = false },
       },

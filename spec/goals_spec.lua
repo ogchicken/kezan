@@ -524,33 +524,28 @@ describe("gold goals", function()
   end)
 
   describe("as text", function()
-    it("gives the frame's progress with the ETA in short", function()
+    it("gives the frame's progress in whole gold, with the ETA", function()
       local _, _, _, Goals = newGoals()
 
-      assert.are.equal("640/1000 g · 6h20m",
-        Goals.progressText({ progress = 640 * GOLD + 99, target = 1000 * GOLD, etaSeconds = 6 * HOUR + 20 * 60 }))
-      assert.are.equal("640/1000 g", Goals.progressText({ progress = 640 * GOLD, target = 1000 * GOLD }))
-      assert.are.equal("reached", Goals.progressText({ reached = true, progress = 0, target = GOLD }))
+      assert.are.equal("640g / 1000g · 6h 20m", Goals.progressText(
+        { progress = 640 * GOLD + 99, target = 1000 * GOLD, etaSeconds = 6 * HOUR + 20 * 60 }, goldText))
+      assert.are.equal("640g / 1000g", Goals.progressText({ progress = 640 * GOLD, target = 1000 * GOLD }, goldText))
+      assert.are.equal("reached", Goals.progressText({ reached = true, progress = 0, target = GOLD }, goldText))
     end)
 
     it("gives durations rounded up to the minute", function()
       local _, _, _, Goals = newGoals()
 
-      assert.are.equal("1 min", Goals.durationText(5))
-      assert.are.equal("45 min", Goals.durationText(44 * 60 + 1))
-      assert.are.equal("6 h 20 min", Goals.durationText(6 * HOUR + 20 * 60))
-      assert.are.equal("2 h", Goals.durationText(2 * HOUR))
-      assert.are.equal("3 d 4 h", Goals.durationText(3 * DAY + 4 * HOUR + 59))
-      assert.are.equal("3 d", Goals.durationText(3 * DAY))
-      assert.are.equal("6h20m", Goals.shortDurationText(6 * HOUR + 20 * 60))
-      assert.are.equal("45m", Goals.shortDurationText(45 * 60))
-      assert.are.equal("3d4h", Goals.shortDurationText(3 * DAY + 4 * HOUR))
+      assert.are.equal("1m", Goals.durationText(5))
+      assert.are.equal("45m", Goals.durationText(44 * 60 + 1))
+      assert.are.equal("6h 20m", Goals.durationText(6 * HOUR + 20 * 60))
+      assert.are.equal("3d 4h", Goals.durationText(3 * DAY + 4 * HOUR + 59))
     end)
 
     it("says the ETA, or why there is none", function()
       local _, _, _, Goals = newGoals()
 
-      assert.are.equal("ETA 6 h 20 min of farming at 55g/h net",
+      assert.are.equal("ETA 6h 20m of farming at 55g/h net",
         Goals.etaText({ rate = 55 * GOLD, etaSeconds = 6 * HOUR + 20 * 60 }, goldText))
       assert.are.equal("Reached", Goals.etaText({ reached = true }, goldText))
       assert.are.equal("No ETA: no sessions in the last 30 days", Goals.etaText({}, goldText))

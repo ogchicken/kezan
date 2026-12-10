@@ -318,48 +318,28 @@ local function wholeGold(copper)
   return math.floor(math.max(copper, 0) / COPPER_PER_GOLD)
 end
 
--- How long an ETA is, for a sentence: "45 min", "6 h 20 min", "3 d 4 h".
--- Rounded up to the minute, so that what is nearly done never reads 0.
+-- How long an ETA is: "45m", "6h 20m", "3d 4h", as every estimate reads
+-- (SessionText.duration).
 function Goals.durationText(seconds)
-  local minutes = math.max(1, math.ceil(seconds / 60))
-  if minutes < 60 then
-    return ("%d min"):format(minutes)
-  end
-  local hours = math.floor(minutes / 60)
-  if hours < 48 then
-    local rest = minutes % 60
-    if rest == 0 then
-      return ("%d h"):format(hours)
-    end
-    return ("%d h %d min"):format(hours, rest)
-  end
-  local days = math.floor(hours / 24)
-  if hours % 24 == 0 then
-    return ("%d d"):format(days)
-  end
-  return ("%d d %d h"):format(days, hours % 24)
+  return ns.SessionText.duration(seconds)
 end
 
--- How long an ETA is, for the frame: "45m", "6h20m", "3d4h", as
--- durationText without spaces.
-function Goals.shortDurationText(seconds)
-  return (Goals.durationText(seconds):gsub(" min", "m"):gsub(" ", ""))
-end
-
--- A goal's progress for the frame's line beside its name: "640/1000 g ·
--- 6h20m", without the ETA when it has none, or "reached".
-function Goals.progressText(entry)
+-- A goal's progress for the frame's line beside its name: "640g / 1000g ·
+-- 6h 20m", without the ETA when it has none, or "reached". moneyText(copper)
+-- formats the amounts, each in whole gold, as the in-game layer shows money.
+function Goals.progressText(entry, moneyText)
   if entry.reached then
     return "reached"
   end
-  local text = ("%d/%d g"):format(wholeGold(entry.progress), wholeGold(entry.target))
+  local text = ("%s / %s"):format(moneyText(wholeGold(entry.progress) * COPPER_PER_GOLD),
+    moneyText(wholeGold(entry.target) * COPPER_PER_GOLD))
   if entry.etaSeconds then
-    text = text .. " · " .. Goals.shortDurationText(entry.etaSeconds)
+    text = text .. " · " .. Goals.durationText(entry.etaSeconds)
   end
   return text
 end
 
--- A goal's ETA as a sentence: "ETA 6 h 20 min of farming at 55g/h net",
+-- A goal's ETA as a sentence: "ETA 6h 20m of farming at 55g/h net",
 -- "Reached", or why there is no ETA. moneyText(copper) formats the rate,
 -- as the in-game layer shows money.
 function Goals.etaText(entry, moneyText)

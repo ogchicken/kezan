@@ -112,4 +112,4 @@ ns.addCommand("alert", "show or set the valuable-drop alert, such as /kz alert 2
   else
     ns.print(reason)
   end
-end, 1)
+end)

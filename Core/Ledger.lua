@@ -165,7 +165,7 @@ function Ledger:firstDay()
 end
 
 -- Every character seen, with its money and the totals per faction, for
--- the Gold section. Returns { characters, factions, total }:
+-- the Net worth section. Returns { characters, factions, total }:
 -- - characters: { character, money, faction, class, seenAt } each, the
 --   richest first, then by key;
 -- - factions: { faction, money, characters } each, by faction tag. Totals

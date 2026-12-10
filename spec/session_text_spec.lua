@@ -68,6 +68,26 @@ local function lines(text)
   return list
 end
 
+-- An estimate's span of time, such as an ETA or hours of farming: one
+-- form everywhere, rounded up to the minute.
+describe("a span of time", function()
+  local HOUR, DAY = 3600, 86400
+
+  it("reads minutes, hours and minutes, or days and hours", function()
+    assert.are.equal("1m", SessionText.duration(5))
+    assert.are.equal("45m", SessionText.duration(44 * 60 + 1))
+    assert.are.equal("6h 20m", SessionText.duration(6 * HOUR + 20 * 60))
+    assert.are.equal("2h", SessionText.duration(2 * HOUR))
+    assert.are.equal("47h 59m", SessionText.duration(48 * HOUR - 60))
+    assert.are.equal("3d 4h", SessionText.duration(3 * DAY + 4 * HOUR + 59))
+    assert.are.equal("3d", SessionText.duration(3 * DAY))
+  end)
+
+  it("never reads 0", function()
+    assert.are.equal("1m", SessionText.duration(0))
+  end)
+end)
+
 -- Core/Money.lua's plain text money, for text that leaves the game, such
 -- as a session pasted into Discord: no coin textures.
 describe("money as plain text", function()

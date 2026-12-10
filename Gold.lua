@@ -1,4 +1,4 @@
--- In-game layer: the Gold section of the main window. It answers "what am
+-- In-game layer: the Net worth section of the main window. It answers "what am
 -- I worth": the net worth report (Inventory.lua, Core/NetWorth.lua) of
 -- every character Kezan or Syndicator knows, totalled per faction and
 -- overall, then every character in a ScrollBox list, the richest first:
@@ -36,10 +36,6 @@ local BUTTON_WIDTH = 80
 local BUTTON_HEIGHT = 22
 local REBUILD_DELAY = 0.5
 
-local SECONDS_PER_MINUTE = 60
-local SECONDS_PER_HOUR = 3600
-local SECONDS_PER_DAY = 86400
-
 local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition
 
 -- How a faction's tag reads; a tag not listed reads as given.
@@ -65,22 +61,7 @@ local function characterName(entry)
   return text
 end
 
--- How long ago a moment was: "now", "5 min ago", "3 h ago", "2 days ago".
-local function agoText(seconds)
-  local age = math.max(0, time() - seconds)
-  if age < 2 * SECONDS_PER_MINUTE then
-    return "now"
-  elseif age < SECONDS_PER_HOUR then
-    return ("%d min ago"):format(math.floor(age / SECONDS_PER_MINUTE))
-  elseif age < SECONDS_PER_DAY then
-    return ("%d h ago"):format(math.floor(age / SECONDS_PER_HOUR))
-  end
-  local days = math.floor(age / SECONDS_PER_DAY)
-  if days == 1 then
-    return "1 day ago"
-  end
-  return ("%d days ago"):format(days)
-end
+local agoText = ns.agoText
 
 -- Where a group's value comes from: when Kezan saw it, or Syndicator.
 local function seenText(valued)
@@ -92,7 +73,7 @@ local function seenText(valued)
   return ""
 end
 
--- The oldest data of a character, as "Bank seen 3 days ago".
+-- The oldest data of a character, as "Bank seen 3d ago".
 local function oldestText(entry)
   if entry.oldest then
     return ("%s seen %s"):format(GROUP_TEXT[entry.oldest.group], agoText(entry.oldest.seenAt))
@@ -103,34 +84,37 @@ local function oldestText(entry)
 end
 
 -- A change of net worth: green with a plus for a gain, red for a loss,
--- "—" when it is not known yet.
-local function changeText(copper)
+-- "—" when it is not known yet. In whole gold for the list's cells; in
+-- full when `inFull`, for the detail's figures.
+local function changeText(copper, inFull)
+  local text = inFull and ns.signedMoneyText or ns.wholeMoneyText
   if copper == nil then
     return "—"
   elseif copper > 0 then
-    return "|cff40c040+" .. ns.shortMoneyText(copper) .. "|r"
+    return "|cff40c040+" .. text(copper) .. "|r"
   elseif copper < 0 then
-    return "|cffe04040" .. ns.shortMoneyText(copper) .. "|r"
+    return "|cffe04040" .. text(copper) .. "|r"
   end
-  return ns.shortMoneyText(0)
+  return text(0)
 end
 
 -- A group's cell: its value, or "—" when the character has none of it.
 local function groupCell(group)
   return function(entry)
     local valued = entry.groups[group]
-    return valued and ns.shortMoneyText(valued.value) or "—"
+    return valued and ns.wholeMoneyText(valued.value) or "—"
   end
 end
 
 -- The list's columns, left to right, as ListView.lua's, and `shownIf`: a
 -- report field that must be true for the column to show. The cells are
--- compact, to fit the pane's 550 pixels.
+-- compact, to fit the pane's 550 pixels with every column shown: money in
+-- whole gold (ns.wholeMoneyText), in full in the row's tooltip.
 local COLUMNS = {
   { heading = "Character", width = 80, justify = "LEFT", text = characterName },
   {
     heading = "Gold", width = 52, justify = "RIGHT",
-    text = function(entry) return ns.shortMoneyText(entry.money) end,
+    text = function(entry) return ns.wholeMoneyText(entry.money) end,
   },
   { heading = "Bags", width = 52, justify = "RIGHT", text = groupCell("bags") },
   { heading = "Bank", width = 52, justify = "RIGHT", text = groupCell("bank") },
@@ -138,11 +122,11 @@ local COLUMNS = {
   { heading = "Listings", width = 52, justify = "RIGHT", text = groupCell("listings"), shownIf = "hasListings" },
   {
     heading = "Net worth", width = 60, justify = "RIGHT",
-    text = function(entry) return ns.shortMoneyText(entry.worth) end,
+    text = function(entry) return ns.wholeMoneyText(entry.worth) end,
   },
-  { heading = "7 days", width = 50, justify = "RIGHT", text = function(entry) return changeText(entry.change[7]) end },
+  { heading = "7 days", width = 52, justify = "RIGHT", text = function(entry) return changeText(entry.change[7]) end },
   {
-    heading = "30 days", width = 50, justify = "RIGHT",
+    heading = "30 days", width = 52, justify = "RIGHT",
     text = function(entry) return changeText(entry.change[30]) end,
   },
 }
@@ -353,9 +337,9 @@ local function figureText(entry, figure)
   elseif figure == "worth" then
     return GetMoneyString(entry.worth)
   elseif figure == "change7" then
-    return changeText(entry.change[7])
+    return changeText(entry.change[7], true)
   elseif figure == "change30" then
-    return changeText(entry.change[30])
+    return changeText(entry.change[30], true)
   elseif figure == "oldest" then
     return oldestText(entry)
   end
@@ -507,7 +491,7 @@ ns.on("GET_ITEM_INFO_RECEIVED", function(itemID, success)
   end
 end)
 
-ns.addMainWindowSection("gold", "Gold", function(builtPane)
+ns.addMainWindowSection("gold", "Net worth", function(builtPane)
   pane = builtPane
   buildList()
   buildDetail()

@@ -1,13 +1,13 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
--- AddOns), in four sections under headers:
+-- AddOns), in five sections under headers:
 -- - Item values: the price source, TradeSkillMaster's price string, the
 --   AH cut, what stale prices do, how uncommon and rare gear is valued,
 --   whether slow sellers take their vendor value and the price
 --   consumables used are valued at;
 -- - GPH frame: whether the frame is shown, and under it its layout, its
---   optional rows and its lock, greyed while the frame is hidden; a
---   button that resets the frame's and the main window's positions; AFK
---   auto-pause; and raid night auto-start;
+--   optional rows and its lock, greyed while the frame is hidden; and a
+--   button that resets the frame's and the main window's positions;
+-- - Sessions: AFK auto-pause and raid night auto-start;
 -- - Alerts: the valuable-drop alert and its threshold;
 -- - Display: values in item tooltips, value per kill in mob tooltips and
 --   the minimap button.
@@ -512,6 +512,8 @@ ns.on("ADDON_LOADED", function(loadedName)
       .. " to your next level at that rate. Hidden at the level cap.")
   addFrameLocked(category, frameShownInitializer)
   addResetPositions(layout)
+
+  layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Sessions"))
   addAfkPause(category)
   addRaidAutoStart(category)
 

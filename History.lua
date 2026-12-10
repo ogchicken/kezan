@@ -10,19 +10,22 @@
 -- - the detail view shows one session's detail from the tracker
 --   (tracker:sessionDetail, tracker:stop or tracker:latestDetail) in the
 --   session detail view (SessionDetail.lua), under a header with a Back
---   button to the list, and Copy, Re-price and Delete buttons.
+--   button, and Copy, Re-price and Delete buttons. Back returns to the
+--   list, or to the section the detail was opened from, such as Raids.
 -- It reads nothing but the tracker's calls.
 --
 -- Delete asks for confirmation first, the way the GPH frame's Stop does:
 -- the detail's header swaps its buttons for a question naming the session's
 -- character and start time, with Delete and Cancel. Confirming asks the
--- tracker to delete the session and returns to the list, rebuilt; a
--- refusal prints the tracker's reason. The question goes away whenever the
--- detail view hides: Back, another section, Escape or the close button.
+-- tracker to delete the session and goes back as Back does, the list
+-- rebuilt; a refusal prints the tracker's reason. The question goes away
+-- whenever the detail view hides: Back, another section, Escape or the
+-- close button.
 -- There is no "clear all".
 --
 -- Re-price asks for confirmation in a dialog, then asks the tracker to
--- re-price the session at today's values and shows its new detail, marked
+-- re-price the session at today's item values and settings (the Item
+-- values settings and item rules now) and shows its new detail, marked
 -- with when it was re-priced; the list and the Zones table follow.
 --
 -- Copy opens the session detail view's copy box over the detail view.
@@ -47,8 +50,11 @@
 --
 -- For other modules:
 --   ns.refreshHistory() rebuilds the list if the section is on screen.
---   ns.openSessionDetail(detail) opens the main window on History, showing
---     a session detail as the tracker gives it.
+--   ns.openSessionDetail(detail, from) opens the main window on History,
+--     showing a session detail as the tracker gives it. `from`, a section
+--     id such as "raids", is where Back returns; Back returns to the list
+--     when it is nil, unless the same session is shown again, which keeps
+--     where Back returned.
 
 local _, ns = ...
 
@@ -132,6 +138,8 @@ local detailView, sessionDetail
 local headerWidgets, confirmWidgets, confirmText
 -- The session detail on screen, nil while the list is shown.
 local shownDetail
+-- The section Back returns to, or nil for the list.
+local backSection
 
 -- The tables' helpers, shared with the other sections (ListView.lua).
 local cells, headings = ListView.cells, ListView.headings
@@ -180,8 +188,18 @@ end
 
 local function showList()
   shownDetail = nil
+  backSection = nil
   detailView:Hide()
   listView:Show()
+end
+
+-- Back: to the section the detail was opened from, else to the list.
+local function goBack()
+  local section = backSection
+  showList()
+  if section then
+    ns.openMainWindow(section)
+  end
 end
 
 local function showDetail(detail)
@@ -206,12 +224,12 @@ local function reprice(key)
   if shownDetail and shownDetail.key == key then
     showDetail(detail)
   end
-  ns.print("Session re-priced at today's values.")
+  ns.print("Session re-priced at today's item values and settings.")
 end
 
 StaticPopupDialogs.KEZAN_REPRICE_SESSION = {
-  text = "Re-price this session at today's values? Its item values from when it stopped are replaced."
-    .. " Raw gold and spending don't change.",
+  text = "Re-price this session at today's item values and settings? Its item values from when it stopped"
+    .. " are replaced. Raw gold and spending don't change.",
   button1 = "Re-price",
   button2 = "Cancel",
   OnAccept = function(_, key)
@@ -242,6 +260,7 @@ local function initListRow(row, entry)
     row:SetScript("OnClick", function(self)
       local detail, reason = ns.tracker:sessionDetail(self.entry.key)
       if detail then
+        backSection = nil
         showDetail(detail)
       else
         ns.print(reason)
@@ -329,7 +348,7 @@ local function buildDetail()
     return button
   end
 
-  local back = headerButton("Back", showList)
+  local back = headerButton("Back", goBack)
   back:SetPoint("LEFT")
 
   local title = detailHeader:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -348,8 +367,9 @@ local function buildDetail()
   repriceButton:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Re-price")
-    GameTooltip:AddLine("Value this session's items and consumables used again at today's values: the price"
-      .. " source, item rules and AH cut now. Raw gold and spending don't change.", 1, 1, 1, true)
+    GameTooltip:AddLine("Value this session's items and consumables used again at today's item values, with"
+      .. " your Item values settings and item rules as they are now. Raw gold and spending don't change.",
+      1, 1, 1, true)
     GameTooltip:Show()
   end)
   repriceButton:HookScript("OnLeave", function()
@@ -372,7 +392,7 @@ local function buildDetail()
       ns.print(reason)
     end
     rebuildList()
-    showList()
+    goBack()
   end)
   confirm:SetPoint("RIGHT", cancel, "LEFT", -SECTION_GAP, 0)
 
@@ -402,8 +422,12 @@ function ns.refreshHistory()
   end
 end
 
-function ns.openSessionDetail(detail)
+function ns.openSessionDetail(detail, from)
+  local sameSession = shownDetail ~= nil and shownDetail.key == detail.key
   ns.openMainWindow("history")
+  if from or not sameSession then
+    backSection = from
+  end
   showDetail(detail)
 end
 

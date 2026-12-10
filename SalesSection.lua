@@ -67,7 +67,7 @@ function ns.addSalesToDetail(detail)
 end
 
 -- How far what sold for is from its estimate, as a whole percent with its
--- sign: "+3%", "−8%" (a minus sign, not a hyphen), "0%". Nil with no
+-- sign: "+3%", "-8%", "0%". Nil with no
 -- estimate.
 local function differenceText(received, estimate)
   if estimate <= 0 then
@@ -78,7 +78,7 @@ local function differenceText(received, estimate)
   if whole == 0 then
     return "0%"
   end
-  return (percent < 0 and "−" or "+") .. whole .. "%"
+  return (percent < 0 and "-" or "+") .. whole .. "%"
 end
 
 function ns.soldLineText(detail)
@@ -110,6 +110,7 @@ end
 -- figures, shown when any of the session's loot was posted. The History
 -- and Session sections add the sales to a detail before showing it.
 ns.addSessionDetailBlock({
+  id = "sold",
   build = function(frame)
     frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     frame.text:SetPoint("LEFT")

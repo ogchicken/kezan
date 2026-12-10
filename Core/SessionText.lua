@@ -22,6 +22,30 @@ function SessionText.activeTime(seconds)
   return ("%d:%02d:%02d"):format(hours, minutes, seconds % 60)
 end
 
+-- A span of time that is an estimate rather than a clock, such as an ETA,
+-- the time to the next level or hours of farming: "45m", "6h 20m", "6h",
+-- "3d 4h" from 48 hours. Rounded up to the minute, so that what is nearly
+-- done never reads 0. Active time reads as a clock instead (activeTime).
+function SessionText.duration(seconds)
+  local minutes = math.max(1, math.ceil(seconds / 60))
+  if minutes < 60 then
+    return ("%dm"):format(minutes)
+  end
+  local hours = math.floor(minutes / 60)
+  if hours < 48 then
+    local rest = minutes % 60
+    if rest == 0 then
+      return ("%dh"):format(hours)
+    end
+    return ("%dh %dm"):format(hours, rest)
+  end
+  local days = math.floor(hours / 24)
+  if hours % 24 == 0 then
+    return ("%dd"):format(days)
+  end
+  return ("%dd %dh"):format(days, hours % 24)
+end
+
 local SHORT_PRICING = {
   vendor = "Vendor", fixed = "Fixed", ignored = "Ignored", unpriced = "Unpriced", disenchant = "Disenchant",
 }
