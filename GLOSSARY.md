@@ -81,10 +81,21 @@ An item's auction house price from a price source. Missing when the item has not
 The price a merchant pays for one unit of an item. Zero for items that cannot be sold. Not the price a merchant charges for it.
 
 **item value**:
-The per-unit worth Kezan gives an item: its vendor value if it is of poor quality or soulbound, otherwise its AH value, falling back to its vendor value when the AH value is missing.
+The per-unit worth Kezan gives an item. Its item rule comes first. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing.
+
+**item rule**:
+The player's overrule of how one item, by item ID, is valued: at its vendor value, at a fixed price the player gives, or ignored (worth zero but still listed). It changes item values from the moment it is set; stopped sessions keep theirs.
+_Avoid_: override, filter
+
+**AH cut**:
+The share of a sale the auction house keeps: none, 5% at a faction auction house or 15% at Blackwater, as the player chooses. AH values are taken net of it; vendor values and fixed prices are not.
+_Avoid_: AH fee, deposit
 
 **stale price**:
-An AH value last seen more than 3 days ago, or of unknown age.
+An AH value last seen more than 3 days ago, or of unknown age. It is used, or, if the player chooses, gives way to the vendor value when the item has one.
+
+**price detail**:
+Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored or unpriced), the price source and age of its AH value, and the item rule applied. Kept with each item of a session and frozen at stop.
 
 **unpriced item**:
 An item with neither an AH value nor a vendor value. It counts at zero and is listed as unpriced, never dropped.

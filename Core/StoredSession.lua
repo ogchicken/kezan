@@ -9,16 +9,20 @@
 --   startedAt = <s>, stoppedAt = <s>, activeTime = <s>,
 --   rawGold = <copper>, lootedItemValue = <copper>, total = <copper>,
 --   gph = <copper>, unreadableLines = <n>,
---   items = { [itemLink] = { quantity, itemValue, pricing } },
+--   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule } },
 -- }
+--
+-- Sessions stored before price detail (spec #34) have no source, ageDays
+-- or rule on their items; those read as nil, as for a vendor value.
 
 local _, ns = ...
 
 local StoredSession = {}
 
 -- The stored session's items as a list, most valuable first. Each is
--- { link, quantity, itemValue, value, pricing }, value being quantity
--- times item value. Items of equal value keep a fixed order, by link.
+-- { link, quantity, itemValue, value, pricing, source, ageDays, rule },
+-- value being quantity times item value, and the last three nil when the
+-- item has none (see Core/Items.lua). Items of equal value keep a fixed order, by link.
 local function itemsByValue(items)
   local list = {}
   for link, entry in pairs(items or {}) do
@@ -28,6 +32,9 @@ local function itemsByValue(items)
       itemValue = entry.itemValue,
       value = entry.quantity * entry.itemValue,
       pricing = entry.pricing,
+      source = entry.source,
+      ageDays = entry.ageDays,
+      rule = entry.rule,
     })
   end
   table.sort(list, function(a, b)
@@ -42,7 +49,14 @@ end
 local function copyItems(items)
   local copy = {}
   for link, entry in pairs(items or {}) do
-    copy[link] = { quantity = entry.quantity, itemValue = entry.itemValue, pricing = entry.pricing }
+    copy[link] = {
+      quantity = entry.quantity,
+      itemValue = entry.itemValue,
+      pricing = entry.pricing,
+      source = entry.source,
+      ageDays = entry.ageDays,
+      rule = entry.rule,
+    }
   end
   return copy
 end

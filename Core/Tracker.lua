@@ -112,13 +112,103 @@ function Tracker:setPriceSource(name)
   self:refresh()
 end
 
--- What valuing an item reads: the item facts port and the chosen price
--- source's port, nil for None.
-function Tracker:valuationPorts()
+-- What valuing an item reads (see Valuation.itemValue): the item facts
+-- port, the chosen price source's port (nil for None) and id, the item
+-- rules, the AH cut and the stale price policy.
+function Tracker:valuationContext()
+  local id = self:priceSource()
+  local port = self.priceSources[id]
   return {
     itemFacts = self.ports.itemFacts,
-    priceSource = self.priceSources[self:priceSource()],
+    priceSource = port,
+    priceSourceId = port and id or nil,
+    rules = self.saved.itemRules,
+    ahCut = self:ahCut(),
+    stalePrices = self:stalePrices(),
   }
+end
+
+-- One item's value as a session would give it now, whether or not a
+-- session is running: the item value in whole copper, how it was priced,
+-- and its detail, { source, ageDays, rule } (see Valuation.itemValue).
+-- link: an item link.
+function Tracker:itemValue(link)
+  return ns.Valuation.itemValue(link, self:valuationContext())
+end
+
+-- The item rule of the item with this item ID, { kind, copper }, or nil
+-- when it has none (see Core/ItemRules.lua). A copy.
+function Tracker:itemRule(itemID)
+  local rule = self.saved.itemRules and self.saved.itemRules[itemID]
+  return rule and ns.ItemRules.normalize(rule)
+end
+
+-- Every item rule, as { itemID, kind, copper }, by item ID. Copies.
+function Tracker:itemRules()
+  local list = {}
+  for itemID, rule in pairs(self.saved.itemRules or {}) do
+    table.insert(list, { itemID = itemID, kind = rule.kind, copper = rule.copper })
+  end
+  table.sort(list, function(a, b)
+    return a.itemID < b.itemID
+  end)
+  return list
+end
+
+-- Gives the item with this item ID an item rule, kept in saved state
+-- (account-wide), or removes its rule when `rule` is nil, and re-values
+-- the current session at once. Stopped sessions keep their values. True,
+-- or nil and a reason.
+function Tracker:setItemRule(itemID, rule)
+  if not ns.ItemRules.isItemID(itemID) then
+    return nil, "An item ID is a whole number."
+  end
+  local kept, reason
+  if rule ~= nil then
+    kept, reason = ns.ItemRules.normalize(rule)
+    if not kept then
+      return nil, reason
+    end
+  end
+  self.saved.itemRules = self.saved.itemRules or {}
+  self.saved.itemRules[itemID] = kept
+  self:refresh()
+  return true
+end
+
+-- The AH cut: the whole percent the auction house keeps of a sale, which
+-- AH values are taken net of. 0 until set.
+function Tracker:ahCut()
+  return self.saved.ahCut or 0
+end
+
+-- Keeps the AH cut in saved state (account-wide) and re-values the current
+-- session at once. percent: a whole number from 0 to 99, such as 5 for the
+-- faction auction houses or 15 for Blackwater. True, or nil and a reason.
+function Tracker:setAhCut(percent)
+  if type(percent) ~= "number" or percent ~= math.floor(percent) or percent < 0 or percent >= 100 then
+    return nil, "The AH cut is a whole percent from 0 to 99."
+  end
+  self.saved.ahCut = percent
+  self:refresh()
+  return true
+end
+
+-- The stale price policy: "use" (the default) uses a stale AH value;
+-- "vendor" gives it up for the vendor value when the item has one.
+function Tracker:stalePrices()
+  return self.saved.stalePrices or ns.Valuation.USE_STALE
+end
+
+-- Keeps the stale price policy in saved state (account-wide) and
+-- re-values the current session at once. True, or nil and a reason.
+function Tracker:setStalePrices(policy)
+  if policy ~= ns.Valuation.USE_STALE and policy ~= ns.Valuation.VENDOR_FOR_STALE then
+    return nil, "Stale prices are either used or give way to the vendor value."
+  end
+  self.saved.stalePrices = policy
+  self:refresh()
+  return true
 end
 
 -- The current session if it is counting loot, else nil.
@@ -231,7 +321,7 @@ function Tracker:stop()
     return nil, "There is no session to stop."
   end
   local now = self.ports.clock.now()
-  ns.Items.refresh(session, self:valuationPorts())
+  ns.Items.refresh(session, self:valuationContext())
   local stored = ns.StoredSession.new(session, figuresOf(session, now), self.character, now)
   table.insert(self.saved.history, stored)
   self:setCurrentSession(nil)
@@ -275,8 +365,8 @@ end
 -- row's `key`): its key, character, startZone (nil when unknown),
 -- startedAt and stoppedAt; activeTime, rawGold, lootedItemValue, total,
 -- gph and unreadableLines; and `items`, every item as { link, quantity,
--- itemValue, value, pricing }, most valuable first, equal values ordered
--- by link. Nil and a reason when no session has that key.
+-- itemValue, value, pricing, source, ageDays, rule }, most valuable first,
+-- equal values ordered by link (see Core/StoredSession.lua). Nil and a reason when no session has that key.
 function Tracker:sessionDetail(key)
   local stored = findStored(self.saved.history, key)
   if not stored then
@@ -357,7 +447,7 @@ function Tracker:chatLine(kind, text)
   elseif kind == "loot" then
     local link, quantity = self.lines:ownDrop(text)
     if link then
-      ns.Items.add(session, link, quantity, self:valuationPorts())
+      ns.Items.add(session, link, quantity, self:valuationContext())
     end
   end
 end
@@ -402,7 +492,7 @@ end
 function Tracker:refresh()
   local session = self:currentSession()
   if session then
-    ns.Items.refresh(session, self:valuationPorts())
+    ns.Items.refresh(session, self:valuationContext())
   end
 end
 

@@ -140,7 +140,10 @@ describe("the session detail", function()
     local detail = newestDetail(later)
 
     assert.are.same(
-      { { link = SILK, quantity = 2, itemValue = 250, value = 500, pricing = "ah" } },
+      { {
+        link = SILK, quantity = 2, itemValue = 250, value = 500,
+        pricing = "ah", source = "auctionator", ageDays = 0,
+      } },
       detail.items)
     assert.are.equal(500, detail.lootedItemValue)
   end)

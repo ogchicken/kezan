@@ -1,0 +1,304 @@
+local support = require("spec.support.tracker")
+
+local SILK = support.itemLink(4306, "Silk Cloth")
+local LINEN = support.itemLink(2589, "Linen Cloth")
+local BROKEN_FANG = support.itemLink(3300, "Broken Fang", "ff9d9d9d")
+
+local SILK_FACTS = { itemID = 4306, quality = 1, soulbound = false, vendorValue = 37 }
+
+-- A tracker with Silk Cloth priced as given, looting nothing yet.
+local function silkTracker(price, options)
+  options = options or {}
+  return support.newTracker({
+    itemFacts = support.fakeItemFacts({ [SILK] = options.facts or SILK_FACTS }),
+    priceSource = support.fakePriceSource({ [SILK] = price }),
+    savedState = options.savedState,
+  })
+end
+
+-- The session detail's item for `link`, every field of it.
+local function detailItem(detail, link)
+  for _, item in ipairs(detail.items) do
+    if item.link == link then
+      return item
+    end
+  end
+  return nil
+end
+
+-- The AH cut (spec #34): AH values are taken net of the auction house's
+-- cut, a whole percent.
+describe("the AH cut", function()
+  local function silkValue(cut, price)
+    local tracker = silkTracker(price)
+    assert.is_true(tracker:setAhCut(cut))
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK)
+    return support.itemsByLink(tracker:stop())[SILK]
+  end
+
+  it("is 0 until set", function()
+    local tracker = silkTracker({ copper = 1001, ageDays = 0 })
+
+    assert.are.equal(0, tracker:ahCut())
+    assert.are.equal(1001, (tracker:itemValue(SILK)))
+  end)
+
+  it("takes 5% or 15% off a fresh AH value, rounded down to whole copper", function()
+    assert.are.same({ quantity = 1, itemValue = 1001, pricing = "ah" }, silkValue(0, { copper = 1001, ageDays = 0 }))
+    assert.are.same({ quantity = 1, itemValue = 950, pricing = "ah" }, silkValue(5, { copper = 1001, ageDays = 0 }))
+    assert.are.same({ quantity = 1, itemValue = 850, pricing = "ah" }, silkValue(15, { copper = 1001, ageDays = 0 }))
+  end)
+
+  it("takes 5% or 15% off a stale AH value", function()
+    assert.are.same({ quantity = 1, itemValue = 1001, pricing = "stale" }, silkValue(0, { copper = 1001, ageDays = 9 }))
+    assert.are.same({ quantity = 1, itemValue = 950, pricing = "stale" }, silkValue(5, { copper = 1001, ageDays = 9 }))
+    assert.are.same({ quantity = 1, itemValue = 850, pricing = "stale" }, silkValue(15, { copper = 1001 }))
+  end)
+
+  it("leaves vendor values, fixed prices and unpriced items alone", function()
+    local tracker = support.newTracker({
+      itemFacts = support.fakeItemFacts({
+        [BROKEN_FANG] = { itemID = 3300, quality = 0, soulbound = false, vendorValue = 21 },
+        [LINEN] = { itemID = 2589, quality = 1, soulbound = false, vendorValue = 13 },
+        [SILK] = SILK_FACTS,
+      }),
+      priceSource = support.fakePriceSource({ [SILK] = { copper = 1000, ageDays = 0 } }),
+    })
+    tracker:setAhCut(15)
+    tracker:setItemRule(4306, { kind = "fixed", copper = 1000 })
+    local unknown = support.itemLink(9999, "Mystery Item")
+    tracker:start()
+    for _, link in ipairs({ BROKEN_FANG, LINEN, SILK, unknown }) do
+      tracker:chatLine("loot", "You receive loot: " .. link)
+    end
+
+    local items = support.itemsByLink(tracker:stop())
+
+    assert.are.same({ quantity = 1, itemValue = 21, pricing = "vendor" }, items[BROKEN_FANG])
+    assert.are.same({ quantity = 1, itemValue = 13, pricing = "vendor" }, items[LINEN])
+    assert.are.same({ quantity = 1, itemValue = 1000, pricing = "fixed" }, items[SILK])
+    assert.are.same({ quantity = 1, itemValue = 0, pricing = "unpriced" }, items[unknown])
+  end)
+
+  it("re-values the current session at once when set", function()
+    local tracker = silkTracker({ copper = 1000, ageDays = 0 })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK .. "x2")
+    assert.are.equal(2000, tracker:frameFigures().lootedItemValue)
+
+    tracker:setAhCut(15)
+
+    assert.are.equal(15, tracker:ahCut())
+    assert.are.equal(1700, tracker:frameFigures().lootedItemValue)
+  end)
+
+  it("is kept in saved state", function()
+    local savedState = {}
+    silkTracker(nil, { savedState = savedState }):setAhCut(5)
+
+    assert.are.equal(5, savedState.ahCut)
+    assert.are.equal(5, support.newTracker({ savedState = savedState }):ahCut())
+  end)
+
+  it("refuses a cut that isn't a whole percent below 100", function()
+    local tracker = silkTracker()
+    for _, cut in ipairs({ -5, 2.5, 100, "5" }) do
+      local ok, reason = tracker:setAhCut(cut)
+      assert.is_nil(ok)
+      assert.is_string(reason)
+    end
+    assert.are.equal(0, tracker:ahCut())
+  end)
+end)
+
+-- Stale prices (spec #34): a stale AH value is used, or gives way to the
+-- vendor value.
+describe("the stale price policy", function()
+  it("uses stale AH values until set", function()
+    local tracker = silkTracker({ copper = 250, ageDays = 9 })
+
+    assert.are.equal("use", tracker:stalePrices())
+    assert.are.same({ 250, "stale", { source = "auctionator", ageDays = 9 } }, { tracker:itemValue(SILK) })
+  end)
+
+  it("with vendor, values an item with a stale AH value at its vendor value", function()
+    local tracker = silkTracker({ copper = 250, ageDays = 9 })
+    assert.is_true(tracker:setStalePrices("vendor"))
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK .. "x2")
+
+    local item = detailItem(tracker:stop(), SILK)
+
+    assert.are.equal(37, item.itemValue)
+    assert.are.equal("vendor", item.pricing)
+    assert.is_nil(item.source)
+    assert.is_nil(item.ageDays)
+  end)
+
+  it("with vendor, keeps a stale AH value, net of the AH cut, when the item has no vendor value", function()
+    local tracker = silkTracker({ copper = 1000, ageDays = 9 },
+      { facts = { itemID = 4306, quality = 1, soulbound = false, vendorValue = 0 } })
+    tracker:setStalePrices("vendor")
+    tracker:setAhCut(5)
+
+    assert.are.same({ 950, "stale", { source = "auctionator", ageDays = 9 } }, { tracker:itemValue(SILK) })
+  end)
+
+  it("with vendor, keeps fresh AH values", function()
+    local tracker = silkTracker({ copper = 250, ageDays = 1 })
+    tracker:setStalePrices("vendor")
+
+    assert.are.same({ 250, "ah", { source = "auctionator", ageDays = 1 } }, { tracker:itemValue(SILK) })
+  end)
+
+  it("re-values the current session at once when set, and is kept in saved state", function()
+    local savedState = {}
+    local tracker = silkTracker({ copper = 250, ageDays = 9 }, { savedState = savedState })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK .. "x2")
+    assert.are.equal(500, tracker:frameFigures().lootedItemValue)
+
+    tracker:setStalePrices("vendor")
+
+    assert.are.equal(74, tracker:frameFigures().lootedItemValue)
+    assert.are.equal("vendor", savedState.stalePrices)
+  end)
+
+  it("refuses a policy other than use or vendor", function()
+    local tracker = silkTracker()
+    local ok, reason = tracker:setStalePrices("drop")
+
+    assert.is_nil(ok)
+    assert.is_string(reason)
+    assert.are.equal("use", tracker:stalePrices())
+  end)
+end)
+
+-- Price detail (spec #34): beside pricing, the source an AH value came
+-- from and its age, and the rule applied.
+describe("price detail", function()
+  it("keeps the price source and age of an AH value, frozen at stop", function()
+    local priceSource = support.fakePriceSource({ [SILK] = { copper = 250, ageDays = 2 } })
+    local tracker = support.newTracker({
+      itemFacts = support.fakeItemFacts({ [SILK] = SILK_FACTS }),
+      priceSource = priceSource,
+    })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK .. "x2")
+    tracker:stop()
+
+    priceSource.set(SILK, 900, 0)
+    tracker:refresh()
+
+    assert.are.same({
+      link = SILK, quantity = 2, itemValue = 250, value = 500,
+      pricing = "ah", source = "auctionator", ageDays = 2,
+    }, tracker:sessionDetail(tracker:history()[1].key).items[1])
+  end)
+
+  it("names the price source chosen", function()
+    local tracker = support.newTracker({
+      itemFacts = support.fakeItemFacts({ [SILK] = SILK_FACTS }),
+      priceSources = {
+        auctionator = support.fakePriceSource({ [SILK] = { copper = 250, ageDays = 2 } }),
+        tsm = support.fakePriceSource({ [SILK] = { copper = 300, ageDays = 0 } }),
+      },
+    })
+    tracker:setPriceSource("tsm")
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK)
+
+    local item = detailItem(tracker:stop(), SILK)
+
+    assert.are.equal("tsm", item.source)
+    assert.are.equal(0, item.ageDays)
+  end)
+
+  it("keeps a stale AH value's source with no age when the age is unknown", function()
+    local tracker = silkTracker({ copper = 250 })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK)
+
+    local item = detailItem(tracker:stop(), SILK)
+
+    assert.are.equal("stale", item.pricing)
+    assert.are.equal("auctionator", item.source)
+    assert.is_nil(item.ageDays)
+  end)
+
+  it("keeps the rule applied", function()
+    local tracker = silkTracker({ copper = 250, ageDays = 0 })
+    tracker:setItemRule(4306, { kind = "vendor" })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK)
+
+    assert.are.same({
+      link = SILK, quantity = 1, itemValue = 37, value = 37, pricing = "vendor", rule = "vendor",
+    }, detailItem(tracker:stop(), SILK))
+  end)
+
+  it("has neither source nor age for a vendor value", function()
+    local tracker = silkTracker(nil)
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK)
+
+    assert.are.same({
+      link = SILK, quantity = 1, itemValue = 37, value = 37, pricing = "vendor",
+    }, detailItem(tracker:stop(), SILK))
+  end)
+
+  it("still gives a detail for a session stored before price detail existed", function()
+    local stored = {
+      character = "Farmer-Realm", startZone = "Tanaris",
+      startedAt = 100, stoppedAt = 3700, activeTime = 3600,
+      rawGold = 0, lootedItemValue = 500, total = 500, gph = 500, unreadableLines = 0,
+      items = { [SILK] = { quantity = 2, itemValue = 250, pricing = "stale" } },
+    }
+    local tracker = support.newTracker({ savedState = { history = { stored } } })
+
+    local detail = tracker:sessionDetail(tracker:history()[1].key)
+
+    assert.are.same({
+      link = SILK, quantity = 2, itemValue = 250, value = 500, pricing = "stale",
+    }, detail.items[1])
+  end)
+end)
+
+-- tracker:itemValue(link) (spec #34): one item's value as a session would
+-- give it, for the tooltip.
+describe("one item's value", function()
+  it("is given with no session running: copper, pricing and detail", function()
+    local tracker = silkTracker({ copper = 250, ageDays = 2 })
+    tracker:setAhCut(5)
+
+    local copper, pricing, detail = tracker:itemValue(SILK)
+
+    assert.is_nil(tracker:currentSession())
+    assert.are.equal(237, copper)
+    assert.are.equal("ah", pricing)
+    assert.are.same({ source = "auctionator", ageDays = 2 }, detail)
+  end)
+
+  it("follows the item's rule", function()
+    local tracker = silkTracker({ copper = 250, ageDays = 2 })
+    tracker:setItemRule(4306, { kind = "fixed", copper = 12000 })
+
+    assert.are.same({ 12000, "fixed", { rule = "fixed" } }, { tracker:itemValue(SILK) })
+  end)
+
+  it("is unpriced while the item's facts have not loaded", function()
+    local tracker = support.newTracker()
+
+    assert.are.same({ 0, "unpriced", {} }, { tracker:itemValue(SILK) })
+  end)
+
+  it("changes nothing in saved state", function()
+    local savedState = {}
+    local tracker = silkTracker({ copper = 250, ageDays = 2 }, { savedState = savedState })
+
+    tracker:itemValue(SILK)
+
+    assert.are.same({ currentSessions = {}, history = {} }, savedState)
+  end)
+end)
