@@ -11,8 +11,10 @@
 -- characters, as the Zones section's, picks whose raid nights it counts;
 -- the choice is not saved. Hovering a row shows its costs in full, other
 -- spending included; clicking a night opens its session detail in the
--- History section, where its bosses and pulls are listed. Money cells drop
--- their smaller coins (ns.shortMoneyText).
+-- History section, where its bosses and pulls are listed, and Back there
+-- returns here. A week reads by the day it starts, "Week of Tue 8 Dec",
+-- and a night by its weekday and time. Money cells are in whole gold
+-- (ns.wholeMoneyText), in full in the row's tooltip.
 --
 -- The table is rebuilt whenever the pane is shown (the section selected
 -- or the window opened). It reads nothing but the tracker's calls.
@@ -33,24 +35,26 @@ local function counted(count, noun)
 end
 
 -- The columns, left to right, as ListView.lua's, reading a week row or a
--- night row (Raid.weeks): a week has `nightList`.
+-- night row (Raid.weeks): a week has `nightList`. The Raid column is the
+-- widest, for names such as Temple of Ahn'Qiraj; all fit the pane's 550
+-- pixels beside the scroll bar.
 local COLUMNS = {
   {
-    heading = "Raid", width = 104, justify = "LEFT",
+    heading = "Raid", width = 132, justify = "LEFT",
     text = function(row)
       if row.nightList then
-        return "Week of " .. date("%m-%d", row.weekStart)
+        return "Week of " .. ns.dayText(row.weekStart)
       end
       return "   " .. ns.startZoneText(row.instance)
     end,
   },
   {
-    heading = "Date", width = 58, justify = "LEFT",
+    heading = "Date", width = 56, justify = "LEFT",
     text = function(row)
       if row.nightList then
         return counted(row.nights, "night")
       end
-      return date("%m-%d", row.startedAt)
+      return ns.weekdayTimeText(row.startedAt)
     end,
   },
   { heading = "Pulls", width = 34, justify = "RIGHT", text = function(row) return tostring(row.pulls) end },
@@ -59,13 +63,13 @@ local COLUMNS = {
   { heading = "Deaths", width = 40, justify = "RIGHT", text = function(row) return tostring(row.deaths) end },
   {
     heading = "Consumables", width = 68, justify = "RIGHT",
-    text = function(row) return ns.shortMoneyText(row.consumedValue) end,
+    text = function(row) return ns.wholeMoneyText(row.consumedValue) end,
   },
   {
-    heading = "Repairs", width = 58, justify = "RIGHT",
-    text = function(row) return ns.shortMoneyText(row.repairs) end,
+    heading = "Repairs", width = 50, justify = "RIGHT",
+    text = function(row) return ns.wholeMoneyText(row.repairs) end,
   },
-  { heading = "Cost", width = 62, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.cost) end },
+  { heading = "Cost", width = 52, justify = "RIGHT", text = function(row) return ns.wholeMoneyText(row.cost) end },
 }
 
 local SCOPES = {
@@ -164,7 +168,7 @@ local function openNight(row)
     rebuild(true)
     return
   end
-  ns.openSessionDetail(detail)
+  ns.openSessionDetail(detail, "raids")
 end
 
 -- Fills a table row from a week or a night. The ScrollBox recycles row

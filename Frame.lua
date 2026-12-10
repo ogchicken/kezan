@@ -229,7 +229,7 @@ end
 
 -- The pinned goal's line (Goals.lua), at the foot of the frame: above
 -- the buttons in Full, under the rows in Compact. It has the goal's name,
--- and "640/1000 g · 6h20m" at the right. With no goal pinned there is no
+-- and "640g / 1000g · 6h 20m" at the right, in whole gold. With no goal pinned there is no
 -- line, and no room is kept for it.
 local goalLine -- { label, value, shown }, made by buildGoalLine
 
@@ -263,7 +263,7 @@ local function updateGoalLine(laidOut)
   local shown = entry ~= nil
   if entry then
     goalLine.label:SetText(entry.name)
-    goalLine.value:SetText(ns.Goals.progressText(entry))
+    goalLine.value:SetText(ns.Goals.progressText(entry, ns.wholeMoneyText))
   end
   goalLine.label:SetShown(shown)
   goalLine.value:SetShown(shown)
