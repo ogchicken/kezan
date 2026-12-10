@@ -252,7 +252,9 @@ local function showRowTooltip(row)
   local entry = row.entry
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:SetText(entry.name)
-  GameTooltip:AddLine(("%s's gold"):format(scopeText(entry)), 1, 1, 1, true)
+  local whose = entry.character and ("%s's gold"):format(ns.characterText(entry.character))
+    or "Every character's gold"
+  GameTooltip:AddLine(whose, 1, 1, 1, true)
   if entry.reached then
     GameTooltip:AddLine(("Reached: %s."):format(GetMoneyString(entry.target)), 1, 1, 1, true)
   else
