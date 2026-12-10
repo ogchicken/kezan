@@ -27,12 +27,15 @@ local SHORT_PRICING = {
 }
 
 -- How an item was priced, in short: "Auctionator, 2d", "Auctionator,
--- today", "TSM", "Vendor", "Fixed", "Ignored", "Unpriced" or
--- "Disenchant". pricing: as the tracker gives it; item: a table with the
--- price detail's source and ageDays, such as a session detail's item;
--- sourceLabel(id): the label to show for a price source. An item stored
--- before price detail has no source and reads "AH".
+-- today", "TSM", "Vendor", "Slow seller", "Fixed", "Ignored", "Unpriced"
+-- or "Disenchant". pricing: as the tracker gives it; item: a table with
+-- the price detail's source, ageDays and slowSeller, such as a session
+-- detail's item; sourceLabel(id): the label to show for a price source.
+-- An item stored before price detail has no source and reads "AH".
 function SessionText.pricedText(pricing, item, sourceLabel)
+  if pricing == "vendor" and item.slowSeller then
+    return "Slow seller"
+  end
   if SHORT_PRICING[pricing] then
     return SHORT_PRICING[pricing]
   end
@@ -45,6 +48,48 @@ function SessionText.pricedText(pricing, item, sourceLabel)
     return text .. ", stale"
   end
   return text
+end
+
+-- Sales per day as read: one decimal below 10 ("3.2"), "<0.1" for fewer
+-- than that but some, "0" for none, and whole numbers from 10 up
+-- ("11960").
+local function perDayText(soldPerDay)
+  if soldPerDay == 0 then
+    return "0"
+  elseif soldPerDay < 0.05 then
+    return "<0.1"
+  elseif soldPerDay < 9.95 then
+    return ("%.1f"):format(soldPerDay)
+  end
+  return ("%d"):format(math.floor(soldPerDay + 0.5))
+end
+
+-- A sale rate, a fraction from 0 to 1, as a whole percent: "12%", and
+-- "<1%" for less than half a percent but more than none.
+local function saleRateText(saleRate)
+  local percent = math.floor(saleRate * 100 + 0.5)
+  if percent == 0 and saleRate > 0 then
+    return "<1%"
+  end
+  return ("%d%%"):format(percent)
+end
+
+-- How fast an item sells, from the saleRate and soldPerDay of its price
+-- detail: "Sells 3.2/day · sale rate 12%", either half alone when only
+-- it is known ("Sells 3.2/day", "Sale rate 12%"), or nil when neither is.
+function SessionText.salesText(item)
+  local parts = {}
+  if item.soldPerDay then
+    table.insert(parts, ("sells %s/day"):format(perDayText(item.soldPerDay)))
+  end
+  if item.saleRate then
+    table.insert(parts, "sale rate " .. saleRateText(item.saleRate))
+  end
+  if #parts == 0 then
+    return nil
+  end
+  local text = table.concat(parts, " · ")
+  return text:sub(1, 1):upper() .. text:sub(2)
 end
 
 local function ahCutText(percent)

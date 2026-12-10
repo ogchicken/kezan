@@ -469,6 +469,10 @@ local function initItemRow(row, item)
       GameTooltip:SetHyperlink(shown.link)
       GameTooltip:AddLine(" ")
       GameTooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
+      local sales = ns.salesText(shown)
+      if sales then
+        GameTooltip:AddLine(sales, 1, 1, 1, true)
+      end
       if shown.fromPurchase and shown.fromPurchase > 0 then
         GameTooltip:AddLine(("%d of the %d used were bought during the session. Their cost is in Vendor"
           .. " purchases, so they count 0 here."):format(shown.fromPurchase, shown.quantity), 1, 1, 1, true)
