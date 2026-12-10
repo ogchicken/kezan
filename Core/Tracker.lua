@@ -386,6 +386,7 @@ function Tracker:start(zone)
     spending = {},
     consumed = {},
   })
+  ns.Timeline.ensure(self:currentSession())
   return true
 end
 
@@ -526,6 +527,11 @@ end
 -- counts. After a reload a new run starts now; after a login the session
 -- is paused. A paused session is left as it is.
 function Tracker:gameLoaded(kind)
+  -- A session from before the recent rate begins its timeline here.
+  local current = self:currentSession()
+  if current then
+    ns.Timeline.ensure(current)
+  end
   local session = self:runningSession()
   if not session then
     return
@@ -545,23 +551,75 @@ end
 
 -- kind: "coin" (CHAT_MSG_MONEY) or "loot" (CHAT_MSG_LOOT); text: the raw
 -- chat text, already checked not to be secret.
+--
+-- A drop the session counts is reported, so that the in-game layer can
+-- alert the player to a valuable one: { link, quantity, value, pricing,
+-- valuable }, value being quantity times the item value it was given now,
+-- pricing how it was priced ("unpriced" while the item's info has not
+-- loaded) and valuable whether the valuable-drop alert is on and the
+-- value is at or above its threshold (see Tracker:isValuableDrop).
+-- Nothing is reported for coin, or when the line doesn't count.
 function Tracker:chatLine(kind, text)
   local session = self:runningSession()
   if not session or self.windowFromOldStock then
-    return
+    return nil
   end
+  local seconds = activeTime(session, self.ports.clock.now())
   if kind == "coin" then
     local copper = self.lines:ownCoinCopper(text)
     if copper then
       session.rawGold = session.rawGold + copper
+      ns.Timeline.addCoin(session, seconds, copper)
     end
   elseif kind == "loot" then
     local link, quantity = self.lines:ownDrop(text)
     if link then
       session.items = session.items or {}
-      ns.Items.add(session.items, link, quantity, self:valuationContext())
+      local held = ns.Items.add(session.items, link, quantity, self:valuationContext())
+      ns.Timeline.addItem(session, seconds, held, quantity)
+      local entry = session.items[held]
+      local value = quantity * entry.itemValue
+      return {
+        link = link,
+        quantity = quantity,
+        value = value,
+        pricing = entry.pricing,
+        valuable = self:isValuableDrop(value),
+      }
     end
   end
+  return nil
+end
+
+-- The valuable-drop alert: whether it is on, on until the player turns it
+-- off, and its threshold in copper, 10 gold until set (see
+-- Core/ValuableDrop.lua).
+function Tracker:valuableDrops()
+  return self.saved.valuableDrops ~= false, self.saved.valuableDropThreshold or ns.ValuableDrop.DEFAULT_THRESHOLD
+end
+
+-- Turns the valuable-drop alert on or off and, when `threshold` is given,
+-- sets its threshold, a whole number of copper from 1 up; both kept in
+-- saved state (account-wide). True, or nil and a reason.
+function Tracker:setValuableDrops(on, threshold)
+  if threshold ~= nil and not ns.ValuableDrop.isThreshold(threshold) then
+    return nil, "The alert needs a price of at least 1 copper."
+  end
+  -- Kept as false while off, so that no value means on.
+  if on then
+    self.saved.valuableDrops = nil
+  else
+    self.saved.valuableDrops = false
+  end
+  self.saved.valuableDropThreshold = threshold or self.saved.valuableDropThreshold
+  return true
+end
+
+-- Whether a drop worth `value` copper calls for the valuable-drop alert:
+-- the alert is on and the value is at or above its threshold.
+function Tracker:isValuableDrop(value)
+  local on, threshold = self:valuableDrops()
+  return on and ns.ValuableDrop.isValuable(value, threshold)
 end
 
 -- A notice that a loot window opened from an item (ADR 0004, opened
@@ -580,7 +638,11 @@ function Tracker:lootWindowOpened(itemID)
   self.windowFromOldStock = nil
   local session = self:runningSession()
   if session and itemID then
-    self.windowFromOldStock = not ns.Items.remove(session.items, itemID)
+    local removed, link = ns.Items.remove(session.items, itemID)
+    self.windowFromOldStock = not removed
+    if removed then
+      ns.Timeline.removeItem(session, link)
+    end
   end
 end
 
@@ -693,11 +755,14 @@ local COMMANDS = {
 }
 
 -- The figures the frame shows, with `commands`: the commands that apply
--- now (see COMMANDS). Read after refresh, so that item values are current.
+-- now (see COMMANDS), and `recentGph`: the recent rate, GPH over the last
+-- 10 minutes of active time (see Core/Timeline.lua), which the history
+-- doesn't keep. Read after refresh, so that item values are current.
 function Tracker:frameFigures()
   local session = self:currentSession() or NO_SESSION_RECORD
   local figures = figuresOf(session, self.ports.clock.now())
   figures.commands = COMMANDS[session.state]
+  figures.recentGph = ns.Money.perHour(ns.Timeline.recent(session, figures.activeTime))
   return figures
 end
 
