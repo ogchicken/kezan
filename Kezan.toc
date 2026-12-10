@@ -28,3 +28,4 @@ MinimapButton.lua
 Settings.lua
 MainWindow.lua
 History.lua
+DataBroker.lua
