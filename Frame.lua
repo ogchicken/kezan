@@ -114,6 +114,48 @@ local function updatePricedBy()
   pricedBy.text:SetTextColor(color.r, color.g, color.b)
 end
 
+-- The pinned goal's line (Goals.lua), between the rows and the buttons:
+-- the goal's name, and "640/1000 g · 6h20m" at the right. With no goal
+-- pinned there is no line, and no room is kept for it.
+local goalLine -- { label, value, shown }, made by buildGoalLine
+
+local function buildGoalLine()
+  local y = PADDING + BUTTON_HEIGHT + 6
+  local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  local value = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  value:SetPoint("BOTTOMRIGHT", -PADDING, y)
+  value:SetJustifyH("RIGHT")
+  label:SetPoint("BOTTOMLEFT", PADDING, y)
+  label:SetPoint("RIGHT", value, "LEFT", -6, 0)
+  label:SetJustifyH("LEFT")
+  label:SetWordWrap(false)
+  label:Hide()
+  value:Hide()
+  goalLine = { label = label, value = value, shown = false }
+end
+
+-- Fills the goal line from the pinned goal and shows or hides it, making
+-- the frame a row taller or shorter as the line comes or goes. laidOut is
+-- true right after layOutRows has sized the frame without the line.
+local function updateGoalLine(laidOut)
+  local entry = ns.pinnedGoal and ns.pinnedGoal()
+  local shown = entry ~= nil
+  if entry then
+    goalLine.label:SetText(entry.name)
+    goalLine.value:SetText(ns.Goals.progressText(entry))
+  end
+  goalLine.label:SetShown(shown)
+  goalLine.value:SetShown(shown)
+  if laidOut then
+    if shown then
+      frame:SetHeight(frame:GetHeight() + ROW_HEIGHT)
+    end
+  elseif shown ~= goalLine.shown then
+    frame:SetHeight(frame:GetHeight() + (shown and ROW_HEIGHT or -ROW_HEIGHT))
+  end
+  goalLine.shown = shown
+end
+
 local function update()
   local tracker = ns.tracker
   tracker:refresh()
@@ -135,6 +177,7 @@ local function update()
     stateText:SetText(STATE_LABELS[figures.state])
     showButtons(figures.commands)
   end
+  updateGoalLine()
 end
 
 local function onButton(name)
@@ -173,6 +216,7 @@ local function layOutRows()
     end
   end
   frame:SetHeight(PADDING + ROW_HEIGHT * (2 + shown) + 10 + BUTTON_HEIGHT + PADDING)
+  updateGoalLine(true)
 end
 
 local function savePosition()
@@ -268,6 +312,7 @@ local function build()
     value:SetJustifyH("RIGHT")
     rowTexts[index] = { label = label, value = value }
   end
+  buildGoalLine()
   layOutRows()
 
   for name, label in pairs(BUTTON_LABELS) do

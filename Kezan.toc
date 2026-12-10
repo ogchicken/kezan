@@ -51,5 +51,6 @@ History.lua
 Values.lua
 Zones.lua
 Gold.lua
+Goals.lua
 Ledger.lua
 DataBroker.lua
