@@ -20,6 +20,13 @@ _Avoid_: history (the stopped sessions)
 Where a change of money came from or went: loot, merchant (vendor sales and purchases), repair, flight, auction (AH sales, deposits and purchases), mail (other mail money, postage and cash on delivery), quest, trade, training or other. Kezan finds it from what was open when the change came or what the player had just done (ADR 0006).
 _Avoid_: source (said of price sources)
 
+**net worth**:
+What a character is worth: its gold plus the item value now of everything it holds in its bags, its bank and, where Kezan has them, its mail (from Syndicator) and its open AH listings. Shown per character, totalled per faction and overall; an account bank, where the game has one, counts in the overall total only. Once a day Kezan keeps each character's net worth, for 90 days, to show its change over 7 and 30 days.
+_Avoid_: wealth, total gold
+
+**inventory snapshot**:
+What one of a character's groups, its bags or its bank, held when Kezan last saw it: each item ID with its count and how many are bound, and when it was seen. Kezan reads the bags at every change but the bank only while it is open, so a bank snapshot can be days old. Item values are not kept with it; for a character Syndicator knows, Syndicator's data takes its place.
+
 **income**:
 Money a character gained, as the ledger counts it: every rise of its money, in any money category. Loot coin is the loot category's income; vendor sales and AH sales are income but never loot.
 _Avoid_: raw gold, earnings
