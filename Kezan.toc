@@ -17,11 +17,14 @@ Core\Items.lua
 Core\StoredSession.lua
 Core\ZoneStats.lua
 Core\Tracker.lua
+Core\MoneyContext.lua
+Core\Ledger.lua
 Kezan.lua
 Text.lua
 Windows.lua
 Lifecycle.lua
 Chat.lua
+Money.lua
 ItemFacts.lua
 AuctionatorPrices.lua
 TsmPrices.lua
@@ -38,4 +41,6 @@ ListView.lua
 History.lua
 Values.lua
 Zones.lua
+Gold.lua
+Ledger.lua
 DataBroker.lua

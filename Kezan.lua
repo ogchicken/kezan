@@ -1,8 +1,8 @@
 -- In-game layer: the entry point. It builds the tracker from the game's
--- ports once the saved variables are loaded, and gives the other in-game
--- files three registries, ns.on for events, ns.addCommand for /kz and
--- ns.registerPriceSource for price addons, and ns.savedTable for the
--- tables they keep in KezanDB.
+-- ports, and the ledger, once the saved variables are loaded, and gives
+-- the other in-game files three registries, ns.on for events,
+-- ns.addCommand for /kz and ns.registerPriceSource for price addons, and
+-- ns.savedTable for the tables they keep in KezanDB.
 
 local addonName, ns = ...
 
@@ -64,9 +64,12 @@ local lootStrings = {
   COPPER_AMOUNT = COPPER_AMOUNT,
 }
 
+-- The key of the character logged in, "Name-Realm", as the tracker and
+-- the ledger key characters.
 local function characterKey()
   return UnitName("player") .. "-" .. GetRealmName()
 end
+ns.characterKey = characterKey
 
 -- KezanDB[key], an optional table an in-game file keeps there: made on
 -- first use as a copy of `defaults`, so it needs no schema change. Call it
@@ -124,7 +127,8 @@ function ns.priceSourceCredit(id)
   return credit
 end
 
--- ns.tracker is nil until the saved variables load; handlers check it.
+-- ns.tracker and ns.ledger are nil until the saved variables load;
+-- handlers check them.
 ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
     return
@@ -142,6 +146,7 @@ ns.on("ADDON_LOADED", function(loadedName)
     savedState = KezanDB,
     character = characterKey(),
   })
+  ns.ledger = ns.Ledger.new({ savedState = KezanDB })
 end)
 
 -- Slash commands. ns.addCommand(name, help, run) adds `/kz <name>`, help
