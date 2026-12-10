@@ -19,6 +19,7 @@ stds.wow = {
     "AddonCompartmentFrame",
     "AHledgerAPI", -- AHledger's public API, not Blizzard's (ADR 0001)
     "Auctionator",
+    "AuctionMaster", -- AuctionMaster's public API is its API field, not Blizzard's (ADR 0001)
     "AuxForeverAPI", -- auxForever's public API, not Blizzard's (ADR 0001)
     "BACKPACK_CONTAINER",
     "C_AddOns",

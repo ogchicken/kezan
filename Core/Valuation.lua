@@ -1,6 +1,7 @@
 -- Valuation step: the per-unit item value of one item, how it was priced
 -- and why, by the rules of spec #3 ("Valuation rules"), spec #34 (item
--- rules, the AH cut and stale prices) and #38 (the disenchant value).
+-- rules, the AH cut and stale prices), #38 (the disenchant value) and #52
+-- (sale rates and slow sellers).
 -- Internal to the session core; the session's items and tracker:itemValue
 -- call it.
 
@@ -96,10 +97,16 @@ end
 
 -- The item value of an item that is neither ruled, nor a grey, nor
 -- soulbound, by today's rules: its AH value net of the AH cut, falling
--- back to its vendor value. Its pricing and detail as Valuation.itemValue.
-local function marketValue(link, facts, context)
+-- back to its vendor value. A slow seller (see Core/SaleRate.lua) gives
+-- its AH value up for its vendor value, when it has one and the player
+-- turned the rule on. sales: the item's sales, or nil when unknown. Its
+-- pricing and detail as Valuation.itemValue.
+local function marketValue(link, facts, context, sales)
   if context.priceSource then
     local copper, pricing, detail = ahValue(link, context)
+    if copper and hasVendorValue(facts) and ns.SaleRate.isSlow(sales, context.slowSellersBelow) then
+      return facts.vendorValue, Valuation.VENDOR, { slowSeller = true }
+    end
     local staleGivesWay = pricing == Valuation.STALE
       and context.stalePrices == Valuation.VENDOR_FOR_STALE and hasVendorValue(facts)
     if copper and not staleGivesWay then
@@ -107,6 +114,15 @@ local function marketValue(link, facts, context)
     end
   end
   return vendorValue(facts)
+end
+
+-- An item value, its pricing and its detail, with the item's sales added
+-- to the detail when they are known.
+local function withSales(sales, copper, pricing, detail)
+  if sales then
+    detail.saleRate, detail.soldPerDay = sales.saleRate, sales.soldPerDay
+  end
+  return copper, pricing, detail
 end
 
 -- The item's disenchant value (see Core/Disenchant.lua), each material
@@ -137,40 +153,52 @@ end
 -- - bound: true when this one item is bound to the player though its kind
 --   is not soulbound, as a bind-on-equip item once equipped; it is then
 --   valued as soulbound. Nil for loot, which arrives unbound.
+-- - saleRates: the sale-rate port (see Core/SaleRate.lua), or nil;
+-- - slowSellersBelow: the slow-seller threshold, a whole percent, or nil
+--   while the player has the slow-seller rule off.
 -- Returns the item value in whole copper, how it was priced, and the
 -- detail: a new table of `source` (the price source id) and `ageDays` (the
--- AH value's age in days, nil when unknown) when an AH value was used, and
--- `rule` (the rule's kind) when an item rule applied.
+-- AH value's age in days, nil when unknown) when an AH value was used,
+-- `rule` (the rule's kind) when an item rule applied, `slowSeller` (true)
+-- when a slow seller took its vendor value, and `saleRate` and
+-- `soldPerDay` when the sale-rate port knows them, whatever the pricing,
+-- for any item that is not soulbound.
 --
 -- An item rule comes first. Without one, greys and soulbound items take
 -- their vendor value: noisy AH prices for vendor trash, and gear that
 -- can't be sold on the AH. Other items take their AH value, net of the AH
--- cut, falling back to the vendor value. Tradable uncommon and rare gear
--- may take its disenchant value instead, as the gear value policy says;
--- a disenchant value of 0, when none of its materials has a value, never
--- does.
+-- cut, falling back to the vendor value; a slow seller may take its
+-- vendor value instead, as the player chooses. Tradable uncommon and rare
+-- gear may take its disenchant value instead, as the gear value policy
+-- says; a disenchant value of 0, when none of its materials has a value,
+-- never does.
 function Valuation.itemValue(link, context)
   local facts = context.itemFacts.lookup(link)
+  local bound = context.bound or (facts and facts.soulbound)
+  local sales = not bound and ns.SaleRate.lookup(context.saleRates, link) or nil
   local rule = context.rules and context.rules[ns.ItemLinks.itemID(link)]
   if rule then
-    return ruled(rule, facts)
+    return withSales(sales, ruled(rule, facts))
   end
   if not facts then
-    return 0, Valuation.UNPRICED, {}
+    return withSales(sales, 0, Valuation.UNPRICED, {})
   end
-  if facts.quality == POOR or facts.soulbound or context.bound then
+  if bound then
     return vendorValue(facts)
+  end
+  if facts.quality == POOR then
+    return withSales(sales, vendorValue(facts))
   end
   local gearValue = context.gearValue or Valuation.GEAR_AH
   local disenchant = gearValue ~= Valuation.GEAR_AH and disenchantValue(facts, context)
   if disenchant and disenchant > 0 and gearValue == Valuation.GEAR_DISENCHANT then
-    return disenchant, Valuation.DISENCHANT, {}
+    return withSales(sales, disenchant, Valuation.DISENCHANT, {})
   end
-  local copper, pricing, detail = marketValue(link, facts, context)
+  local copper, pricing, detail = marketValue(link, facts, context, sales)
   if disenchant and disenchant > copper then
-    return disenchant, Valuation.DISENCHANT, {}
+    return withSales(sales, disenchant, Valuation.DISENCHANT, {})
   end
-  return copper, pricing, detail
+  return withSales(sales, copper, pricing, detail)
 end
 
 ns.Valuation = Valuation

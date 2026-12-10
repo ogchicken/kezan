@@ -136,8 +136,8 @@ function ns.ruleText(rule)
 end
 
 -- How an item was priced, in short, for a column: "Auctionator, 2d",
--- "Auctionator, today", "TSM", "Vendor", "Fixed", "Ignored", "Unpriced"
--- or "Disenchant" (Core/SessionText.lua).
+-- "Auctionator, today", "TSM", "Vendor", "Slow seller", "Fixed",
+-- "Ignored", "Unpriced" or "Disenchant" (Core/SessionText.lua).
 -- pricing: as the tracker gives it; detail: a table with the price
 -- detail's source, ageDays and rule, such as a session detail's item. An
 -- item stored before price detail has no source and reads "AH".
@@ -210,6 +210,8 @@ function ns.pricedExplanation(pricing, detail)
       return text .. ", of unknown age."
     end
     return text .. "."
+  elseif pricing == "vendor" and detail.slowSeller then
+    return "Vendor value, as a slow seller: its sale rate is below your threshold."
   elseif pricing == "vendor" then
     return detail.rule and "Vendor value, by your item rule." or "Vendor value."
   elseif pricing == "fixed" then
@@ -222,4 +224,13 @@ function ns.pricedExplanation(pricing, detail)
     return "Unpriced: your item rule asks for the vendor value, and the item has none."
   end
   return "Unpriced: no AH value or vendor value."
+end
+
+-- How fast an item sells, for a tooltip line: "Sells 3.2/day · sale rate
+-- 12% (TSM region)", or nil when its sales are unknown. detail: a table
+-- with the price detail's saleRate and soldPerDay. They come from
+-- TradeSkillMaster, whose data terms ask for credit where it is shown.
+function ns.salesText(detail)
+  local text = ns.SessionText.salesText(detail)
+  return text and text .. " (TSM region)"
 end
