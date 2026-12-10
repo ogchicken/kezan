@@ -14,8 +14,9 @@ SessionNote.MAX_CHARACTERS = 60
 -- note is cut between characters, never inside one.
 local CHARACTER = "[%z\1-\127\194-\244][\128-\191]*"
 
--- `text` cut to its first `count` characters.
-local function firstCharacters(text, count)
+-- `text` cut to its first `count` characters. Gold goal names are cut
+-- the same way (Core/Goals.lua).
+function SessionNote.firstCharacters(text, count)
   local kept = {}
   for character in text:gmatch(CHARACTER) do
     if #kept == count then
@@ -46,7 +47,7 @@ function SessionNote.normalize(text)
   text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
   text = text:gsub("|", "")
   text = trimmed(text:gsub("%s+", " "))
-  text = trimmed(firstCharacters(text, SessionNote.MAX_CHARACTERS))
+  text = trimmed(SessionNote.firstCharacters(text, SessionNote.MAX_CHARACTERS))
   if text == "" then
     return nil
   end

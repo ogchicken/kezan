@@ -151,7 +151,7 @@ A sum of gold the player saves toward, such as 1,000 g for epic riding, for one 
 _Avoid_: savings goal, target (said of the sum alone)
 
 **ETA**:
-How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH while one runs, else the net gold of the sessions stopped in the last 30 days over their active time. There is none when that rate is zero or below, or when there are no such sessions.
+How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH once it has run 10 minutes of active time, else the net gold of the sessions stopped in the last 30 days over their active time. Raid nights are left out of both, as they are of the farming rate. There is none when that rate is zero or below, or when there are no such sessions.
 
 ### Windows
 

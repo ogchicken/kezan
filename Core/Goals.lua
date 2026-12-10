@@ -28,6 +28,10 @@ local SECONDS_PER_DAY = 86400
 -- How far back the sessions go that give the ETA when none runs.
 Goals.RECENT_DAYS = 30
 
+-- The active time a running session needs before its own rate gives the
+-- ETA: until then a single drop swings its GPH too far.
+Goals.MIN_SESSION_SECONDS = 600
+
 -- The longest name kept; a longer one is cut.
 Goals.MAX_NAME_LENGTH = 40
 
@@ -53,8 +57,9 @@ local NO_SUCH_GOAL = "That goal is not in the list."
 --   character seen.
 -- - history(): the stopped sessions, as KezanDB.history keeps them (see
 --   Core/StoredSession.lua).
--- - runningSession(): { character, activeTime, net } of the session
---   running now, or nil when none runs. A paused session is not running.
+-- - runningSession(): { character, activeTime, net, raidNight } of the
+--   session running now, raidNight true when it is a raid night, or nil
+--   when none runs. A paused session is not running.
 function Goals.new(ports)
   return setmetatable({ ports = ports }, Goals)
 end
@@ -128,7 +133,7 @@ end
 -- default name when nothing is left.
 local function cleanName(name)
   name = tostring(name or ""):gsub("|", ""):match("^%s*(.-)%s*$")
-  name = name:sub(1, Goals.MAX_NAME_LENGTH):match("^(.-)%s*$")
+  name = ns.SessionNote.firstCharacters(name, Goals.MAX_NAME_LENGTH):match("^(.-)%s*$")
   if name == "" then
     return Goals.DEFAULT_NAME
   end
@@ -210,19 +215,22 @@ local function goldOf(goals, character)
 end
 
 -- The scope's recent net GPH and what it comes from: the running
--- session's, if one runs in the scope ("session"); else the net gold of
--- the scope's sessions stopped in the last RECENT_DAYS days over their
--- active time ("history"). Nil when there is neither. Sessions stored
--- before net gold was counted are left out, since theirs is unknown.
+-- session's, if one runs in the scope and has run MIN_SESSION_SECONDS
+-- ("session"); else the net gold of the scope's sessions stopped in the
+-- last RECENT_DAYS days over their active time ("history"). Nil when
+-- there is neither. Raid nights are left out, as the farming rate leaves
+-- them out (Raid.farmingRate): they cost gold rather than make it. So are
+-- sessions stored before net gold was counted, since theirs is unknown.
 local function recentRate(goals, character)
   local running = goals.ports.runningSession()
-  if running and (character == nil or running.character == character) then
+  if running and (character == nil or running.character == character) and not running.raidNight
+      and running.activeTime >= Goals.MIN_SESSION_SECONDS then
     return ns.Money.perHour(running.net, running.activeTime), "session"
   end
   local since = goals.ports.clock.now() - Goals.RECENT_DAYS * SECONDS_PER_DAY
   local net, seconds, count = 0, 0, 0
   for _, stored in ipairs(goals.ports.history() or {}) do
-    if (character == nil or stored.character == character)
+    if (character == nil or stored.character == character) and not ns.Raid.isRaidNight(stored)
         and type(stored.net) == "number" and type(stored.activeTime) == "number"
         and (stored.stoppedAt or 0) >= since then
       net = net + stored.net
