@@ -186,7 +186,10 @@ describe("a session as text", function()
 
   it("lists the top 5 items by name, with their value and how they were priced", function()
     local items = {
-      { link = LOTUS, quantity = 1, itemValue = 300000, value = 300000, pricing = "ah", source = "auctionator", ageDays = 1 },
+      {
+        link = LOTUS, quantity = 1, itemValue = 300000, value = 300000,
+        pricing = "ah", source = "auctionator", ageDays = 1,
+      },
       { link = SILK, quantity = 20, itemValue = 400, value = 8000, pricing = "stale", source = "auctionator" },
     }
     for n = 1, 4 do
@@ -215,7 +218,8 @@ describe("a session as text", function()
 
   it("ends with the price source, AH cut and stale price setting", function()
     local use = lines(SessionText.of(detail(), settings()))
-    local vendor = lines(SessionText.of(detail(), settings({ priceSource = "none", ahCut = 0, stalePrices = "vendor" })))
+    local vendor = lines(SessionText.of(detail(),
+      settings({ priceSource = "none", ahCut = 0, stalePrices = "vendor" })))
 
     assert.are.equal("Settings: Auctionator · AH cut 5% · stale prices used", use[#use])
     assert.are.equal("Settings: no price source · no AH cut · stale prices give way to the vendor value",

@@ -38,6 +38,7 @@ AuxForeverPrices.lua
 OpenedItems.lua
 Spending.lua
 Commands.lua
+AfkPause.lua
 Frame.lua
 MinimapButton.lua
 Settings.lua
