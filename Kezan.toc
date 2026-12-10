@@ -43,6 +43,7 @@ AhledgerPrices.lua
 AuxForeverPrices.lua
 AuctionMasterPrices.lua
 OpenedItems.lua
+LootSources.lua
 Spending.lua
 Inventory.lua
 SyndicatorInventory.lua
@@ -59,6 +60,7 @@ Session.lua
 History.lua
 Values.lua
 Zones.lua
+Mobs.lua
 Gold.lua
 Ledger.lua
 SalesSection.lua
