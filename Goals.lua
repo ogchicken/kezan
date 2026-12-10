@@ -379,7 +379,10 @@ local function runningSession()
     return nil
   end
   local figures = ns.tracker:frameFigures()
-  return { character = ns.characterKey(), activeTime = figures.activeTime, net = figures.net }
+  return {
+    character = ns.characterKey(), activeTime = figures.activeTime, net = figures.net,
+    raidNight = ns.Raid.isRaidNight(ns.tracker:currentSession()),
+  }
 end
 
 -- Built after Kezan.lua has built the tracker and the ledger, since its

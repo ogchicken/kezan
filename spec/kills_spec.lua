@@ -408,6 +408,75 @@ describe("value per kill", function()
 
     assert.are.same({ [BANDIT] = { kills = 1, value = 10 } }, mobsOf(tracker:currentDetail()))
   end)
+
+  it("takes an opened unit off its mob, so the units left keep their value", function()
+    local tracker = newTracker()
+    tracker:start()
+    tracker:lootSources(nil, { item(creature(BANDIT, "A1"), POTION, 2) })
+    loot(tracker, POTION, 2)
+
+    tracker:lootWindowOpened(118)
+
+    assert.are.same({ [BANDIT] = { kills = 1, value = 20 } }, mobsOf(tracker:currentDetail()))
+    assert.are.same({ { link = POTION, quantity = 1, value = 20 } }, tracker:currentDetail().mobs[1].drops)
+  end)
+
+  it("takes an opened unit off the mob or node that gave the item last", function()
+    local tracker = newTracker()
+    tracker:start()
+    tracker:lootSources(nil, { item(creature(BANDIT, "A1"), POTION, 1) })
+    loot(tracker, POTION)
+    tracker:lootSources(nil, { item(creature(KOBOLD, "K1"), POTION, 1) })
+    loot(tracker, POTION)
+
+    tracker:lootWindowOpened(118)
+
+    assert.are.same({
+      [BANDIT] = { kills = 1, value = 20 },
+      [KOBOLD] = { kills = 1, value = 0 },
+    }, mobsOf(tracker:currentDetail()))
+  end)
+
+  it("takes an opened unit off the mob holding most when the last one gave all it had", function()
+    local tracker = newTracker()
+    tracker:start()
+    tracker:lootSources(nil, { item(creature(BANDIT, "A1"), POTION, 2) })
+    loot(tracker, POTION, 2)
+    tracker:lootSources(nil, { item(creature(KOBOLD, "K1"), POTION, 1) })
+    loot(tracker, POTION)
+
+    tracker:lootWindowOpened(118)
+    tracker:lootWindowOpened(118)
+
+    assert.are.same({
+      [BANDIT] = { kills = 1, value = 20 },
+      [KOBOLD] = { kills = 1, value = 0 },
+    }, mobsOf(tracker:currentDetail()))
+  end)
+
+  it("takes nothing off a mob for an opened unit no mob gave, such as a won roll", function()
+    local tracker = newTracker()
+    tracker:start()
+    tracker:lootSources(nil, { item(creature(BANDIT, "A1"), POTION, 1) })
+    loot(tracker, POTION)
+    loot(tracker, POTION) -- won on a roll, from no window
+
+    tracker:lootWindowOpened(118)
+
+    assert.are.same({ [BANDIT] = { kills = 1, value = 20 } }, mobsOf(tracker:currentDetail()))
+  end)
+
+  it("takes an opened unit off the node that gave it", function()
+    local tracker = newTracker()
+    tracker:start()
+    tracker:lootSources(nil, { item(gameObject(VEIN, "V1"), COPPER_ORE, 2) })
+    loot(tracker, COPPER_ORE, 2)
+
+    tracker:lootWindowOpened(2770)
+
+    local node = tracker:currentDetail().objects[1]
+    assert.are.equal(50, node.value)
+  end)
 end)
 
 describe("a session's mobs", function()
@@ -542,12 +611,23 @@ describe("the history by mob", function()
     assert.are.equal("Westfall", tracker:mobStats()[1].bestZone)
   end)
 
-  it("leaves the current session out", function()
-    local tracker = newTracker()
-    tracker:start()
-    tracker:lootSources(nil, { item(creature(BANDIT, "A1"), LINEN, 1) })
+  it("counts the current sessions too, each as one session more", function()
+    local savedState, clock = {}, support.fakeClock(0)
+    local main = newTracker({ savedState = savedState, clock = clock, character = "Grimble-" })
+    local alt = newTracker({ savedState = savedState, clock = clock, character = "Fizzle-" })
+    farm(main, clock, "Westfall", BANDIT, 1, 1)
+    alt:start("Elwynn Forest")
+    alt:lootSources(nil, { item(creature(BANDIT, "B1"), LINEN, 3) })
+    loot(alt, LINEN, 3)
+    main:start("Westfall")
+    main:lootSources(nil, { item(creature(BANDIT, "A2"), LINEN, 1) })
 
-    assert.are.same({}, tracker:mobStats())
+    assert.are.same({
+      { npcID = BANDIT, kills = 3, sessions = 3, value = 40, valuePerKill = 13,
+        bestZone = "Elwynn Forest", bestValuePerKill = 30 },
+    }, main:mobStats())
+    assert.are.equal(2, main:mobStats("Grimble-")[1].kills)
+    assert.are.same({ kills = 3, value = 40, valuePerKill = 13 }, main:mobTotal(BANDIT))
   end)
 end)
 

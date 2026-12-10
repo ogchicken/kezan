@@ -6,8 +6,9 @@
 --   tag; a field that arrives secret all the same is passed as unknown;
 -- - each loading screen's instance (PLAYER_ENTERING_WORLD and
 --   IsInInstance), for auto-start: with the setting on, entering a raid
---   starts a raid night when no session is current, and leaving it
---   pauses the raid night (tracker:instanceEntered). It says what it did.
+--   from outside starts a raid night when no session is current, and
+--   leaving it pauses the raid night until the player goes back in
+--   (tracker:instanceEntered, Raid.instanceEntered). It says what it did.
 --
 -- A session started inside a raid is a raid night, and so is one started
 -- with /kz start raid (Commands.lua). The player marks any session as a
@@ -24,6 +25,8 @@
 -- For other modules:
 --   ns.raidInstance() is the name of the raid instance the player is in,
 --     or nil outside a raid.
+--   ns.nextWeeklyReset() is the next weekly reset, in seconds since the
+--     epoch, or nil when the game doesn't say.
 --   ns.openRaidNightMenu(owner) opens the menu that marks the current
 --     session as a raid night, or not, at `owner`.
 --   ns.isRaidAutoStartOn() and ns.setRaidAutoStart(on), for the settings.
@@ -69,6 +72,20 @@ function ns.raidInstance()
   return nil
 end
 
+-- The next weekly reset, in seconds since the epoch, or nil when the game
+-- doesn't say (C_DateAndTime.GetSecondsUntilWeeklyReset).
+function ns.nextWeeklyReset()
+  local dateAndTime = C_DateAndTime
+  if not dateAndTime or type(dateAndTime.GetSecondsUntilWeeklyReset) ~= "function" then
+    return nil
+  end
+  local ok, seconds = pcall(dateAndTime.GetSecondsUntilWeeklyReset)
+  if not ok or isSecret(seconds) or type(seconds) ~= "number" then
+    return nil
+  end
+  return time() + seconds
+end
+
 -- Pulls and deaths.
 ns.on("ENCOUNTER_START", function(encounterID, encounterName, difficultyID, groupSize)
   if ns.tracker then
@@ -104,8 +121,10 @@ end)
 local AUTO_START_MESSAGES = {
   started = "Raid night started: you entered %s.",
   resumed = "Raid night resumed: you are back in %s.",
-  paused = "Raid night paused: you left the raid. It resumes when you go back in.",
+  restarted = "Raid night started: you entered %s. The last one is stopped and in the history.",
+  paused = "Raid night paused: you left the raid. It resumes if you go back in within 12 hours.",
   busy = "A session is already running, so no raid night started. Stop it, or mark it with /kz raid.",
+  busyPaused = "A session is paused, so no raid night started. Stop it, or resume it and mark it with /kz raid.",
 }
 
 ns.on("PLAYER_ENTERING_WORLD", function()
@@ -113,10 +132,17 @@ ns.on("PLAYER_ENTERING_WORLD", function()
     return
   end
   local instanceType, name = instanceNow()
-  local did = ns.tracker:instanceEntered(instanceType, name)
+  local did = ns.tracker:instanceEntered(instanceType, name, ns.nextWeeklyReset())
+  if did == "busy" and ns.tracker:currentSession().state == "paused" then
+    did = "busyPaused"
+  end
   if did then
     ns.print(AUTO_START_MESSAGES[did]:format(name or "the raid"))
     ns.refreshSessionSection()
+    if did == "restarted" then
+      ns.refreshHistory()
+      ns.refreshZones()
+    end
   end
 end)
 
@@ -181,7 +207,14 @@ function ns.openRaidNightMenu(owner)
 end
 
 ns.addCommand("raid", "mark the session as a raid night; /kz raid off unmarks it", function(rest)
-  markCurrent(rest:lower() ~= "off")
+  local choice = rest:lower()
+  if choice == "" or choice == "on" then
+    markCurrent(true)
+  elseif choice == "off" then
+    markCurrent(false)
+  else
+    ns.print("/kz raid marks the session as a raid night; /kz raid off unmarks it.")
+  end
 end)
 
 -- The session detail: a block and two tabs (SessionDetail.lua).

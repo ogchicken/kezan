@@ -36,9 +36,14 @@
 --     in the history
 --   session.mobs = { [npcID] = { kills, coin, items = { [link] = <n> } } }
 --   session.objects = { [objectID] = { count, coin, items } } -- nodes
+--   session.lastDropSource = { [link] = { kind, id } } -- the mob or node
+--     last credited each item; not kept in the history
 -- items are keyed by the link session.items holds the item under, so a
 -- mob's loot is valued with the session's own item values: re-valued on
--- refresh, frozen at stop, re-valued when the player re-prices.
+-- refresh, frozen at stop, re-valued when the player re-prices. An item
+-- opened from the session's loot, as a clam or an item disenchanted,
+-- leaves the mob or node that gave it too (Kills.removeItem), so that a
+-- mob is never credited more units than the session still holds.
 
 local _, ns = ...
 
@@ -196,8 +201,8 @@ function Kills.hiddenWindow(session)
 end
 
 -- Credits `amount` to the records waiting for `waitsFor`, oldest first;
--- give(record, taken) adds to the tally. A record of unknown quantity
--- takes all that is left.
+-- give(tally, taken, record) adds to the tally. A record of unknown
+-- quantity takes all that is left.
 local function credit(session, pending, waitsFor, amount, now, give)
   prune(pending, session, now)
   local index = 1
@@ -205,7 +210,7 @@ local function credit(session, pending, waitsFor, amount, now, give)
     local record = pending[index]
     if record.waitsFor == waitsFor then
       local taken = record.quantity and math.min(record.quantity, amount) or amount
-      give(tallyOf(session, record.kind, record.id), taken)
+      give(tallyOf(session, record.kind, record.id), taken, record)
       amount = amount - taken
       if record.quantity and record.quantity > taken then
         record.quantity = record.quantity - taken
@@ -222,9 +227,56 @@ end
 -- A drop the session counted: `quantity` units of the item with this
 -- link, held in session.items under `heldLink`.
 function Kills.creditDrop(session, pending, link, heldLink, quantity, now)
-  credit(session, pending, ns.ItemLinks.sameItemKey(link), quantity, now, function(tally, taken)
+  credit(session, pending, ns.ItemLinks.sameItemKey(link), quantity, now, function(tally, taken, record)
     tally.items[heldLink] = (tally.items[heldLink] or 0) + taken
+    session.lastDropSource = session.lastDropSource or {}
+    session.lastDropSource[heldLink] = { kind = record.kind, id = record.id }
   end)
+end
+
+-- The tally of `list` that holds most units of the item held under
+-- `link`, equal counts by lowest ID, and how many it holds; nil when none.
+local function mostHolding(list, link)
+  local found, foundID, most
+  for id, tally in pairs(list or {}) do
+    local quantity = tally.items[link] or 0
+    if quantity > 0 and (not most or quantity > most or (quantity == most and id < foundID)) then
+      found, foundID, most = tally, id, quantity
+    end
+  end
+  return found, most
+end
+
+-- Units of the item held under `link` that the mobs and nodes of a
+-- session were credited, added up.
+local function creditedUnits(session, link)
+  local units = 0
+  for _, list in ipairs({ session.mobs or {}, session.objects or {} }) do
+    for _, tally in pairs(list) do
+      units = units + (tally.items[link] or 0)
+    end
+  end
+  return units
+end
+
+-- A unit of the item the session held under `link` has left it, opened
+-- (see Items.remove). While the mobs and nodes were credited more units
+-- than the session still holds, one leaves the mob or node last credited
+-- the item, else the one holding most units of it, mobs first. A unit no
+-- mob or node gave, as a won roll, so leaves none of theirs.
+function Kills.removeItem(session, link)
+  local held = session.items and session.items[link]
+  local excess = creditedUnits(session, link) - (held and held.quantity or 0)
+  while excess > 0 do
+    local last = session.lastDropSource and session.lastDropSource[link]
+    local list = last and (last.kind == "mob" and session.mobs or session.objects)
+    local tally = list and list[last.id]
+    if not tally or (tally.items[link] or 0) == 0 then
+      tally = mostHolding(session.mobs, link) or mostHolding(session.objects, link)
+    end
+    tally.items[link] = tally.items[link] > 1 and tally.items[link] - 1 or nil
+    excess = excess - 1
+  end
 end
 
 -- Coin the session counted as raw gold.
@@ -393,6 +445,30 @@ function Kills.nodeList(session)
     })
   end
   table.sort(list, byValue("count", "objectID"))
+  return list
+end
+
+-- The stored sessions of `history` followed by each current session of
+-- `currentSessions` ({ ["Name-Realm"] = session }, as saved state keeps
+-- them), shaped as far as mobRows and mobTotal read them, in order of
+-- character, so that the Mobs section and the mob tooltip count the
+-- kills of a session still going.
+function Kills.withCurrent(history, currentSessions)
+  local list = {}
+  for _, stored in ipairs(history) do
+    table.insert(list, stored)
+  end
+  local characters = {}
+  for character in pairs(currentSessions or {}) do
+    table.insert(characters, character)
+  end
+  table.sort(characters)
+  for _, character in ipairs(characters) do
+    local session = currentSessions[character]
+    table.insert(list, {
+      character = character, startZone = session.startZone, mobs = session.mobs, items = session.items,
+    })
+  end
   return list
 end
 

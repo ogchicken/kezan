@@ -118,7 +118,7 @@ The zone a session started in, by the client's zone name; inside an instance, th
 Every stopped session, kept with its character and every item, its item values frozen at stop unless the player re-prices it.
 
 **raid night**:
-A session played in a raid: one started inside a raid instance, started with `/kz start raid`, or marked as one by the player. It counts loot, spending and consumables used like any session, and its detail also shows its pulls, the player's deaths, the cost per boss and what the night cost in hours of the character's own farming: the night's costs over the net GPH of the character's sessions that aren't raid nights, over the 30 days up to the night's end. An opt-in setting starts one on entering a raid and pauses it on leaving.
+A session played in a raid: one started inside a raid instance, started with `/kz start raid`, or marked as one by the player. It counts loot, spending and consumables used like any session, and its detail also shows its pulls, the player's deaths, the cost per boss and what the night cost in hours of the character's own farming: the night's costs over the net GPH of the character's sessions that aren't raid nights, over the 30 days up to the night's end. An opt-in setting starts one on entering a raid and pauses it on leaving; going back in within 12 hours, in the same raid week, resumes it, and spending meanwhile, such as the repair after the raid, is its cost.
 _Avoid_: raid session, raid run
 
 **pull**:
@@ -151,7 +151,7 @@ A sum of gold the player saves toward, such as 1,000 g for epic riding, for one 
 _Avoid_: savings goal, target (said of the sum alone)
 
 **ETA**:
-How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH while one runs, else the net gold of the sessions stopped in the last 30 days over their active time. There is none when that rate is zero or below, or when there are no such sessions.
+How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH once it has run 10 minutes of active time, else the net gold of the sessions stopped in the last 30 days over their active time. Raid nights are left out of both, as they are of the farming rate. There is none when that rate is zero or below, or when there are no such sessions.
 
 ### Windows
 

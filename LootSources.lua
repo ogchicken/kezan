@@ -62,7 +62,7 @@ local function learnName(unit)
     return
   end
   local guid = UnitGUID(unit)
-  if guid == nil or isSecret(guid) then
+  if isSecret(guid) or guid == nil then
     return
   end
   local kind, npcID = ns.Kills.source(guid)
@@ -70,7 +70,7 @@ local function learnName(unit)
     return
   end
   local name = UnitName(unit)
-  if name == nil or isSecret(name) or name == "" or name == UNKNOWNOBJECT then
+  if isSecret(name) or name == nil or name == "" or name == UNKNOWNOBJECT then
     return
   end
   mobNames()[npcID] = name

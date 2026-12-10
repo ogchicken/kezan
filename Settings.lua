@@ -395,7 +395,7 @@ local function addRaidAutoStart(category)
     ns.isRaidAutoStartOn, ns.setRaidAutoStart)
   Settings.CreateCheckbox(category, setting,
     "Starts a raid night when you enter a raid with no session running, pauses it when you leave the raid,"
-      .. " and resumes it when you go back in.")
+      .. " and resumes it when you go back in within 12 hours.")
 end
 
 -- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,

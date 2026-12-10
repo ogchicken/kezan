@@ -143,6 +143,15 @@ describe("gold goals", function()
       assert.are.equal(Goals.MAX_NAME_LENGTH, #long)
     end)
 
+    it("cuts a long name between characters, never inside one", function()
+      local goals, _, _, Goals = newGoals()
+
+      -- "é" is two bytes, so a cut at 40 bytes would end inside the 20th.
+      local name = goals:add({ name = "x" .. ("é"):rep(50), target = GOLD }).name
+
+      assert.are.equal("x" .. ("é"):rep(Goals.MAX_NAME_LENGTH - 1), name)
+    end)
+
     it("drops the escape character from names, so that they can't carry colour or link codes", function()
       local goals = newGoals()
 
@@ -276,6 +285,34 @@ describe("gold goals", function()
       assert.are.equal("session", entry.rateFrom)
       -- 360 g at 55 g/h: 6.545... hours, rounded up to the second.
       assert.are.equal(math.ceil(360 * 3600 / 55), entry.etaSeconds)
+    end)
+
+    it("comes from the history until the running session has run 10 minutes", function()
+      local goals, state = newGoals({
+        gold = { [MAIN] = 640 * GOLD },
+        history = { stored(MAIN, 30 * GOLD, HOUR) },
+        running = { character = MAIN, net = 50 * GOLD, activeTime = 599 },
+      })
+      goals:add({ name = "Epic riding", target = 1000 * GOLD })
+
+      assert.are.same({ 30 * GOLD, "history" }, { goals:list()[1].rate, goals:list()[1].rateFrom })
+      state.running = { character = MAIN, net = 50 * GOLD, activeTime = 600 }
+      assert.are.same({ 300 * GOLD, "session" }, { goals:list()[1].rate, goals:list()[1].rateFrom })
+    end)
+
+    it("leaves raid nights out, running or stopped", function()
+      local raidNight = stored(MAIN, -500 * GOLD, 3 * HOUR)
+      raidNight.kind = "raid"
+      local goals = newGoals({
+        gold = { [MAIN] = 640 * GOLD },
+        history = { stored(MAIN, 30 * GOLD, HOUR), raidNight },
+        running = { character = MAIN, net = -200 * GOLD, activeTime = HOUR, raidNight = true },
+      })
+      goals:add({ name = "Epic riding", target = 1000 * GOLD })
+
+      local entry = goals:list()[1]
+
+      assert.are.same({ 30 * GOLD, "history", 12 * HOUR }, { entry.rate, entry.rateFrom, entry.etaSeconds })
     end)
 
     it("comes from the last 30 days of the character's sessions when none runs", function()

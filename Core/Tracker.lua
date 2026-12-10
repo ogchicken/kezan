@@ -480,7 +480,7 @@ function Tracker:resume()
   end
   session.runStartedAt = self.ports.clock.now()
   session.state = RUNNING
-  session.autoPaused = nil
+  session.autoPaused, session.autoPausedAt = nil, nil
   return true
 end
 
@@ -662,28 +662,28 @@ end
 -- is paused. A paused session is left as it is.
 function Tracker:gameLoaded(kind)
   local current = self:currentSession()
-  if current then
-    -- A session from before the recent rate begins its timeline here.
-    ns.Timeline.ensure(current)
-    if kind ~= "reload" then
-      -- A pull can't outlast a logout; its end was not seen.
-      ns.Raid.endOpenPull(current, current.lastSavedAt or self.ports.clock.now())
-    end
+  if current and kind ~= "reload" then
+    -- A pull can't outlast a logout; its end was not seen.
+    ns.Raid.endOpenPull(current, current.lastSavedAt or self.ports.clock.now())
   end
   local session = self:runningSession()
-  if not session then
-    return
+  if session then
+    -- With no last save on record, the end of the run is unknown, so none
+    -- of it counts rather than risk counting time logged out.
+    local savedAt = session.lastSavedAt or session.runStartedAt
+    session.accumulatedSeconds = session.accumulatedSeconds
+      + math.max(0, savedAt - session.runStartedAt)
+    session.lastSavedAt = nil
+    if kind == "reload" then
+      session.runStartedAt = self.ports.clock.now()
+    else
+      session.state = PAUSED
+    end
   end
-  -- With no last save on record, the end of the run is unknown, so none of
-  -- it counts rather than risk counting time logged out.
-  local savedAt = session.lastSavedAt or session.runStartedAt
-  session.accumulatedSeconds = session.accumulatedSeconds
-    + math.max(0, savedAt - session.runStartedAt)
-  session.lastSavedAt = nil
-  if kind == "reload" then
-    session.runStartedAt = self.ports.clock.now()
-  else
-    session.state = PAUSED
+  if current then
+    -- A session from before the recent rate begins its timeline here, at
+    -- its active time now that its last run is added.
+    ns.Timeline.ensure(current)
   end
 end
 
@@ -810,6 +810,7 @@ function Tracker:lootWindowOpened(itemID)
     self.windowFromOldStock = not removed
     if removed then
       ns.Timeline.removeItem(session, link)
+      ns.Kills.removeItem(session, link)
     end
   end
 end
@@ -819,12 +820,24 @@ function Tracker:lootWindowClosed()
   self.windowFromOldStock = nil
 end
 
+-- The session spending goes to: the running one, or a raid night paused
+-- on leaving the raid while it may resume (Raid.isAwaitingReturn), so
+-- that the repair after the raid is its cost. Else nil.
+function Tracker:spendingSession()
+  local session = self:currentSession()
+  if session and (session.state == RUNNING or ns.Raid.isAwaitingReturn(session, self.ports.clock.now())) then
+    return session
+  end
+  return nil
+end
+
 -- Spending: `copper` (a positive whole number) paid in a money category
--- while the session runs. Only purchases, repairs and flights count
--- (isSpendingCategory); any other category, and spending with no session
--- running, is ignored. The session keeps the total per category.
+-- while the session runs (see Tracker:spendingSession). Only purchases,
+-- repairs and flights count (isSpendingCategory); any other category, and
+-- spending with no session running, is ignored. The session keeps the
+-- total per category.
 function Tracker:spent(category, copper)
-  local session = self:runningSession()
+  local session = self:spendingSession()
   if not session or not isSpendingCategory[category] then
     return
   end
@@ -844,9 +857,10 @@ end
 -- from a merchant while the session runs. Their cost is already in the
 -- session's merchant spending, so the session keeps how many it bought,
 -- by item ID (session.bought), and values none of them when they are used
--- (see Tracker:consumed). With no session running they are ignored.
+-- (see Tracker:consumed). With no session running they are ignored, as
+-- spending is (see Tracker:spendingSession).
 function Tracker:bought(link, quantity)
-  local session = self:runningSession()
+  local session = self:spendingSession()
   local itemID = ns.ItemLinks.itemID(link)
   if not session or not itemID or not isCount(quantity) then
     return
@@ -947,16 +961,17 @@ end
 
 -- The history grouped by mob, for `character` ("Name-Realm") or for every
 -- character when it is nil: one row per mob killed, most kills first (see
--- Kills.mobRows). The current session is not in it.
+-- Kills.mobRows). The current sessions are in it, each as one session
+-- more (Kills.withCurrent).
 function Tracker:mobStats(character)
-  return ns.Kills.mobRows(self.saved.history, character)
+  return ns.Kills.mobRows(ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions), character)
 end
 
--- The kills of the mob with this NPC ID over the history of every
--- character, { kills, value, valuePerKill }, for its unit tooltip (see
--- Kills.mobTotal).
+-- The kills of the mob with this NPC ID over the history and the current
+-- sessions of every character, { kills, value, valuePerKill }, for its
+-- unit tooltip (see Kills.mobTotal).
 function Tracker:mobTotal(npcID)
-  return ns.Kills.mobTotal(self.saved.history, npcID)
+  return ns.Kills.mobTotal(ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions), npcID)
 end
 
 -- Raid nights (#49; see Core/Raid.lua). A running session records boss
@@ -1039,13 +1054,15 @@ end
 
 -- A notice that the player entered a zone or instance, after a loading
 -- screen: instanceType as IsInInstance() gives it ("raid" in a raid, nil
--- when unknown) and the instance's name. Starts, pauses or resumes a raid
--- night with auto-start on (see Raid.instanceEntered), and returns what it
--- did.
-function Tracker:instanceEntered(instanceType, name)
+-- when unknown), the instance's name, and nextReset, the next weekly
+-- reset in seconds since the epoch, nil when unknown. Starts, pauses or
+-- resumes a raid night with auto-start on (see Raid.instanceEntered), and
+-- returns what it did. The first notice after a login or reload starts
+-- nothing: whether the player was in a raid before is unknown.
+function Tracker:instanceEntered(instanceType, name, nextReset)
   local wasInRaid = self.inRaid
   self.inRaid = instanceType == ns.Raid.RAID_INSTANCE
-  return ns.Raid.instanceEntered(self, instanceType, name, wasInRaid)
+  return ns.Raid.instanceEntered(self, instanceType, name, wasInRaid, self.ports.clock.now(), nextReset)
 end
 
 -- The farming rate a raid night's cost is put in hours of: `character`'s
