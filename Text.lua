@@ -173,9 +173,9 @@ function ns.pricedByText()
   })
 end
 
--- A stopped session as plain text for the player to copy, from a session
--- detail as the tracker gives it (Core/SessionText.lua), with the price
--- settings now.
+-- A session as plain text for the player to copy, from a session detail
+-- as the tracker gives it, of a stopped session or of the current one
+-- (Core/SessionText.lua), with the price settings now.
 function ns.sessionCopyText(detail)
   local tracker = ns.tracker
   return ns.SessionText.of(detail, {

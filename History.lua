@@ -3,15 +3,14 @@
 -- - the list view shows tracker:history(), every stopped session, newest
 --   first, one row each in a ScrollBox list view: of every character, or
 --   of the logged-in one alone, as a row of choice buttons above it
---   picks, as the Zones section's do. The choice is not saved: the list
---   opens on all characters after a reload;
+--   picks, as the Zones section's do, and of those only the sessions the
+--   filter box finds by note, start zone or character
+--   (SessionNote.matches). The choices are not saved: the list opens on
+--   all characters, unfiltered, after a reload;
 -- - the detail view shows one session's detail from the tracker
---   (tracker:sessionDetail, tracker:stop or tracker:latestDetail): its
---   figures, the unreadable-line warning when there were any, and a
---   table in a ScrollBox that shows either every item looted by value or
---   the session's spending (each money category, then each consumable
---   used, most first), as two buttons above it choose, with a Back button
---   to the list, a Copy button and a Delete button.
+--   (tracker:sessionDetail, tracker:stop or tracker:latestDetail) in the
+--   session detail view (SessionDetail.lua), under a header with a Back
+--   button to the list, and Copy, Re-price and Delete buttons.
 -- It reads nothing but the tracker's calls.
 --
 -- Delete asks for confirmation first, the way the GPH frame's Stop does:
@@ -22,28 +21,24 @@
 -- detail view hides: Back, another section, Escape or the close button.
 -- There is no "clear all".
 --
--- Copy opens the copy box over the detail view: the session as plain text
--- (ns.sessionCopyText) in a read-only edit box, selected, so that Ctrl+C
--- copies it to paste into Discord or a forum. Escape or Close closes it,
--- and so does anything that hides the detail view. It is a child of the
--- main window, which needs no name of its own: the edit box takes Escape
--- while it has focus, and the main window's Escape closes both otherwise.
+-- Re-price asks for confirmation in a dialog, then asks the tracker to
+-- re-price the session at today's values and shows its new detail, marked
+-- with when it was re-priced; the list and the Zones table follow.
+--
+-- Copy opens the session detail view's copy box over the detail view.
 --
 -- The list is rebuilt whenever the pane is shown (the section selected or
 -- the window opened) and, through ns.refreshHistory, whenever a session
--- stops while the window is open, whichever view is shown.
+-- stops or a note changes while the window is open, whichever view is
+-- shown.
 --
 -- List rows are buttons that keep their history row in `row.entry`;
 -- clicking one asks the tracker for that session's detail and shows it,
--- and hovering one shows its start zone and start time in full. The
+-- and hovering one shows its start zone, start time and note in full. The
 -- cells are compact, to fit the Net GPH column into the pane's 550
 -- pixels: money without its smaller coins (ns.shortMoneyText), and the
--- start time without the year in the current year.
---
--- Item rows show how each item was priced in the Priced column, and their
--- tooltip says it in full. Right-clicking one opens a menu that gives the
--- item an item rule, or removes its rule, through the tracker. A rule
--- changes values from now on: the detail shown keeps its frozen values.
+-- start time without the year in the current year. A session with a note
+-- has a taller row, the note under its start zone.
 --
 -- For other modules:
 --   ns.refreshHistory() rebuilds the list if the section is on screen.
@@ -52,14 +47,17 @@
 
 local _, ns = ...
 
-local HEADING_HEIGHT = ns.ListView.HEADING_HEIGHT
+local ListView = ns.ListView
+local HEADING_HEIGHT = ListView.HEADING_HEIGHT
+local ROW_HEIGHT = ListView.ROW_HEIGHT
+-- A row with a note: its cells, then the note under them.
+local NOTE_ROW_HEIGHT = ROW_HEIGHT + 12
 local BUTTON_WIDTH = 80
 local BUTTON_HEIGHT = 22
-local FIGURE_HEIGHT = 16
-local LABEL_WIDTH = 110
-local FIGURE_COLUMN_WIDTH = 270
 local SECTION_GAP = 8
 local SCOPE_BUTTON_WIDTH = 120
+local FILTER_WIDTH = 180
+local FILTER_HEIGHT = 20
 
 -- Rebuilding the list keeps its scroll position, so that Back returns to
 -- the list where the player was.
@@ -98,91 +96,8 @@ local LIST_COLUMNS = {
     text = function(row) return ns.shortMoneyText(row.netGph) end,
   },
 }
-
--- The colour of each pricing mark (Text.lua); its text is ns.pricedText's.
-local PRICING_COLORS = ns.PRICING_COLORS
-
--- How each money category a session spends in reads.
-local SPENDING_TEXT = {
-  merchant = "Vendor purchases",
-  repair = "Repairs",
-  flight = "Flights",
-}
-
--- The note after a consumable used that was partly bought during the
--- session: those units count 0, so Qty times Each is more than Value.
-local BOUGHT_NOTE = " |cff999999(%d bought)|r"
-
--- An item cell: the item's link, with how many were bought during the
--- session for a consumable used; a money category's label.
-local function itemCellText(item)
-  if not item.link then
-    return item.label
-  end
-  if item.fromPurchase and item.fromPurchase > 0 then
-    return item.link .. BOUGHT_NOTE:format(item.fromPurchase)
-  end
-  return item.link
-end
-
--- The items table's columns, left to right, as LIST_COLUMNS, reading an
--- element of the table: a session detail's item (looted, or a consumable
--- used), or, in the Spending view, a money category's row, { label,
--- value }, which has no link, quantity or pricing.
-local ITEM_COLUMNS = {
-  {
-    heading = "Item", width = 190, justify = "LEFT",
-    text = itemCellText,
-  },
-  {
-    heading = "Qty", width = 40, justify = "RIGHT",
-    text = function(item) return item.quantity and tostring(item.quantity) or "" end,
-  },
-  {
-    heading = "Each", width = 92, justify = "RIGHT",
-    text = function(item) return item.itemValue and GetMoneyString(item.itemValue) or "" end,
-  },
-  {
-    heading = "Value", width = 92, justify = "RIGHT",
-    text = function(item) return GetMoneyString(item.value) end,
-  },
-  {
-    heading = "Priced", width = 94, justify = "RIGHT",
-    text = function(item) return item.pricing and ns.pricedText(item.pricing, item) or "" end,
-  },
-}
-local PRICED_COLUMN = #ITEM_COLUMNS
-
--- The two views of the table, each with its first heading, what it says
--- when empty, and its elements from a session detail.
-local TABLE_VIEWS = {
-  {
-    id = "items", label = "Items looted", heading = "Item",
-    empty = function() return "No items looted." end,
-    elements = function(detail) return detail.items end,
-  },
-  {
-    id = "spending", label = "Spending", heading = "Spent on",
-    empty = function(detail)
-      if detail.spent == nil then
-        return "Spending wasn't counted when this session was played."
-      end
-      return "Nothing spent."
-    end,
-    elements = function(detail)
-      local elements = {}
-      for _, spending in ipairs(detail.spending) do
-        local label = SPENDING_TEXT[spending.category] or spending.category
-        table.insert(elements, { label = label, value = spending.copper })
-      end
-      for _, item in ipairs(detail.consumed) do
-        table.insert(elements, item)
-      end
-      return elements
-    end,
-  },
-}
-local VIEW_BUTTON_WIDTH = 110
+-- The note goes under the Start zone column, to the row's right end.
+local NOTE_X = LIST_COLUMNS[1].width + LIST_COLUMNS[2].width + 2 * ListView.COLUMN_GAP
 
 -- The list's scopes, in button order: which history rows each keeps, and
 -- what the list says with none.
@@ -199,69 +114,27 @@ local SCOPES = {
   },
 }
 
--- A session's costs: its spending and the value of its consumables used,
--- so that Total less Costs is net gold. Nil for a session stored before
--- either was counted.
-local function costs(detail)
-  if detail.spent == nil and detail.consumedValue == nil then
-    return nil
-  end
-  return (detail.spent or 0) + (detail.consumedValue or 0)
-end
-
--- The detail's figure rows in two columns, top to bottom: label and how a
--- session detail's figure reads. The first column says what the session
--- was and what it earned, the second its rates and costs. A session
--- stored before spending was counted has no spending figures;
--- ns.signedMoneyText shows "—" for them.
-local FIGURE_COLUMNS = {
-  {
-    { label = "Character", text = function(d) return ns.characterText(d.character) end },
-    { label = "Start zone", text = function(d) return ns.startZoneText(d.startZone) end },
-    { label = "Started", text = function(d) return ns.timestampText(d.startedAt) end },
-    { label = "Stopped", text = function(d) return ns.timestampText(d.stoppedAt) end },
-    { label = "Active time", text = function(d) return ns.activeTimeText(d.activeTime) end },
-    { label = "Raw gold", text = function(d) return GetMoneyString(d.rawGold) end },
-    { label = "Looted item value", text = function(d) return GetMoneyString(d.lootedItemValue) end },
-    { label = "Total", text = function(d) return GetMoneyString(d.total) end },
-  },
-  {
-    { label = "GPH", text = function(d) return GetMoneyString(d.gph) end },
-    { label = "GPH w/o top drop", text = function(d) return GetMoneyString(d.gphWithoutTop) end },
-    { label = "Spending", text = function(d) return ns.signedMoneyText(d.spent) end },
-    { label = "Consumables used", text = function(d) return ns.signedMoneyText(d.consumedValue) end },
-    { label = "Costs", text = function(d) return ns.signedMoneyText(costs(d)) end },
-    { label = "Net gold", text = function(d) return ns.signedMoneyText(d.net) end },
-    { label = "Net GPH", text = function(d) return ns.signedMoneyText(d.netGph) end },
-  },
-}
-local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
-
 local pane -- the section's pane, built with the main window
-local listView, listScrollBox, noSessions
+local listView, listScrollBox, noSessions, filterBox
 -- The list's scope buttons by scope id, and the scope chosen: "all" until
 -- the player picks another, until the UI reloads.
 local scopeButtons = {}
 local scope = "all"
-local detailView, figureValues, warning, itemsBlock, itemScrollBox, noItems
--- The table's view buttons by view id, its first heading, and the view
--- shown: "items" until the player picks another, until the UI reloads.
-local viewButtons, firstHeading
-local tableView = "items"
+-- The detail view, and its session detail view (SessionDetail.lua).
+local detailView, sessionDetail
 -- The detail's header: its usual widgets, and those that ask whether to
 -- delete, one set shown at a time.
 local headerWidgets, confirmWidgets, confirmText
 -- The session detail on screen, nil while the list is shown.
 local shownDetail
--- The copy box, its scrolling edit box, and the text it holds.
-local copyBox, copyEditBox, copyText
 
 -- The tables' helpers, shared with the other sections (ListView.lua).
-local cells, headings = ns.ListView.cells, ns.ListView.headings
-local scrollList, emptyText = ns.ListView.scrollList, ns.ListView.emptyText
+local cells, headings = ListView.cells, ListView.headings
+local scrollList, emptyText = ListView.scrollList, ListView.emptyText
 
 -- Rebuilds the list from the history, keeping the rows of the scope
--- chosen. `startAtTop` drops the scroll position, for a new scope.
+-- chosen that the filter finds. `startAtTop` drops the scroll position,
+-- for a new scope or filter.
 local function rebuildList(startAtTop)
   local chosen
   for _, entry in ipairs(SCOPES) do
@@ -270,19 +143,23 @@ local function rebuildList(startAtTop)
       chosen = entry
     end
   end
-  local rows = {}
+  local query = filterBox:GetText()
+  local inScope, rows = 0, {}
   for _, row in ipairs(ns.tracker:history()) do
     if chosen.keeps(row) then
-      table.insert(rows, row)
+      inScope = inScope + 1
+      if ns.SessionNote.matches(row, query) then
+        table.insert(rows, row)
+      end
     end
   end
   listScrollBox:SetDataProvider(CreateDataProvider(rows), not startAtTop and RETAIN_SCROLL or nil)
-  noSessions:SetText(chosen.empty)
+  noSessions:SetText(inScope > 0 and "No sessions match the filter." or chosen.empty)
   noSessions:SetShown(#rows == 0)
 end
 
 -- Shows the question whether to delete the shown session, or the header's
--- usual Back, title and Delete.
+-- usual Back, title and buttons.
 local function setConfirmingDelete(confirming)
   for _, widget in ipairs(headerWidgets) do
     widget:SetShown(not confirming)
@@ -296,72 +173,65 @@ local function setConfirmingDelete(confirming)
   end
 end
 
--- Opens the copy box on the shown session, its text selected and the
--- edit box focused, so that Ctrl+C copies it at once.
-local function showCopyBox()
-  copyText = ns.sessionCopyText(shownDetail)
-  copyBox:Show()
-  copyEditBox:SetText(copyText)
-  copyEditBox:SetFocus()
-  copyEditBox:GetEditBox():HighlightText()
-end
-
 local function showList()
   shownDetail = nil
   detailView:Hide()
   listView:Show()
 end
 
--- Fills the table from the shown detail, in the view chosen.
-local function fillTable()
-  for _, view in ipairs(TABLE_VIEWS) do
-    viewButtons[view.id]:SetSelected(view.id == tableView)
-    if view.id == tableView then
-      local elements = view.elements(shownDetail)
-      firstHeading:SetText(view.heading)
-      itemScrollBox:SetDataProvider(CreateDataProvider(elements))
-      noItems:SetText(view.empty(shownDetail))
-      noItems:SetShown(#elements == 0)
-    end
-  end
-end
-
--- Lays out the detail view for `detail` from the figures down: the
--- warning only when some lines were unreadable, then the view buttons
--- over the table.
 local function showDetail(detail)
   shownDetail = detail
   setConfirmingDelete(false)
-  copyBox:Hide()
-  for columnIndex, column in ipairs(FIGURE_COLUMNS) do
-    for rowIndex, figure in ipairs(column) do
-      figureValues[columnIndex][rowIndex]:SetText(figure.text(detail))
-    end
-  end
-
-  local y = -BUTTON_HEIGHT - SECTION_GAP - FIGURE_HEIGHT * FIGURE_ROWS - SECTION_GAP
-  warning:SetShown(detail.unreadableLines > 0)
-  if detail.unreadableLines > 0 then
-    warning:SetText(("%d loot lines couldn't be read, so the totals may be low."):format(detail.unreadableLines))
-    warning:SetPoint("TOPLEFT", 0, y)
-    y = y - FIGURE_HEIGHT - SECTION_GAP
-  end
-  for index, view in ipairs(TABLE_VIEWS) do
-    viewButtons[view.id]:SetPoint("TOPLEFT", (index - 1) * (VIEW_BUTTON_WIDTH + SECTION_GAP / 2), y)
-  end
-  itemsBlock:SetPoint("TOPLEFT", 0, y - BUTTON_HEIGHT - SECTION_GAP / 2)
-  fillTable()
-
+  sessionDetail:show(detail)
   listView:Hide()
   detailView:Show()
 end
 
+-- Re-prices the stopped session with this key once the player confirms,
+-- and shows its new detail if it is still on screen.
+local function reprice(key)
+  local detail, reason = ns.tracker:reprice(key)
+  if not detail then
+    ns.print(reason)
+    return
+  end
+  ns.refreshHistory()
+  ns.refreshZones()
+  if shownDetail and shownDetail.key == key then
+    showDetail(detail)
+  end
+  ns.print("Session re-priced at today's values.")
+end
+
+StaticPopupDialogs.KEZAN_REPRICE_SESSION = {
+  text = "Re-price this session at today's values? Its item values from when it stopped are replaced."
+    .. " Raw gold and spending don't change.",
+  button1 = "Re-price",
+  button2 = "Cancel",
+  OnAccept = function(_, key)
+    reprice(key)
+  end,
+  timeout = 0,
+  whileDead = true,
+  hideOnEscape = true,
+}
+
 -- Fills a list row from a history row. The ScrollBox recycles row frames,
 -- so a frame gets its cells, click handler and tooltip the first time it
--- is used.
+-- is used. The cells sit in a band along the row's top, the note under
+-- them.
 local function initListRow(row, entry)
   if not row.cells then
-    row.cells = cells(row, LIST_COLUMNS, "GameFontHighlightSmall")
+    row.band = CreateFrame("Frame", nil, row)
+    row.band:SetPoint("TOPLEFT")
+    row.band:SetPoint("TOPRIGHT")
+    row.band:SetHeight(ROW_HEIGHT)
+    row.cells = cells(row.band, LIST_COLUMNS, "GameFontHighlightSmall")
+    row.note = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.note:SetPoint("TOPLEFT", row.band, "BOTTOMLEFT", NOTE_X, 0)
+    row.note:SetPoint("RIGHT")
+    row.note:SetJustifyH("LEFT")
+    row.note:SetWordWrap(false)
     ns.addRowHighlight(row)
     row:SetScript("OnClick", function(self)
       local detail, reason = ns.tracker:sessionDetail(self.entry.key)
@@ -378,6 +248,9 @@ local function initListRow(row, entry)
       GameTooltip:SetText(ns.startZoneText(shown.startZone))
       GameTooltip:AddLine(("%s, started %s"):format(
         ns.characterText(shown.character), ns.timestampText(shown.startedAt)), 1, 1, 1)
+      if shown.note then
+        GameTooltip:AddLine(shown.note, 1, 1, 1, true)
+      end
       GameTooltip:AddLine("Click for the session's detail.", 0.6, 0.6, 0.6)
       GameTooltip:Show()
     end)
@@ -389,74 +262,12 @@ local function initListRow(row, entry)
   for index, column in ipairs(LIST_COLUMNS) do
     row.cells[index]:SetText(column.text(entry))
   end
+  row.note:SetText(entry.note or "")
+  row.note:SetShown(entry.note ~= nil)
 end
 
--- The right-click menu of an item row: the item rules it can be given,
--- and Remove rule when it has one, each set through ns.setItemRule
--- (Values.lua). A fixed price needs typing, so that opens the Values
--- section with the item filled in.
-local function openItemMenu(row)
-  local link = row.item.link
-  local itemID = link and ns.ItemLinks.itemID(link)
-  if not itemID then
-    return
-  end
-  local name = link:match("|h%[(.-)%]|h") or link
-  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
-    rootDescription:CreateTitle(name)
-    rootDescription:CreateButton("Value at vendor value", function()
-      ns.setItemRule(itemID, { kind = "vendor" })
-    end)
-    rootDescription:CreateButton("Ignore this item", function()
-      ns.setItemRule(itemID, { kind = "ignore" })
-    end)
-    rootDescription:CreateButton("Set a fixed price…", function()
-      ns.openValueRule(link)
-    end)
-    if ns.tracker:itemRule(itemID) then
-      rootDescription:CreateButton("Remove rule", function()
-        ns.setItemRule(itemID, nil)
-      end)
-    end
-  end)
-end
-
--- Fills a table row from an element of the table; hovering an item shows
--- its tooltip and how it was priced, and right-clicking it opens its
--- menu. A money category's row has neither.
-local function initItemRow(row, item)
-  if not row.cells then
-    row.cells = cells(row, ITEM_COLUMNS, "GameFontHighlightSmall")
-    ns.addRowHighlight(row)
-    row:RegisterForClicks("RightButtonUp")
-    row:SetScript("OnClick", openItemMenu)
-    row:SetScript("OnEnter", function(self)
-      local shown = self.item
-      if not shown.link then
-        return
-      end
-      local color = PRICING_COLORS[shown.pricing]
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetHyperlink(shown.link)
-      GameTooltip:AddLine(" ")
-      GameTooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
-      if shown.fromPurchase and shown.fromPurchase > 0 then
-        GameTooltip:AddLine(("%d of the %d used were bought during the session. Their cost is in Vendor"
-          .. " purchases, so they count 0 here."):format(shown.fromPurchase, shown.quantity), 1, 1, 1, true)
-      end
-      GameTooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
-      GameTooltip:Show()
-    end)
-    row:SetScript("OnLeave", function()
-      GameTooltip:Hide()
-    end)
-  end
-  row.item = item
-  for index, column in ipairs(ITEM_COLUMNS) do
-    row.cells[index]:SetText(column.text(item))
-  end
-  local color = PRICING_COLORS[item.pricing] or PRICING_COLORS.ah
-  row.cells[PRICED_COLUMN]:SetTextColor(color.r, color.g, color.b)
+local function rowHeight(entry)
+  return entry.note and NOTE_ROW_HEIGHT or ROW_HEIGHT
 end
 
 local function buildList()
@@ -470,19 +281,25 @@ local function buildList()
     button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + SECTION_GAP / 2), 0)
     scopeButtons[entry.id] = button
   end
+
+  filterBox = CreateFrame("EditBox", nil, listView, "SearchBoxTemplate")
+  filterBox:SetSize(FILTER_WIDTH, FILTER_HEIGHT)
+  filterBox:SetPoint("TOPRIGHT", -2, -(BUTTON_HEIGHT - FILTER_HEIGHT) / 2)
+  filterBox:SetMaxLetters(ns.SessionNote.MAX_CHARACTERS)
+  filterBox.Instructions:SetText("Zone, character or note")
+  -- The template shows its instructions and clear button as the text
+  -- changes; the list follows.
+  filterBox:HookScript("OnTextChanged", function()
+    if listScrollBox then
+      rebuildList(true)
+    end
+  end)
+
   local y = -BUTTON_HEIGHT - SECTION_GAP
   headings(listView, LIST_COLUMNS, y)
-  listScrollBox = scrollList(listView, y - HEADING_HEIGHT, initListRow)
+  listScrollBox = scrollList(listView, y - HEADING_HEIGHT, initListRow, rowHeight)
   noSessions = emptyText(listView, "")
   noSessions:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
-end
-
-local function fontString(parent, template, width)
-  local text = parent:CreateFontString(nil, "OVERLAY", template)
-  text:SetWidth(width)
-  text:SetJustifyH("LEFT")
-  text:SetWordWrap(false)
-  return text
 end
 
 local function buildDetail()
@@ -490,8 +307,9 @@ local function buildDetail()
   detailView:SetAllPoints()
   detailView:Hide()
 
-  -- The header holds the detail's buttons: Back on the left, Delete on the
-  -- right; while confirming, the question with Delete and Cancel.
+  -- The header holds the detail's buttons: Back on the left, Copy,
+  -- Re-price and Delete on the right; while confirming, the question with
+  -- Delete and Cancel.
   local detailHeader = CreateFrame("Frame", nil, detailView)
   detailHeader:SetPoint("TOPLEFT")
   detailHeader:SetPoint("TOPRIGHT")
@@ -517,8 +335,25 @@ local function buildDetail()
   end)
   delete:SetPoint("RIGHT")
 
-  local copy = headerButton("Copy", showCopyBox)
-  copy:SetPoint("RIGHT", delete, "LEFT", -SECTION_GAP, 0)
+  local repriceButton = headerButton("Re-price", function()
+    StaticPopup_Show("KEZAN_REPRICE_SESSION", nil, nil, shownDetail.key)
+  end)
+  repriceButton:SetPoint("RIGHT", delete, "LEFT", -SECTION_GAP, 0)
+  repriceButton:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Re-price")
+    GameTooltip:AddLine("Value this session's items and consumables used again at today's values: the price"
+      .. " source, item rules and AH cut now. Raw gold and spending don't change.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  repriceButton:HookScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+
+  local copy = headerButton("Copy", function()
+    sessionDetail:copy()
+  end)
+  copy:SetPoint("RIGHT", repriceButton, "LEFT", -SECTION_GAP, 0)
 
   local cancel = headerButton("Cancel", function()
     setConfirmingDelete(false)
@@ -541,98 +376,18 @@ local function buildDetail()
   confirmText:SetJustifyH("LEFT")
   confirmText:SetWordWrap(false)
 
-  headerWidgets = { back, title, copy, delete }
+  headerWidgets = { back, title, copy, repriceButton, delete }
   confirmWidgets = { confirmText, confirm, cancel }
   setConfirmingDelete(false)
   -- Hiding the view, or the window or pane around it, drops the question,
-  -- so that it is never still up when the detail is next shown.
+  -- so that it is never still up when the detail is next shown, and the
+  -- Re-price question with it.
   detailView:SetScript("OnHide", function()
     setConfirmingDelete(false)
-    copyBox:Hide()
+    StaticPopup_Hide("KEZAN_REPRICE_SESSION")
   end)
 
-  figureValues = {}
-  for columnIndex, column in ipairs(FIGURE_COLUMNS) do
-    local x = (columnIndex - 1) * FIGURE_COLUMN_WIDTH
-    figureValues[columnIndex] = {}
-    for rowIndex, figure in ipairs(column) do
-      local y = -BUTTON_HEIGHT - SECTION_GAP - (rowIndex - 1) * FIGURE_HEIGHT
-      local label = fontString(detailView, "GameFontNormalSmall", LABEL_WIDTH)
-      label:SetPoint("TOPLEFT", x, y)
-      label:SetText(figure.label)
-      local value = fontString(detailView, "GameFontHighlightSmall", FIGURE_COLUMN_WIDTH - LABEL_WIDTH)
-      value:SetPoint("TOPLEFT", x + LABEL_WIDTH, y)
-      figureValues[columnIndex][rowIndex] = value
-    end
-  end
-
-  warning = fontString(detailView, "GameFontHighlightSmall", 2 * FIGURE_COLUMN_WIDTH)
-  warning:SetTextColor(1, 0.2, 0.2)
-
-  -- The view buttons and the table, placed by showDetail below the
-  -- warning.
-  viewButtons = {}
-  for _, view in ipairs(TABLE_VIEWS) do
-    viewButtons[view.id] = ns.choiceButton(detailView, view.label, VIEW_BUTTON_WIDTH, BUTTON_HEIGHT, function()
-      tableView = view.id
-      fillTable()
-    end)
-  end
-  itemsBlock = CreateFrame("Frame", nil, detailView)
-  itemsBlock:SetPoint("BOTTOMRIGHT")
-  local _, headingCells = headings(itemsBlock, ITEM_COLUMNS, 0)
-  firstHeading = headingCells[1]
-  itemScrollBox = scrollList(itemsBlock, -HEADING_HEIGHT, initItemRow)
-  noItems = emptyText(itemsBlock, "")
-  noItems:SetPoint("TOPLEFT", 0, -HEADING_HEIGHT - 4)
-end
-
--- The copy box, over the whole detail view, header included, and above
--- it, so that it takes the mouse. It is there to be copied, not changed.
-local function buildCopyBox()
-  copyBox = CreateFrame("Frame", nil, detailView)
-  copyBox:SetAllPoints()
-  copyBox:SetFrameLevel(detailView:GetFrameLevel() + 20)
-  copyBox:EnableMouse(true)
-  copyBox:Hide()
-  local background = copyBox:CreateTexture(nil, "BACKGROUND")
-  background:SetAllPoints()
-  background:SetColorTexture(0, 0, 0, 0.95)
-
-  local close = CreateFrame("Button", nil, copyBox, "UIPanelButtonTemplate")
-  close:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-  close:SetPoint("TOPRIGHT")
-  close:SetText("Close")
-  close:SetScript("OnClick", function()
-    copyBox:Hide()
-  end)
-
-  local title = copyBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("LEFT", copyBox, "TOPLEFT", 0, -BUTTON_HEIGHT / 2)
-  title:SetText("Copy this session")
-  local hint = copyBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  hint:SetPoint("LEFT", title, "RIGHT", SECTION_GAP, 0)
-  hint:SetText("Ctrl+C copies the selected text; Escape closes.")
-
-  local field = copyBox:CreateTexture(nil, "BORDER")
-  field:SetPoint("TOPLEFT", 0, -BUTTON_HEIGHT - SECTION_GAP)
-  field:SetPoint("BOTTOMRIGHT")
-  field:SetColorTexture(1, 1, 1, 0.05)
-
-  copyEditBox = CreateFrame("Frame", nil, copyBox, "ScrollingEditBoxTemplate")
-  copyEditBox:SetPoint("TOPLEFT", field, "TOPLEFT", 6, -6)
-  copyEditBox:SetPoint("BOTTOMRIGHT", field, "BOTTOMRIGHT", -6, 6)
-  -- Any change, typed or the template's newline on Enter, is undone.
-  copyEditBox:RegisterCallback("OnTextChanged", function(_, editBox)
-    if copyText and editBox:GetText() ~= copyText then
-      copyEditBox:SetText(copyText)
-      editBox:HighlightText()
-    end
-  end, copyBox)
-  -- The template clears the focus on Escape too.
-  copyEditBox:RegisterCallback("OnEscapePressed", function()
-    copyBox:Hide()
-  end, copyBox)
+  sessionDetail = ns.SessionDetail.new(detailView, -BUTTON_HEIGHT - SECTION_GAP)
 end
 
 function ns.refreshHistory()
@@ -650,7 +405,6 @@ ns.addMainWindowSection("history", "History", function(builtPane)
   pane = builtPane
   buildList()
   buildDetail()
-  buildCopyBox()
   pane:SetScript("OnShow", function()
     rebuildList()
   end)
