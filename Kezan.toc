@@ -19,6 +19,7 @@ Core\ZoneStats.lua
 Core\Tracker.lua
 Core\MoneyContext.lua
 Core\Ledger.lua
+Core\Consumption.lua
 Kezan.lua
 Text.lua
 Windows.lua
@@ -32,6 +33,7 @@ GoldwrightPrices.lua
 AhledgerPrices.lua
 AuxForeverPrices.lua
 OpenedItems.lua
+Spending.lua
 Commands.lua
 Frame.lua
 MinimapButton.lua
