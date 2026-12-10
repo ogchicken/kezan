@@ -165,19 +165,33 @@ ns.on("ADDON_LOADED", function(loadedName)
   ns.ledger = ns.Ledger.new({ savedState = KezanDB })
 end)
 
--- Slash commands. ns.addCommand(name, help, run) adds `/kz <name>`, help
--- being what `/kz` alone lists for it; run(rest) gets the rest of the
--- line after the name, trimmed, or "" when there is none. `/kz` alone
--- prints the version and the commands, in the order they were added.
+-- Slash commands. ns.addCommand(name, help, run, order) adds
+-- `/kz <name>`, help being what `/kz` alone lists for it; run(rest) gets
+-- the rest of the line after the name, trimmed, or "" when there is none.
+-- `/kz` alone prints the version and the commands by `order`, lowest
+-- first, and those of equal order in the order they were added. `order` is
+-- optional and 0 when not given: a command for some players only, such as
+-- /kz tsm, gives a higher one so that it comes after the session commands,
+-- whatever the file load order.
 local commands = {}
 
-function ns.addCommand(name, help, run)
-  table.insert(commands, { name = name, help = help, run = run })
+function ns.addCommand(name, help, run, order)
+  table.insert(commands, { name = name, help = help, run = run, order = order or 0, added = #commands + 1 })
 end
 
 local function printHelp()
+  local sorted = {}
+  for index, command in ipairs(commands) do
+    sorted[index] = command
+  end
+  table.sort(sorted, function(a, b)
+    if a.order ~= b.order then
+      return a.order < b.order
+    end
+    return a.added < b.added
+  end)
   ns.print(ns.version .. ". Commands:")
-  for _, command in ipairs(commands) do
+  for _, command in ipairs(sorted) do
     print(("  /kz %s: %s"):format(command.name, command.help))
   end
 end
