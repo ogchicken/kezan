@@ -5,15 +5,19 @@
 -- Session section), so that both look the same. Each section builds its
 -- own view under a header of its own buttons. Top to bottom, a view has:
 -- - the figures, in two columns;
--- - the detail blocks, each only when it has something to show: the
---   unreadable-line warning, then the note and when the session was
---   re-priced, then any block another file adds (see below);
--- - a row of tab buttons over a table in a ScrollBox that shows the tab
---   chosen: every item looted, or the session's spending (each money
---   category, then each consumable used, most first), or a tab another
---   file adds. Looted items are listed by value; the current session's
---   can be listed newest looted first instead, as two buttons at the
---   right of the row choose, and are until the player picks By value.
+-- - the detail blocks, each only when it has something to show, in
+--   BLOCK_ORDER's order: the kill figures (Mobs.lua), the warnings (lines
+--   that couldn't be read, here, and hidden loot, Mobs.lua), the sold line
+--   (SalesSection.lua), the note and when the session was re-priced, then
+--   the raid night box (Raid.lua);
+-- - a row of tab buttons, each as wide as its label, over a table in a
+--   ScrollBox that shows the tab chosen: every item looted, or the
+--   session's spending (each money category, then each consumable used,
+--   most first), or a tab another file adds. Looted items are listed by
+--   value; the current session's can be listed newest looted first
+--   instead, as two buttons choose, and are until the player picks By
+--   value. The two buttons sit at the right of the tab row, or on a row of
+--   their own under it when the tabs leave no room.
 -- It reads nothing but the tracker's calls.
 --
 -- Item rows show how each item was priced in the Priced column, and their
@@ -32,13 +36,15 @@
 -- Escape or Close closes it, and so does anything that hides the view.
 --
 -- Extension points, for files that add to every session detail. Call them
--- at file load, before the main window is built; blocks and tabs show in
--- the order they were added, after the built-in ones:
+-- at file load, before the main window is built. Blocks show in
+-- BLOCK_ORDER's order and tabs in TAB_ORDER's, by id, whatever the file
+-- load order; one not listed comes after, in the order added:
 --   ns.addSessionDetailBlock(block) adds a block below the figures.
---     block.build(frame) runs once per view, given the block's own frame,
---     as wide as the view. block.fill(frame, detail) runs each time a
---     detail is shown, the current session's every few seconds, and
---     returns the block's height in pixels: 0 hides it.
+--     block.id names it. block.build(frame) runs once per view, given
+--     the block's own frame, as wide as the view. block.fill(frame,
+--     detail) runs each time a detail is shown, the current session's
+--     every few seconds, and returns the block's height in pixels: 0
+--     hides it.
 --   ns.addSessionDetailTab(tab) adds a tab: a button over the table and
 --     what the table shows when it is chosen. tab = { id, label, empty,
 --     elements, columns, heading, initRow, shown, sortable }:
@@ -77,7 +83,12 @@ local INPUT_HEIGHT = 20
 local LABEL_WIDTH = 110
 local FIGURE_COLUMN_WIDTH = 270
 local SECTION_GAP = 8
-local TAB_BUTTON_WIDTH = 110
+-- A tab button is its label's width and this much more, and no
+-- narrower than MIN_TAB_WIDTH.
+local TAB_PADDING = 20
+local MIN_TAB_WIDTH = 60
+-- A tab button's width when its label can't be measured.
+local FALLBACK_TAB_WIDTH = 90
 local ORDER_BUTTON_WIDTH = 90
 local NOTE_BOX_WIDTH = 250
 -- InputBoxTemplate draws its border 5 pixels outside the box, so a box
@@ -199,15 +210,45 @@ local FIGURE_COLUMNS = {
 }
 local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 
--- The blocks and tabs, in the order they were added.
+-- The order of the blocks and of the tabs, top to bottom and left to
+-- right, by id.
+local BLOCK_ORDER = { "kills", "unreadable", "hiddenLoot", "sold", "note", "raidNight" }
+local TAB_ORDER = { "items", "spending", "bosses", "pulls", "mobs" }
+
+-- The blocks and tabs, each list in its order once the first view is
+-- built.
 local blocks = {}
 local tabs = {}
 
+-- Sorts `list`, blocks or tabs, by their place in `order`; one not in it
+-- goes after, in the order added.
+local function sortByOrder(list, order)
+  local places = {}
+  for place, id in ipairs(order) do
+    places[id] = place
+  end
+  table.sort(list, function(a, b)
+    return (places[a.id] or #order + a.added) < (places[b.id] or #order + b.added)
+  end)
+end
+
+local sorted = false
+
+local function sortBlocksAndTabs()
+  if not sorted then
+    sortByOrder(blocks, BLOCK_ORDER)
+    sortByOrder(tabs, TAB_ORDER)
+    sorted = true
+  end
+end
+
 function ns.addSessionDetailBlock(block)
+  block.added = #blocks + 1
   table.insert(blocks, block)
 end
 
 function ns.addSessionDetailTab(tab)
+  tab.added = #tabs + 1
   table.insert(tabs, tab)
 end
 
@@ -251,9 +292,10 @@ end
 
 -- Fills an item row from an element of the table; hovering an item shows
 -- its tooltip and how it was priced, and right-clicking it opens its
--- menu. A row with no item has neither. The ScrollBox recycles row
--- frames, so a frame gets its cells and handlers the first time it is
--- used.
+-- menu. A row with no item has neither. The item tooltip has the sales
+-- line already when item tooltips show values (Tooltip.lua), so it isn't
+-- added again. The ScrollBox recycles row frames, so a frame gets its
+-- cells and handlers the first time it is used.
 local function initItemRow(row, item)
   if not row.cells then
     row.cells = cells(row, ITEM_COLUMNS, "GameFontHighlightSmall")
@@ -270,10 +312,6 @@ local function initItemRow(row, item)
       GameTooltip:SetHyperlink(shown.link)
       GameTooltip:AddLine(" ")
       GameTooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
-      local sales = ns.salesText(shown)
-      if sales then
-        GameTooltip:AddLine(sales, 1, 1, 1, true)
-      end
       if shown.fromPurchase and shown.fromPurchase > 0 then
         GameTooltip:AddLine(("%d of the %d used were bought during the session. Their cost is in Vendor"
           .. " purchases, so they count 0 here."):format(shown.fromPurchase, shown.quantity), 1, 1, 1, true)
@@ -341,6 +379,7 @@ ns.addSessionDetailTab({
 
 -- The built-in blocks: the unreadable-line warning, then the note.
 ns.addSessionDetailBlock({
+  id = "unreadable",
   build = function(frame)
     frame.text = fontString(frame, "GameFontHighlightSmall", 2 * FIGURE_COLUMN_WIDTH)
     frame.text:SetPoint("LEFT")
@@ -386,6 +425,7 @@ local function saveNote(box)
 end
 
 ns.addSessionDetailBlock({
+  id = "note",
   build = function(frame)
     local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
     label:SetPoint("LEFT")
@@ -466,15 +506,26 @@ local function buildBlocks(view)
   end
 end
 
+-- A tab button's width: its label's, padded.
+local function tabWidth(button)
+  local labelWidth = button.label:GetStringWidth()
+  if not labelWidth or labelWidth <= 0 then
+    return FALLBACK_TAB_WIDTH
+  end
+  return math.max(MIN_TAB_WIDTH, math.ceil(labelWidth) + TAB_PADDING)
+end
+
 -- One button per tab, and per tab its table: its headings over a
 -- ScrollBox, and what it says when empty. Placed by View:show.
 local function buildTabs(view)
   view.tabButtons, view.tables = {}, {}
   for _, tab in ipairs(tabs) do
-    view.tabButtons[tab.id] = ns.choiceButton(view.frame, tab.label, TAB_BUTTON_WIDTH, BUTTON_HEIGHT, function()
+    local button = ns.choiceButton(view.frame, tab.label, FALLBACK_TAB_WIDTH, BUTTON_HEIGHT, function()
       view.tab = tab.id
       view:show(view.detail)
     end)
+    button:SetWidth(tabWidth(button))
+    view.tabButtons[tab.id] = button
     local columns = tab.columns or ITEM_COLUMNS
     local initRow = tab.initRow or (tab.columns and plainRowInit(tab.columns)) or initItemRow
     local frame = CreateFrame("Frame", nil, view.frame)
@@ -505,6 +556,7 @@ local function buildTabs(view)
     end
   end
   view.rightOrderButton = view.orderButtons.value
+  view.orderButtonsWidth = #orders * ORDER_BUTTON_WIDTH + (#orders - 1) * SECTION_GAP / 2
 end
 
 -- The copy box, over the whole of `host`, and above it, so that it takes
@@ -642,19 +694,32 @@ function View:show(detail, keepScroll)
     button:SetSelected(tab.id == self.tab)
     if isShown then
       button:SetPoint("TOPLEFT", x, y)
-      x = x + TAB_BUTTON_WIDTH + SECTION_GAP / 2
+      x = x + button:GetWidth() + SECTION_GAP / 2
     end
   end
+  local tabRowY = y
+  y = y - BUTTON_HEIGHT - SECTION_GAP / 2
 
+  -- The order buttons go at the right of the tab row while the tabs leave
+  -- room for them, else on a row of their own under it, which the table
+  -- then starts below.
   local sortable = (chosen or tabs[1]).sortable and detail.lootOrder ~= nil
   for id, button in pairs(self.orderButtons) do
     button:SetShown(sortable)
     button:SetSelected(id == self.itemOrder)
   end
-  self.rightOrderButton:SetPoint("TOPRIGHT", 0, y)
+  self.rightOrderButton:ClearAllPoints()
+  if x + SECTION_GAP + self.orderButtonsWidth <= ns.MAIN_WINDOW_PANE_WIDTH then
+    self.rightOrderButton:SetPoint("TOPRIGHT", 0, tabRowY)
+  else
+    self.rightOrderButton:SetPoint("TOPRIGHT", 0, y)
+    if sortable then
+      y = y - BUTTON_HEIGHT - SECTION_GAP / 2
+    end
+  end
 
   for _, shown in pairs(self.tables) do
-    shown.frame:SetPoint("TOPLEFT", 0, y - BUTTON_HEIGHT - SECTION_GAP / 2)
+    shown.frame:SetPoint("TOPLEFT", 0, y)
   end
   self:fillTable(keepScroll)
 end
@@ -672,6 +737,7 @@ end
 ns.SessionDetail = {}
 
 function ns.SessionDetail.new(host, top)
+  sortBlocksAndTabs()
   local view = setmetatable({ tab = tabs[1].id, itemOrder = "newest" }, View)
   view.frame = CreateFrame("Frame", nil, host)
   view.frame:SetPoint("TOPLEFT", 0, top)

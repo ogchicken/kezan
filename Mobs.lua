@@ -85,6 +85,7 @@ local function fontString(parent, template, width)
 end
 
 ns.addSessionDetailBlock({
+  id = "kills",
   build = function(frame)
     frame.values = {}
     for columnIndex, column in ipairs(KILL_FIGURES) do
@@ -115,6 +116,7 @@ ns.addSessionDetailBlock({
 })
 
 ns.addSessionDetailBlock({
+  id = "hiddenLoot",
   build = function(frame)
     frame.text = fontString(frame, "GameFontHighlightSmall", 2 * FIGURE_COLUMN_WIDTH)
     frame.text:SetPoint("LEFT")

@@ -1,4 +1,4 @@
--- In-game layer: the Values section of the main window, and /kz value.
+-- In-game layer: the Item rules section of the main window, and /kz value.
 -- Both keep the player's item rules through the tracker's calls (see
 -- Core/ItemRules.lua); nothing here holds a copy.
 --
@@ -21,7 +21,7 @@
 --     rule is nil, says what changed and rebuilds the list if it is on
 --     screen.
 --   ns.refreshValues() rebuilds the list if the section is on screen.
---   ns.openValueRule(link) opens the main window on Values with the item
+--   ns.openValueRule(link) opens the main window on Item rules with the item
 --     in the item box and a fixed price chosen, for the price to be typed.
 
 local _, ns = ...
@@ -218,7 +218,7 @@ function ns.openValueRule(link)
   priceBox:SetFocus()
 end
 
-ns.addMainWindowSection("values", "Values", function(builtPane)
+ns.addMainWindowSection("values", "Item rules", function(builtPane)
   pane = builtPane
   local intro = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   intro:SetPoint("TOPLEFT")

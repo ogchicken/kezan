@@ -10,25 +10,33 @@
 -- For other modules:
 --   ns.addMainWindowSection(id, label, buildPane) adds a section. Call it
 --     at file load, before the window is built. The sidebar lists sections
---     in the order they were added, and the first is selected until
+--     in SECTION_ORDER's order, whatever the file load order; a section not
+--     in it comes after, in the order added. The first is selected until
 --     another is opened. buildPane(pane), when given, runs once, when the
 --     window is built.
 --   ns.toggleMainWindow() opens the window on the selected section, or
 --     closes it.
 --   ns.openMainWindow(id) opens the window on section `id`, or on the
 --     selected section when `id` is nil.
+--   ns.MAIN_WINDOW_PANE_WIDTH, the width of a section's pane in pixels.
 --   ns.resetPositions() puts the frame and the main window back at their
 --     default places, for the settings' Reset positions and /kz reset.
 
 local _, ns = ...
 
 local WIDTH = 720
-local HEIGHT = 460
+-- Tall enough for a session detail's figures, its blocks and a table of
+-- items under them, on a raid night too.
+local HEIGHT = 560
 local PADDING = 10
 local TITLE_HEIGHT = 24
 local SIDEBAR_WIDTH = 140
 local SECTION_HEIGHT = 22
 local BUTTON_HEIGHT = 22
+
+-- The content pane: the window less the sidebar and three paddings, at
+-- the window's left and right edges and after the sidebar.
+ns.MAIN_WINDOW_PANE_WIDTH = WIDTH - SIDEBAR_WIDTH - 3 * PADDING
 
 local DEFAULT_POSITION = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 }
 
@@ -38,8 +46,13 @@ local function windowLayout()
   return ns.savedTable("mainWindow", DEFAULT_POSITION)
 end
 
--- Each section: { id, label, buildPane, button, pane }; button and pane
--- exist once the window is built.
+-- The sidebar's order, top to bottom, by section id.
+local SECTION_ORDER = {
+  "session", "history", "zones", "mobs", "raids", "sales", "ledger", "gold", "goals", "values",
+}
+
+-- Each section: { id, label, buildPane, added, button, pane }; button and
+-- pane exist once the window is built.
 local sections = {}
 local selected -- the selected section's id; the first section's until changed
 
@@ -90,7 +103,23 @@ local function savePosition()
   saved.point, saved.relativePoint, saved.x, saved.y = point, relativePoint, x, y
 end
 
+-- Where a section goes in the sidebar: its place in SECTION_ORDER, or
+-- after every listed one.
+local function sectionPlace(section)
+  for place, id in ipairs(SECTION_ORDER) do
+    if id == section.id then
+      return place
+    end
+  end
+  return #SECTION_ORDER + section.added
+end
+
 local function build()
+  table.sort(sections, function(a, b)
+    return sectionPlace(a) < sectionPlace(b)
+  end)
+  selected = selected or sections[1].id
+
   -- Named, because UISpecialFrames lists frames by name; Escape closes it.
   window = CreateFrame("Frame", "KezanMainWindow", UIParent, "BackdropTemplate")
   window:SetSize(WIDTH, HEIGHT)
@@ -155,9 +184,7 @@ local function resetWindowPosition()
 end
 
 function ns.addMainWindowSection(id, label, buildPane)
-  local section = { id = id, label = label, buildPane = buildPane }
-  table.insert(sections, section)
-  selected = selected or id
+  table.insert(sections, { id = id, label = label, buildPane = buildPane, added = #sections + 1 })
 end
 
 function ns.openMainWindow(id)

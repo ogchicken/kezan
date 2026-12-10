@@ -1,5 +1,5 @@
 -- Money as the player types it, money per hour, and money as plain text.
--- Plain functions, so that /kz value and the Values section read prices
+-- Plain functions, so that /kz value and the Item rules section read prices
 -- the same way, and every per-hour figure is computed alike. Money shown
 -- in the game uses the client's GetMoneyString; Money.text is only for
 -- text that leaves the game, such as a session copied into Discord.

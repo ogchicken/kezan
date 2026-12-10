@@ -232,6 +232,7 @@ local function farmingText(detail)
 end
 
 ns.addSessionDetailBlock({
+  id = "raidNight",
   build = function(frame)
     local box = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
     box:SetSize(CHECKBOX_SIZE, CHECKBOX_SIZE)
