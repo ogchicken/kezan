@@ -1,7 +1,8 @@
 -- In-game layer: the entry point. It builds the tracker from the game's
 -- ports once the saved variables are loaded, and gives the other in-game
--- files two registries, ns.on for events and ns.addCommand for /kz, and
--- ns.savedTable for the tables they keep in KezanDB.
+-- files three registries, ns.on for events, ns.addCommand for /kz and
+-- ns.registerPriceSource for price addons, and ns.savedTable for the
+-- tables they keep in KezanDB.
 
 local addonName, ns = ...
 
@@ -82,6 +83,37 @@ function ns.savedTable(key, defaults)
   return saved
 end
 
+-- Price sources. ns.registerPriceSource(id, source) adds a price addon
+-- Kezan can read, at file load. `source` is a price source port (see
+-- Core/Tracker.lua) with:
+-- - label: the name the settings panel shows, or a function returning it;
+-- - isLoaded(): whether the addon's public API can be called now;
+-- - ahValue(itemLink): the AH value in copper or nil, its age in days or
+--   nil, and true when the source can't tell ages at all;
+-- - credit, optional: a line the settings panel shows under the choice,
+--   for sources whose terms ask for credit.
+-- Sources are preferred in the order they register (the TOC order).
+ns.priceSources = {}
+ns.priceSourceOrder = {}
+
+function ns.registerPriceSource(id, source)
+  ns.priceSources[id] = source
+  table.insert(ns.priceSourceOrder, id)
+end
+
+-- The label of a price source, or "None".
+function ns.priceSourceLabel(id)
+  local source = ns.priceSources[id]
+  if not source then
+    return "None"
+  end
+  local label = source.label
+  if type(label) == "function" then
+    return label()
+  end
+  return label
+end
+
 -- ns.tracker is nil until the saved variables load; handlers check it.
 ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
@@ -92,11 +124,10 @@ ns.on("ADDON_LOADED", function(loadedName)
   ns.tracker = ns.Tracker.new({
     clock = clock,
     itemFacts = ns.itemFacts, -- ItemFacts.lua, loaded before ADDON_LOADED fires
-    -- AuctionatorPrices.lua. Auctionator is an optional dependency, so when
-    -- it is enabled it has loaded before Kezan's ADDON_LOADED.
-    priceSources = {
-      auctionator = ns.auctionatorPrices.isLoaded() and ns.auctionatorPrices or nil,
-    },
+    -- Every registered price source; the tracker asks each whether it is
+    -- loaded when it needs a price, so an addon that loads late counts.
+    priceSources = ns.priceSources,
+    priceSourceOrder = ns.priceSourceOrder,
     lootStrings = lootStrings,
     savedState = KezanDB,
     character = characterKey(),
@@ -104,8 +135,9 @@ ns.on("ADDON_LOADED", function(loadedName)
 end)
 
 -- Slash commands. ns.addCommand(name, help, run) adds `/kz <name>`, help
--- being what `/kz` alone lists for it; run takes no argument. `/kz` alone prints the version and the commands,
--- in the order they were added.
+-- being what `/kz` alone lists for it; run(rest) gets the rest of the
+-- line after the name, trimmed, or "" when there is none. `/kz` alone
+-- prints the version and the commands, in the order they were added.
 local commands = {}
 
 function ns.addCommand(name, help, run)
@@ -122,7 +154,7 @@ end
 SLASH_KEZAN1 = "/kezan"
 SLASH_KEZAN2 = "/kz"
 SlashCmdList.KEZAN = function(message)
-  local name = message:match("^%s*(%S*)")
+  local name, rest = message:match("^%s*(%S*)%s*(.-)%s*$")
   name = name:lower()
   if name == "" then
     printHelp()
@@ -131,7 +163,7 @@ SlashCmdList.KEZAN = function(message)
   for _, command in ipairs(commands) do
     if command.name == name then
       if ns.tracker then
-        command.run()
+        command.run(rest)
       end
       return
     end

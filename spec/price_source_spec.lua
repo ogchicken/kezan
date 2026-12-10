@@ -165,12 +165,12 @@ describe("the price source choice", function()
     assert.are.equal(250, tracker:stop().lootedItemValue)
   end)
 
-  it("is None, with the reason, when Auctionator is not loaded, and items take vendor values", function()
+  it("is None, with the reason, when no price addon is loaded, and items take vendor values", function()
     local tracker = support.newTracker({ itemFacts = silkFacts(), priceSources = {} })
     tracker:start()
     tracker:chatLine("loot", "You receive loot: " .. SILK .. "x2")
 
-    assert.are.same({ "none", "Auctionator is not loaded." }, { tracker:priceSource() })
+    assert.are.same({ "none", "No price addon is loaded." }, { tracker:priceSource() })
     assert.are.same({ quantity = 2, itemValue = 37, pricing = "vendor" }, support.itemsByLink(tracker:stop())[SILK])
   end)
 
@@ -206,11 +206,11 @@ describe("the price source the settings panel shows", function()
     })
   end
 
-  it("is None with the reason when Auctionator is not loaded, even after None was chosen", function()
+  it("is None with the reason when no price addon is loaded, even after None was chosen", function()
     local savedState = { priceSource = "none" }
     local tracker = support.newTracker({ itemFacts = silkFacts(), priceSources = {}, savedState = savedState })
 
-    assert.are.same({ "none", "Auctionator is not loaded." }, { tracker:priceSource() })
+    assert.are.same({ "none", "No price addon is loaded." }, { tracker:priceSource() })
   end)
 
   it("gives vendor values at once when None is chosen with Auctionator loaded", function()
@@ -239,5 +239,75 @@ describe("the price source the settings panel shows", function()
     tracker:chatLine("loot", "You receive loot: " .. SILK)
 
     assert.are.same({ quantity = 1, itemValue = 37, pricing = "vendor" }, support.itemsByLink(tracker:stop())[SILK])
+  end)
+end)
+
+describe("several price sources", function()
+  local function silkFacts()
+    return support.fakeItemFacts({
+      [SILK] = { itemID = 4306, quality = 1, soulbound = false, vendorValue = 37 },
+    })
+  end
+
+  local function loadable(prices, loaded)
+    local port = support.fakePriceSource(prices)
+    port.loaded = loaded
+    function port.isLoaded()
+      return port.loaded
+    end
+    return port
+  end
+
+  it("is the first loaded source in order of preference when none was chosen", function()
+    local tracker = support.newTracker({
+      itemFacts = silkFacts(),
+      priceSources = {
+        auctionator = loadable({ [SILK] = { copper = 250, ageDays = 0 } }, false),
+        tsm = loadable({ [SILK] = { copper = 300, ageDays = 0 } }, true),
+      },
+      priceSourceOrder = { "auctionator", "tsm" },
+    })
+
+    assert.are.same({ "tsm" }, tracker:loadedPriceSources())
+    assert.are.same({ "tsm" }, { tracker:priceSource() })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK)
+    assert.are.equal(300, tracker:frameFigures().lootedItemValue)
+  end)
+
+  it("keeps the source chosen, and falls back while it is not loaded", function()
+    local auctionator = loadable({ [SILK] = { copper = 250, ageDays = 0 } }, true)
+    local tracker = support.newTracker({
+      itemFacts = silkFacts(),
+      priceSources = { auctionator = auctionator, tsm = loadable({ [SILK] = { copper = 300, ageDays = 0 } }, true) },
+      priceSourceOrder = { "auctionator", "tsm" },
+    })
+    tracker:setPriceSource("tsm")
+    assert.are.same({ "tsm" }, { tracker:priceSource() })
+
+    local sources = tracker.priceSources
+    sources.tsm.loaded = false
+    assert.are.same({ "auctionator" }, { tracker:priceSource() })
+
+    sources.tsm.loaded = true
+    assert.are.same({ "tsm" }, { tracker:priceSource() })
+  end)
+
+  it("picks up a source that loads after the tracker was built", function()
+    local late = loadable({ [SILK] = { copper = 410, ageDays = 0 } }, false)
+    local tracker = support.newTracker({ itemFacts = silkFacts(), priceSources = { goldwright = late } })
+    assert.are.same({ "none", "No price addon is loaded." }, { tracker:priceSource() })
+
+    late.loaded = true
+
+    assert.are.same({ "goldwright" }, { tracker:priceSource() })
+  end)
+
+  it("orders sources alphabetically when no order is given", function()
+    local tracker = support.newTracker({
+      priceSources = { tsm = support.fakePriceSource(), auctionator = support.fakePriceSource() },
+    })
+
+    assert.are.same({ "auctionator", "tsm" }, tracker:loadedPriceSources())
   end)
 end)

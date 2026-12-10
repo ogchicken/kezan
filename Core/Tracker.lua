@@ -16,10 +16,16 @@ local PAUSED = "paused"
 local NO_SESSION = "none"
 
 -- ports: clock, itemFacts, lootStrings (each documented with its fake in
--- spec/support/tracker.lua), priceSources, and two options:
--- - priceSources: the price source ports of the price addons that are
---   loaded, by name; today only `auctionator`. Each is shaped like
---   support.fakePriceSource. A source missing from it is not loaded.
+-- spec/support/tracker.lua), priceSources, and these options:
+-- - priceSources: the price source ports of every price addon Kezan can
+--   read, by id (such as "auctionator" or "tsm"). Each is shaped like
+--   support.fakePriceSource and may have isLoaded(): a source whose
+--   isLoaded() returns false, or that is missing from the table, is not
+--   loaded. isLoaded is asked each time, so an addon that loads late is
+--   picked up.
+-- - priceSourceOrder: the ids in order of preference, for when the player
+--   has made no choice or chose a source that is not loaded. Defaults to
+--   the ids in alphabetical order.
 -- - savedState: the table the in-game layer stores as KezanDB. The tracker
 --   keeps its state there as it changes, so a tracker built later on the
 --   same table carries on where this one left off.
@@ -32,6 +38,14 @@ function Tracker.new(ports)
   tracker.saved.currentSessions = tracker.saved.currentSessions or {}
   tracker.saved.history = tracker.saved.history or {}
   tracker.priceSources = ports.priceSources or {}
+  tracker.priceSourceOrder = ports.priceSourceOrder
+  if not tracker.priceSourceOrder then
+    tracker.priceSourceOrder = {}
+    for id in pairs(tracker.priceSources) do
+      table.insert(tracker.priceSourceOrder, id)
+    end
+    table.sort(tracker.priceSourceOrder)
+  end
   tracker.lines = ns.LootLines.new(ports.lootStrings)
   return tracker
 end
@@ -46,25 +60,52 @@ function Tracker:setCurrentSession(session)
   self.saved.currentSessions[self.character] = session
 end
 
--- Price sources by the name kept as the choice in saved state.
-local AUCTIONATOR = "auctionator"
+-- The choice of no price source, kept in saved state like a source's id.
 local NONE = "none"
 
--- The price source item values come from: "auctionator" or "none", then,
--- whenever Auctionator is not loaded, the reason, so that the settings
--- panel can say why Auctionator can't be chosen. The choice is kept in
--- saved state (account-wide); with no choice made it is Auctionator
--- whenever Auctionator is loaded.
-function Tracker:priceSource()
-  if not self.priceSources[AUCTIONATOR] then
-    return NONE, "Auctionator is not loaded."
-  elseif self.saved.priceSource == NONE then
-    return NONE
+-- Whether the price source with this id is loaded now.
+function Tracker:isPriceSourceLoaded(id)
+  local port = self.priceSources[id]
+  if not port then
+    return false
   end
-  return AUCTIONATOR
+  if port.isLoaded == nil then
+    return true
+  end
+  return port.isLoaded() and true or false
 end
 
--- Keeps the price source choice, "auctionator" or "none", in saved state,
+-- The ids of the price sources loaded now, in order of preference.
+function Tracker:loadedPriceSources()
+  local loaded = {}
+  for _, id in ipairs(self.priceSourceOrder) do
+    if self:isPriceSourceLoaded(id) then
+      table.insert(loaded, id)
+    end
+  end
+  return loaded
+end
+
+-- The price source item values come from: a source's id, or "none". Then,
+-- when no price addon is loaded, the reason, so that the settings panel
+-- can say why no source can be chosen. The choice is kept in saved state
+-- (account-wide). With no choice made, or when the source chosen is not
+-- loaded now, it is the first loaded source in order of preference.
+function Tracker:priceSource()
+  local loaded = self:loadedPriceSources()
+  if #loaded == 0 then
+    return NONE, "No price addon is loaded."
+  end
+  local choice = self.saved.priceSource
+  if choice == NONE then
+    return NONE
+  elseif choice and self:isPriceSourceLoaded(choice) then
+    return choice
+  end
+  return loaded[1]
+end
+
+-- Keeps the price source choice, a source's id or "none", in saved state,
 -- and re-values the current session's items from it at once.
 function Tracker:setPriceSource(name)
   self.saved.priceSource = name

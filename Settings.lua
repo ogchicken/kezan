@@ -10,14 +10,11 @@ local PRICE_SOURCE_VARIABLE = "KEZAN_PRICE_SOURCE"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
-local PRICE_SOURCE_LABELS = {
-  auctionator = "Auctionator",
-  none = "None",
-}
-
--- The price source dropdown. Auctionator is offered only while it is
--- loaded; otherwise the one option is None, labelled with the tracker's
--- reason, which the tooltip repeats.
+-- The price source dropdown: None and every price addon loaded now, by
+-- the labels they registered with (Kezan.lua, ns.registerPriceSource).
+-- With none loaded, the one option is None, labelled with the tracker's
+-- reason, which the tooltip repeats. A source whose terms ask for credit
+-- shows it in the tooltip.
 local function addPriceSource(category)
   local function getValue()
     return (ns.tracker:priceSource())
@@ -27,9 +24,10 @@ local function addPriceSource(category)
     ns.tracker:setPriceSource(name)
   end
 
-  -- The default is what the tracker picks with no choice made: Auctionator
-  -- whenever it is loaded.
-  local default = ns.auctionatorPrices.isLoaded() and "auctionator" or "none"
+  -- The default is what the tracker picks with no choice made: the first
+  -- loaded source in order of preference.
+  local loaded = ns.tracker:loadedPriceSources()
+  local default = loaded[1] or "none"
   local setting = Settings.RegisterProxySetting(category, PRICE_SOURCE_VARIABLE,
     Settings.VarType.String, "Price source", default, getValue, setValue)
 
@@ -37,10 +35,12 @@ local function addPriceSource(category)
     local container = Settings.CreateControlTextContainer()
     local _, reason = ns.tracker:priceSource()
     if reason then
-      container:Add("none", ("%s. %s"):format(PRICE_SOURCE_LABELS.none, reason))
+      container:Add("none", ("None. %s"):format(reason))
     else
-      container:Add("auctionator", PRICE_SOURCE_LABELS.auctionator)
-      container:Add("none", PRICE_SOURCE_LABELS.none)
+      for _, id in ipairs(ns.tracker:loadedPriceSources()) do
+        container:Add(id, ns.priceSourceLabel(id))
+      end
+      container:Add("none", "None")
     end
     return container:GetData()
   end
@@ -48,9 +48,13 @@ local function addPriceSource(category)
   local function tooltip()
     local text = "Where tradable items take their AH value from. With None,"
       .. " every item takes its vendor value."
-    local _, reason = ns.tracker:priceSource()
+    local current, reason = ns.tracker:priceSource()
     if reason then
       text = text .. "\n\n" .. reason
+    end
+    local source = ns.priceSources[current]
+    if source and source.credit then
+      text = text .. "\n\n" .. source.credit
     end
     return text
   end

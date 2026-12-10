@@ -118,7 +118,7 @@ end
 -- 0, no item facts, the enUS loot strings, and Auctionator loaded with no
 -- prices. `priceSource = <port>` is short for
 -- `priceSources = { auctionator = <port> }`; pass `priceSources = {}` for
--- no price addon loaded. Options left out get
+-- no price addon loaded, and `priceSourceOrder` for an order of preference. Options left out get
 -- an empty saved state and the character "Farmer-Realm"; pass one
 -- `savedState` to two trackers to see what a later tracker finds. Returns
 -- the tracker and the ports it was built with.
@@ -129,6 +129,7 @@ function support.newTracker(ports)
     clock = ports.clock or support.fakeClock(0),
     itemFacts = ports.itemFacts or support.fakeItemFacts(),
     priceSources = ports.priceSources or { auctionator = ports.priceSource or support.fakePriceSource() },
+    priceSourceOrder = ports.priceSourceOrder,
     lootStrings = ports.lootStrings or support.enUSLootStrings,
     savedState = ports.savedState or {},
     character = ports.character or "Farmer-Realm",
