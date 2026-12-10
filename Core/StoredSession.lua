@@ -11,13 +11,16 @@
 --   gph = <copper>, unreadableLines = <n>,
 --   spent = <copper>, consumedValue = <copper>, net = <copper>,
 --   netGph = <copper>, topDropValue = <copper>, gphWithoutTop = <copper>,
---   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule } },
+--   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule,
+--     slowSeller, saleRate, soldPerDay } },
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
 -- }
 --
 -- Sessions stored before price detail (spec #34) have no source, ageDays
--- or rule on their items; those read as nil, as for a vendor value.
+-- or rule on their items; those read as nil, as for a vendor value. Those
+-- stored before sale rates (#52) have no slowSeller, saleRate or
+-- soldPerDay, which read as nil, as for an item of unknown sales.
 -- Sessions stored before spending was counted (spec #37) have none of
 -- spent, consumedValue, net, netGph, topDropValue, gphWithoutTop,
 -- consumed and spending. Their detail works out the top drop and GPH
@@ -30,9 +33,10 @@ local StoredSession = {}
 
 -- The stored session's items as a list, most valuable first. Each is
 -- { link, quantity, itemValue, value, pricing, source, ageDays, rule,
--- fromPurchase }, value being quantity times item value, less the units
--- bought during the session for a consumable used; source, ageDays, rule
--- and fromPurchase are nil when the item has none (see Core/Items.lua).
+-- fromPurchase, slowSeller, saleRate, soldPerDay }, value being quantity
+-- times item value, less the units bought during the session for a
+-- consumable used; the fields after pricing are nil when the item has
+-- none (see Core/Items.lua).
 -- Items of equal value keep a fixed order, by link.
 local function itemsByValue(items)
   local list = {}
@@ -47,6 +51,9 @@ local function itemsByValue(items)
       ageDays = entry.ageDays,
       rule = entry.rule,
       fromPurchase = entry.fromPurchase,
+      slowSeller = entry.slowSeller,
+      saleRate = entry.saleRate,
+      soldPerDay = entry.soldPerDay,
     })
   end
   table.sort(list, function(a, b)
@@ -69,6 +76,9 @@ local function copyItems(items)
       ageDays = entry.ageDays,
       rule = entry.rule,
       fromPurchase = entry.fromPurchase,
+      slowSeller = entry.slowSeller,
+      saleRate = entry.saleRate,
+      soldPerDay = entry.soldPerDay,
     }
   end
   return copy

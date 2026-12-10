@@ -117,7 +117,7 @@ _Avoid_: BoP
 Not soulbound when looted. Includes items that bind when equipped.
 
 **price source**:
-Where AH values come from: a price addon Kezan reads through its public API, one of Auctionator, TradeSkillMaster, Goldwright, AHledger and auxForever. With no price source, every item takes its vendor value.
+Where AH values come from: a price addon Kezan reads through its public API, one of Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever and AuctionMaster. With no price source, every item takes its vendor value.
 _Avoid_: calling the vendor value a price source
 
 **TSM price string**:
@@ -130,7 +130,7 @@ An item's auction house price from a price source. Missing when the item has not
 The price a merchant pays for one unit of an item. Zero for items that cannot be sold. Not the price a merchant charges for it.
 
 **item value**:
-The per-unit worth Kezan gives an item. Its item rule comes first. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing. Tradable uncommon and rare armor and weapons may take their disenchant value instead, as the player chooses.
+The per-unit worth Kezan gives an item. Its item rule comes first. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing. A slow seller may take its vendor value instead. Tradable uncommon and rare armor and weapons may take their disenchant value instead, as the player chooses.
 
 **item rule**:
 The player's overrule of how one item, by item ID, is valued: at its vendor value, at a fixed price the player gives, or ignored (worth zero but still listed). It changes item values from the moment it is set; stopped sessions keep theirs.
@@ -144,7 +144,17 @@ _Avoid_: AH fee, deposit
 An AH value last seen more than 3 days ago, or of unknown age. A price source that can't tell ages at all, such as TradeSkillMaster or Goldwright, gives no stale prices. A stale price is used, or, if the player chooses, gives way to the vendor value when the item has one.
 
 **price detail**:
-Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored, unpriced or disenchant), the price source and age of its AH value, and the item rule applied. Kept with each item of a session and frozen at stop.
+Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored, unpriced or disenchant), the price source and age of its AH value, the item rule applied, whether it is a slow seller, and its sale rate and sales per day. Kept with each item of a session and frozen at stop.
+
+**sale rate**:
+The share of an item's auctions that sell, from TradeSkillMaster's region data, read whatever the price source while TradeSkillMaster is loaded. Unknown when TradeSkillMaster is not loaded or has no data for the item; never shown for soulbound items.
+_Avoid_: sell-through (said of the player's own postings)
+
+**sales per day**:
+How many units of an item sell a day across the region, from TradeSkillMaster's region data, known and unknown as the sale rate is.
+
+**slow seller**:
+A tradable item whose known sale rate is below the threshold the player sets (5% by default), under the opt-in setting "Value slow sellers at vendor value": it takes its vendor value instead of its AH value, when it has a vendor value. An item of unknown sale rate is never one, and an item rule comes first.
 
 **disenchant value**:
 The expected worth of disenchanting a tradable uncommon or rare piece of armor or a weapon: for each material the classic disenchant table gives at its item level, quality and class, its chance times its average quantity times its own item value. The player chooses whether such gear takes its AH value, its disenchant value or the higher of the two. A disenchant value of zero, when no material has a value, is never used.

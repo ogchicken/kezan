@@ -1,7 +1,8 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
 -- AddOns), in three sections under headers:
 -- - Item values: the price source, TradeSkillMaster's price string, the
---   AH cut, what stale prices do and how uncommon and rare gear is valued;
+--   AH cut, what stale prices do, how uncommon and rare gear is valued
+--   and whether slow sellers take their vendor value;
 -- - GPH frame: whether the frame is shown, and under it its optional rows
 --   and its lock, greyed while the frame is hidden; a button that resets
 --   the frame's and the main window's positions; and AFK auto-pause;
@@ -18,6 +19,8 @@ local TSM_PRICE_STRING_VARIABLE = "KEZAN_TSM_PRICE_STRING"
 local AH_CUT_VARIABLE = "KEZAN_AH_CUT"
 local STALE_PRICES_VARIABLE = "KEZAN_STALE_PRICES"
 local GEAR_VALUE_VARIABLE = "KEZAN_GEAR_VALUE"
+local SLOW_SELLERS_VARIABLE = "KEZAN_SLOW_SELLERS"
+local SLOW_SELLER_THRESHOLD_VARIABLE = "KEZAN_SLOW_SELLER_THRESHOLD"
 local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
 local FRAME_SPENDING_VARIABLE = "KEZAN_FRAME_SPENDING"
@@ -207,6 +210,52 @@ local function addGearValue(category)
   })
 end
 
+-- The thresholds the slow-seller dropdown offers, whole percents; the
+-- default is the session core's.
+local SLOW_SELLER_THRESHOLDS = { 1, 2, 5, 10, 20 }
+
+-- The slow-seller checkbox (tracker:slowSellers) and, under it and greyed
+-- while it is off, its threshold. Sale rates come from TradeSkillMaster,
+-- so both are offered only while TSM is loaded, as its price string is.
+local function addSlowSellers(category)
+  if not ns.tsmPrices.isLoaded() and not C_AddOns.IsAddOnLoaded("TradeSkillMaster") then
+    return
+  end
+  local function isOn()
+    return (ns.tracker:slowSellers())
+  end
+  local function threshold()
+    return select(2, ns.tracker:slowSellers())
+  end
+
+  local onSetting = Settings.RegisterProxySetting(category, SLOW_SELLERS_VARIABLE,
+    Settings.VarType.Boolean, "Value slow sellers at vendor value", Settings.Default.False,
+    isOn, function(on)
+      ns.tracker:setSlowSellers(on)
+    end)
+  local onInitializer = Settings.CreateCheckbox(category, onSetting,
+    "A tradable item that rarely sells on the AH takes its vendor value, when it has one, and is marked"
+      .. " slow seller. Sale rates come from TradeSkillMaster's region data; an item of unknown sale rate"
+      .. " keeps its value, and item rules come first. Stopped sessions keep their values.")
+
+  local thresholdSetting = Settings.RegisterProxySetting(category, SLOW_SELLER_THRESHOLD_VARIABLE,
+    Settings.VarType.Number, "Slow below a sale rate of", ns.SaleRate.DEFAULT_THRESHOLD,
+    threshold, function(percent)
+      ns.tracker:setSlowSellers(isOn(), percent)
+    end)
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    for _, percent in ipairs(SLOW_SELLER_THRESHOLDS) do
+      container:Add(percent, ("%d%%"):format(percent))
+    end
+    return container:GetData()
+  end
+  local thresholdInitializer = Settings.CreateDropdown(category, thresholdSetting, options,
+    "The sale rate is the share of an item's auctions that sell."
+      .. " An item selling less often than this is a slow seller.")
+  thresholdInitializer:SetParentInitializer(onInitializer, isOn)
+end
+
 -- The item tooltip checkbox. Its value is KezanDB.tooltipValues, kept by
 -- Tooltip.lua.
 local function addTooltipValuesShown(category)
@@ -318,6 +367,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   addAhCut(category)
   addStalePrices(category)
   addGearValue(category)
+  addSlowSellers(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("GPH frame"))
   local frameShownInitializer = addFrameShown(category)

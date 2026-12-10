@@ -28,6 +28,8 @@ local NO_SESSION = "none"
 --   keeps its state there as it changes, so a tracker built later on the
 --   same table carries on where this one left off.
 -- - character: "Name-Realm", the key of this character's current session.
+-- - saleRates: the sale-rate port (see Core/SaleRate.lua), optional: with
+--   none, every item's sales are unknown.
 function Tracker.new(ports)
   local tracker = setmetatable({}, Tracker)
   tracker.ports = ports
@@ -120,10 +122,12 @@ end
 
 -- What valuing an item reads (see Valuation.itemValue): the item facts
 -- port, the chosen price source's port (nil for None) and id, the item
--- rules, the AH cut, the stale price policy and the gear value policy.
+-- rules, the AH cut, the stale price policy, the gear value policy, the
+-- sale-rate port and the slow-seller threshold while the rule is on.
 function Tracker:valuationContext()
   local id = self:priceSource()
   local port = self.priceSources[id]
+  local slowSellersOn, threshold = self:slowSellers()
   return {
     itemFacts = self.ports.itemFacts,
     priceSource = port,
@@ -132,6 +136,8 @@ function Tracker:valuationContext()
     ahCut = self:ahCut(),
     stalePrices = self:stalePrices(),
     gearValue = self:gearValue(),
+    saleRates = self.ports.saleRates,
+    slowSellersBelow = slowSellersOn and threshold or nil,
   }
 end
 
@@ -243,6 +249,27 @@ function Tracker:setGearValue(policy)
     return nil, "Gear is valued at its AH value, its disenchant value or the higher of the two."
   end
   self.saved.gearValue = policy
+  self:refresh()
+  return true
+end
+
+-- The slow-seller rule (see Core/SaleRate.lua): whether it is on, off
+-- until the player turns it on, and its threshold, a whole percent: a
+-- tradable item whose known sale rate is below it takes its vendor value.
+function Tracker:slowSellers()
+  return self.saved.slowSellers == true, self.saved.slowSellerThreshold or ns.SaleRate.DEFAULT_THRESHOLD
+end
+
+-- Turns the slow-seller rule on or off and, when `threshold` is given,
+-- sets its threshold, a whole percent from 1 to 99; both kept in saved
+-- state (account-wide). Re-values the current session at once. True, or
+-- nil and a reason.
+function Tracker:setSlowSellers(on, threshold)
+  if threshold ~= nil and not ns.SaleRate.isThreshold(threshold) then
+    return nil, "The slow-seller threshold is a whole percent from 1 to 99."
+  end
+  self.saved.slowSellers = on and true or nil
+  self.saved.slowSellerThreshold = threshold or self.saved.slowSellerThreshold
   self:refresh()
   return true
 end
@@ -443,7 +470,8 @@ end
 -- startedAt and stoppedAt; activeTime, rawGold, lootedItemValue, total,
 -- gph and unreadableLines; spent, consumedValue, net, netGph,
 -- topDropValue and gphWithoutTop; `items`, every item as { link,
--- quantity, itemValue, value, pricing, source, ageDays, rule }, most
+-- quantity, itemValue, value, pricing, source, ageDays, rule, slowSeller,
+-- saleRate, soldPerDay }, most
 -- valuable first, equal values ordered by link; `consumed`, the
 -- consumables used, listed the same way, each with `fromPurchase`: the
 -- units bought during the session, valued at 0 (nil when none); and
