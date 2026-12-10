@@ -122,12 +122,28 @@ local function isShownItemBound(tooltip)
   return not ns.isSecret(bound) and bound == true
 end
 
+-- The tooltip's post call runs several times a second while an item is
+-- hovered. The last item's value is kept for a moment, so hovering asks
+-- the price source once a second at most.
+local CACHE_SECONDS = 1
+local cached -- { key, at, copper, pricing, detail }
+
+local function itemValue(link, bound)
+  local key = bound and link .. "|bound" or link
+  local now = GetTime()
+  if not cached or cached.key ~= key or now - cached.at > CACHE_SECONDS then
+    local copper, pricing, detail = ns.tracker:itemValue(link, bound)
+    cached = { key = key, at = now, copper = copper, pricing = pricing, detail = detail }
+  end
+  return cached.copper, cached.pricing, cached.detail
+end
+
 -- The value line: "Kezan: 1g 20s each (Auctionator, 2 d)", with the
 -- stack's value when it holds more than one ("Kezan: 1g 20s each, 24g for
 -- 20 (Auctionator, 2 d)"); "Kezan: 5g fixed" or "Kezan: ignored" when an
 -- item rule applies; "Kezan: unpriced" when the item has no value.
 local function valueLine(link, count, bound)
-  local copper, pricing, detail = ns.tracker:itemValue(link, bound)
+  local copper, pricing, detail = itemValue(link, bound)
   if pricing == "ignored" or pricing == "unpriced" then
     return "Kezan: " .. pricing
   end
