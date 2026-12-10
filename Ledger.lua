@@ -49,22 +49,13 @@ local SCOPES = {
 }
 local SCOPE_BUTTON_WIDTH = 120
 
--- Signed money: a loss reads with a minus sign, since GetMoneyString
--- takes no negative amount.
-local function signedMoney(copper)
-  if copper < 0 then
-    return "-" .. GetMoneyString(-copper)
-  end
-  return GetMoneyString(copper)
-end
-
 -- The table's columns, left to right: heading, width, justification and
 -- how a summary row's cell reads.
 local COLUMNS = {
   { heading = "Category", width = 140, justify = "LEFT", text = function(row) return row.label end },
   { heading = "Gained", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.gained) end },
   { heading = "Spent", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.spent) end },
-  { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return signedMoney(row.net) end },
+  { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return ns.signedMoneyText(row.net) end },
 }
 local NET_COLUMN = #COLUMNS
 local TABLE_WIDTH = -COLUMN_GAP
@@ -145,28 +136,11 @@ local function rebuild()
   fillRow(totalRow, { label = "Total", gained = summary.gained, spent = summary.spent, net = summary.net }, GOLD)
 end
 
--- A button that is one of a row of choices, styled as the main window's
--- sidebar entries: highlighted under the mouse, marked while chosen.
-local function choiceButton(label, width, onClick)
-  local button = CreateFrame("Button", nil, pane)
-  button:SetSize(width, BUTTON_HEIGHT)
-  local text = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  text:SetPoint("CENTER")
-  text:SetText(label)
-  ns.addRowHighlight(button)
-  button.selectedTexture = button:CreateTexture(nil, "BACKGROUND")
-  button.selectedTexture:SetAllPoints()
-  button.selectedTexture:SetColorTexture(0.83, 0.69, 0.22, 0.3)
-  button.selectedTexture:Hide()
-  button:SetScript("OnClick", onClick)
-  return button
-end
-
 -- A row of choice buttons at `y` below the pane's top, one per entry;
 -- choosing one sets it with `choose(id)` and rebuilds the table.
 local function choiceRow(entries, width, y, buttons, choose)
   for index, entry in ipairs(entries) do
-    local button = choiceButton(entry.label, width, function()
+    local button = ns.choiceButton(pane, entry.label, width, BUTTON_HEIGHT, function()
       choose(entry.id)
       rebuild()
     end)

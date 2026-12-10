@@ -1,7 +1,8 @@
 -- In-game layer: text the commands and windows share. Active time,
 -- timestamps, character names, start zones, item rules and how items were
 -- priced as the player reads them, and the name of the zone the player is
--- in. Money needs no helper here: GetMoneyString formats it.
+-- in. GetMoneyString formats money; only money that can be a loss, or
+-- missing, needs the helper here.
 
 local _, ns = ...
 
@@ -10,6 +11,18 @@ function ns.activeTimeText(seconds)
   local hours = math.floor(seconds / 3600)
   local minutes = math.floor(seconds % 3600 / 60)
   return ("%d:%02d:%02d"):format(hours, minutes, seconds % 60)
+end
+
+-- Money that can be a loss, such as net gold: a loss reads with a minus
+-- sign, since GetMoneyString takes no negative amount. Nil, a figure a
+-- session stored before it was counted doesn't have, reads "—".
+function ns.signedMoneyText(copper)
+  if copper == nil then
+    return "—"
+  elseif copper < 0 then
+    return "-" .. GetMoneyString(-copper)
+  end
+  return GetMoneyString(copper)
 end
 
 -- A moment, such as a session's start or stop, in seconds since the epoch,

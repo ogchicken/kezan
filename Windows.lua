@@ -1,5 +1,6 @@
 -- In-game layer: the look and the dragging that Kezan's windows share (the
--- frame and the main window), and the highlight of their clickable rows.
+-- frame and the main window), the highlight of their clickable rows, and
+-- the buttons a section offers a choice with.
 
 local _, ns = ...
 
@@ -36,4 +37,22 @@ function ns.addRowHighlight(row)
   local highlight = row:CreateTexture(nil, "HIGHLIGHT")
   highlight:SetAllPoints()
   highlight:SetColorTexture(1, 1, 1, 0.1)
+end
+
+-- A button that is one of a row of choices, styled as the main window's
+-- sidebar entries: highlighted under the mouse, and marked while chosen
+-- by showing its `selectedTexture`, hidden at first.
+function ns.choiceButton(parent, label, width, height, onClick)
+  local button = CreateFrame("Button", nil, parent)
+  button:SetSize(width, height)
+  local text = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  text:SetPoint("CENTER")
+  text:SetText(label)
+  ns.addRowHighlight(button)
+  button.selectedTexture = button:CreateTexture(nil, "BACKGROUND")
+  button.selectedTexture:SetAllPoints()
+  button.selectedTexture:SetColorTexture(0.83, 0.69, 0.22, 0.3)
+  button.selectedTexture:Hide()
+  button:SetScript("OnClick", onClick)
+  return button
 end
