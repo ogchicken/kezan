@@ -35,7 +35,7 @@ The session core (`Core/`) is plain Lua 5.1 that runs outside the game under bus
 
 Agents implement milestone 1 (spec #3) and milestone 2 (spec #21) without the owner checking each ticket in game. A pull request for a ticket of either milestone lists that ticket's in-game checks as pending, and merges once its automated checks pass. The owner runs every deferred check of both milestones in one verification pass, #28, after milestone 2's last ticket merges; milestone 1's own pass, #16, was closed unrun and folded into it. Never record an in-game result as confirmed unless the owner reports it. This section ends when #28 closes.
 
-Milestone 3 (plan section 5) follows the same rule: agents implement its tickets without in-game checks, each pull request lists its ticket's checks as pending, and the owner runs them in milestone 3's own verification pass, #40, after its last ticket merges. Milestone 3's tickets merge into the `milestone-3` integration branch; that branch merges into `main` only after the owner has looked at it.
+Milestone 3 (plan section 5) follows the same rule: agents implement its tickets without in-game checks, each pull request lists its ticket's checks as pending, and the owner runs them in milestone 3's own verification pass, #40, after its last ticket merges. Milestone 3's tickets were merged into the `milestone-3` integration branch, which merged into `main` (#41) on 10 December 2026 after the owner's first look in game; its checks stay pending until #40 closes.
 
 ## Price addons
 
