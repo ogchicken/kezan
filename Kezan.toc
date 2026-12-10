@@ -13,6 +13,7 @@ Core\ItemLinks.lua
 Core\Money.lua
 Core\ItemRules.lua
 Core\Disenchant.lua
+Core\SaleRate.lua
 Core\Valuation.lua
 Core\Items.lua
 Core\StoredSession.lua
