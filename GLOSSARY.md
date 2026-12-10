@@ -88,16 +88,27 @@ Of a start zone's sessions, the highest GPH any one of them reached.
 The zone a session started in, by the client's zone name; inside an instance, the instance. A session keeps it even when the player moves on.
 
 **history**:
-Every stopped session, kept with its character and every item, its item values frozen at stop.
+Every stopped session, kept with its character and every item, its item values frozen at stop unless the player re-prices it.
 
 **session detail**:
-Everything the history keeps of one stopped session: its figures, when it started and stopped, and every item by value, each with how it was priced.
+Everything the history keeps of one stopped session: its figures, when it started and stopped, and every item by value, each with how it was priced. The current session has one too, shaped the same, that the Session section shows as it goes.
 _Avoid_: summary
+
+**discard**:
+To end the current session without keeping it in the history, after the player confirms. Its loot, spending and consumables used are gone; item rules and the ledger are not the session's and stay as they are.
+_Avoid_: delete (said of a stopped session)
+
+**session note**:
+A short text of at most 60 characters the player gives a session, such as what was farmed. Set on the current session or a stopped one; it goes into the history with the session at stop, and the history list shows and searches it.
+
+**re-price**:
+To value a stopped session's items and consumables used again at today's item values: the price source, item rules and AH cut now. Its figures follow; raw gold, spending and quantities never change. The session detail says when it was re-priced.
+_Avoid_: refresh (said of the current session's values)
 
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Gold (each character's money) and Ledger (income and spending by money category).
+Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: Session (the current session, live), History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Gold (each character's money) and Ledger (income and spending by money category).
 _Avoid_: menu
 
 ### Items and prices
