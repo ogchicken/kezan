@@ -38,6 +38,7 @@ AhledgerPrices.lua
 AuxForeverPrices.lua
 OpenedItems.lua
 Spending.lua
+Sales.lua
 Commands.lua
 AfkPause.lua
 Frame.lua
@@ -50,4 +51,5 @@ Values.lua
 Zones.lua
 Gold.lua
 Ledger.lua
+SalesSection.lua
 DataBroker.lua

@@ -45,6 +45,10 @@
 -- item an item rule, or removes its rule, through the tracker. A rule
 -- changes values from now on: the detail shown keeps its frozen values.
 --
+-- When any of a session's loot was posted at the auction house, the detail
+-- also shows what it sold for, under the figures, and each item row how
+-- many of it sold: SalesSection.lua adds them (ns.addSalesToDetail).
+--
 -- For other modules:
 --   ns.refreshHistory() rebuilds the list if the section is on screen.
 --   ns.openSessionDetail(detail) opens the main window on History, showing
@@ -113,14 +117,22 @@ local SPENDING_TEXT = {
 -- session: those units count 0, so Qty times Each is more than Value.
 local BOUGHT_NOTE = " |cff999999(%d bought)|r"
 
+-- The note after a looted item some of which sold at the auction house
+-- (SalesSection.lua, ns.addSalesToDetail).
+local SOLD_NOTE = " |cff999999(%d sold)|r"
+
 -- An item cell: the item's link, with how many were bought during the
--- session for a consumable used; a money category's label.
+-- session for a consumable used, or how many sold for a looted item; a
+-- money category's label.
 local function itemCellText(item)
   if not item.link then
     return item.label
   end
   if item.fromPurchase and item.fromPurchase > 0 then
     return item.link .. BOUGHT_NOTE:format(item.fromPurchase)
+  end
+  if item.sold then
+    return item.link .. SOLD_NOTE:format(item.sold)
   end
   return item.link
 end
@@ -244,6 +256,8 @@ local listView, listScrollBox, noSessions
 local scopeButtons = {}
 local scope = "all"
 local detailView, figureValues, warning, itemsBlock, itemScrollBox, noItems
+-- The detail's estimated versus sold line (showSoldLine).
+local soldLine
 -- The table's view buttons by view id, its first heading, and the view
 -- shown: "items" until the player picks another, until the UI reloads.
 local viewButtons, firstHeading
@@ -326,10 +340,24 @@ local function fillTable()
   end
 end
 
+-- Shows the detail's estimated versus sold line at `y` when any of its
+-- loot was posted (SalesSection.lua), and returns the `y` below it.
+local function showSoldLine(detail, y)
+  local text = ns.soldLineText(detail)
+  soldLine:SetShown(text ~= nil)
+  if not text then
+    return y
+  end
+  soldLine:SetText(text)
+  soldLine:SetPoint("TOPLEFT", 0, y)
+  return y - FIGURE_HEIGHT - SECTION_GAP
+end
+
 -- Lays out the detail view for `detail` from the figures down: the
--- warning only when some lines were unreadable, then the view buttons
--- over the table.
+-- warning only when some lines were unreadable, the sold line only when
+-- some loot was posted, then the view buttons over the table.
 local function showDetail(detail)
+  ns.addSalesToDetail(detail)
   shownDetail = detail
   setConfirmingDelete(false)
   copyBox:Hide()
@@ -346,6 +374,7 @@ local function showDetail(detail)
     warning:SetPoint("TOPLEFT", 0, y)
     y = y - FIGURE_HEIGHT - SECTION_GAP
   end
+  y = showSoldLine(detail, y)
   for index, view in ipairs(TABLE_VIEWS) do
     viewButtons[view.id]:SetPoint("TOPLEFT", (index - 1) * (VIEW_BUTTON_WIDTH + SECTION_GAP / 2), y)
   end
@@ -443,6 +472,10 @@ local function initItemRow(row, item)
       if shown.fromPurchase and shown.fromPurchase > 0 then
         GameTooltip:AddLine(("%d of the %d used were bought during the session. Their cost is in Vendor"
           .. " purchases, so they count 0 here."):format(shown.fromPurchase, shown.quantity), 1, 1, 1, true)
+      end
+      if shown.sold then
+        GameTooltip:AddLine(("%d of the %d looted sold at the auction house."):format(shown.sold, shown.quantity),
+          1, 1, 1, true)
       end
       GameTooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
       GameTooltip:Show()
@@ -568,6 +601,7 @@ local function buildDetail()
 
   warning = fontString(detailView, "GameFontHighlightSmall", 2 * FIGURE_COLUMN_WIDTH)
   warning:SetTextColor(1, 0.2, 0.2)
+  soldLine = fontString(detailView, "GameFontHighlightSmall", 2 * FIGURE_COLUMN_WIDTH)
 
   -- The view buttons and the table, placed by showDetail below the
   -- warning.
