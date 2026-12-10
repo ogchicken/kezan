@@ -17,6 +17,7 @@ Core\Valuation.lua
 Core\Items.lua
 Core\StoredSession.lua
 Core\ZoneStats.lua
+Core\SessionText.lua
 Core\Tracker.lua
 Core\MoneyContext.lua
 Core\Ledger.lua
