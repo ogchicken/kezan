@@ -127,18 +127,28 @@ local function settingsLine(settings)
     STALE_PRICES_TEXT[settings.stalePrices] or settings.stalePrices)
 end
 
--- A stopped session as plain text, one figure per line: its start zone
--- and character, its start and active time, its figures from raw gold to
--- net GPH, its top 5 items with their value and how they were priced,
--- and the price settings now. detail: a session detail as the tracker
--- gives it. settings: { priceSource (an id, or "none"), sourceLabel(id),
--- ahCut, stalePrices, timestamp(seconds), the start time as the player
--- reads it }.
+-- A session as plain text, one figure per line: its start zone and
+-- character, its note when it has one, its start and active time, when
+-- it was re-priced if it was, its figures from raw gold to net GPH, its
+-- top 5 items with their value and how they were priced, and the price
+-- settings now. detail: a session detail as the tracker gives it, of a
+-- stopped session or of the current one, which reads "in progress".
+-- settings: { priceSource (an id, or "none"), sourceLabel(id), ahCut,
+-- stalePrices, timestamp(seconds), a moment as the player reads it }.
 function SessionText.of(detail, settings)
   local lines = {
-    ("Kezan session: %s, %s"):format(detail.startZone or "Unknown", characterText(detail.character)),
-    ("Started %s, active time %s"):format(settings.timestamp(detail.startedAt),
-      SessionText.activeTime(detail.activeTime)),
+    ("Kezan session%s: %s, %s"):format(detail.current and " (in progress)" or "",
+      detail.startZone or "Unknown", characterText(detail.character)),
+  }
+  if detail.note then
+    table.insert(lines, "Note: " .. detail.note)
+  end
+  table.insert(lines, ("Started %s, active time %s"):format(settings.timestamp(detail.startedAt),
+    SessionText.activeTime(detail.activeTime)))
+  if detail.repricedAt then
+    table.insert(lines, ("Re-priced %s"):format(settings.timestamp(detail.repricedAt)))
+  end
+  for _, line in ipairs({
     "Raw gold: " .. moneyText(detail.rawGold),
     "Looted item value: " .. moneyText(detail.lootedItemValue),
     "Total: " .. moneyText(detail.total),
@@ -147,7 +157,9 @@ function SessionText.of(detail, settings)
     "Costs: " .. moneyText(costs(detail)),
     "Net gold: " .. moneyText(detail.net),
     "Net GPH: " .. moneyText(detail.netGph),
-  }
+  }) do
+    table.insert(lines, line)
+  end
   if #detail.items == 0 then
     table.insert(lines, "Top items: none")
   else

@@ -3,7 +3,9 @@
 -- core; only the tracker calls it.
 --
 -- A stored session, one entry of KezanDB.history, is plain data frozen at
--- stop; nothing changes it afterwards:
+-- stop. Only the player changes it afterwards: its note, and its item
+-- values and the figures that follow from them when the player re-prices
+-- it (see Core/Repricing.lua):
 -- {
 --   character = "Name-Realm", startZone = <name or nil>,
 --   startedAt = <s>, stoppedAt = <s>, activeTime = <s>,
@@ -14,6 +16,7 @@
 --   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule } },
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
+--   note = <text or nil>, repricedAt = <s or nil>,
 -- }
 --
 -- Sessions stored before price detail (spec #34) have no source, ageDays
@@ -22,7 +25,9 @@
 -- spent, consumedValue, net, netGph, topDropValue, gphWithoutTop,
 -- consumed and spending. Their detail works out the top drop and GPH
 -- without it from their items, and gives nil for the rest, which can't be
--- known: no schema change.
+-- known: no schema change. Sessions stored before notes and re-pricing
+-- (spec #47) have neither; those read as nil, no note and never
+-- re-priced.
 
 local _, ns = ...
 
@@ -109,14 +114,15 @@ local function topDropFigures(stored)
 end
 
 -- What the history keeps of a session stopped at `now`, given its final
--- figures: every figure but `state`. Its items are copies, so they no
--- longer follow prices.
+-- figures: every figure but `state`, and its note. Its items are copies,
+-- so they no longer follow prices.
 function StoredSession.new(session, figures, character, now)
   local stored = {
     character = character,
     startZone = session.startZone,
     startedAt = session.startedAt,
     stoppedAt = now,
+    note = session.note,
     items = copyItems(session.items),
     consumed = copyItems(session.consumed),
     spending = copySpending(session.spending),
@@ -139,7 +145,7 @@ end
 
 -- A history row: what the history list shows of a stored session, with
 -- its key. startZone is nil when it wasn't known, netGph when the session
--- was stored before spending was counted.
+-- was stored before spending was counted, note when it has none.
 function StoredSession.historyRow(stored)
   return {
     key = StoredSession.key(stored),
@@ -150,13 +156,15 @@ function StoredSession.historyRow(stored)
     total = stored.total,
     gph = stored.gph,
     netGph = stored.netGph,
+    note = stored.note,
   }
 end
 
 -- The session detail of a stored session: its key, character, start zone
 -- (nil when it wasn't known), start and stop times, figures, `items` and
--- `consumed`, every item by value (see itemsByValue), and `spending` (see
--- spendingByAmount). New tables throughout, so a caller can't change the
+-- `consumed`, every item by value (see itemsByValue), `spending` (see
+-- spendingByAmount), its note and when it was re-priced (each nil when
+-- it has none). New tables throughout, so a caller can't change the
 -- history through it.
 function StoredSession.detail(stored)
   local topDropValue, gphWithoutTop = topDropFigures(stored)
@@ -181,7 +189,28 @@ function StoredSession.detail(stored)
     items = itemsByValue(stored.items),
     consumed = itemsByValue(stored.consumed),
     spending = spendingByAmount(stored.spending),
+    note = stored.note,
+    repricedAt = stored.repricedAt,
   }
+end
+
+-- The current session's detail, shaped as a stored session's (see
+-- StoredSession.detail), so that one view shows both: what the history
+-- would keep of it if it stopped now, given its figures now, with these
+-- differences: no key and no stop time, since it has neither yet;
+-- `current`, true; `state`, "running" or "paused"; and `lootOrder`, the
+-- order its items were last looted in, { [link] = <n> }, a higher n
+-- looted later, for the items listed (see Tracker:chatLine).
+function StoredSession.currentDetail(session, figures, character)
+  local detail = StoredSession.detail(StoredSession.new(session, figures, character, nil))
+  detail.key = nil
+  detail.current = true
+  detail.state = session.state
+  detail.lootOrder = {}
+  for _, item in ipairs(detail.items) do
+    detail.lootOrder[item.link] = session.lootOrder and session.lootOrder[item.link] or 0
+  end
+  return detail
 end
 
 ns.StoredSession = StoredSession
