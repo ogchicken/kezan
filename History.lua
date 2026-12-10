@@ -23,11 +23,12 @@
 -- the window opened) and, through ns.refreshHistory, whenever a session
 -- stops while the window is open, whichever view is shown.
 --
--- List rows are buttons that keep their history row's key in `row.key`;
--- clicking one asks the tracker for that session's detail and shows it.
---
--- The history list has no Net/h column: its columns already fill the
--- pane's width.
+-- List rows are buttons that keep their history row in `row.entry`;
+-- clicking one asks the tracker for that session's detail and shows it,
+-- and hovering one shows its start zone and start time in full. The
+-- cells are compact, to fit the Net GPH column into the pane's 550
+-- pixels: money without its smaller coins (ns.shortMoneyText), and the
+-- start time without the year in the current year.
 --
 -- Item rows show how each item was priced in the Priced column, and their
 -- tooltip says it in full. Right-clicking one opens a menu that gives the
@@ -54,14 +55,15 @@ local SECTION_GAP = 8
 local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition
 
 -- The list's columns, left to right: heading, width, justification and how
--- a history row's cell reads.
+-- a history row's cell reads. A session stored before spending was
+-- counted has no net GPH, which reads "—".
 local LIST_COLUMNS = {
   {
-    heading = "Started", width = 96, justify = "LEFT",
-    text = function(row) return ns.timestampText(row.startedAt) end,
+    heading = "Started", width = 66, justify = "LEFT",
+    text = function(row) return ns.shortTimestampText(row.startedAt) end,
   },
   {
-    heading = "Character", width = 86, justify = "LEFT",
+    heading = "Character", width = 80, justify = "LEFT",
     text = function(row) return ns.characterText(row.character) end,
   },
   {
@@ -69,16 +71,20 @@ local LIST_COLUMNS = {
     text = function(row) return ns.startZoneText(row.startZone) end,
   },
   {
-    heading = "Active", width = 52, justify = "RIGHT",
+    heading = "Active", width = 48, justify = "RIGHT",
     text = function(row) return ns.activeTimeText(row.activeTime) end,
   },
   {
-    heading = "Total", width = 92, justify = "RIGHT",
-    text = function(row) return GetMoneyString(row.total) end,
+    heading = "Total", width = 70, justify = "RIGHT",
+    text = function(row) return ns.shortMoneyText(row.total) end,
   },
   {
-    heading = "Per hour", width = 92, justify = "RIGHT",
-    text = function(row) return GetMoneyString(row.gph) end,
+    heading = "GPH", width = 70, justify = "RIGHT",
+    text = function(row) return ns.shortMoneyText(row.gph) end,
+  },
+  {
+    heading = "Net GPH", width = 70, justify = "RIGHT",
+    text = function(row) return ns.shortMoneyText(row.netGph) end,
   },
 }
 
@@ -285,13 +291,14 @@ local function showDetail(detail)
 end
 
 -- Fills a list row from a history row. The ScrollBox recycles row frames,
--- so a frame gets its cells and click handler the first time it is used.
+-- so a frame gets its cells, click handler and tooltip the first time it
+-- is used.
 local function initListRow(row, entry)
   if not row.cells then
     row.cells = cells(row, LIST_COLUMNS, "GameFontHighlightSmall")
     ns.addRowHighlight(row)
     row:SetScript("OnClick", function(self)
-      local detail, reason = ns.tracker:sessionDetail(self.key)
+      local detail, reason = ns.tracker:sessionDetail(self.entry.key)
       if detail then
         showDetail(detail)
       else
@@ -299,8 +306,20 @@ local function initListRow(row, entry)
         rebuildList()
       end
     end)
+    row:SetScript("OnEnter", function(self)
+      local shown = self.entry
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(ns.startZoneText(shown.startZone))
+      GameTooltip:AddLine(("%s, started %s"):format(
+        ns.characterText(shown.character), ns.timestampText(shown.startedAt)), 1, 1, 1)
+      GameTooltip:AddLine("Click for the session's detail.", 0.6, 0.6, 0.6)
+      GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
   end
-  row.key = entry.key
+  row.entry = entry
   for index, column in ipairs(LIST_COLUMNS) do
     row.cells[index]:SetText(column.text(entry))
   end
@@ -375,7 +394,7 @@ local function buildList()
   listView:SetAllPoints()
   headings(listView, LIST_COLUMNS, 0)
   listScrollBox = scrollList(listView, -HEADING_HEIGHT, initListRow)
-  noSessions = emptyText(listView, "No sessions yet.")
+  noSessions = emptyText(listView, "No sessions yet. Press Start on the frame, or type /kz start where you farm.")
   noSessions:SetPoint("TOPLEFT", 0, -HEADING_HEIGHT - 4)
 end
 
