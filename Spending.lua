@@ -47,7 +47,13 @@ end)
 -- Items deleted. The game asks first (DELETE_ITEM_CONFIRM), with the item
 -- on the cursor or named by its GUID; the player's answer then calls
 -- DeleteCursorItem or C_Item.DeleteItem, which a read-only hook sees.
+-- Addons that delete items, such as DeleteCheapestItem, skip the question:
+-- they pick the item up (C_Container.PickupContainerItem) and call
+-- DeleteCursorItem at once. So the last item picked up from the bags, a
+-- moment before, is the fallback.
 local deleting -- the item ID asked about, or nil
+local PICKUP_SECONDS = 2
+local pickedUp -- the last item picked up from the bags: { itemID, at }
 
 local function readable(value)
   if isSecret(value) then
@@ -56,24 +62,49 @@ local function readable(value)
   return value
 end
 
+-- The item ID of the item on the cursor, or nil.
+local function cursorItemID()
+  if type(GetCursorInfo) ~= "function" then
+    return nil
+  end
+  local cursorType, itemID = GetCursorInfo()
+  if readable(cursorType) == "item" then
+    return readable(itemID)
+  end
+  return nil
+end
+
 ns.on("DELETE_ITEM_CONFIRM", function(_, _, _, _, itemGUID)
   deleting = nil
   local guid = readable(itemGUID)
   if guid and type(C_Item.GetItemIDByGUID) == "function" then
     deleting = readable(C_Item.GetItemIDByGUID(guid))
   end
-  if not deleting and type(GetCursorInfo) == "function" then
-    local cursorType, itemID = GetCursorInfo()
-    if readable(cursorType) == "item" then
-      deleting = readable(itemID)
-    end
+  deleting = deleting or cursorItemID()
+end)
+
+-- A read-only hook, run after the pickup, that calls nothing protected.
+-- The item picked up is on the cursor; failing that, it is read from the
+-- slot, where it stays locked until it is put down or deleted.
+hooksecurefunc(C_Container, "PickupContainerItem", function(bag, slot)
+  pickedUp = nil
+  local itemID = cursorItemID()
+  if not itemID and not isSecret(bag) and not isSecret(slot) then
+    itemID = readable(C_Container.GetContainerItemID(bag, slot))
+  end
+  if itemID then
+    pickedUp = { itemID = itemID, at = GetTime() }
   end
 end)
 
 local function deleted()
-  if deleting then
-    watch:leaving(deleting)
-    deleting = nil
+  local itemID = deleting
+  if not itemID and pickedUp and GetTime() - pickedUp.at <= PICKUP_SECONDS then
+    itemID = pickedUp.itemID
+  end
+  deleting, pickedUp = nil, nil
+  if itemID then
+    watch:leaving(itemID)
   end
 end
 
