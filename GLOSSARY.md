@@ -48,6 +48,9 @@ _Avoid_: income, earnings
 One item stack received as loot in one go, such as one Black Lotus or three Peacebloom.
 _Avoid_: arrival, pickup
 
+**valuable drop**:
+A drop looted while a session runs whose value, its quantity times its item value, is at least the threshold the player sets (10 gold by default). Kezan plays a sound and shows a message naming it, unless the player turned the alert off.
+
 **opened item**:
 An item that turns into loot when used: a clam, a lockbox, or an item being disenchanted. Its contents take its place in the session.
 _Avoid_: container (when disenchanting is meant too)
@@ -80,6 +83,13 @@ A session's single most valuable item: of its drops added up per item, the one w
 
 **GPH without top drop (GPH w/o top drop)**:
 GPH with the session's top drop left out, so that one lucky drop doesn't flatter it.
+
+**recent rate**:
+GPH over the last 10 minutes of a session's active time: the raw gold and looted item value received in that window, divided by the active time in it. Paused time doesn't count. The GPH frame shows it as "Last 10 min"; the history doesn't keep it.
+_Avoid_: current GPH
+
+**XP per hour**:
+The experience the player gains while a session runs, divided by its active time in hours, and the time to the next level at that rate. Shown only below the level cap; the history doesn't keep it.
 
 **best GPH**:
 Of a start zone's sessions, the highest GPH any one of them reached.
