@@ -25,20 +25,18 @@
 
 local _, ns = ...
 
+local ListView = ns.ListView
+local HEADING_HEIGHT = ListView.HEADING_HEIGHT
+-- Taller than ListView's rows, to fit the Remove button.
 local ROW_HEIGHT = 20
-local HEADING_HEIGHT = 20
 local INPUT_HEIGHT = 20
 local BUTTON_HEIGHT = 22
-local COLUMN_GAP = 4
-local SCROLL_BAR_GAP = 4
 local SECTION_GAP = 8
 local INTRO_HEIGHT = 28
 local ITEM_BOX_WIDTH = 200
 local KIND_WIDTH = 130
 local PRICE_BOX_WIDTH = 80
 local ADD_WIDTH = 60
-local ITEM_COLUMN_WIDTH = 280
-local RULE_COLUMN_WIDTH = 160
 local REMOVE_WIDTH = 70
 -- InputBoxTemplate draws its border 5 pixels outside the box, so a box
 -- sits this far in from what it lines up with.
@@ -62,6 +60,14 @@ local function itemText(itemID)
   local _, link = C_Item.GetItemInfo(itemID)
   return link or ("item %d"):format(itemID)
 end
+
+-- The rules list's columns, left to right, as ListView.lua's: heading,
+-- width, justification and how a rule's cell reads. Each row also has a
+-- Remove button at its right end.
+local COLUMNS = {
+  { heading = "Item", width = 280, justify = "LEFT", text = function(rule) return itemText(rule.itemID) end },
+  { heading = "Rule", width = 160, justify = "LEFT", text = function(rule) return ns.ruleText(rule) end },
+}
 
 local function rebuild()
   local rules = ns.tracker:itemRules()
@@ -165,23 +171,12 @@ local function buildAddRow(y)
   selectKind(selectedKind)
 end
 
--- A one-line cell of a list row, `x` from its left edge.
-local function cell(row, width, x)
-  local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  text:SetWidth(width)
-  text:SetJustifyH("LEFT")
-  text:SetWordWrap(false)
-  text:SetPoint("LEFT", x, 0)
-  return text
-end
-
 -- Fills a list row from one of tracker:itemRules(). The ScrollBox recycles
 -- row frames, so a frame gets its widgets the first time it is used.
 local function initRow(row, rule)
-  if not row.itemText then
+  if not row.cells then
     ns.addRowHighlight(row)
-    row.itemText = cell(row, ITEM_COLUMN_WIDTH, 0)
-    row.ruleText = cell(row, RULE_COLUMN_WIDTH, ITEM_COLUMN_WIDTH + COLUMN_GAP)
+    row.cells = ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
     row.remove = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
     row.remove:SetSize(REMOVE_WIDTH, ROW_HEIGHT)
     row.remove:SetPoint("RIGHT")
@@ -199,41 +194,17 @@ local function initRow(row, rule)
     end)
   end
   row.itemID = rule.itemID
-  row.itemText:SetText(itemText(rule.itemID))
-  row.ruleText:SetText(ns.ruleText(rule))
+  for index, column in ipairs(COLUMNS) do
+    row.cells[index]:SetText(column.text(rule))
+  end
 end
 
 local function buildList(y)
-  local headings = CreateFrame("Frame", nil, pane)
-  headings:SetPoint("TOPLEFT", 0, y)
-  headings:SetPoint("TOPRIGHT", 0, y)
-  headings:SetHeight(HEADING_HEIGHT)
-  local x = 0
-  for _, column in ipairs({ { "Item", ITEM_COLUMN_WIDTH }, { "Rule", RULE_COLUMN_WIDTH } }) do
-    local heading = headings:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    heading:SetPoint("LEFT", x, 0)
-    heading:SetText(column[1])
-    x = x + column[2] + COLUMN_GAP
-  end
-
+  ListView.headings(pane, COLUMNS, y)
   y = y - HEADING_HEIGHT
-  local scrollBar = CreateFrame("EventFrame", nil, pane, "MinimalScrollBar")
-  scrollBar:SetPoint("TOPRIGHT", 0, y)
-  scrollBar:SetPoint("BOTTOMRIGHT")
-
-  scrollBox = CreateFrame("Frame", nil, pane, "WowScrollBoxList")
-  scrollBox:SetPoint("TOPLEFT", 0, y)
-  scrollBox:SetPoint("BOTTOMRIGHT", scrollBar, "BOTTOMLEFT", -SCROLL_BAR_GAP, 0)
-
-  local view = CreateScrollBoxListLinearView()
-  view:SetElementExtent(ROW_HEIGHT)
-  view:SetElementInitializer("Button", initRow)
-  ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
-
-  noRules = pane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  scrollBox = ListView.scrollList(pane, y, initRow, ROW_HEIGHT)
+  noRules = ListView.emptyText(pane, "No item rules yet.")
   noRules:SetPoint("TOPLEFT", 0, y - 4)
-  noRules:SetText("No item rules yet.")
-  noRules:Hide()
 end
 
 function ns.openValueRule(link)
