@@ -31,6 +31,7 @@ stds.wow = {
     "C_ClassColor",
     "C_Container",
     "C_Item",
+    "C_Sound",
     "ChatFrameUtil",
     "C_Timer",
     "COPPER_AMOUNT",

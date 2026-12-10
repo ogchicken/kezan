@@ -29,6 +29,7 @@ Core\Ledger.lua
 Core\Consumption.lua
 Core\NetWorth.lua
 Core\Sales.lua
+Core\Goals.lua
 Kezan.lua
 Text.lua
 Windows.lua
@@ -63,6 +64,7 @@ History.lua
 Values.lua
 Zones.lua
 Gold.lua
+Goals.lua
 Ledger.lua
 SalesSection.lua
 DataBroker.lua

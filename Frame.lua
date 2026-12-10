@@ -227,6 +227,57 @@ local function showFiguresTooltip()
   GameTooltip:Show()
 end
 
+-- The pinned goal's line (Goals.lua), at the foot of the frame: above
+-- the buttons in Full, under the rows in Compact. It has the goal's name,
+-- and "640/1000 g · 6h20m" at the right. With no goal pinned there is no
+-- line, and no room is kept for it.
+local goalLine -- { label, value, shown }, made by buildGoalLine
+
+local function buildGoalLine()
+  local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  local value = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  value:SetJustifyH("RIGHT")
+  label:SetJustifyH("LEFT")
+  label:SetWordWrap(false)
+  label:Hide()
+  value:Hide()
+  goalLine = { label = label, value = value, shown = false }
+end
+
+-- Puts the goal line at the foot of the layout shown.
+local function placeGoalLine()
+  local padding = isCompact() and COMPACT_PADDING or PADDING
+  local y = isCompact() and COMPACT_PADDING or PADDING + BUTTON_HEIGHT + 6
+  goalLine.value:ClearAllPoints()
+  goalLine.value:SetPoint("BOTTOMRIGHT", -padding, y)
+  goalLine.label:ClearAllPoints()
+  goalLine.label:SetPoint("BOTTOMLEFT", padding, y)
+  goalLine.label:SetPoint("RIGHT", goalLine.value, "LEFT", -6, 0)
+end
+
+-- Fills the goal line from the pinned goal and shows or hides it, making
+-- the frame a row taller or shorter as the line comes or goes. laidOut is
+-- true right after layOutRows has sized the frame without the line.
+local function updateGoalLine(laidOut)
+  local entry = ns.pinnedGoal and ns.pinnedGoal()
+  local shown = entry ~= nil
+  if entry then
+    goalLine.label:SetText(entry.name)
+    goalLine.value:SetText(ns.Goals.progressText(entry))
+  end
+  goalLine.label:SetShown(shown)
+  goalLine.value:SetShown(shown)
+  if laidOut then
+    placeGoalLine()
+    if shown then
+      frame:SetHeight(frame:GetHeight() + ROW_HEIGHT)
+    end
+  elseif shown ~= goalLine.shown then
+    frame:SetHeight(frame:GetHeight() + (shown and ROW_HEIGHT or -ROW_HEIGHT))
+  end
+  goalLine.shown = shown
+end
+
 local layOutRows
 
 local function update()
@@ -262,6 +313,7 @@ local function update()
       showFiguresTooltip()
     end
   end
+  updateGoalLine()
 end
 
 local function onButton(name)
@@ -307,6 +359,7 @@ function layOutRows()
   else
     frame:SetHeight(PADDING + ROW_HEIGHT * (2 + shown) + 10 + BUTTON_HEIGHT + PADDING)
   end
+  updateGoalLine(true)
 end
 
 -- Shows the regions of the layout chosen, hides the other's, and lays the
@@ -469,6 +522,7 @@ local function build()
     end)
     buttons.compact[name] = small
   end
+  buildGoalLine()
   applyLayout()
 
   -- Hovering the compact frame shows every figure.

@@ -122,10 +122,19 @@ A short text of at most 60 characters the player gives a session, such as what w
 To value a stopped session's items and consumables used again at today's item values: the price source, item rules and AH cut now. Its figures follow; raw gold, spending and quantities never change. The session detail says when it was re-priced.
 _Avoid_: refresh (said of the current session's values)
 
+### Goals
+
+**gold goal**:
+A sum of gold the player saves toward, such as 1,000 g for epic riding, for one character or for all characters. Its progress is that character's gold as last seen, or every character's together. Once its progress first reaches the sum it is reached, and stays reached until the player removes it, even after the gold is spent. The frame can show one, the pinned goal.
+_Avoid_: savings goal, target (said of the sum alone)
+
+**ETA**:
+How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH while one runs, else the net gold of the sessions stopped in the last 30 days over their active time. There is none when that rate is zero or below, or when there are no such sessions.
+
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: Session (the current session, live), History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Gold (each character's money) and Ledger (income and spending by money category).
+Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: Session (the current session, live), History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Gold (each character's money), Goals (the gold goals) and Ledger (income and spending by money category).
 _Avoid_: menu
 
 ### Items and prices
