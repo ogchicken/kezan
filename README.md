@@ -1,6 +1,6 @@
 # Kezan
 
-An open-source gold-making addon for World of Warcraft: Forever. The first module tracks a farming session: raw gold looted, the auction value of looted items, and gold per hour. Item values come from Auctionator or TradeSkillMaster when either is installed, with the vendor price as the fallback. More gold-making tools follow once the tracker works.
+An open-source gold-making addon for World of Warcraft: Forever. The first module tracks a farming session: raw gold looted, the auction value of looted items, and gold per hour. Item values come from a price addon when one is installed (Auctionator, TradeSkillMaster, Goldwright, AHledger or auxForever), with the vendor price as the fallback. More gold-making tools follow once the tracker works.
 
 Kezan is named after the goblin homeland, seat of the trade cartels.
 
@@ -149,4 +149,4 @@ research/                research notes behind the plan
 
 ## Licence
 
-[MIT](LICENSE). Auctionator and TradeSkillMaster are separate addons under their own terms; Kezan calls their public APIs at runtime and contains none of their code.
+[MIT](LICENSE). Auctionator, TradeSkillMaster, Goldwright, AHledger and auxForever are separate addons under their own terms; Kezan calls their public APIs at runtime and contains none of their code.

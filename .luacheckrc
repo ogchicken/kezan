@@ -17,7 +17,9 @@ stds.wow = {
   },
   read_globals = {
     "AddonCompartmentFrame",
+    "AHledgerAPI", -- AHledger's public API, not Blizzard's (ADR 0001)
     "Auctionator",
+    "AuxForeverAPI", -- auxForever's public API, not Blizzard's (ADR 0001)
     "BACKPACK_CONTAINER",
     "C_AddOns",
     "C_Container",
@@ -38,6 +40,7 @@ stds.wow = {
     "GetZoneText",
     "GetTime",
     "GOLD_AMOUNT",
+    "GoldwrightAPI", -- Goldwright's public API, not Blizzard's (ADR 0001)
     "hooksecurefunc",
     "issecretvalue",
     "ItemLocation",
@@ -55,6 +58,7 @@ stds.wow = {
     "Settings",
     "SILVER_AMOUNT",
     "time",
+    "TSM_API", -- TradeSkillMaster's public API, not Blizzard's (ADR 0001)
     "UIParent",
     "UISpecialFrames",
     "UnitName",

@@ -91,7 +91,7 @@ end
 -- - ahValue(itemLink): the AH value in copper or nil, its age in days or
 --   nil, and true when the source can't tell ages at all;
 -- - credit, optional: a line the settings panel shows under the choice,
---   for sources whose terms ask for credit.
+--   or a function returning it, for sources whose terms ask for credit.
 -- Sources are preferred in the order they register (the TOC order).
 ns.priceSources = {}
 ns.priceSourceOrder = {}
@@ -112,6 +112,16 @@ function ns.priceSourceLabel(id)
     return label()
   end
   return label
+end
+
+-- The credit line of a price source, or nil when it has none.
+function ns.priceSourceCredit(id)
+  local source = ns.priceSources[id]
+  local credit = source and source.credit
+  if type(credit) == "function" then
+    return credit()
+  end
+  return credit
 end
 
 -- ns.tracker is nil until the saved variables load; handlers check it.

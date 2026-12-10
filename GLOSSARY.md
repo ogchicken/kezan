@@ -71,8 +71,11 @@ _Avoid_: BoP
 Not soulbound when looted. Includes items that bind when equipped.
 
 **price source**:
-Where AH values come from: Auctionator, or later a TradeSkillMaster custom price string. With no price source, every item takes its vendor value.
+Where AH values come from: a price addon Kezan reads through its public API, one of Auctionator, TradeSkillMaster, Goldwright, AHledger and auxForever. With no price source, every item takes its vendor value.
 _Avoid_: calling the vendor value a price source
+
+**TSM price string**:
+The TradeSkillMaster custom price string, such as `DBMarket`, that gives an item its AH value when TradeSkillMaster is the price source. The player chooses it; `DBMarket` by default.
 
 **AH value**:
 An item's auction house price from a price source. Missing when the item has not been scanned.
@@ -84,7 +87,7 @@ The price a merchant pays for one unit of an item. Zero for items that cannot be
 The per-unit worth Kezan gives an item: its vendor value if it is of poor quality or soulbound, otherwise its AH value, falling back to its vendor value when the AH value is missing.
 
 **stale price**:
-An AH value last seen more than 3 days ago, or of unknown age.
+An AH value last seen more than 3 days ago, or of unknown age. A price source that can't tell ages at all, such as TradeSkillMaster or Goldwright, gives no stale prices.
 
 **unpriced item**:
 An item with neither an AH value nor a vendor value. It counts at zero and is listed as unpriced, never dropped.
