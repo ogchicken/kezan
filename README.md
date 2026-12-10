@@ -12,13 +12,13 @@ Milestones 1 and 2 are on `main`: a session tracker with the GPH frame, and a ma
 
 Kezan tells you how much gold a farming session earns per hour: the coin you loot plus what the items you loot are worth, and what is left after what the session costs you.
 
-**A session.** Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't. Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs. `/kz stop` ends it, prints its figures and opens its detail. A session survives a reload or a logout and comes back paused.
+**A session.** Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't. Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs. `/kz stop` ends it, prints its figures and opens its detail. A session survives a reload or a logout and comes back paused. If you turn on AFK auto-pause in the settings, a running session pauses within a few seconds of your going AFK; you resume it yourself.
 
-**The frame** is the small movable window with the running session's active time, raw gold, looted item value, total and GPH, and its Start, Pause, Resume and Stop buttons. It also shows GPH w/o top drop (GPH without the session's most valuable item), Costs (spending plus consumables used, so that Total less Costs is net gold) and Net GPH; the settings hide these rows.
+**The frame** is the small movable window with the running session's active time, raw gold, looted item value, total and GPH, and its Start, Pause, Resume and Stop buttons. It also shows GPH w/o top drop (GPH without the session's most valuable item), Costs (spending plus consumables used, so that Total less Costs is net gold) and Net GPH; the settings hide these rows. A line under its title says how its number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a stale price or no price addon is loaded. The settings can lock the frame in place.
 
 **The main window** opens from the minimap button, the addon compartment or `/kz open`. Its sections:
 
-- **History**: every character's stopped sessions, newest first, with total, GPH and net GPH; hover a row for its start zone and time in full. Click one for its detail: its figures, from raw gold to net GPH, and either every item by value, with how it was priced (the price source and age of its AH value, or the item rule), or what the session spent, by category and consumable used. Right-click an item to give it an item rule. Delete removes the session after asking.
+- **History**: every character's stopped sessions, or this character's alone, newest first, with total, GPH and net GPH; hover a row for its start zone and time in full. Click one for its detail: its figures, from raw gold to net GPH, and either every item by value, with how it was priced (the price source and age of its AH value, or the item rule), or what the session spent, by category and consumable used. Right-click an item to give it an item rule. Copy shows the session as plain text, selected, for Ctrl+C and a paste into Discord or a forum. Delete removes the session after asking.
 - **Values**: your item rules, each valuing one item at its vendor value, at a fixed price, or not at all. Add a rule by shift-clicking an item into the item box, and remove one with Remove rule. A rule changes values from now on; stopped sessions keep theirs.
 - **Zones**: the history by start zone, for this character or all characters: sessions, active time, total, GPH and best GPH. Click a heading to sort by it.
 - **Gold**: each character's gold, with the total per faction and overall.
@@ -34,6 +34,7 @@ Right-click the minimap button, or press Settings in the main window, to open th
 | `/kz last` | Show your latest session's detail again. |
 | `/kz show`, `hide` | Show or hide the frame. |
 | `/kz open` | Open or close the main window. |
+| `/kz reset` | Put the frame and the main window back in their default places. |
 | `/kz value <item> vendor\|ignore\|<price>\|remove` | Give an item an item rule, or remove it (`auto` also removes it); `/kz value` alone lists the rules. |
 | `/kz tsm <price string>` | Set the TradeSkillMaster price string; `/kz tsm` alone prints it. |
 
@@ -42,7 +43,7 @@ Right-click the minimap button, or press Settings in the main window, to open th
 **Settings** (Options > AddOns > Kezan), in three sections:
 
 - **Item values**: the price source, and TradeSkillMaster's price string when TSM is the source; the auction house cut taken off AH values; whether stale prices give way to the vendor value; and what uncommon and rare gear is valued at (AH value, disenchant value or the higher).
-- **GPH frame**: whether the frame is shown, and its Costs and Net GPH rows and its GPH w/o top drop row.
+- **GPH frame**: whether the frame is shown, its Costs and Net GPH rows, its GPH w/o top drop row and whether it is locked in place; Reset positions, which puts the frame and the main window back in their default places; and whether the session pauses when you go AFK (off unless you turn it on).
 - **Display**: whether item tooltips show Kezan's value, and whether the minimap button is shown.
 
 ## Start here

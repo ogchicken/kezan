@@ -34,7 +34,7 @@ _Avoid_: cost, loss
 One farming run of one character, started and stopped by the player. A session counts the loot that arrives while it is running.
 
 **paused**:
-The state of a session that is not running but not yet stopped. Loot arriving while paused is not counted, and paused time is not active time. A session found after logging back in is paused.
+The state of a session that is not running but not yet stopped. Loot arriving while paused is not counted, and paused time is not active time. A session found after logging back in is paused, and so is a running session when the player goes AFK, if the player turned AFK auto-pause on. Only the player resumes it.
 
 **active time**:
 A session's duration excluding paused time and time spent logged out.
