@@ -41,6 +41,8 @@ stds.wow = {
     "hooksecurefunc",
     "issecretvalue",
     "ItemLocation",
+    -- From other addons, not the game: DataBroker.lua checks it exists.
+    "LibStub",
     "LOOT_ITEM_SELF",
     "LOOT_ITEM_SELF_MULTIPLE",
     "LOOT_MONEY_SPLIT",

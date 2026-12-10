@@ -19,12 +19,18 @@
 --     the choice, for the settings checkbox. Call it after ADDON_LOADED.
 --   ns.isMinimapButtonShown() is whether the button is set to be shown.
 --     Call it after ADDON_LOADED.
+--   ns.kezanIcon, ns.onKezanClick(mouseButton) and
+--     ns.fillKezanTooltip(tooltip) are the button's icon, clicks and
+--     tooltip, for anything else that opens Kezan the same way, such as
+--     the LibDataBroker feed (DataBroker.lua). Call the last two after
+--     ADDON_LOADED.
 
 local addonName, ns = ...
 
 local SIZE = 31
 -- A built-in game icon, so the repository ships no texture.
 local ICON = "Interface\\Icons\\INV_Misc_Coin_01"
+ns.kezanIcon = ICON
 -- Shown, at an angle in degrees anticlockwise from the minimap's right, as
 -- math.atan2 gives: 225 is the lower left.
 local DEFAULT_LAYOUT = { shown = true, angle = 225 }
@@ -79,7 +85,8 @@ local function followCursor()
   anchorAt(angle)
 end
 
-local function onClick(mouseButton)
+-- Left-click toggles the main window; right-click opens the settings.
+function ns.onKezanClick(mouseButton)
   if mouseButton == "RightButton" then
     ns.openSettings()
   else
@@ -89,7 +96,7 @@ end
 
 -- "Kezan", the current session from the tracker's frame figures, and what
 -- the clicks do.
-local function fillTooltip(tooltip)
+function ns.fillKezanTooltip(tooltip)
   tooltip:SetText("Kezan")
   local tracker = ns.tracker
   tracker:refresh()
@@ -108,7 +115,7 @@ end
 
 local function showTooltip(owner, anchor)
   GameTooltip:SetOwner(owner, anchor)
-  fillTooltip(GameTooltip)
+  ns.fillKezanTooltip(GameTooltip)
   GameTooltip:Show()
 end
 
@@ -151,7 +158,7 @@ local function build()
     if dragging or dragStoppedAt == GetTime() then
       return
     end
-    onClick(mouseButton)
+    ns.onKezanClick(mouseButton)
   end)
   button:SetScript("OnEnter", function(self)
     if not dragging then
@@ -192,7 +199,7 @@ local function registerCompartment()
       if type(inputData) == "table" then
         mouseButton = inputData.buttonName
       end
-      onClick(mouseButton)
+      ns.onKezanClick(mouseButton)
     end,
     funcOnEnter = function(owner)
       showTooltip(owner, "ANCHOR_LEFT")

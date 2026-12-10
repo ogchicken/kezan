@@ -6,7 +6,40 @@ Kezan is named after the goblin homeland, seat of the trade cartels.
 
 ## Status
 
-A session counts raw gold: `/kz start`, loot coin, and `/kz stop` prints the raw gold, active time and gold per hour. Items, pausing, the frame and the price source are still to come in milestone 1. The research behind the name and the target platform is in [research/](research/). The first milestone is in [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md).
+Milestones 1 and 2 are on `main`: a session tracker with the GPH frame, item values from Auctionator or the vendor price, and a main window with the session history, opened from a minimap button or the addon compartment. Milestone 3 is being built on the `milestone-3` branch, with its in-game checks pending: more price sources, item value rules and price detail, the gold ledger and the Gold section, the Zones section, net gold per hour, item tooltips and disenchant value, and a LibDataBroker feed. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) what comes next. The research behind the name and the target platform is in [research/](research/).
+
+## For players
+
+Kezan tells you how much gold a farming session earns per hour: the coin you loot plus what the items you loot are worth.
+
+**A session.** Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't. `/kz stop` ends it and opens its detail. A session survives a reload or a logout and comes back paused.
+
+**The frame** is the small movable window with the running session's active time, raw gold, looted item value, total and gold per hour, and its Start, Pause, Resume and Stop buttons.
+
+**The main window** opens from the minimap button, the addon compartment or `/kz open`. Its sections:
+
+- **History**: every character's stopped sessions, newest first. Click one for its detail: every item by value and where the value came from, with Delete.
+- **Values**: the item value rules you've given, such as "always the vendor value", a fixed price or "ignore".
+- **Zones**: the history by start zone, with average and best gold per hour.
+- **Gold**: each character's gold, and the total per faction.
+- **Ledger**: income and spending by category, such as loot, vendor sales, AH sales and repairs, for today, 7 days, 30 days or all time.
+
+Right-click the minimap button, or press Settings in the main window, to open the settings. With a broker display such as a datatext panel, Kezan also shows its gold per hour there.
+
+**Commands.** `/kz` alone lists them; `/kezan` works too.
+
+| Command | What it does |
+|---|---|
+| `/kz start`, `pause`, `resume`, `stop` | Start, pause, resume or stop a session. |
+| `/kz last` | Show your latest session's detail again. |
+| `/kz show`, `hide` | Show or hide the frame. |
+| `/kz open` | Open or close the main window. |
+| `/kz value <item> vendor\|ignore\|auto\|<price>` | Give an item a value rule; `auto` removes it, and `/kz value` alone lists the rules. |
+| `/kz tsm <price string>` | Set the TradeSkillMaster price string; `/kz tsm` alone prints it. |
+
+**Prices.** A tradable item takes its auction house value from the price source you choose: Auctionator, TradeSkillMaster, Goldwright, AHledger or auxForever, whichever is installed. With none, or when the source has no price, it takes its vendor value. Poor-quality and soulbound items always take their vendor value.
+
+**Settings** (Options > AddOns > Kezan): the price source, and TradeSkillMaster's price string; the auction house cut taken off AH values; whether stale prices fall back to the vendor value; how uncommon and rare gear is valued (AH value, disenchant value or the higher); whether item tooltips show Kezan's value; and whether the frame, its spending rows and the minimap button are shown.
 
 ## Start here
 
@@ -76,7 +109,8 @@ The compiler is needed only while installing rocks. hererocks can install LuaRoc
 
 - [Project plan](docs/PROJECT_PLAN.md): platform facts, scope, price sources, milestones and open questions.
 - [Glossary](GLOSSARY.md): the gold-making and WoW terms used in the plan and the code.
-- [Architectural decisions](docs/adr/): price addons are optional and called only through their public APIs; the Forever client comes first; session logic is plain Lua tested with busted; a session counts loot when it arrives.
+- [Architectural decisions](docs/adr/): price addons are optional and called only through their public APIs; the Forever client comes first; session logic is plain Lua tested with busted; a session counts loot when it arrives; the minimap button is hand-rolled and LibDataBroker is never embedded; and the decisions milestone 3 adds.
+- [Changelog](CHANGELOG.md): what each milestone brought.
 - [Coding standards](CODING_STANDARDS.md): the checks a reviewer makes.
 - [Agent instructions](AGENTS.md): repository instructions for coding agents. [CLAUDE.md](CLAUDE.md) imports them. The issue-tracker, triage-label, domain and pull-request conventions are in [docs/agents/](docs/agents/).
 
@@ -85,12 +119,25 @@ The compiler is needed only while installing rocks. hererocks can install LuaRoc
 ```text
 Kezan.toc                addon manifest (Interface 16001); loads Core/ first
 Core/                    session core: plain Lua 5.1, no WoW globals
-Kezan.lua                in-game layer: entry point, event and slash-command registries
+Kezan.lua                in-game layer: entry point; event, command and price-source registries
+Text.lua, Windows.lua    in-game layer: shared text helpers and window style
+Lifecycle.lua            in-game layer: login, reload and logout
 Chat.lua                 in-game layer: chat-event adapters
+ItemFacts.lua            in-game layer: item facts from the game
+OpenedItems.lua          in-game layer: which item a loot window was opened from
+*Prices.lua              in-game layer: price-source adapters, one per price addon
 Commands.lua             in-game layer: the /kz session commands
+Frame.lua                in-game layer: the GPH frame
+MinimapButton.lua        in-game layer: minimap button and addon compartment entry
+Settings.lua             in-game layer: the Settings panel
+MainWindow.lua           in-game layer: the main window and its sections
+History.lua              in-game layer: the History section and session detail
+DataBroker.lua           in-game layer: the LibDataBroker feed
 spec/                    busted tests of the session core, and their fakes
 .luacheckrc              lint rules, including the session core's
-.github/workflows/       CI: luacheck and busted on every pull request and push to main
+.pkgmeta                 release packaging: what the addon zip holds
+.github/workflows/       CI: luacheck and busted; release: the zip, on a v* tag
+CHANGELOG.md             what each milestone brought
 AGENTS.md, CLAUDE.md     instructions for coding agents
 CODING_STANDARDS.md      review checks
 GLOSSARY.md              domain terms
