@@ -73,11 +73,11 @@ local function priceValue(tsm, priceString, itemString)
   return nil
 end
 
--- The AH value by TSM's item string for the link, falling back to the plain
--- item ("i:<itemID>"): a link TSM can't read, or a random-suffix item TSM
--- prices only as its base item.
-local function ahCopper(tsm, itemLink)
-  local priceString = ns.tsmPriceString()
+-- The value of `priceString` by TSM's item string for the link, falling
+-- back to the plain item ("i:<itemID>"): a link TSM can't read, or a
+-- random-suffix item TSM prices only as its base item. Nil when TSM has
+-- none.
+local function priceStringValue(tsm, priceString, itemLink)
   local ok, itemString = pcall(tsm.ToItemString, itemLink)
   if not ok or type(itemString) ~= "string" then
     itemString = nil
@@ -111,11 +111,40 @@ ns.tsmPrices = {
     if not tsm then
       return nil, nil, true
     end
-    return ahCopper(tsm, itemLink), nil, true
+    return priceStringValue(tsm, ns.tsmPriceString(), itemLink), nil, true
   end,
 }
 
 ns.registerPriceSource("tsm", ns.tsmPrices)
+
+-- TSM's region sale rate and sales per day, from its AuctionDB region
+-- data. TSM gives price string values in whole numbers, so each is asked
+-- for times 1000 and divided back.
+local SALE_RATE = "DBRegionSaleRate*1000"
+local SOLD_PER_DAY = "DBRegionSoldPerDay*1000"
+local SCALE = 1000
+
+local function scaledBack(value)
+  if type(value) ~= "number" then
+    return nil
+  end
+  return value / SCALE
+end
+
+-- Sale-rate port (see Core/SaleRate.lua), whatever the price source: the
+-- item's region sale rate, a fraction from 0 to 1, and its sales per day,
+-- each nil when TSM is not loaded or has no data for the item. The session
+-- core checks the answers.
+ns.tsmSaleRates = {
+  lookup = function(itemLink)
+    local tsm = api()
+    if not tsm then
+      return nil, nil
+    end
+    return scaledBack(priceStringValue(tsm, SALE_RATE, itemLink)),
+      scaledBack(priceStringValue(tsm, SOLD_PER_DAY, itemLink))
+  end,
+}
 
 -- /kz tsm <price string> sets the price string; /kz tsm alone prints it. A
 -- string TSM refuses is still kept, with TSM's reason: TSM may refuse every
