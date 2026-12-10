@@ -57,7 +57,11 @@ function support.fakeClock(seconds)
 end
 
 -- Item facts port: `lookup(itemLink)` returns
--- { itemID, quality, soulbound, vendorValue }, or nil while not loaded.
+-- { itemID, quality, soulbound, vendorValue, itemLevel, classID,
+-- subclassID }, or nil while not loaded; the last three as
+-- C_Item.GetItemInfo gives them, and nil when a test leaves them out.
+-- `itemLink` may be an item string, "item:<itemID>", as the core asks
+-- about a disenchant material.
 -- `load(itemLink, facts)` makes an item's facts arrive.
 function support.fakeItemFacts(factsByLink)
   local known = {}

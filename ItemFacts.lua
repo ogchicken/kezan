@@ -9,12 +9,16 @@ local BIND_ON_PICKUP = 1
 local BIND_QUEST = 4
 local QUEST_ITEM_CLASS = 12
 
--- Item facts port (ADR 0003): { itemID, quality, soulbound, vendorValue }
--- for an item link, or nil while the client has not loaded the item yet.
--- An item that binds on pickup or is a quest item is soulbound.
+-- Item facts port (ADR 0003): { itemID, quality, soulbound, vendorValue,
+-- itemLevel, classID, subclassID } for an item link or an item string
+-- ("item:<itemID>", as the core asks about a disenchant material), or nil
+-- while the client has not loaded the item yet. An item that binds on
+-- pickup or is a quest item is soulbound. The returns of
+-- C_Item.GetItemInfo are in the order of ItemDocumentation.lua in the
+-- Forever UI source.
 ns.itemFacts = {
   lookup = function(itemLink)
-    local name, _, quality, _, _, _, _, _, _, _, sellPrice, classID, _, bindType =
+    local name, _, quality, itemLevel, _, _, _, _, _, _, sellPrice, classID, subclassID, bindType =
       C_Item.GetItemInfo(itemLink)
     if not name then
       return nil
@@ -25,6 +29,9 @@ ns.itemFacts = {
       soulbound = bindType == BIND_ON_PICKUP or bindType == BIND_QUEST
         or classID == QUEST_ITEM_CLASS,
       vendorValue = sellPrice or 0,
+      itemLevel = itemLevel,
+      classID = classID,
+      subclassID = subclassID,
     }
   end,
 }

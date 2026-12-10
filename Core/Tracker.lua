@@ -114,7 +114,7 @@ end
 
 -- What valuing an item reads (see Valuation.itemValue): the item facts
 -- port, the chosen price source's port (nil for None) and id, the item
--- rules, the AH cut and the stale price policy.
+-- rules, the AH cut, the stale price policy and the gear value policy.
 function Tracker:valuationContext()
   local id = self:priceSource()
   local port = self.priceSources[id]
@@ -125,6 +125,7 @@ function Tracker:valuationContext()
     rules = self.saved.itemRules,
     ahCut = self:ahCut(),
     stalePrices = self:stalePrices(),
+    gearValue = self:gearValue(),
   }
 end
 
@@ -209,6 +210,43 @@ function Tracker:setStalePrices(policy)
   self.saved.stalePrices = policy
   self:refresh()
   return true
+end
+
+-- The gear value policy, for tradable uncommon and rare armor and weapons:
+-- "ah" (the default) values them as any other item; "disenchant" at their
+-- disenchant value; "best" at the higher of the two (see
+-- Core/Disenchant.lua).
+function Tracker:gearValue()
+  return self.saved.gearValue or ns.Valuation.GEAR_AH
+end
+
+local GEAR_VALUES = {
+  [ns.Valuation.GEAR_AH] = true,
+  [ns.Valuation.GEAR_DISENCHANT] = true,
+  [ns.Valuation.GEAR_BEST] = true,
+}
+
+-- Keeps the gear value policy in saved state (account-wide) and re-values
+-- the current session at once. True, or nil and a reason.
+function Tracker:setGearValue(policy)
+  if not GEAR_VALUES[policy] then
+    return nil, "Gear is valued at its AH value, its disenchant value or the higher of the two."
+  end
+  self.saved.gearValue = policy
+  self:refresh()
+  return true
+end
+
+-- How many of the item with this item ID the current session (running or
+-- paused) has looted, every link of it added up: by item ID, so that a
+-- link from a bag or a chat line finds the item whatever its other
+-- fields. 0 with no current session.
+function Tracker:lootedQuantity(itemID)
+  local session = self:currentSession()
+  if not session then
+    return 0
+  end
+  return ns.Items.quantity(session, itemID)
 end
 
 -- The current session if it is counting loot, else nil.

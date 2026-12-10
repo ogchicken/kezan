@@ -1,8 +1,9 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
 -- AddOns). It chooses the price source, TradeSkillMaster's price string,
--- the AH cut and what stale prices do, and shows or hides the frame and
--- the minimap button. All are proxy settings: the tracker, TsmPrices.lua,
--- Frame.lua and
+-- the AH cut, what stale prices do and how uncommon and rare gear is
+-- valued, and shows or hides values in item tooltips, the frame and the
+-- minimap button. All are proxy settings: the tracker, TsmPrices.lua,
+-- Tooltip.lua, Frame.lua and
 -- MinimapButton.lua keep the values, so the panel never holds a copy that
 -- could disagree with /kz tsm, show and hide.
 
@@ -12,6 +13,8 @@ local PRICE_SOURCE_VARIABLE = "KEZAN_PRICE_SOURCE"
 local TSM_PRICE_STRING_VARIABLE = "KEZAN_TSM_PRICE_STRING"
 local AH_CUT_VARIABLE = "KEZAN_AH_CUT"
 local STALE_PRICES_VARIABLE = "KEZAN_STALE_PRICES"
+local GEAR_VALUE_VARIABLE = "KEZAN_GEAR_VALUE"
+local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
@@ -161,6 +164,37 @@ local function addStalePrices(category)
   })
 end
 
+-- The gear value dropdown: tracker:gearValue.
+local function addGearValue(category)
+  addTrackerDropdown(category, {
+    variable = GEAR_VALUE_VARIABLE,
+    varType = Settings.VarType.String,
+    name = "Uncommon and rare gear",
+    default = "ah",
+    get = function()
+      return ns.tracker:gearValue()
+    end,
+    set = function(policy)
+      ns.tracker:setGearValue(policy)
+    end,
+    choices = { { "ah", "AH value" }, { "disenchant", "Disenchant value" }, { "best", "The higher of the two" } },
+    tooltip = "How tradable uncommon and rare armor and weapons are valued: as any other item, at their"
+      .. " disenchant value (the materials disenchanting is expected to give, each at its own value),"
+      .. " or at the higher of the two. Soulbound gear and items with an item rule keep their usual value."
+      .. " Stopped sessions keep their values.",
+  })
+end
+
+-- The item tooltip checkbox. Its value is KezanDB.tooltipValues, kept by
+-- Tooltip.lua.
+local function addTooltipValuesShown(category)
+  local setting = Settings.RegisterProxySetting(category, TOOLTIP_VALUES_SHOWN_VARIABLE,
+    Settings.VarType.Boolean, "Show values in item tooltips", Settings.Default.True,
+    ns.areTooltipValuesShown, ns.setTooltipValuesShown)
+  Settings.CreateCheckbox(category, setting,
+    "A line on item tooltips with the item's value as a session would give it now, and how it was found.")
+end
+
 -- The frame checkbox. /kz show and /kz hide also go through
 -- ns.setFrameShown; the hook tells the checkbox to read the value again.
 local function addFrameShown(category)
@@ -204,6 +238,8 @@ ns.on("ADDON_LOADED", function(loadedName)
   addTsmPriceString(category, priceSourceInitializer)
   addAhCut(category)
   addStalePrices(category)
+  addGearValue(category)
+  addTooltipValuesShown(category)
   addFrameShown(category)
   addMinimapButtonShown(category)
   Settings.RegisterAddOnCategory(category)
