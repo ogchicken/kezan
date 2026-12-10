@@ -15,7 +15,8 @@
 -- While the section is on screen it refreshes the tracker (re-valuing
 -- every item) and redraws every UPDATE_SECONDS, keeping the table's scroll
 -- position, and at once after one of its buttons. It reads nothing but the
--- tracker's calls.
+-- tracker's calls, and what of the session's loot was posted and sold
+-- (ns.addSalesToDetail, SalesSection.lua), for its sold line.
 --
 -- For other modules:
 --   ns.refreshSessionSection() redraws the section if it is on screen, as
@@ -98,6 +99,8 @@ function update()
   noSession:SetShown(detail == nil)
   sessionDetail.frame:SetShown(detail ~= nil)
   if detail then
+    -- What of its loot was posted and sold so far (SalesSection.lua).
+    ns.addSalesToDetail(detail)
     sessionDetail:show(detail, true)
   end
 end
