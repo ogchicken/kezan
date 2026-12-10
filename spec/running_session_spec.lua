@@ -135,6 +135,30 @@ describe("the current session's detail", function()
     assert.are.same(keysOf({ [LINEN] = 1, [LOTUS] = 1, [SILK] = 1 }), keysOf(order))
   end)
 
+  it("lists items newest looted first, as the Session section can", function()
+    local tracker = farming()
+    loot(tracker, LOTUS)
+    loot(tracker, LINEN)
+    local detail = tracker:currentDetail()
+    local StoredSession = support.loadCore().StoredSession
+
+    local newest = StoredSession.newestFirst(detail.items, detail.lootOrder)
+
+    assert.are.same({ LINEN, LOTUS, SILK }, { newest[1].link, newest[2].link, newest[3].link })
+    assert.are.same({ LOTUS, LINEN, SILK }, { detail.items[1].link, detail.items[2].link, detail.items[3].link })
+  end)
+
+  it("lists items of equal loot order by value when newest first", function()
+    local StoredSession = support.loadCore().StoredSession
+    local items = {
+      { link = "b", value = 5 }, { link = "a", value = 5 }, { link = "c", value = 9 }, { link = "d", value = 1 },
+    }
+
+    local newest = StoredSession.newestFirst(items, { d = 1 })
+
+    assert.are.same({ "d", "c", "a", "b" }, { newest[1].link, newest[2].link, newest[3].link, newest[4].link })
+  end)
+
   it("orders items of a session started before the loot order was kept as looted first", function()
     local savedState = {}
     local tracker = farming({ savedState = savedState })

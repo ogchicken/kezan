@@ -213,4 +213,26 @@ function StoredSession.currentDetail(session, figures, character)
   return detail
 end
 
+-- A current session detail's items (see currentDetail) newest first: the
+-- item looted last first, by `lootOrder`; items of equal order, as those
+-- of a session started before the order was kept, by value, then by
+-- link. A new list; the items are the same tables.
+function StoredSession.newestFirst(items, lootOrder)
+  local list = {}
+  for index, item in ipairs(items) do
+    list[index] = item
+  end
+  table.sort(list, function(a, b)
+    local orderA, orderB = lootOrder[a.link] or 0, lootOrder[b.link] or 0
+    if orderA ~= orderB then
+      return orderA > orderB
+    end
+    if a.value ~= b.value then
+      return a.value > b.value
+    end
+    return a.link < b.link
+  end)
+  return list
+end
+
 ns.StoredSession = StoredSession
