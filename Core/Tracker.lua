@@ -657,28 +657,28 @@ end
 -- is paused. A paused session is left as it is.
 function Tracker:gameLoaded(kind)
   local current = self:currentSession()
-  if current then
-    -- A session from before the recent rate begins its timeline here.
-    ns.Timeline.ensure(current)
-    if kind ~= "reload" then
-      -- A pull can't outlast a logout; its end was not seen.
-      ns.Raid.endOpenPull(current, current.lastSavedAt or self.ports.clock.now())
-    end
+  if current and kind ~= "reload" then
+    -- A pull can't outlast a logout; its end was not seen.
+    ns.Raid.endOpenPull(current, current.lastSavedAt or self.ports.clock.now())
   end
   local session = self:runningSession()
-  if not session then
-    return
+  if session then
+    -- With no last save on record, the end of the run is unknown, so none
+    -- of it counts rather than risk counting time logged out.
+    local savedAt = session.lastSavedAt or session.runStartedAt
+    session.accumulatedSeconds = session.accumulatedSeconds
+      + math.max(0, savedAt - session.runStartedAt)
+    session.lastSavedAt = nil
+    if kind == "reload" then
+      session.runStartedAt = self.ports.clock.now()
+    else
+      session.state = PAUSED
+    end
   end
-  -- With no last save on record, the end of the run is unknown, so none of
-  -- it counts rather than risk counting time logged out.
-  local savedAt = session.lastSavedAt or session.runStartedAt
-  session.accumulatedSeconds = session.accumulatedSeconds
-    + math.max(0, savedAt - session.runStartedAt)
-  session.lastSavedAt = nil
-  if kind == "reload" then
-    session.runStartedAt = self.ports.clock.now()
-  else
-    session.state = PAUSED
+  if current then
+    -- A session from before the recent rate begins its timeline here, at
+    -- its active time now that its last run is added.
+    ns.Timeline.ensure(current)
   end
 end
 

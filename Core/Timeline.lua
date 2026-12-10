@@ -33,9 +33,10 @@ local SECONDS_PER_MINUTE = 60
 
 -- The session's timeline, begun now if it has none. A session from before
 -- the recent rate has none: its timeline begins at the active time the
--- session had at its last pause or reload (accumulatedSeconds), which is
--- never later than its active time now, so the window only ever counts
--- time whose income the timeline holds or a little before it.
+-- session had at its last pause or reload (accumulatedSeconds). The
+-- tracker begins it as the game loads, once the last run is added, when
+-- that is its active time now; it is never later, so the window only ever
+-- counts time whose income the timeline holds.
 function Timeline.ensure(session)
   if not session.timeline then
     session.timeline = { since = session.accumulatedSeconds or 0, minutes = {} }

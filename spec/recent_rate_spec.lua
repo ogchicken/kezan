@@ -218,4 +218,29 @@ describe("the recent rate", function()
     assert.are.equal(1500, tracker:frameFigures().activeTime)
     assert.are.equal(10000 * 12, recentGph(tracker))
   end)
+
+  it("begins at the active time a session from before it has after a reload", function()
+    local clock = support.fakeClock(5000)
+    -- A session running for an hour of active time, saved at 4990, with
+    -- no timeline: 20 minutes before the run, 40 in it.
+    local savedState = {
+      currentSessions = {
+        ["Farmer-Realm"] = {
+          state = "running", startedAt = 0, runStartedAt = 2590, accumulatedSeconds = 1200,
+          lastSavedAt = 4990, rawGold = 0, unreadableLines = 0, items = {}, spending = {}, consumed = {},
+        },
+      },
+    }
+    local tracker = newTracker({ clock = clock, savedState = savedState })
+
+    tracker:gameLoaded("reload")
+    clock.set(5060)
+    tracker:chatLine("coin", "You loot 1 Gold")
+
+    -- The timeline began at 3600 s of active time, so its window is the
+    -- 60 s since the reload, not the 40 minutes before it.
+    assert.are.equal(3600, savedState.currentSessions["Farmer-Realm"].timeline.since)
+    assert.are.equal(3660, tracker:frameFigures().activeTime)
+    assert.are.equal(10000 * 60, recentGph(tracker))
+  end)
 end)
