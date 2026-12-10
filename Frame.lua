@@ -12,7 +12,7 @@ local addonName, ns = ...
 -- often while shown; plan section 5 asks for at least every 5 seconds.
 local UPDATE_SECONDS = 1
 
-local WIDTH = 220
+local WIDTH = 240
 local PADDING = 10
 local ROW_HEIGHT = 16
 local BUTTON_HEIGHT = 22
