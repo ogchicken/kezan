@@ -286,6 +286,30 @@ function Tracker:lootedQuantity(itemID)
   return ns.Items.quantity(session.items, itemID)
 end
 
+-- Every session of `character` ("Name-Realm") that looted the item with
+-- this item ID, its stopped sessions and its current one, oldest first:
+-- { startedAt, quantity } each, quantity being how many it looted. For
+-- tying the character's AH postings to the sessions that looted them
+-- (Core/Sales.lua).
+function Tracker:sessionsThatLooted(character, itemID)
+  local list = {}
+  for _, stored in ipairs(self.saved.history) do
+    local quantity = stored.character == character and ns.Items.quantity(stored.items, itemID) or 0
+    if quantity > 0 then
+      table.insert(list, { startedAt = stored.startedAt, quantity = quantity })
+    end
+  end
+  local current = self.saved.currentSessions[character]
+  local quantity = current and ns.Items.quantity(current.items, itemID) or 0
+  if quantity > 0 then
+    table.insert(list, { startedAt = current.startedAt, quantity = quantity })
+  end
+  table.sort(list, function(a, b)
+    return a.startedAt < b.startedAt
+  end)
+  return list
+end
+
 -- The current session if it is counting loot, else nil.
 function Tracker:runningSession()
   local session = self:currentSession()
@@ -435,6 +459,43 @@ function Tracker:stop()
   return detail
 end
 
+-- Ends the current session without keeping it in the history: its loot,
+-- spending and consumables used are gone. Item rules and the ledger are
+-- not the session's and are left as they are. True, or nil and a reason
+-- when there is no session.
+function Tracker:discard()
+  if not self:currentSession() then
+    return nil, "There is no session to discard."
+  end
+  self:setCurrentSession(nil)
+  return true
+end
+
+-- Gives the current session a note (see Core/SessionNote.lua), or clears
+-- it when `text` leaves no note, such as "" or nil. The note goes with the
+-- session into the history at stop. True and the note as kept (nil when
+-- cleared), or nil and a reason when there is no session.
+function Tracker:setNote(text)
+  local session = self:currentSession()
+  if not session then
+    return nil, "There is no session to give a note."
+  end
+  session.note = ns.SessionNote.normalize(text)
+  return true, session.note
+end
+
+-- The current session's detail (see StoredSession.currentDetail): shaped
+-- as a stopped session's, from its figures now, so that one view shows
+-- both, or nil and a reason when there is no session. Read after refresh,
+-- so that item values are current.
+function Tracker:currentDetail()
+  local session = self:currentSession()
+  if not session then
+    return nil, "There is no session."
+  end
+  return ns.StoredSession.currentDetail(session, figuresOf(session, self.ports.clock.now()), self.character)
+end
+
 -- The newest stored session in `history` that `matches`, and its position
 -- there, or nil when none does.
 local function newestStored(history, matches)
@@ -477,8 +538,9 @@ end
 -- consumables used, listed the same way, each with `fromPurchase`: the
 -- units bought during the session, valued at 0 (nil when none); and
 -- `spending`, { category,
--- copper } per category spent in, most first (see
--- Core/StoredSession.lua). Nil and a reason when no session has that key.
+-- copper } per category spent in, most first; and `note` and
+-- `repricedAt`, nil when it has none (see Core/StoredSession.lua). Nil and
+-- a reason when no session has that key.
 function Tracker:sessionDetail(key)
   local stored = findStored(self.saved.history, key)
   if not stored then
@@ -498,6 +560,33 @@ function Tracker:deleteSession(key)
   end
   table.remove(self.saved.history, index)
   return true
+end
+
+-- Gives the stopped session with this key a note, or clears it, as
+-- Tracker:setNote. Its key stays the same. True and the note as kept, or
+-- nil and a reason when no session has that key.
+function Tracker:setStoredNote(key, text)
+  local stored = findStored(self.saved.history, key)
+  if not stored then
+    return nil, "That session is not in the history."
+  end
+  stored.note = ns.SessionNote.normalize(text)
+  return true, stored.note
+end
+
+-- Re-prices the stopped session with this key at today's item values (see
+-- Core/Repricing.lua): its looted items and consumables used take the
+-- values the current session's would, and it keeps the time as
+-- `repricedAt`. Raw gold, spending and quantities don't change, nor does
+-- its key. Its new session detail, or nil and a reason when no session
+-- has that key.
+function Tracker:reprice(key)
+  local stored = findStored(self.saved.history, key)
+  if not stored then
+    return nil, "That session is not in the history."
+  end
+  ns.Repricing.reprice(stored, self:valuationContext(), self.ports.clock.now())
+  return ns.StoredSession.detail(stored)
 end
 
 -- Every stopped session of every character, newest first by stop: the
@@ -576,6 +665,12 @@ function Tracker:chatLine(kind, text)
     if link then
       session.items = session.items or {}
       local held = ns.Items.add(session.items, link, quantity, self:valuationContext())
+      -- The order items were last looted in, for the Session section's
+      -- newest first: a count, so that drops in the same second keep
+      -- their order. A session started before it was kept has none.
+      session.lootCount = (session.lootCount or 0) + 1
+      session.lootOrder = session.lootOrder or {}
+      session.lootOrder[held] = session.lootCount
       ns.Timeline.addItem(session, seconds, held, quantity)
       local entry = session.items[held]
       local value = quantity * entry.itemValue

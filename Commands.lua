@@ -1,6 +1,7 @@
 -- In-game layer: the session commands of /kz. Each calls the tracker and
 -- prints the result, or the reason the tracker refused it. The frame's
--- buttons run the same commands through ns.sessionCommands.
+-- buttons run the same commands through ns.sessionCommands, and the
+-- Session section's through those and ns.confirmDiscardSession.
 
 local _, ns = ...
 
@@ -53,6 +54,47 @@ function ns.stopSessionAndShowDetail()
 end
 
 sessionCommand("stop", "stop the session and show what it earned", ns.stopSessionAndShowDetail)
+
+StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
+  text = "Discard the current session? Its loot and costs won't be kept in the history.",
+  button1 = "Discard",
+  button2 = "Cancel",
+  OnAccept = function()
+    local ok, reason = ns.tracker:discard()
+    ns.print(ok and "Session discarded. It isn't in the history." or reason)
+    ns.refreshSessionSection()
+  end,
+  timeout = 0,
+  whileDead = true,
+  hideOnEscape = true,
+}
+
+-- Asks whether to discard the current session, in a dialog, and discards
+-- it if the player confirms: /kz discard and the Session section's
+-- Discard. With no session it says so instead.
+function ns.confirmDiscardSession()
+  if not ns.tracker:currentSession() then
+    ns.print("There is no session to discard.")
+    return
+  end
+  StaticPopup_Show("KEZAN_DISCARD_SESSION")
+end
+
+ns.addCommand("discard", "end the session without keeping it in the history, after asking", function()
+  ns.confirmDiscardSession()
+end)
+
+ns.addCommand("note", "give the session a short note; /kz note alone clears it", function(rest)
+  local ok, note = ns.tracker:setNote(rest)
+  if not ok then
+    ns.print(note)
+  elseif note then
+    ns.print(("Note set: %s"):format(note))
+  else
+    ns.print("Note cleared.")
+  end
+  ns.refreshSessionSection()
+end)
 
 ns.addCommand("last", "show your latest session's detail again", function()
   local detail, reason = ns.tracker:latestDetail()

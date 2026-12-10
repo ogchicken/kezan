@@ -20,6 +20,13 @@ _Avoid_: history (the stopped sessions)
 Where a change of money came from or went: loot, merchant (vendor sales and purchases), repair, flight, auction (AH sales, deposits and purchases), mail (other mail money, postage and cash on delivery), quest, trade, training or other. Kezan finds it from what was open when the change came or what the player had just done (ADR 0006).
 _Avoid_: source (said of price sources)
 
+**net worth**:
+What a character is worth: its gold plus the item value now of everything it holds in its bags, its bank and, where Kezan has them, its mail (from Syndicator) and its open AH listings. Shown per character, totalled per faction and overall; an account bank, where the game has one, counts in the overall total only. Once a day Kezan keeps each character's net worth, for 90 days, to show its change over 7 and 30 days.
+_Avoid_: wealth, total gold
+
+**inventory snapshot**:
+What one of a character's groups, its bags or its bank, held when Kezan last saw it: each item ID with its count and how many are bound, and when it was seen. Kezan reads the bags at every change but the bank only while it is open, so a bank snapshot can be days old. Item values are not kept with it; for a character Syndicator knows, Syndicator's data takes its place.
+
 **income**:
 Money a character gained, as the ledger counts it: every rise of its money, in any money category. Loot coin is the loot category's income; vendor sales and AH sales are income but never loot.
 _Avoid_: raw gold, earnings
@@ -98,16 +105,27 @@ Of a start zone's sessions, the highest GPH any one of them reached.
 The zone a session started in, by the client's zone name; inside an instance, the instance. A session keeps it even when the player moves on.
 
 **history**:
-Every stopped session, kept with its character and every item, its item values frozen at stop.
+Every stopped session, kept with its character and every item, its item values frozen at stop unless the player re-prices it.
 
 **session detail**:
-Everything the history keeps of one stopped session: its figures, when it started and stopped, and every item by value, each with how it was priced.
+Everything the history keeps of one stopped session: its figures, when it started and stopped, and every item by value, each with how it was priced. The current session has one too, shaped the same, that the Session section shows as it goes.
 _Avoid_: summary
+
+**discard**:
+To end the current session without keeping it in the history, after the player confirms. Its loot, spending and consumables used are gone; item rules and the ledger are not the session's and stay as they are.
+_Avoid_: delete (said of a stopped session)
+
+**session note**:
+A short text of at most 60 characters the player gives a session, such as what was farmed. Set on the current session or a stopped one; it goes into the history with the session at stop, and the history list shows and searches it.
+
+**re-price**:
+To value a stopped session's items and consumables used again at today's item values: the price source, item rules and AH cut now. Its figures follow; raw gold, spending and quantities never change. The session detail says when it was re-priced.
+_Avoid_: refresh (said of the current session's values)
 
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Gold (each character's money) and Ledger (income and spending by money category).
+Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: Session (the current session, live), History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Gold (each character's money) and Ledger (income and spending by money category).
 _Avoid_: menu
 
 ### Items and prices
@@ -165,3 +183,23 @@ _Avoid_: DE value
 
 **unpriced item**:
 An item with neither an AH value nor a vendor value. It counts at zero and is listed as unpriced, never dropped.
+
+### Selling
+
+**posting**:
+One post of an item at the auction house by the player, kept from the moment the auction house confirms it: its character, item, units, price per unit, deposit and when. A posting is tied to the sessions of its character that looted the item, oldest first, each giving at most what it looted and has not yet posted; the rest is unattributed (ADR 0007).
+_Avoid_: listing (said of what is still up), auction (said of the auction house's own)
+
+**sale**:
+Units of a posting sold, counted once, when the player takes the money from the mailbox and it arrives. A sale is matched to a posting by character, item name and price per unit, the oldest posting first, and can settle part of one. Expired and cancelled auctions come back to the posting as units unsold.
+_Avoid_: income (the ledger's)
+
+**realised value**:
+What a sale brought: its sale price less the AH cut, the deposit given back left out. Per unit, it is what the Sales section compares with the item value at posting.
+_Avoid_: profit, proceeds
+
+**sell-through**:
+Of an item's units that left the auction house, the share that sold: units sold over units sold plus units expired. Cancelled units and units still listed are left out.
+
+**estimated versus sold**:
+A stopped session's loot as its item values estimated it, beside what the units posted from it actually sold for: units listed, sold, expired and still listed, the realised value of those sold and their estimate, worked out whenever it is read.

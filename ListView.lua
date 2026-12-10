@@ -13,7 +13,9 @@
 --   scrollList(parent, y, initRow, rowHeight) makes a ScrollBox list view
 --     with its scroll bar, filling `parent` from `y` below its top, and
 --     returns the ScrollBox. initRow(row, element) fills a recycled row
---     button; rows are ROW_HEIGHT high unless rowHeight is given.
+--     button; rows are ROW_HEIGHT high unless rowHeight is given: a
+--     number of pixels, or a function, rowHeight(element), for rows of
+--     different heights.
 --   emptyText(parent, text) makes a greyed line of text, hidden until
 --     wanted.
 
@@ -63,7 +65,13 @@ function ListView.scrollList(parent, y, initRow, rowHeight)
   scrollBox:SetPoint("BOTTOMRIGHT", scrollBar, "BOTTOMLEFT", -SCROLL_BAR_GAP, 0)
 
   local view = CreateScrollBoxListLinearView()
-  view:SetElementExtent(rowHeight or ROW_HEIGHT)
+  if type(rowHeight) == "function" then
+    view:SetElementExtentCalculator(function(_, element)
+      return rowHeight(element)
+    end)
+  else
+    view:SetElementExtent(rowHeight or ROW_HEIGHT)
+  end
   view:SetElementInitializer("Button", initRow)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
   return scrollBox
