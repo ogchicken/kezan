@@ -4,14 +4,16 @@
 -- text(element) is how a row's cell reads.
 --
 -- For other modules, ns.ListView:
---   HEADING_HEIGHT, the height of a row of headings.
+--   ROW_HEIGHT, the height of a list row; HEADING_HEIGHT, the height of a
+--     row of headings; COLUMN_GAP, the space between two columns.
 --   cells(parent, columns, template) makes one font string per column
 --     across `parent`, from its left edge, and returns them in order.
 --   headings(parent, columns, y) makes a row of column headings across the
 --     top of `parent`, `y` from its top; returns the row and its cells.
---   scrollList(parent, y, initRow) makes a ScrollBox list view with its
---     scroll bar, filling `parent` from `y` below its top, and returns the
---     ScrollBox. initRow(row, element) fills a recycled row button.
+--   scrollList(parent, y, initRow, rowHeight) makes a ScrollBox list view
+--     with its scroll bar, filling `parent` from `y` below its top, and
+--     returns the ScrollBox. initRow(row, element) fills a recycled row
+--     button; rows are ROW_HEIGHT high unless rowHeight is given.
 --   emptyText(parent, text) makes a greyed line of text, hidden until
 --     wanted.
 
@@ -22,7 +24,7 @@ local HEADING_HEIGHT = 20
 local COLUMN_GAP = 4
 local SCROLL_BAR_GAP = 4
 
-local ListView = { HEADING_HEIGHT = HEADING_HEIGHT }
+local ListView = { ROW_HEIGHT = ROW_HEIGHT, HEADING_HEIGHT = HEADING_HEIGHT, COLUMN_GAP = COLUMN_GAP }
 
 function ListView.cells(parent, columns, template)
   local list = {}
@@ -51,7 +53,7 @@ function ListView.headings(parent, columns, y)
   return row, headingCells
 end
 
-function ListView.scrollList(parent, y, initRow)
+function ListView.scrollList(parent, y, initRow, rowHeight)
   local scrollBar = CreateFrame("EventFrame", nil, parent, "MinimalScrollBar")
   scrollBar:SetPoint("TOPRIGHT", 0, y)
   scrollBar:SetPoint("BOTTOMRIGHT")
@@ -61,7 +63,7 @@ function ListView.scrollList(parent, y, initRow)
   scrollBox:SetPoint("BOTTOMRIGHT", scrollBar, "BOTTOMLEFT", -SCROLL_BAR_GAP, 0)
 
   local view = CreateScrollBoxListLinearView()
-  view:SetElementExtent(ROW_HEIGHT)
+  view:SetElementExtent(rowHeight or ROW_HEIGHT)
   view:SetElementInitializer("Button", initRow)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
   return scrollBox

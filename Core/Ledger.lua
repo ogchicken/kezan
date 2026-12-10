@@ -89,12 +89,14 @@ local function inPeriod(day, filter)
   return (filter.fromDay == nil or day >= filter.fromDay) and (filter.toDay == nil or day <= filter.toDay)
 end
 
--- Adds one character's totals over the filter's period into `sums`.
+-- Adds one character's totals over the filter's period into `sums`. A
+-- saved category the ledger does not know, as after a downgrade or an
+-- edited file, is counted under "other".
 local function addCharacter(sums, days, filter)
   for day, categories in pairs(days) do
     if inPeriod(day, filter) then
       for category, total in pairs(categories) do
-        local sum = sums[category]
+        local sum = sums[category] or sums[OTHER]
         sum.gained = sum.gained + total.gained
         sum.spent = sum.spent + total.spent
       end

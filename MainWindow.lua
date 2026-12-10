@@ -57,7 +57,7 @@ local function showSelected()
   for _, section in ipairs(sections) do
     local isSelected = section.id == selected
     section.pane:SetShown(isSelected)
-    section.button.selectedTexture:SetShown(isSelected)
+    section.button:SetSelected(isSelected)
   end
 end
 
@@ -67,23 +67,10 @@ local function selectSection(id)
 end
 
 local function buildSection(section, index)
-  local button = CreateFrame("Button", nil, sidebar)
-  button:SetSize(SIDEBAR_WIDTH, SECTION_HEIGHT)
-  button:SetPoint("TOPLEFT", 0, -(index - 1) * SECTION_HEIGHT)
-
-  local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  label:SetPoint("LEFT", 8, 0)
-  label:SetText(section.label)
-
-  ns.addRowHighlight(button)
-
-  button.selectedTexture = button:CreateTexture(nil, "BACKGROUND")
-  button.selectedTexture:SetAllPoints()
-  button.selectedTexture:SetColorTexture(0.83, 0.69, 0.22, 0.3)
-
-  button:SetScript("OnClick", function()
+  local button = ns.selectableButton(sidebar, SIDEBAR_WIDTH, SECTION_HEIGHT, section.label, function()
     selectSection(section.id)
   end)
+  button:SetPoint("TOPLEFT", 0, -(index - 1) * SECTION_HEIGHT)
   section.button = button
 
   local pane = CreateFrame("Frame", nil, content)

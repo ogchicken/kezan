@@ -60,6 +60,18 @@ describe("the ledger", function()
     assert.are.same({ gained = 700, spent = 100, net = 600 }, support.byCategory(ledger:summary({})).other)
   end)
 
+  it("counts saved totals of a category it does not know under other", function()
+    local savedState = {
+      ledger = { totals = { [MAIN] = { [TODAY] = { barber = { gained = 0, spent = 300 } } } } },
+    }
+    local ledger = support.newLedger(savedState)
+    ledger:record(MAIN, "other", 50, TODAY)
+
+    local summary = ledger:summary({})
+    assert.are.same({ gained = 50, spent = 300, net = -250 }, support.byCategory(summary).other)
+    assert.are.equal(300, summary.spent)
+  end)
+
   it("says which category it recorded a change under", function()
     local ledger = support.newLedger()
 

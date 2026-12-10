@@ -227,6 +227,87 @@ describe("a change of money", function()
     assert.are.equal("auction", context:category(10000))
   end)
 
+  describe("with a window and a note for the same change", function()
+    it("counts a quest once when the note comes before the change", function()
+      local context, clock = support.newMoneyContext()
+      context:opened("quest")
+      context:questTurnedIn()
+
+      assert.are.equal("quest", context:category(5000))
+      context:closed("quest")
+      clock.set(1)
+      context:opened("merchant")
+
+      assert.are.equal("merchant", context:category(-200))
+    end)
+
+    it("drops a quest note that comes after the window explained its change", function()
+      local context, clock = support.newMoneyContext()
+      context:opened("quest")
+
+      assert.are.equal("quest", context:category(5000))
+      context:questTurnedIn()
+      context:closed("quest")
+      clock.set(1)
+      context:opened("merchant")
+
+      assert.are.equal("merchant", context:category(-200))
+    end)
+
+    it("counts a coin loot once when the line comes before the change", function()
+      local context, clock = support.newMoneyContext()
+      context:opened("loot")
+      context:lootLine()
+
+      assert.are.equal("loot", context:category(73))
+      context:closed("loot")
+      clock.set(0.5)
+      context:opened("quest")
+
+      assert.are.equal("quest", context:category(5000))
+    end)
+
+    it("drops a coin loot line that comes after the window explained its change", function()
+      local context, clock = support.newMoneyContext()
+      context:opened("loot")
+
+      assert.are.equal("loot", context:category(73))
+      context:lootLine()
+      context:closed("loot")
+      clock.set(0.5)
+      context:opened("quest")
+
+      assert.are.equal("quest", context:category(5000))
+    end)
+
+    it("drops one late note per change the window explained", function()
+      local context, clock = support.newMoneyContext()
+      context:opened("loot")
+
+      assert.are.equal("loot", context:category(73))
+      context:lootLine()
+      context:lootLine()
+      context:closed("loot")
+      clock.set(0.5)
+      context:opened("merchant")
+
+      assert.are.equal("loot", context:category(40))
+    end)
+
+    it("keeps a note that comes well after the window explained a change", function()
+      local context, clock = support.newMoneyContext()
+      context:opened("quest")
+
+      assert.are.equal("quest", context:category(5000))
+      context:closed("quest")
+      clock.set(3)
+      context:questTurnedIn()
+      context:opened("merchant")
+
+      assert.are.equal("quest", context:category(800))
+    end)
+  end)
+
   describe("checked again a moment later", function()
     it("falls in loot when a coin loot line arrived after it", function()
       local context, clock = support.newMoneyContext()

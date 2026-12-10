@@ -115,9 +115,11 @@ local function showSortArrow()
   end
 end
 
-local function rebuild()
+-- Rebuilds the table. `retainScroll` keeps the scroll position, for a
+-- refresh of the same view; a new order or scope starts at the top.
+local function rebuild(retainScroll)
   local rows = sorted(ns.tracker:zoneStats(SCOPES[scope].character()))
-  scrollBox:SetDataProvider(CreateDataProvider(rows))
+  scrollBox:SetDataProvider(CreateDataProvider(rows), retainScroll and ScrollBoxConstants.RetainScrollPosition)
   noSessions:SetShown(#rows == 0)
   scopeButton:SetText(SCOPES[scope].text)
   showSortArrow()
@@ -207,12 +209,14 @@ end
 
 function ns.refreshZones()
   if pane and pane:IsVisible() then
-    rebuild()
+    rebuild(true)
   end
 end
 
 ns.addMainWindowSection("zones", "Zones", function(builtPane)
   pane = builtPane
   build()
-  pane:SetScript("OnShow", rebuild)
+  pane:SetScript("OnShow", function()
+    rebuild()
+  end)
 end)

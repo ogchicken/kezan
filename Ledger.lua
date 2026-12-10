@@ -12,9 +12,10 @@
 
 local _, ns = ...
 
-local ROW_HEIGHT = 18
-local HEADING_HEIGHT = 20
-local COLUMN_GAP = 4
+local ListView = ns.ListView
+local ROW_HEIGHT = ListView.ROW_HEIGHT
+local HEADING_HEIGHT = ListView.HEADING_HEIGHT
+local COLUMN_GAP = ListView.COLUMN_GAP
 local BUTTON_HEIGHT = 22
 local BUTTON_GAP = 4
 local SECTION_GAP = 8
@@ -58,8 +59,8 @@ local function signedMoney(copper)
   return GetMoneyString(copper)
 end
 
--- The table's columns, left to right: heading, width, justification and
--- how a summary row's cell reads.
+-- The table's columns, left to right, as ListView.lua's: heading, width,
+-- justification and how a summary row's cell reads.
 local COLUMNS = {
   { heading = "Category", width = 140, justify = "LEFT", text = function(row) return row.label end },
   { heading = "Gained", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.gained) end },
@@ -97,18 +98,11 @@ end
 
 -- One cell per column across a row at `y` below the pane's top.
 local function cells(y, template)
-  local list = {}
-  local x = 0
-  for index, column in ipairs(COLUMNS) do
-    local cell = pane:CreateFontString(nil, "OVERLAY", template)
-    cell:SetWidth(column.width)
-    cell:SetJustifyH(column.justify)
-    cell:SetWordWrap(false)
-    cell:SetPoint("TOPLEFT", x, y)
-    list[index] = cell
-    x = x + column.width + COLUMN_GAP
-  end
-  return list
+  local row = CreateFrame("Frame", nil, pane)
+  row:SetPoint("TOPLEFT", 0, y)
+  row:SetPoint("TOPRIGHT", 0, y)
+  row:SetHeight(ROW_HEIGHT)
+  return ListView.cells(row, COLUMNS, template)
 end
 
 -- Text colours: a category's line, a category with no money, the total
@@ -130,7 +124,7 @@ end
 
 local function markSelected(buttons, selectedId)
   for id, button in pairs(buttons) do
-    button.selectedTexture:SetShown(id == selectedId)
+    button:SetSelected(id == selectedId)
   end
 end
 
@@ -146,19 +140,11 @@ local function rebuild()
 end
 
 -- A button that is one of a row of choices, styled as the main window's
--- sidebar entries: highlighted under the mouse, marked while chosen.
+-- sidebar entries, its label centred.
 local function choiceButton(label, width, onClick)
-  local button = CreateFrame("Button", nil, pane)
-  button:SetSize(width, BUTTON_HEIGHT)
-  local text = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  text:SetPoint("CENTER")
-  text:SetText(label)
-  ns.addRowHighlight(button)
-  button.selectedTexture = button:CreateTexture(nil, "BACKGROUND")
-  button.selectedTexture:SetAllPoints()
-  button.selectedTexture:SetColorTexture(0.83, 0.69, 0.22, 0.3)
-  button.selectedTexture:Hide()
-  button:SetScript("OnClick", onClick)
+  local button = ns.selectableButton(pane, width, BUTTON_HEIGHT, label, onClick)
+  button.label:ClearAllPoints()
+  button.label:SetPoint("CENTER")
   return button
 end
 
@@ -180,9 +166,7 @@ local function build()
   choiceRow(SCOPES, SCOPE_BUTTON_WIDTH, -BUTTON_HEIGHT - BUTTON_GAP, scopeButtons, function(id) scope = id end)
 
   local y = -2 * BUTTON_HEIGHT - BUTTON_GAP - SECTION_GAP
-  for index, cell in ipairs(cells(y, "GameFontNormalSmall")) do
-    cell:SetText(COLUMNS[index].heading)
-  end
+  ListView.headings(pane, COLUMNS, y)
   y = y - HEADING_HEIGHT
 
   categoryRows = {}

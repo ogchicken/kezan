@@ -12,13 +12,10 @@
 
 local _, ns = ...
 
-local ROW_HEIGHT = 18
-local HEADING_HEIGHT = 20
-local COLUMN_GAP = 4
-local SCROLL_BAR_GAP = 4
+local ListView = ns.ListView
+local HEADING_HEIGHT = ListView.HEADING_HEIGHT
 local FIGURE_HEIGHT = 16
 local LABEL_WIDTH = 140
-local VALUE_WIDTH = 160
 local SECTION_GAP = 8
 
 -- How a faction's tag reads; a tag not listed reads as given.
@@ -51,8 +48,8 @@ local function lastSeenText(entry)
   return ns.timestampText(entry.seenAt)
 end
 
--- The list's columns, left to right: heading, width, justification and how
--- a character's cell reads.
+-- The list's columns, left to right, as ListView.lua's: heading, width,
+-- justification and how a character's cell reads.
 local COLUMNS = {
   { heading = "Character", width = 160, justify = "LEFT", text = characterName },
   { heading = "Faction", width = 80, justify = "LEFT", text = function(entry) return factionText(entry.faction) end },
@@ -67,27 +64,11 @@ local pane -- the section's pane, built with the main window
 local totalLines = {} -- { label, value } font strings, made as needed
 local listBlock, scrollBox, noCharacters
 
--- One cell per column across `parent`, from its left edge.
-local function cells(parent, template)
-  local list = {}
-  local x = 0
-  for index, column in ipairs(COLUMNS) do
-    local cell = parent:CreateFontString(nil, "OVERLAY", template)
-    cell:SetWidth(column.width)
-    cell:SetJustifyH(column.justify)
-    cell:SetWordWrap(false)
-    cell:SetPoint("LEFT", x, 0)
-    list[index] = cell
-    x = x + column.width + COLUMN_GAP
-  end
-  return list
-end
-
 -- Fills a list row from a character. The ScrollBox recycles row frames,
 -- so a frame gets its cells the first time it is used.
 local function initRow(row, entry)
   if not row.cells then
-    row.cells = cells(row, "GameFontHighlightSmall")
+    row.cells = ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
     ns.addRowHighlight(row)
   end
   for index, column in ipairs(COLUMNS) do
@@ -95,25 +76,28 @@ local function initRow(row, entry)
   end
 end
 
-local function fontString(template, width)
+local function fontString(template)
   local text = pane:CreateFontString(nil, "OVERLAY", template)
-  text:SetWidth(width)
   text:SetJustifyH("LEFT")
   text:SetWordWrap(false)
   return text
 end
 
--- The total line at `index`, made the first time it is wanted.
+-- The total line at `index`, made the first time it is wanted. Its value
+-- reaches the pane's right edge: money with coin icons and a count of
+-- characters is wider than a column.
 local function totalLine(index)
   local line = totalLines[index]
   if not line then
     local y = -(index - 1) * FIGURE_HEIGHT
     line = {
-      label = fontString("GameFontNormalSmall", LABEL_WIDTH),
-      value = fontString("GameFontHighlightSmall", VALUE_WIDTH),
+      label = fontString("GameFontNormalSmall"),
+      value = fontString("GameFontHighlightSmall"),
     }
+    line.label:SetWidth(LABEL_WIDTH)
     line.label:SetPoint("TOPLEFT", 0, y)
     line.value:SetPoint("TOPLEFT", LABEL_WIDTH, y)
+    line.value:SetPoint("TOPRIGHT", 0, y)
     totalLines[index] = line
   end
   line.label:Show()
@@ -154,10 +138,12 @@ local function showTotals(characters)
   listBlock:SetPoint("TOPLEFT", 0, -#lines * FIGURE_HEIGHT - SECTION_GAP)
 end
 
+-- The list keeps its scroll position, since it is rebuilt at every change
+-- of money while the player may be scrolling it.
 local function rebuild()
   local characters = ns.ledger:characters()
   showTotals(characters)
-  scrollBox:SetDataProvider(CreateDataProvider(characters.characters))
+  scrollBox:SetDataProvider(CreateDataProvider(characters.characters), ScrollBoxConstants.RetainScrollPosition)
   noCharacters:SetShown(#characters.characters == 0)
 end
 
@@ -165,31 +151,10 @@ local function buildList()
   listBlock = CreateFrame("Frame", nil, pane)
   listBlock:SetPoint("BOTTOMRIGHT")
 
-  local headings = CreateFrame("Frame", nil, listBlock)
-  headings:SetPoint("TOPLEFT")
-  headings:SetPoint("TOPRIGHT")
-  headings:SetHeight(HEADING_HEIGHT)
-  for index, cell in ipairs(cells(headings, "GameFontNormalSmall")) do
-    cell:SetText(COLUMNS[index].heading)
-  end
-
-  local scrollBar = CreateFrame("EventFrame", nil, listBlock, "MinimalScrollBar")
-  scrollBar:SetPoint("TOPRIGHT", 0, -HEADING_HEIGHT)
-  scrollBar:SetPoint("BOTTOMRIGHT")
-
-  scrollBox = CreateFrame("Frame", nil, listBlock, "WowScrollBoxList")
-  scrollBox:SetPoint("TOPLEFT", 0, -HEADING_HEIGHT)
-  scrollBox:SetPoint("BOTTOMRIGHT", scrollBar, "BOTTOMLEFT", -SCROLL_BAR_GAP, 0)
-
-  local view = CreateScrollBoxListLinearView()
-  view:SetElementExtent(ROW_HEIGHT)
-  view:SetElementInitializer("Button", initRow)
-  ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
-
-  noCharacters = listBlock:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  noCharacters:SetText("No characters seen yet.")
+  ListView.headings(listBlock, COLUMNS, 0)
+  scrollBox = ListView.scrollList(listBlock, -HEADING_HEIGHT, initRow)
+  noCharacters = ListView.emptyText(listBlock, "No characters seen yet.")
   noCharacters:SetPoint("TOPLEFT", 0, -HEADING_HEIGHT - 4)
-  noCharacters:Hide()
 end
 
 ns.onMoneyChange(function()
