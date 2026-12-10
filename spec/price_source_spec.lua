@@ -356,8 +356,11 @@ describe("clearing the price source choice", function()
     tracker:setPriceSource("tsm")
     assert.are.same({ "tsm" }, { tracker:priceSource() })
 
+    assert.are.equal("tsm", tracker:priceSourceChoice())
+
     tracker:setPriceSource(nil)
 
     assert.are.same({ "auctionator" }, { tracker:priceSource() })
+    assert.is_nil(tracker:priceSourceChoice())
   end)
 end)

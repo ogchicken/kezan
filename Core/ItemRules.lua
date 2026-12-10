@@ -71,7 +71,7 @@ function ItemRules.parseCommand(text)
   end
   local word = rest:lower()
   if word == "" then
-    return nil, "Give vendor, ignore, auto or a price after the item."
+    return nil, "Give vendor, ignore, remove or a price after the item."
   elseif word == ItemRules.VENDOR or word == ItemRules.IGNORE then
     return itemID, { kind = word }
   elseif NO_RULE[word] then
@@ -79,7 +79,11 @@ function ItemRules.parseCommand(text)
   end
   local copper, reason = ns.Money.parse(rest)
   if not copper then
-    return nil, ("%q is not vendor, ignore, auto or a price: %s"):format(rest, reason)
+    -- A text Money.parse reads as a price but refuses has its own reason.
+    if rest:match("^[%d%s%.gsc]+$") and reason then
+      return nil, reason
+    end
+    return nil, ("%q is not vendor, ignore, remove or a price."):format(rest)
   end
   return itemID, { kind = ItemRules.FIXED, copper = copper }
 end

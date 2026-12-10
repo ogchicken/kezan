@@ -103,6 +103,12 @@ function Tracker:priceSource()
   return loaded[1]
 end
 
+-- The price source the player chose, a source's id or "none", or nil when
+-- no choice is kept and the tracker takes the first loaded source.
+function Tracker:priceSourceChoice()
+  return self.saved.priceSource
+end
+
 -- Keeps the price source choice, a source's id or "none", in saved state,
 -- and re-values the current session's items from it at once. nil clears
 -- the choice, so that the first loaded source in order of preference is

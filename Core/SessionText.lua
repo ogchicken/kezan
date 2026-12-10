@@ -123,7 +123,7 @@ local function settingsLine(settings)
   if settings.priceSource ~= NONE then
     source = settings.sourceLabel(settings.priceSource)
   end
-  return ("Settings: %s · %s · %s"):format(source, ahCutText(settings.ahCut),
+  return ("Price settings now: %s · %s · %s"):format(source, ahCutText(settings.ahCut),
     STALE_PRICES_TEXT[settings.stalePrices] or settings.stalePrices)
 end
 

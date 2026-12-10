@@ -210,7 +210,7 @@ describe("item rules", function()
 end)
 
 -- /kz value's arguments (spec #34): an item link or ID, then vendor,
--- ignore, auto or a price.
+-- ignore, remove or a price.
 describe("the value command's arguments", function()
   local ItemRules = support.loadCore().ItemRules
 
@@ -235,6 +235,13 @@ describe("the value command's arguments", function()
     assert.matches("below 1 copper", reason, nil, true)
 
     assert.are.same({ 4306, { kind = "fixed", copper = 0 } }, { ItemRules.parseCommand("4306 0") })
+  end)
+
+  it("name the words it takes when the rule is no price at all", function()
+    local itemID, reason = ItemRules.parseCommand("4306 banana")
+
+    assert.is_nil(itemID)
+    assert.are.equal('"banana" is not vendor, ignore, remove or a price.', reason)
   end)
 
   it("read an item link, with spaces in its name, and a price", function()

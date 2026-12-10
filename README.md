@@ -14,7 +14,7 @@ Kezan tells you how much gold a farming session earns per hour: the coin you loo
 
 **A session.** Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't. Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs. `/kz stop` ends it, prints its figures and opens its detail. A session survives a reload or a logout and comes back paused. If you turn on AFK auto-pause in the settings, a running session pauses within a few seconds of your going AFK; you resume it yourself.
 
-**The frame** is the small movable window with the running session's active time, raw gold, looted item value, total and GPH, and its Start, Pause, Resume and Stop buttons. It also shows GPH w/o top drop (GPH without the session's most valuable item), Costs (spending plus consumables used, so that Total less Costs is net gold) and Net GPH; the settings hide these rows. A line under its title says how its number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a stale price or no price addon is loaded. The settings can lock the frame in place.
+**The frame** is the small movable window with the running session's active time, raw gold, looted item value, total and GPH, and its Start, Pause, Resume and Stop buttons. It also shows GPH w/o top drop (GPH without the session's most valuable item), Costs (spending plus consumables used, so that Total less Costs is net gold) and Net GPH; the settings hide these rows. A line under its title says how its number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a stale price or values are vendor values only (no price addon, or the price source set to None). The settings can lock the frame in place.
 
 **The main window** opens from the minimap button, the addon compartment or `/kz open`. Its sections:
 
@@ -129,6 +129,7 @@ Core/                    session core: plain Lua 5.1, no WoW globals
                          a session's items and how each is valued
   StoredSession.lua      stopped sessions: history rows and session detail
   ZoneStats.lua          the history by start zone
+  SessionText.lua        a session as plain text, and the frame's priced-by line
   Consumption.lua        consumables used
   Ledger.lua, MoneyContext.lua
                          the gold ledger, and the money category of a change
@@ -143,6 +144,7 @@ OpenedItems.lua          in-game layer: which item a loot window was opened from
 Spending.lua             in-game layer: a session's spending and consumables used
 *Prices.lua              in-game layer: price-source adapters, one per price addon
 Commands.lua             in-game layer: the /kz session commands
+AfkPause.lua             in-game layer: AFK auto-pause, off by default
 Frame.lua                in-game layer: the GPH frame
 MinimapButton.lua        in-game layer: minimap button and addon compartment entry
 Settings.lua             in-game layer: the Settings panel

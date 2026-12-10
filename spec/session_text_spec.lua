@@ -221,8 +221,8 @@ describe("a session as text", function()
     local vendor = lines(SessionText.of(detail(),
       settings({ priceSource = "none", ahCut = 0, stalePrices = "vendor" })))
 
-    assert.are.equal("Settings: Auctionator · AH cut 5% · stale prices used", use[#use])
-    assert.are.equal("Settings: no price source · no AH cut · stale prices give way to the vendor value",
+    assert.are.equal("Price settings now: Auctionator · AH cut 5% · stale prices used", use[#use])
+    assert.are.equal("Price settings now: no price source · no AH cut · stale prices give way to the vendor value",
       vendor[#vendor])
   end)
 end)

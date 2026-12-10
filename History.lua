@@ -228,7 +228,7 @@ local FIGURE_COLUMNS = {
   {
     { label = "GPH", text = function(d) return GetMoneyString(d.gph) end },
     { label = "GPH w/o top drop", text = function(d) return GetMoneyString(d.gphWithoutTop) end },
-    { label = "Spent", text = function(d) return ns.signedMoneyText(d.spent) end },
+    { label = "Spending", text = function(d) return ns.signedMoneyText(d.spent) end },
     { label = "Consumables used", text = function(d) return ns.signedMoneyText(d.consumedValue) end },
     { label = "Costs", text = function(d) return ns.signedMoneyText(costs(d)) end },
     { label = "Net gold", text = function(d) return ns.signedMoneyText(d.net) end },

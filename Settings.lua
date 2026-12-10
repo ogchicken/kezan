@@ -26,38 +26,43 @@ local FRAME_LOCKED_VARIABLE = "KEZAN_FRAME_LOCKED"
 local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
--- The price source dropdown: None and every price addon loaded now, by
--- the labels they registered with (Kezan.lua, ns.registerPriceSource).
--- With none loaded, the one option is None, labelled with the tracker's
--- reason, which the tooltip repeats. A source whose terms ask for credit
--- shows it in the tooltip. Returns the dropdown's initializer.
+-- The price source dropdown: Automatic, every price addon loaded now, by
+-- the labels they registered with (Kezan.lua, ns.registerPriceSource),
+-- and None. With none loaded, the options are Automatic and None, None
+-- labelled with the tracker's reason, which the tooltip repeats. A source
+-- whose terms ask for credit shows it in the tooltip. Returns the
+-- dropdown's initializer.
 --
--- Choosing the default, as the panel's Defaults button does, clears the
--- saved choice rather than keeping the default as one: with no choice,
--- the tracker takes the first loaded source each time it asks, so a price
--- addon installed later is picked up.
+-- Automatic, the default, is no saved choice: the tracker then takes the
+-- first loaded source each time it asks, so a price addon installed later
+-- is picked up. Any other option is kept as the player's choice.
+local AUTOMATIC = "auto"
+
 local function addPriceSource(category)
   local function getValue()
+    if ns.tracker:priceSourceChoice() == nil then
+      return AUTOMATIC
+    end
     return (ns.tracker:priceSource())
   end
 
-  -- The default is what the tracker picks with no choice made: the first
-  -- loaded source in order of preference.
-  local loaded = ns.tracker:loadedPriceSources()
-  local default = loaded[1] or "none"
-
   local function setValue(name)
-    if name == default then
+    if name == AUTOMATIC then
       name = nil
     end
     ns.tracker:setPriceSource(name)
   end
   local setting = Settings.RegisterProxySetting(category, PRICE_SOURCE_VARIABLE,
-    Settings.VarType.String, "Price source", default, getValue, setValue)
+    Settings.VarType.String, "Price source", AUTOMATIC, getValue, setValue)
 
   local function options()
     local container = Settings.CreateControlTextContainer()
-    local _, reason = ns.tracker:priceSource()
+    local current, reason = ns.tracker:priceSource()
+    local automatic = "Automatic"
+    if current ~= "none" then
+      automatic = ("Automatic (%s)"):format(ns.priceSourceLabel(current))
+    end
+    container:Add(AUTOMATIC, automatic)
     if reason then
       container:Add("none", ("None. %s"):format(reason))
     else
@@ -70,7 +75,8 @@ local function addPriceSource(category)
   end
 
   local function tooltip()
-    local text = "Where tradable items take their AH value from. With None,"
+    local text = "Where tradable items take their AH value from. Automatic takes the"
+      .. " first price addon loaded, and picks up one installed later. With None,"
       .. " every item takes its vendor value."
     local current, reason = ns.tracker:priceSource()
     if reason then
