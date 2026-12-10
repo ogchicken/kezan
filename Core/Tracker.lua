@@ -805,6 +805,7 @@ function Tracker:lootWindowOpened(itemID)
     self.windowFromOldStock = not removed
     if removed then
       ns.Timeline.removeItem(session, link)
+      ns.Kills.removeItem(session, link)
     end
   end
 end
@@ -942,16 +943,17 @@ end
 
 -- The history grouped by mob, for `character` ("Name-Realm") or for every
 -- character when it is nil: one row per mob killed, most kills first (see
--- Kills.mobRows). The current session is not in it.
+-- Kills.mobRows). The current sessions are in it, each as one session
+-- more (Kills.withCurrent).
 function Tracker:mobStats(character)
-  return ns.Kills.mobRows(self.saved.history, character)
+  return ns.Kills.mobRows(ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions), character)
 end
 
--- The kills of the mob with this NPC ID over the history of every
--- character, { kills, value, valuePerKill }, for its unit tooltip (see
--- Kills.mobTotal).
+-- The kills of the mob with this NPC ID over the history and the current
+-- sessions of every character, { kills, value, valuePerKill }, for its
+-- unit tooltip (see Kills.mobTotal).
 function Tracker:mobTotal(npcID)
-  return ns.Kills.mobTotal(self.saved.history, npcID)
+  return ns.Kills.mobTotal(ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions), npcID)
 end
 
 -- Raid nights (#49; see Core/Raid.lua). A running session records boss

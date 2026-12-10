@@ -2,17 +2,19 @@
 -- (Core/Kills.lua):
 -- - in every session detail (SessionDetail.lua), the current one in the
 --   Session section and each stopped one: a block of kill figures under
---   the figures (Kills, Kills/h, Value per kill and Nodes), a warning when
---   the game hid where some loot came from, and a Mobs & nodes tab: each
+--   the figures (Kills, Kills/h, Value per kill and Nodes), a grey note
+--   when the game hid where some loot came from (but not on a raid night,
+--   where the game hides it from every boss), and a Mobs & nodes tab: each
 --   mob killed with its kills, loot value and value per kill, then, when
 --   the session gathered any, each kind of node. A session stored before
 --   kills were counted shows none of them;
 -- - the Mobs section of the main window: tracker:mobStats(), the history
---   grouped by mob, one row per mob, for this character or all, sorted by
+--   and the current sessions grouped by mob, one row per mob, for this
+--   character or all, sorted by
 --   any column as the Zones section's table is. Neither choice is saved:
 --   it opens on all characters, most kills first, after a reload;
--- - unit tooltips: hovering a mob the history knows adds "Kezan: 1g 20s
---   per kill (48 kills)", while "Show value per kill in mob tooltips" is
+-- - unit tooltips: hovering a mob the history or a current session knows
+--   adds "Kezan: 1g 20s per kill (48 kills)", while "Show value per kill in mob tooltips" is
 --   ticked, as it is by default. A mob whose GUID is secret, as inside
 --   instances, gets no line.
 -- Mobs are named by ns.mobName (LootSources.lua); a node by the item it
@@ -116,17 +118,17 @@ ns.addSessionDetailBlock({
 
 ns.addSessionDetailBlock({
   build = function(frame)
-    frame.text = fontString(frame, "GameFontHighlightSmall", 2 * FIGURE_COLUMN_WIDTH)
+    frame.text = fontString(frame, "GameFontDisableSmall", 2 * FIGURE_COLUMN_WIDTH)
     frame.text:SetPoint("LEFT")
-    frame.text:SetTextColor(1, 0.2, 0.2)
   end,
   fill = function(frame, detail)
     local hidden = detail.hiddenLootWindows or 0
-    if hidden == 0 then
+    if hidden == 0 or detail.raid then
       return 0
     end
     local windows = hidden == 1 and "1 loot window" or ("%d loot windows"):format(hidden)
-    frame.text:SetText(("The game hid which mob %s came from, so Kills may be low."):format(windows))
+    frame.text:SetText(("The game didn't say which mob %s came from, as in instances, so those kills"
+      .. " aren't counted."):format(windows))
     return FIGURE_HEIGHT
   end,
 })
