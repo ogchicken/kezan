@@ -73,6 +73,8 @@ stds.wow = {
     "ScrollUtil",
     "Settings",
     "SILVER_AMOUNT",
+    "StaticPopup_Hide",
+    "StaticPopup_Show",
     "time",
     "TooltipDataProcessor",
     "TSM_API", -- TradeSkillMaster's public API, not Blizzard's (ADR 0001)
@@ -86,6 +88,14 @@ stds.wow = {
     "YOU_LOOT_MONEY_GUILD",
     "YOU_LOOT_MONEY_MOD",
     SlashCmdList = { fields = { KEZAN = { read_only = false } } },
+    -- Kezan's own dialogs, each added at file load.
+    StaticPopupDialogs = {
+      fields = {
+        KEZAN_DISCARD_SESSION = { read_only = false },
+        KEZAN_REPRICE_SESSION = { read_only = false },
+        KEZAN_STOP_SESSION = { read_only = false },
+      },
+    },
   },
 }
 

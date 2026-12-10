@@ -46,6 +46,8 @@ MinimapButton.lua
 Settings.lua
 MainWindow.lua
 ListView.lua
+SessionDetail.lua
+Session.lua
 History.lua
 Values.lua
 Zones.lua
