@@ -12,6 +12,22 @@ World of Warcraft: Forever, Blizzard's level 60 Classic+ game launched on 4 Nove
 **copper**:
 The smallest unit of money; 100 copper make a silver and 100 silver make a gold. All money in the code is whole copper.
 
+**ledger**:
+Every change of each character's money, whether or not a session runs, totalled per character, day and money category as income and spending. It also keeps each character's money as last seen, with totals per faction kept apart.
+_Avoid_: history (the stopped sessions)
+
+**money category**:
+Where a change of money came from or went: loot, merchant (vendor sales and purchases), repair, flight, auction (AH sales, deposits and purchases), mail (other mail money, postage and cash on delivery), quest, trade, training or other. Kezan finds it from what was open when the change came or what the player had just done (ADR 0006).
+_Avoid_: source (said of price sources)
+
+**income**:
+Money a character gained, as the ledger counts it: every rise of its money, in any money category. Loot coin is the loot category's income; vendor sales and AH sales are income but never loot.
+_Avoid_: raw gold, earnings
+
+**spending**:
+Money a character paid, as the ledger counts it: every fall of its money, such as purchases, repairs, flights, AH deposits, postage and training.
+_Avoid_: cost, loss
+
 ### Sessions
 
 **session**:

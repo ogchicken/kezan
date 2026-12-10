@@ -1,0 +1,31 @@
+# Money changes are put in a category by what was open when they happened
+
+The ledger records every change of the player's money, and the game says only that the money changed: `PLAYER_MONEY` has no payload, and `GetMoney()` gives the new amount. Kezan therefore puts each change in a money category from what was open when it came, or what the player had just done. The rules live in the session core (`Core/MoneyContext.lua`) and are tested with busted; `Money.lua` only tells it what opens, closes and happens.
+
+Two kinds of evidence, the more precise first:
+
+1. **Something the player just did** explains one change, the oldest first, and lapses after 2 seconds if no change comes:
+   - repairing, from a read-only hook on `RepairAllItems` (not `RepairAllItems(true)`, which the guild bank pays) or from the repair cursor (`InRepairMode()`), explains money spent as `repair`;
+   - taking money or a cash-on-delivery item from a mail, from hooks on `TakeInboxMoney`, `AutoLootMailItem` and `TakeInboxItem`, explains a change as `auction` when the mail's invoice (`GetInboxInvoiceInfo`) is of type `"seller"`, and as `mail` otherwise. A take of a plain item moves no money and leaves no note;
+   - turning in a quest that pays or costs money (`QUEST_TURNED_IN`) explains a change as `quest`;
+   - a coin loot line (`CHAT_MSG_MONEY`) explains money gained in the next second as `loot`.
+2. **A window open** puts a change in its category: merchant (`merchant`: sales gained, purchases spent), mailbox (`mail`: postage spent), auction house (`auction`: deposits and purchases spent), trainer (`training`), flight master (`flight`), trade (`trade`), quest reward (`quest`) and loot (`loot`). When two are open, the one opened last wins. The game can report a change just after the window closed, so a window still counts for 2 seconds after it closes; an open window beats one that has closed.
+
+A change nothing explains is checked again one second later, because a coin loot line or a quest turned in can arrive after the change it reports; only a note made in between counts then, not a window opened since. Still unexplained, it is `other`.
+
+Windows are read from `PLAYER_INTERACTION_MANAGER_FRAME_SHOW` and `_HIDE` for the merchant, mailbox, auction house, trainer, flight master and trade, as Blizzard's own money receipt does on Forever (`Blizzard_MoneyReceipt`, which loads on `camelot`); a shipped Forever addon notes that `MAIL_CLOSED` no longer fires on the modern client. The flight master and trade also have `TAXIMAP_OPENED`/`TAXIMAP_CLOSED` and `TRADE_SHOW`/`TRADE_CLOSED`; the quest reward window is `QUEST_COMPLETE` to `QUEST_FINISHED`, and the loot window `LOOT_OPENED` to `LOOT_CLOSED`. Every hook is `hooksecurefunc`, runs after the call and only reads.
+
+## Considered options
+
+- **One entry per change, with its source.** Rejected: totals per character, day and category keep the saved variables small, and the ledger never needs a single change back.
+- **Parsing chat lines for every source.** Rejected: vendor sales, repairs, postage and flights have no chat line, and quest money arrives on `CHAT_MSG_SYSTEM`, which is secret in dungeons (ADR 0004).
+- **The auction house's own events.** Not needed: `AUCTION_HOUSE_PURCHASE_COMPLETED` and its siblings fire, but the documented `COMMODITY_PURCHASED` and `ITEM_PURCHASED` do not (research/2026-12-10-goldmaking-features/notes/r1-forever-api.md, C10), and every deposit and purchase happens with the auction house open. A deposit was measured in game as the drop in `GetMoney()` after a post (C29).
+
+## What it can get wrong
+
+- Changes that cross: a group's coin share that reaches an open merchant before its loot line falls in `merchant`, and a sale within a second of a coin loot line that explained nothing falls in `loot`.
+- A take noted from a mail whose money then fails to arrive is used up by the next change within 2 seconds, which is then counted as that mail's category.
+- A change that comes more than 2 seconds after its window closed, on a slow connection, falls in `other`.
+- A mail's invoice is read in the take's hook. If the client has already dropped the mail from the inbox by then, an auction house sale is counted as `mail`.
+- Money from sources Kezan does not know, such as the barber, the guild bank, a duel wager or a refund, is `other`.
+- Changes while Kezan is not loaded, or on another computer, are never seen; the next reading after the UI loads sets the base only.
