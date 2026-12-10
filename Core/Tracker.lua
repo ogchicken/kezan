@@ -423,4 +423,11 @@ function Tracker:frameFigures()
   return figures
 end
 
+-- The history grouped by start zone, for `character` ("Name-Realm") or
+-- for every character when it is nil: one row per zone, highest GPH first
+-- (see Core/ZoneStats.lua). The current session is not in it.
+function Tracker:zoneStats(character)
+  return ns.ZoneStats.rows(self.saved.history, character)
+end
+
 ns.Tracker = Tracker

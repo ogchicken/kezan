@@ -13,6 +13,7 @@ Core\ItemLinks.lua
 Core\Valuation.lua
 Core\Items.lua
 Core\StoredSession.lua
+Core\ZoneStats.lua
 Core\Tracker.lua
 Kezan.lua
 Text.lua
@@ -27,5 +28,7 @@ Frame.lua
 MinimapButton.lua
 Settings.lua
 MainWindow.lua
+ListView.lua
 History.lua
+Zones.lua
 DataBroker.lua
