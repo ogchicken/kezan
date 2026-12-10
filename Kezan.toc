@@ -23,6 +23,7 @@ Core\Tracker.lua
 Core\MoneyContext.lua
 Core\Ledger.lua
 Core\Consumption.lua
+Core\Goals.lua
 Kezan.lua
 Text.lua
 Windows.lua
