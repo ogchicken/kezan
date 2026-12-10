@@ -140,6 +140,109 @@ describe("consumables used", function()
   end)
 end)
 
+-- Consumables bought from a merchant during the session: their cost is
+-- spending, so using them is not counted again.
+describe("consumables bought during the session", function()
+  it("are not counted twice: 1000 arrows bought at 1c and shot cost 1000 copper, not 2000", function()
+    local tracker = newTracker()
+    tracker:start()
+    tracker:spent("merchant", 1000)
+    tracker:bought(ARROW, 1000)
+    tracker:consumed(ARROW, 1000)
+
+    local figures = tracker:frameFigures()
+    assert.are.equal(1000, figures.spent)
+    assert.are.equal(0, figures.consumedValue)
+    assert.are.equal(-1000, figures.net)
+  end)
+
+  it("are used first, and only units beyond them are valued", function()
+    local tracker = newTracker()
+    tracker:start()
+    tracker:bought(POTION, 2)
+    tracker:consumed(POTION, 1)
+    tracker:consumed(POTION, 3)
+    tracker:consumed(POTION, 1)
+
+    -- 2 of the 5 used were bought; 3 count at 200 copper.
+    assert.are.equal(600, tracker:frameFigures().consumedValue)
+  end)
+
+  it("are still listed among the consumables used, with how many were bought", function()
+    local tracker = newTracker()
+    tracker:start()
+    tracker:bought(ARROW, 150)
+    tracker:consumed(ARROW, 200)
+
+    local arrow = tracker:stop().consumed[1]
+
+    assert.are.same({
+      link = ARROW, quantity = 200, itemValue = 1, value = 50, pricing = "vendor", fromPurchase = 150,
+    }, arrow)
+  end)
+
+  it("are kept per item ID, so a purchase of one item never covers another", function()
+    local tracker = newTracker()
+    tracker:start()
+    tracker:bought(ARROW, 100)
+    tracker:consumed(POTION, 1)
+
+    assert.are.equal(200, tracker:frameFigures().consumedValue)
+  end)
+
+  it("are ignored with no session or a paused one, like spending", function()
+    local tracker = newTracker()
+    tracker:bought(POTION, 5)
+    tracker:start()
+    tracker:pause()
+    tracker:bought(POTION, 5)
+    tracker:resume()
+    tracker:consumed(POTION, 1)
+
+    assert.are.equal(200, tracker:frameFigures().consumedValue)
+  end)
+
+  it("ignore a quantity that isn't a positive whole number, or a link with no item ID", function()
+    local tracker = newTracker()
+    tracker:start()
+    for _, quantity in ipairs({ 0, -3, 1.5, "3" }) do
+      tracker:bought(POTION, quantity)
+    end
+    tracker:bought("not a link", 3)
+    tracker:consumed(POTION, 1)
+
+    assert.are.equal(200, tracker:frameFigures().consumedValue)
+  end)
+
+  it("last through a reload, kept with the session in saved state", function()
+    local savedState = {}
+    local tracker = newTracker({ savedState = savedState })
+    tracker:start()
+    tracker:bought(POTION, 1)
+
+    local later = newTracker({ savedState = savedState })
+    later:consumed(POTION, 2)
+
+    assert.are.equal(200, later:frameFigures().consumedValue)
+  end)
+
+  it("are frozen at stop with the consumables used", function()
+    local savedState = {}
+    local tracker = newTracker({ savedState = savedState })
+    tracker:start()
+    tracker:bought(POTION, 1)
+    tracker:consumed(POTION, 3)
+    tracker:stop()
+
+    local stored = savedState.history[1]
+    assert.are.equal(1, stored.consumed[POTION].fromPurchase)
+    assert.are.equal(400, stored.consumedValue)
+    local detail = tracker:sessionDetail(tracker:history()[1].key)
+    assert.are.equal(400, detail.consumed[1].value)
+    assert.are.equal(1, detail.consumed[1].fromPurchase)
+  end)
+end)
+
 -- Net gold and net GPH (spec #37).
 describe("net gold", function()
   it("is the total less spending and consumables used, and net GPH is it per hour", function()

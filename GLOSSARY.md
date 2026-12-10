@@ -62,10 +62,10 @@ The sum over a session's drops of quantity times item value.
 (Raw gold + looted item value) divided by the session's active time in hours. Gross: repairs, reagents and other spending are not subtracted; net GPH subtracts them.
 
 **consumables used**:
-Consumables and ammunition (items of the Consumable or Projectile class) used up from the bags while a session runs, such as potions drunk or arrows shot. Valued at their item value, item rules included, kept per item like the session's drops, and frozen at stop. Items sold, mailed, traded, posted, banked, handed in, opened or deleted are not used.
+Consumables and ammunition (items of the Consumable or Projectile class) used up from the bags while a session runs, such as potions drunk or arrows shot. Valued at their item value, item rules included, kept per item like the session's drops, and frozen at stop. Units bought from a merchant during the session are used first and valued at 0, since their cost is already the session's spending; they are still listed, with how many were bought. Items sold, mailed, traded, posted, banked, handed in, opened or deleted are not used.
 
 **net gold**:
-A session's raw gold and looted item value, less its spending and the value of its consumables used. Can be below zero.
+A session's raw gold and looted item value, less its spending and the value of its consumables used. A consumable bought and used in the same session counts once, as spending. Can be below zero.
 _Avoid_: profit
 
 **net GPH**:

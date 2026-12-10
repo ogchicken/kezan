@@ -8,7 +8,9 @@
 --   the bags, by item ID, and the consumption watch
 --   (Core/Consumption.lua) reports each fall in a count as used, unless a
 --   window that moves items is open or the item was opened, disenchanted
---   or deleted.
+--   or deleted. A rise in a count while a merchant window is open is a
+--   purchase: the tracker keeps it (tracker:bought), so that those units
+--   are not valued again when used, their cost being spending already.
 --
 -- Consumables are the items of the Consumable class (potions, food,
 -- elixirs, scrolls, bandages) and of the Projectile class (arrows and
@@ -138,8 +140,11 @@ local function bagsUpdated()
   if not counts then
     return
   end
-  local used = watch:bagsCounted(counts)
+  local used, bought = watch:bagsCounted(counts)
   if ns.tracker then
+    for _, purchase in ipairs(bought) do
+      ns.tracker:bought(purchase.link, purchase.quantity)
+    end
     for _, use in ipairs(used) do
       ns.tracker:consumed(use.link, use.quantity)
     end

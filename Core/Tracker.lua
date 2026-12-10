@@ -433,7 +433,9 @@ end
 -- topDropValue and gphWithoutTop; `items`, every item as { link,
 -- quantity, itemValue, value, pricing, source, ageDays, rule }, most
 -- valuable first, equal values ordered by link; `consumed`, the
--- consumables used, listed the same way; and `spending`, { category,
+-- consumables used, listed the same way, each with `fromPurchase`: the
+-- units bought during the session, valued at 0 (nil when none); and
+-- `spending`, { category,
 -- copper } per category spent in, most first (see
 -- Core/StoredSession.lua). Nil and a reason when no session has that key.
 function Tracker:sessionDetail(key)
@@ -563,17 +565,50 @@ function Tracker:spent(category, copper)
   session.spending[category] = (session.spending[category] or 0) + copper
 end
 
+local function isCount(quantity)
+  return type(quantity) == "number" and quantity > 0 and quantity == math.floor(quantity)
+end
+
+-- Consumables bought: `quantity` units of the item with this link bought
+-- from a merchant while the session runs. Their cost is already in the
+-- session's merchant spending, so the session keeps how many it bought,
+-- by item ID (session.bought), and values none of them when they are used
+-- (see Tracker:consumed). With no session running they are ignored.
+function Tracker:bought(link, quantity)
+  local session = self:runningSession()
+  local itemID = ns.ItemLinks.itemID(link)
+  if not session or not itemID or not isCount(quantity) then
+    return
+  end
+  session.bought = session.bought or {}
+  session.bought[itemID] = (session.bought[itemID] or 0) + quantity
+end
+
+-- Takes up to `quantity` units of the item with this item ID from those
+-- the session bought, and returns how many it took.
+local function takeBought(session, itemID, quantity)
+  local held = session.bought and itemID and session.bought[itemID] or 0
+  local taken = math.min(held, quantity)
+  if taken > 0 then
+    session.bought[itemID] = held > taken and held - taken or nil
+  end
+  return taken
+end
+
 -- Consumables used: `quantity` units of the item with this link were used
 -- up while the session runs, such as potions drunk or arrows shot. They
 -- are kept per item and valued like loot, item rules included; with no
--- session running they are ignored.
+-- session running they are ignored. Units bought during the session are
+-- used first: they are listed with the rest but valued at 0, as their
+-- cost is already spending (see Core/Items.lua, fromPurchase).
 function Tracker:consumed(link, quantity)
   local session = self:runningSession()
   if not session then
     return
   end
+  local fromPurchase = takeBought(session, ns.ItemLinks.itemID(link), quantity)
   session.consumed = session.consumed or {}
-  ns.Items.add(session.consumed, link, quantity, self:valuationContext())
+  ns.Items.add(session.consumed, link, quantity, self:valuationContext(), fromPurchase)
 end
 
 -- A notice that a loot or coin line arrived secret, so its text could not

@@ -15,6 +15,11 @@
 --   with `leaving`, and a fall of that item is ignored for a moment.
 -- Other windows, such as a flight master or a loot window, move no items
 -- out of the bags, so falls while they are open still count.
+--
+-- A rise in a count while a merchant window is open, or closed a moment
+-- ago, is a purchase: the watch reports it as bought, so that the tracker
+-- does not value those units again when they are used (their cost is
+-- already spending). Every other rise, such as loot, is ignored.
 
 local _, ns = ...
 
@@ -69,11 +74,16 @@ function Consumption:leaving(itemID)
   self.leavingAt[itemID] = self.clock.now()
 end
 
+-- Whether this window is open, or closed a moment ago.
+function Consumption:isOpen(window)
+  local state = self.windows[window]
+  return state == true or (state ~= nil and self.clock.now() - state <= GRACE)
+end
+
 -- Whether a window that moves items is open, or closed a moment ago.
 function Consumption:itemsMoving()
-  local now = self.clock.now()
-  for _, state in pairs(self.windows) do
-    if state == true or now - state <= GRACE then
+  for window in pairs(self.windows) do
+    if self:isOpen(window) then
       return true
     end
   end
@@ -85,18 +95,37 @@ function Consumption:isLeaving(itemID)
   return at ~= nil and self.clock.now() - at <= GRACE
 end
 
+-- The rises in each count since `last` while a merchant window is open:
+-- purchases, as a list of { link, quantity }.
+local function purchases(last, counts)
+  local bought = {}
+  for itemID, now in pairs(counts) do
+    local before = last[itemID] and last[itemID].count or 0
+    if now.count > before then
+      table.insert(bought, { link = now.link, quantity = now.count - before })
+    end
+  end
+  return bought
+end
+
 -- Takes a new count of the consumables in the bags, { [itemID] = { count,
 -- link } }: every consumable there, by item ID, with how many units the
 -- bags hold and the link of one of them. Returns the consumables used
--- since the last count, as a list of { link, quantity }; the first count
--- only sets the base. An item gone from the bags keeps the link it was
--- last counted with.
+-- since the last count, then those bought, each a list of { link,
+-- quantity }; the first count only sets the base. An item gone from the
+-- bags keeps the link it was last counted with.
 function Consumption:bagsCounted(counts)
   local last = self.last
   self.last = counts
-  local used = {}
-  if not last or self:itemsMoving() then
-    return used
+  local used, bought = {}, {}
+  if not last then
+    return used, bought
+  end
+  if self:isOpen("merchant") then
+    bought = purchases(last, counts)
+  end
+  if self:itemsMoving() then
+    return used, bought
   end
   for itemID, before in pairs(last) do
     local now = counts[itemID] and counts[itemID].count or 0
@@ -104,7 +133,7 @@ function Consumption:bagsCounted(counts)
       table.insert(used, { link = before.link, quantity = before.count - now })
     end
   end
-  return used
+  return used, bought
 end
 
 ns.Consumption = Consumption

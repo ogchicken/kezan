@@ -19,7 +19,15 @@
 --   source = <id or nil>,    -- the price source an AH value came from
 --   ageDays = <n or nil>,    -- that AH value's age, nil when unknown
 --   rule = <kind or nil>,    -- the item rule applied, if any
+--   fromPurchase = <n or nil>, -- consumables used only: see below
 -- }
+--
+-- A consumable used that was bought from a merchant during the session
+-- has its cost in the session's spending already. Those units stay in
+-- the entry's quantity, so the detail lists every unit used, and are
+-- also counted in `fromPurchase`; they are worth 0 here, so that the
+-- session does not pay for them twice. Only the rest are valued. Nil
+-- when none were bought, and for looted items.
 
 local _, ns = ...
 
@@ -48,8 +56,9 @@ local function heldLink(entries, link)
 end
 
 -- Adds `quantity` units of the item to `entries`, and values the item in
--- `context`.
-function Items.add(entries, link, quantity, context)
+-- `context`. fromPurchase: how many of those units were bought during the
+-- session, for consumables used; 0 when nil.
+function Items.add(entries, link, quantity, context, fromPurchase)
   link = heldLink(entries, link) or link
   local entry = entries[link]
   if not entry then
@@ -57,7 +66,16 @@ function Items.add(entries, link, quantity, context)
     entries[link] = entry
   end
   entry.quantity = entry.quantity + quantity
+  if fromPurchase and fromPurchase > 0 then
+    entry.fromPurchase = (entry.fromPurchase or 0) + fromPurchase
+  end
   value(entry, link, context)
+end
+
+-- The units of an entry that count at its item value: all of them, less
+-- any bought during the session.
+function Items.valuedQuantity(entry)
+  return entry.quantity - (entry.fromPurchase or 0)
 end
 
 -- Takes one unit of the item with this item ID out of `entries`, for an
@@ -97,11 +115,12 @@ function Items.refresh(entries, context)
 end
 
 -- The sum over `entries` of quantity times item value: a session's looted
--- item value, or the value of its consumables used. 0 for nil.
+-- item value, or the value of its consumables used, those bought during
+-- the session left out. 0 for nil.
 function Items.value(entries)
   local total = 0
   for _, entry in pairs(entries or {}) do
-    total = total + entry.quantity * entry.itemValue
+    total = total + Items.valuedQuantity(entry) * entry.itemValue
   end
   return total
 end
