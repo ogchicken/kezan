@@ -1,12 +1,14 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
--- AddOns). It chooses the price source and shows or hides the frame and
--- the minimap button. All are proxy settings: the tracker, Frame.lua and
+-- AddOns). It chooses the price source and TradeSkillMaster's price
+-- string, and shows or hides the frame and the minimap button. All are
+-- proxy settings: the tracker, TsmPrices.lua, Frame.lua and
 -- MinimapButton.lua keep the values, so the panel never holds a copy that
--- could disagree with /kz show and hide.
+-- could disagree with /kz tsm, show and hide.
 
 local addonName, ns = ...
 
 local PRICE_SOURCE_VARIABLE = "KEZAN_PRICE_SOURCE"
+local TSM_PRICE_STRING_VARIABLE = "KEZAN_TSM_PRICE_STRING"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
@@ -14,7 +16,7 @@ local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 -- the labels they registered with (Kezan.lua, ns.registerPriceSource).
 -- With none loaded, the one option is None, labelled with the tracker's
 -- reason, which the tooltip repeats. A source whose terms ask for credit
--- shows it in the tooltip.
+-- shows it in the tooltip. Returns the dropdown's initializer.
 local function addPriceSource(category)
   local function getValue()
     return (ns.tracker:priceSource())
@@ -52,14 +54,52 @@ local function addPriceSource(category)
     if reason then
       text = text .. "\n\n" .. reason
     end
-    local source = ns.priceSources[current]
-    if source and source.credit then
-      text = text .. "\n\n" .. source.credit
+    local credit = ns.priceSourceCredit(current)
+    if credit then
+      text = text .. "\n\n" .. credit
     end
     return text
   end
 
-  Settings.CreateDropdown(category, setting, options, tooltip)
+  return Settings.CreateDropdown(category, setting, options, tooltip)
+end
+
+-- TradeSkillMaster's price string, under the price source and greyed out
+-- while another source is chosen; offered only while TSM is loaded, by
+-- its API or its folder name, should TSM make its API after Kezan loads.
+-- Its options are the presets and, when /kz tsm set another string, that
+-- one. /kz tsm goes through ns.setTsmPriceString; the hook tells the
+-- dropdown.
+local function addTsmPriceString(category, priceSourceInitializer)
+  if not ns.tsmPrices.isLoaded() and not C_AddOns.IsAddOnLoaded("TradeSkillMaster") then
+    return
+  end
+  local setting = Settings.RegisterProxySetting(category, TSM_PRICE_STRING_VARIABLE,
+    Settings.VarType.String, "TSM price string", ns.tsmPriceStringPresets[1],
+    ns.tsmPriceString, ns.setTsmPriceString)
+
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    local current = ns.tsmPriceString()
+    local isPreset = false
+    for _, priceString in ipairs(ns.tsmPriceStringPresets) do
+      container:Add(priceString, priceString)
+      isPreset = isPreset or priceString == current
+    end
+    if not isPreset then
+      container:Add(current, current)
+    end
+    return container:GetData()
+  end
+
+  local initializer = Settings.CreateDropdown(category, setting, options,
+    "The TradeSkillMaster price string items are valued by. /kz tsm sets any other.")
+  initializer:SetParentInitializer(priceSourceInitializer, function()
+    return (ns.tracker:priceSource()) == "tsm"
+  end)
+  hooksecurefunc(ns, "setTsmPriceString", function()
+    setting:NotifyUpdate()
+  end)
 end
 
 -- The frame checkbox. /kz show and /kz hide also go through
@@ -101,7 +141,8 @@ ns.on("ADDON_LOADED", function(loadedName)
     return
   end
   category = Settings.RegisterVerticalLayoutCategory("Kezan")
-  addPriceSource(category)
+  local priceSourceInitializer = addPriceSource(category)
+  addTsmPriceString(category, priceSourceInitializer)
   addFrameShown(category)
   addMinimapButtonShown(category)
   Settings.RegisterAddOnCategory(category)

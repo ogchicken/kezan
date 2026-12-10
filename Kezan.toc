@@ -4,7 +4,7 @@
 ## Author: ogchicken
 ## Version: 0.0.1
 ## SavedVariables: KezanDB
-## OptionalDeps: Auctionator, TradeSkillMaster
+## OptionalDeps: Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever
 ## X-License: MIT
 ## X-Website: https://github.com/ogchicken/kezan
 
@@ -21,6 +21,10 @@ Lifecycle.lua
 Chat.lua
 ItemFacts.lua
 AuctionatorPrices.lua
+TsmPrices.lua
+GoldwrightPrices.lua
+AhledgerPrices.lua
+AuxForeverPrices.lua
 OpenedItems.lua
 Commands.lua
 Frame.lua
