@@ -61,7 +61,8 @@ end
 
 -- Adds `quantity` units of the item to `entries`, and values the item in
 -- `context`. fromPurchase: how many of those units were bought during the
--- session, for consumables used; 0 when nil.
+-- session, for consumables used; 0 when nil. Returns the link `entries`
+-- hold the item under.
 function Items.add(entries, link, quantity, context, fromPurchase)
   link = heldLink(entries, link) or link
   local entry = entries[link]
@@ -74,6 +75,7 @@ function Items.add(entries, link, quantity, context, fromPurchase)
     entry.fromPurchase = (entry.fromPurchase or 0) + fromPurchase
   end
   value(entry, link, context)
+  return link
 end
 
 -- The units of an entry that count at its item value: all of them, less

@@ -225,6 +225,28 @@ describe("a session as text", function()
     assert.are.equal("Price settings now: no price source · no AH cut · stale prices give way to the vendor value",
       vendor[#vendor])
   end)
+
+  it("gives the session's note under its place, and when it was re-priced under its start", function()
+    local text = lines(SessionText.of(detail({ note = "Golems and cloth", repricedAt = 9000 }), settings()))
+
+    assert.are.same({
+      "Kezan session: Elwynn Forest, Farmer-Realm",
+      "Note: Golems and cloth",
+      "Started at 100, active time 1:02:03",
+      "Re-priced at 9000",
+      "Raw gold: 1g 23s 45c",
+    }, { unpack(text, 1, 5) })
+  end)
+
+  it("says when the session is still in progress", function()
+    local current = detail({ current = true, state = "running" })
+    current.key, current.stoppedAt = nil, nil
+
+    local text = lines(SessionText.of(current, settings()))
+
+    assert.are.equal("Kezan session (in progress): Elwynn Forest, Farmer-Realm", text[1])
+    assert.are.equal("Raw gold: 1g 23s 45c", text[3])
+  end)
 end)
 
 -- tracker:pricingCounts(), how many of the current session's looted items

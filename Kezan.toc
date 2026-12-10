@@ -17,6 +17,8 @@ Core\SaleRate.lua
 Core\Valuation.lua
 Core\Items.lua
 Core\StoredSession.lua
+Core\SessionNote.lua
+Core\Repricing.lua
 Core\ZoneStats.lua
 Core\SessionText.lua
 Core\Tracker.lua
@@ -51,6 +53,8 @@ MinimapButton.lua
 Settings.lua
 MainWindow.lua
 ListView.lua
+SessionDetail.lua
+Session.lua
 History.lua
 Values.lua
 Zones.lua

@@ -22,7 +22,8 @@
 --     nil when no posting is tied to the session) and, on each item that
 --     sold, item.sold.
 --   ns.soldLineText(detail) is the detail's "Sold 34 of 120 for 412g
---     (estimated 450g, -8%)" line, or nil when nothing was posted.
+--     (estimated 450g, -8%)" line, or nil when nothing was posted; this
+--     file adds it to the session detail as a block (SessionDetail.lua).
 
 local _, ns = ...
 
@@ -99,6 +100,27 @@ function ns.soldLineText(detail)
   end
   return text
 end
+
+-- The sold line, a session detail block (SessionDetail.lua) under the
+-- figures, shown when any of the session's loot was posted. The History
+-- section adds the sales to a detail before showing it.
+ns.addSessionDetailBlock({
+  build = function(frame)
+    frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    frame.text:SetPoint("LEFT")
+    frame.text:SetPoint("RIGHT")
+    frame.text:SetJustifyH("LEFT")
+    frame.text:SetWordWrap(false)
+  end,
+  fill = function(frame, detail)
+    local text = ns.soldLineText(detail)
+    if not text then
+      return 0
+    end
+    frame.text:SetText(text)
+    return 16
+  end,
+})
 
 -- The section.
 
