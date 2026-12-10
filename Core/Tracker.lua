@@ -130,9 +130,13 @@ end
 -- One item's value as a session would give it now, whether or not a
 -- session is running: the item value in whole copper, how it was priced,
 -- and its detail, { source, ageDays, rule } (see Valuation.itemValue).
--- link: an item link.
-function Tracker:itemValue(link)
-  return ns.Valuation.itemValue(link, self:valuationContext())
+-- link: an item link. bound: true when this very item is bound to the
+-- player, as a bind-on-equip item in the bags once equipped: it can't be
+-- sold on the AH, so it is valued as soulbound.
+function Tracker:itemValue(link, bound)
+  local context = self:valuationContext()
+  context.bound = bound or nil
+  return ns.Valuation.itemValue(link, context)
 end
 
 -- The item rule of the item with this item ID, { kind, copper }, or nil

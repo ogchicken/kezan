@@ -287,6 +287,16 @@ describe("one item's value", function()
     assert.are.same({ 12000, "fixed", { rule = "fixed" } }, { tracker:itemValue(SILK) })
   end)
 
+  it("is the vendor value of a bound item, as an equipped bind-on-equip item, unless a rule says otherwise", function()
+    local tracker = silkTracker({ copper = 250, ageDays = 2 })
+
+    assert.are.same({ 37, "vendor", {} }, { tracker:itemValue(SILK, true) })
+    assert.are.same({ 250, "ah", { source = "auctionator", ageDays = 2 } }, { tracker:itemValue(SILK, false) })
+
+    tracker:setItemRule(4306, { kind = "fixed", copper = 12000 })
+    assert.are.same({ 12000, "fixed", { rule = "fixed" } }, { tracker:itemValue(SILK, true) })
+  end)
+
   it("is unpriced while the item's facts have not loaded", function()
     local tracker = support.newTracker()
 
