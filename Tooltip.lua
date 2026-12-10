@@ -138,9 +138,9 @@ local function itemValue(link, bound)
   return cached.copper, cached.pricing, cached.detail
 end
 
--- The value line: "Kezan: 1g 20s each (Auctionator, 2 d)", with the
+-- The value line: "Kezan: 1g 20s each (Auctionator, 2d)", with the
 -- stack's value when it holds more than one ("Kezan: 1g 20s each, 24g for
--- 20 (Auctionator, 2 d)"); "Kezan: 5g fixed" or "Kezan: ignored" when an
+-- 20 (Auctionator, 2d)"); "Kezan: 5g fixed" or "Kezan: ignored" when an
 -- item rule applies; "Kezan: unpriced" when the item has no value.
 local function valueLine(link, count, bound)
   local copper, pricing, detail = itemValue(link, bound)

@@ -346,3 +346,18 @@ describe("what a price addon answers", function()
     end)
   end
 end)
+
+describe("clearing the price source choice", function()
+  it("goes back to the first loaded source in order of preference", function()
+    local tracker = support.newTracker({
+      priceSources = { auctionator = support.fakePriceSource(), tsm = support.fakePriceSource() },
+      priceSourceOrder = { "auctionator", "tsm" },
+    })
+    tracker:setPriceSource("tsm")
+    assert.are.same({ "tsm" }, { tracker:priceSource() })
+
+    tracker:setPriceSource(nil)
+
+    assert.are.same({ "auctionator" }, { tracker:priceSource() })
+  end)
+end)

@@ -104,7 +104,9 @@ function Tracker:priceSource()
 end
 
 -- Keeps the price source choice, a source's id or "none", in saved state,
--- and re-values the current session's items from it at once.
+-- and re-values the current session's items from it at once. nil clears
+-- the choice, so that the first loaded source in order of preference is
+-- used, as when no choice was ever made.
 function Tracker:setPriceSource(name)
   self.saved.priceSource = name
   self:refresh()
