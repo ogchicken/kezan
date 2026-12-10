@@ -1,0 +1,430 @@
+local support = require("spec.support.tracker")
+
+local MAIN = "Grimble-"
+local ALT = "Fizzle-"
+local TODAY = "2026-12-10"
+local NOW = 1765400000
+
+local PEACEBLOOM, SILK, DAGGER, HEARTHSTONE, GREY_FANG, BLADE = 2447, 4306, 2632, 6948, 3300, 15211
+
+-- What the fake client knows of each item, by the item string the core
+-- falls back on when it has no link.
+local function facts()
+  return support.fakeItemFacts({
+    ["item:" .. PEACEBLOOM] = { itemID = PEACEBLOOM, quality = 1, vendorValue = 5 },
+    ["item:" .. SILK] = { itemID = SILK, quality = 1, vendorValue = 150 },
+    ["item:" .. DAGGER] = { itemID = DAGGER, quality = 2, vendorValue = 400, classID = 2 },
+    ["item:" .. HEARTHSTONE] = { itemID = HEARTHSTONE, quality = 1, soulbound = true, vendorValue = 0 },
+    ["item:" .. GREY_FANG] = { itemID = GREY_FANG, quality = 0, vendorValue = 30 },
+    ["item:" .. BLADE] = { itemID = BLADE, quality = 2, vendorValue = 900, classID = 2 },
+  })
+end
+
+local function prices()
+  return support.fakePriceSource({
+    ["item:" .. PEACEBLOOM] = { copper = 100, ageDays = 0 },
+    ["item:" .. SILK] = { copper = 2000, ageDays = 0 },
+    ["item:" .. DAGGER] = { copper = 50000, ageDays = 0 },
+    ["item:" .. GREY_FANG] = { copper = 9999, ageDays = 0 },
+    ["item:" .. BLADE] = { copper = 30000, ageDays = 0 },
+  })
+end
+
+-- A net worth on `savedState`, with the value port the in-game layer
+-- gives it: the tracker's item value, by the item's link or its item
+-- string. Returns the net worth, its value port and the tracker.
+local function newNetWorth(savedState)
+  savedState = savedState or {}
+  local tracker = support.newTracker({ itemFacts = facts(), priceSource = prices(), savedState = savedState })
+  local ns = support.loadCore()
+  local netWorth = ns.NetWorth.new({ savedState = savedState })
+  local function itemValue(itemID, link, bound)
+    link = link or ("item:" .. itemID)
+    if not tracker.ports.itemFacts.lookup(link) then
+      return nil
+    end
+    return (tracker:itemValue(link, bound))
+  end
+  return netWorth, itemValue, tracker, ns.NetWorth
+end
+
+-- A holding from { { itemID, count, bound, link } ... }.
+local function holding(NetWorth, stacks)
+  local built = NetWorth.newHolding()
+  for _, stack in ipairs(stacks) do
+    NetWorth.addStack(built, stack[1], stack[2], stack[3], stack[4])
+  end
+  return built
+end
+
+local function byCharacter(report)
+  local rows = {}
+  for _, row in ipairs(report.characters) do
+    rows[row.character] = row
+  end
+  return rows
+end
+
+describe("net worth", function()
+  describe("valuing an inventory", function()
+    it("values each item at its item value, rules and the AH cut included", function()
+      local netWorth, itemValue, tracker, NetWorth = newNetWorth()
+      tracker:setAhCut(5)
+      tracker:setItemRule(SILK, { kind = "fixed", copper = 1234 })
+
+      local valued = NetWorth.valueHolding(holding(NetWorth, {
+        { PEACEBLOOM, 20 }, { SILK, 3 }, { GREY_FANG, 2 },
+      }), itemValue)
+
+      -- Peacebloom at its AH value less 5%, silk at its fixed price, the
+      -- grey at its vendor value.
+      assert.are.equal(20 * 95 + 3 * 1234 + 2 * 30, valued.value)
+      assert.are.equal(0, valued.pending)
+      assert.is_not_nil(netWorth)
+    end)
+
+    it("values soulbound items, and the units bound to the character, at their vendor value", function()
+      local _, itemValue, _, NetWorth = newNetWorth()
+
+      local valued = NetWorth.valueHolding(holding(NetWorth, {
+        { HEARTHSTONE, 1, true },
+        { DAGGER, 1, false }, { DAGGER, 1, true },
+      }), itemValue)
+
+      -- The hearthstone sells for nothing; of the two daggers, the one
+      -- bound by equipping it takes its vendor value, the other its AH value.
+      assert.are.equal(0 + 50000 + 400, valued.value)
+    end)
+
+    it("counts an item whose info has not arrived as pending, at 0", function()
+      local _, itemValue, _, NetWorth = newNetWorth()
+
+      local valued = NetWorth.valueHolding(holding(NetWorth, { { PEACEBLOOM, 2 }, { 99999, 5 } }), itemValue)
+
+      assert.are.equal(200, valued.value)
+      assert.are.equal(1, valued.pending)
+    end)
+
+    it("ignores a stack with no item ID or no count", function()
+      local _, _, _, NetWorth = newNetWorth()
+
+      local built = holding(NetWorth, { { nil, 3 }, { PEACEBLOOM, 0 }, { SILK, 2 } })
+
+      assert.are.same({ [SILK] = 2 }, built.items)
+    end)
+  end)
+
+  describe("what Kezan sees itself", function()
+    it("keeps nothing in KezanDB until it sees something", function()
+      local savedState = {}
+      local netWorth, itemValue = newNetWorth(savedState)
+
+      netWorth:report({ known = {}, itemValue = itemValue })
+
+      assert.is_nil(savedState.inventory)
+      assert.is_nil(savedState.netWorth)
+    end)
+
+    it("keeps each group's item IDs and counts and when it was seen, replacing what it saw before", function()
+      local savedState = {}
+      local netWorth, _, _, NetWorth = newNetWorth(savedState)
+
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { PEACEBLOOM, 20, false, "|Hitem:2447|h" } }), NOW - 60)
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { SILK, 4 }, { DAGGER, 1, true } }), NOW)
+      netWorth:seen(MAIN, "mail", holding(NetWorth, { { SILK, 1 } }), NOW)
+
+      assert.are.same({
+        bags = { items = { [SILK] = 4, [DAGGER] = 1 }, bound = { [DAGGER] = 1 }, seenAt = NOW },
+      }, savedState.inventory.characters[MAIN])
+    end)
+
+    it("values the bags and the bank of a character with its gold, and says what it saw longest ago", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { PEACEBLOOM, 10 } }), NOW)
+      netWorth:seen(MAIN, "bank", holding(NetWorth, { { SILK, 2 } }), NOW - 3 * 86400)
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 50000, faction = "Horde", class = "MAGE", seenAt = NOW } },
+        itemValue = itemValue,
+      })
+
+      local main = report.characters[1]
+      assert.are.equal(1000, main.groups.bags.value)
+      assert.are.equal(4000, main.groups.bank.value)
+      assert.are.equal(50000 + 1000 + 4000, main.worth)
+      assert.are.same({ group = "bank", seenAt = NOW - 3 * 86400 }, main.oldest)
+      assert.is_nil(main.groups.mail)
+      assert.is_false(report.hasMail)
+    end)
+
+    it("lists a character's items, the most valuable first", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { PEACEBLOOM, 10 }, { DAGGER, 1 } }), NOW)
+      netWorth:seen(MAIN, "bank", holding(NetWorth, { { SILK, 2 } }), NOW)
+
+      local items = netWorth:report({ known = {}, itemValue = itemValue }).characters[1].items
+
+      assert.are.same({ DAGGER, SILK, PEACEBLOOM }, { items[1].itemID, items[2].itemID, items[3].itemID })
+      assert.are.same({ "bags", "bank", "bags" }, { items[1].group, items[2].group, items[3].group })
+      assert.are.equal(10, items[3].count)
+    end)
+
+    it("adds the account bank to the overall total, in no faction", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:seenAccountBank(holding(NetWorth, { { SILK, 1 } }), NOW)
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 100, faction = "Horde" } },
+        itemValue = itemValue,
+      })
+
+      assert.are.same({ value = 2000, seenAt = NOW }, report.accountBank)
+      assert.are.equal(2100, report.total.worth)
+      assert.are.equal(100, report.factions[1].worth)
+    end)
+  end)
+
+  describe("with Syndicator", function()
+    it("takes Syndicator's groups over Kezan's own for a character it knows, group by group", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:seen(ALT, "bags", holding(NetWorth, { { PEACEBLOOM, 99 } }), NOW - 86400)
+      netWorth:seen(ALT, "bank", holding(NetWorth, { { SILK, 1 } }), NOW - 5 * 86400)
+
+      local report = netWorth:report({
+        known = { { character = ALT, money = 700, faction = "Alliance", seenAt = NOW - 86400 } },
+        syndicator = { {
+          name = "Fizzle-PvP", money = 900, faction = "Alliance",
+          bags = holding(NetWorth, { { PEACEBLOOM, 3 } }),
+          mail = holding(NetWorth, { { DAGGER, 1 } }),
+        } },
+        itemValue = itemValue,
+      })
+
+      local alt = byCharacter(report)[ALT]
+      assert.are.equal(1, #report.characters)
+      -- Bags and mail from Syndicator; the bank Syndicator has not seen
+      -- stays Kezan's; the gold the ledger noted stands.
+      assert.are.same({ value = 300, fromSyndicator = true }, alt.groups.bags)
+      assert.are.same({ value = 2000, seenAt = NOW - 5 * 86400, fromSyndicator = false }, alt.groups.bank)
+      assert.are.equal(50000, alt.groups.mail.value)
+      assert.are.equal(700, alt.money)
+      assert.is_true(alt.fromSyndicator)
+      assert.is_true(report.hasMail)
+      assert.are.same({ group = "bank", seenAt = NOW - 5 * 86400 }, alt.oldest)
+    end)
+
+    it("covers the characters Kezan never saw with Syndicator's gold and faction", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 100, faction = "Horde", seenAt = NOW } },
+        syndicator = { {
+          name = "Banky-PvP", money = 5000, faction = "Horde", class = "WARRIOR",
+          bank = holding(NetWorth, { { SILK, 1 } }),
+        } },
+        itemValue = itemValue,
+      })
+
+      local banky = byCharacter(report)["Banky-PvP"]
+      assert.are.equal(5000, banky.money)
+      assert.are.equal("WARRIOR", banky.class)
+      assert.are.equal(7000, banky.worth)
+      assert.is_nil(banky.oldest)
+      assert.are.same({ { faction = "Horde", money = 5100, worth = 7100, characters = 2 } }, report.factions)
+    end)
+
+    it("covers the characters Syndicator doesn't know with what Kezan last saw", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { PEACEBLOOM, 1 } }), NOW)
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 0, seenAt = NOW } },
+        syndicator = { { name = "Other-PvP", money = 0 } },
+        itemValue = itemValue,
+      })
+
+      assert.are.same({ value = 100, seenAt = NOW, fromSyndicator = false }, byCharacter(report)[MAIN].groups.bags)
+    end)
+
+    it("matches a character by its full key, else by a name only one of Kezan's characters has", function()
+      local _, _, _, NetWorth = newNetWorth()
+      local keys = { "Fizzle-", "Grimble-Old", "Grimble-New", "Zap-PvP" }
+
+      assert.are.equal("Zap-PvP", NetWorth.matchCharacter(keys, "Zap-PvP"))
+      assert.are.equal("Fizzle-", NetWorth.matchCharacter(keys, "Fizzle-PvP"))
+      assert.is_nil(NetWorth.matchCharacter(keys, "Grimble-PvP"))
+      assert.is_nil(NetWorth.matchCharacter(keys, "Nobody-PvP"))
+    end)
+
+    it("keeps a second Syndicator character matched to the same one apart", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+
+      local report = netWorth:report({
+        known = { { character = ALT, money = 1 } },
+        syndicator = {
+          { name = "Fizzle-PvP", money = 2, bags = holding(NetWorth, { { PEACEBLOOM, 1 } }) },
+          { name = "Fizzle-PvE", money = 3 },
+        },
+        itemValue = itemValue,
+      })
+
+      local rows = byCharacter(report)
+      assert.are.equal(2, #report.characters)
+      assert.are.equal(100, rows[ALT].groups.bags.value)
+      assert.are.equal(3, rows["Fizzle-PvE"].money)
+    end)
+  end)
+
+  describe("listings", function()
+    it("has no listings without the sales store", function()
+      local netWorth, itemValue = newNetWorth()
+
+      local report = netWorth:report({ known = { { character = MAIN, money = 0 } }, itemValue = itemValue })
+
+      assert.is_false(report.hasListings)
+      assert.is_nil(report.characters[1].groups.listings)
+    end)
+
+    it("adds each character's open listings from the sales store", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 0 }, { character = ALT, money = 0 } },
+        listings = function(character)
+          if character == MAIN then
+            return holding(NetWorth, { { SILK, 5 } })
+          end
+          return nil
+        end,
+        itemValue = itemValue,
+      })
+
+      local rows = byCharacter(report)
+      assert.is_true(report.hasListings)
+      assert.are.equal(10000, rows[MAIN].groups.listings.value)
+      assert.are.equal(10000, rows[MAIN].worth)
+      assert.is_nil(rows[ALT].groups.listings)
+    end)
+  end)
+
+  describe("totals", function()
+    it("totals gold and net worth per faction and overall, a character of unknown faction in none", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { SILK, 1 } }), NOW)
+      netWorth:seen(ALT, "bags", holding(NetWorth, { { PEACEBLOOM, 10 } }), NOW)
+
+      local report = netWorth:report({
+        known = {
+          { character = MAIN, money = 100, faction = "Horde" },
+          { character = ALT, money = 200, faction = "Alliance" },
+          { character = "Mystery-", money = 300 },
+        },
+        itemValue = itemValue,
+      })
+
+      assert.are.same({
+        { faction = "Alliance", money = 200, worth = 1200, characters = 1 },
+        { faction = "Horde", money = 100, worth = 2100, characters = 1 },
+      }, report.factions)
+      assert.are.same({ money = 600, worth = 3600, characters = 3 }, report.total)
+      assert.are.same({ MAIN, ALT, "Mystery-" }, {
+        report.characters[1].character, report.characters[2].character, report.characters[3].character,
+      })
+    end)
+  end)
+
+  describe("snapshots", function()
+    it("counts days across months and leap years", function()
+      local _, _, _, NetWorth = newNetWorth()
+
+      assert.are.equal(0, NetWorth.dayNumber("1970-01-01"))
+      assert.are.equal(10, NetWorth.dayNumber("2026-12-10") - NetWorth.dayNumber("2026-11-30"))
+      assert.are.equal(2, NetWorth.dayNumber("2024-03-01") - NetWorth.dayNumber("2024-02-28"))
+      assert.are.equal(365, NetWorth.dayNumber("2027-01-01") - NetWorth.dayNumber("2026-01-01"))
+    end)
+
+    it("keeps one snapshot per character a day, the first of the day", function()
+      local savedState = {}
+      local netWorth = newNetWorth(savedState)
+
+      assert.is_true(netWorth:snapshot(MAIN, TODAY, 1000))
+      assert.is_false(netWorth:snapshot(MAIN, TODAY, 5000))
+      assert.is_true(netWorth:snapshot(ALT, TODAY, 70))
+
+      assert.are.same({ [MAIN] = { [TODAY] = 1000 }, [ALT] = { [TODAY] = 70 } }, savedState.netWorth)
+    end)
+
+    it("keeps a report's snapshots, leaving out a character whose items are still loading", function()
+      local savedState = {}
+      local netWorth, itemValue, _, NetWorth = newNetWorth(savedState)
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { SILK, 1 } }), NOW)
+      netWorth:seen(ALT, "bags", holding(NetWorth, { { 99999, 1 } }), NOW)
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 5 }, { character = ALT, money = 7 } },
+        itemValue = itemValue,
+      })
+
+      assert.are.equal(1, netWorth:keepSnapshots(report, TODAY))
+      assert.are.equal(0, netWorth:keepSnapshots(report, TODAY))
+
+      assert.are.same({ [MAIN] = { [TODAY] = 2005 } }, savedState.netWorth)
+    end)
+
+    it("gives the change over 7 and 30 days from the latest snapshot on or before each, over missing days", function()
+      local netWorth = newNetWorth()
+      netWorth:snapshot(MAIN, "2026-11-05", 1000) -- 35 days ago
+      netWorth:snapshot(MAIN, "2026-11-25", 4000) -- 15 days ago, too old for 7 days
+      netWorth:snapshot(MAIN, "2026-12-01", 6000) -- 9 days ago
+      netWorth:snapshot(MAIN, "2026-12-08", 9000) -- 2 days ago
+
+      assert.are.equal(10000 - 6000, netWorth:change(MAIN, TODAY, 10000, 7))
+      assert.are.equal(10000 - 1000, netWorth:change(MAIN, TODAY, 10000, 30))
+    end)
+
+    it("gives no change when no snapshot is old enough, or the only one is too old", function()
+      local netWorth = newNetWorth()
+      netWorth:snapshot(MAIN, "2026-12-08", 9000)
+      netWorth:snapshot(ALT, "2026-11-20", 9000) -- 20 days ago: more than twice 7
+
+      assert.is_nil(netWorth:change(MAIN, TODAY, 10000, 7))
+      assert.is_nil(netWorth:change(ALT, TODAY, 10000, 7))
+      assert.is_nil(netWorth:change(ALT, TODAY, 10000, 30))
+      assert.is_nil(netWorth:change("Nobody-", TODAY, 10000, 7))
+    end)
+
+    it("puts each character's change in the report", function()
+      local netWorth, itemValue = newNetWorth()
+      netWorth:snapshot(MAIN, "2026-12-03", 400)
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 1000 } }, itemValue = itemValue, today = TODAY,
+      })
+
+      assert.are.equal(600, report.characters[1].change[7])
+      assert.is_nil(report.characters[1].change[30])
+    end)
+
+    it("drops snapshots more than 90 days old", function()
+      local savedState = {}
+      local netWorth = newNetWorth(savedState)
+      netWorth:snapshot(MAIN, "2026-09-10", 1) -- 91 days before
+      netWorth:snapshot(MAIN, "2026-09-11", 2) -- 90 days before
+      netWorth:snapshot(ALT, "2026-01-01", 3)
+
+      netWorth:prune(TODAY)
+
+      assert.are.same({ [MAIN] = { ["2026-09-11"] = 2 } }, savedState.netWorth)
+    end)
+
+    it("prunes when it keeps a report's snapshots", function()
+      local savedState = {}
+      local netWorth, itemValue = newNetWorth(savedState)
+      netWorth:snapshot(ALT, "2026-01-01", 3)
+      local report = netWorth:report({ known = { { character = MAIN, money = 5 } }, itemValue = itemValue })
+
+      netWorth:keepSnapshots(report, TODAY)
+
+      assert.are.same({ [MAIN] = { [TODAY] = 5 } }, savedState.netWorth)
+    end)
+  end)
+end)

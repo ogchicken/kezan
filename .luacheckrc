@@ -23,6 +23,7 @@ stds.wow = {
     "AuxForeverAPI", -- auxForever's public API, not Blizzard's (ADR 0001)
     "BACKPACK_CONTAINER",
     "C_AddOns",
+    "C_Bank",
     "C_ClassColor",
     "C_Container",
     "C_Item",
@@ -74,6 +75,7 @@ stds.wow = {
     "ScrollUtil",
     "Settings",
     "SILVER_AMOUNT",
+    "Syndicator", -- Syndicator's public API, not Blizzard's (ADR 0001)
     "time",
     "TooltipDataProcessor",
     "TSM_API", -- TradeSkillMaster's public API, not Blizzard's (ADR 0001)
