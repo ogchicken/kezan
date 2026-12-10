@@ -3,14 +3,16 @@
 -- - Item values: the price source, TradeSkillMaster's price string, the
 --   AH cut, what stale prices do, how uncommon and rare gear is valued
 --   and whether slow sellers take their vendor value;
--- - GPH frame: whether the frame is shown, and under it its optional rows
---   and its lock, greyed while the frame is hidden; a button that resets
---   the frame's and the main window's positions; and AFK auto-pause;
+-- - GPH frame: whether the frame is shown, and under it its layout, its
+--   optional rows and its lock, greyed while the frame is hidden; a
+--   button that resets the frame's and the main window's positions; and
+--   AFK auto-pause;
+-- - Alerts: the valuable-drop alert and its threshold;
 -- - Display: values in item tooltips and the minimap button.
 -- All are proxy settings: the tracker, TsmPrices.lua, Tooltip.lua,
 -- Frame.lua, AfkPause.lua and MinimapButton.lua keep the values, so the
--- panel never holds a copy that could disagree with /kz tsm, show and
--- hide.
+-- panel never holds a copy that could disagree with /kz tsm, show, hide
+-- and alert.
 
 local addonName, ns = ...
 
@@ -26,6 +28,11 @@ local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
 local FRAME_SPENDING_VARIABLE = "KEZAN_FRAME_SPENDING"
 local FRAME_WITHOUT_TOP_VARIABLE = "KEZAN_FRAME_WITHOUT_TOP"
 local FRAME_LOCKED_VARIABLE = "KEZAN_FRAME_LOCKED"
+local FRAME_LAYOUT_VARIABLE = "KEZAN_FRAME_LAYOUT"
+local FRAME_RECENT_VARIABLE = "KEZAN_FRAME_RECENT"
+local FRAME_EXPERIENCE_VARIABLE = "KEZAN_FRAME_EXPERIENCE"
+local VALUABLE_DROPS_VARIABLE = "KEZAN_VALUABLE_DROPS"
+local VALUABLE_DROP_THRESHOLD_VARIABLE = "KEZAN_VALUABLE_DROP_THRESHOLD"
 local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
@@ -297,6 +304,23 @@ local function addFrameRows(category, frameShownInitializer, variable, group, na
   initializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
 end
 
+-- The frame layout dropdown, kept by Frame.lua (ns.setFrameLayout),
+-- under the frame checkbox and greyed while the frame is hidden.
+local function addFrameLayout(category, frameShownInitializer)
+  local setting = Settings.RegisterProxySetting(category, FRAME_LAYOUT_VARIABLE,
+    Settings.VarType.String, "Frame layout", "full", ns.frameLayoutChoice, ns.setFrameLayout)
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    container:Add("full", "Full")
+    container:Add("compact", "Compact")
+    return container:GetData()
+  end
+  local initializer = Settings.CreateDropdown(category, setting, options,
+    "Full shows every figure and the buttons. Compact shows two lines: the active time, the total and GPH"
+      .. " (net GPH while costs are shown), with small buttons. Hover the compact frame for every figure.")
+  initializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
+end
+
 -- The frame lock checkbox, kept by Frame.lua (ns.setFrameLocked), under
 -- the frame checkbox and greyed while the frame is hidden.
 local function addFrameLocked(category, frameShownInitializer)
@@ -337,6 +361,60 @@ local function addMinimapButtonShown(category)
     "The Kezan button on the minimap's edge. Kezan stays in the addon compartment either way.")
 end
 
+-- The thresholds the valuable-drop dropdown offers, in copper; the
+-- default is the session core's, 10 gold.
+local VALUABLE_DROP_THRESHOLDS = { 10000, 50000, 100000, 250000, 500000, 1000000 }
+
+-- The valuable-drop checkbox and, under it and greyed while it is off,
+-- its threshold, both kept by the tracker (Alerts.lua,
+-- ns.setValuableDrops). /kz alert also goes through ns.setValuableDrops;
+-- the hook tells both. The dropdown's options are the presets and, when
+-- /kz alert set another amount, that one.
+local function addValuableDrops(category)
+  local function isOn()
+    return (ns.valuableDrops())
+  end
+  local function threshold()
+    return select(2, ns.valuableDrops())
+  end
+
+  local onSetting = Settings.RegisterProxySetting(category, VALUABLE_DROPS_VARIABLE,
+    Settings.VarType.Boolean, "Alert on valuable drops", Settings.Default.True,
+    isOn, function(on)
+      ns.setValuableDrops(on)
+    end)
+  local onInitializer = Settings.CreateCheckbox(category, onSetting,
+    "While a session runs, a drop worth at least the amount below plays a sound and shows a message"
+      .. " with the item and its value.")
+
+  local thresholdSetting = Settings.RegisterProxySetting(category, VALUABLE_DROP_THRESHOLD_VARIABLE,
+    Settings.VarType.Number, "Alert for drops worth at least", ns.ValuableDrop.DEFAULT_THRESHOLD,
+    threshold, function(copper)
+      ns.setValuableDrops(isOn(), copper)
+    end)
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    local current = threshold()
+    local isPreset = false
+    for _, copper in ipairs(VALUABLE_DROP_THRESHOLDS) do
+      container:Add(copper, GetMoneyString(copper))
+      isPreset = isPreset or copper == current
+    end
+    if not isPreset then
+      container:Add(current, GetMoneyString(current))
+    end
+    return container:GetData()
+  end
+  local thresholdInitializer = Settings.CreateDropdown(category, thresholdSetting, options,
+    "A drop's value is its quantity times its item value. /kz alert sets any other amount, such as /kz alert 7g50s.")
+  thresholdInitializer:SetParentInitializer(onInitializer, isOn)
+
+  hooksecurefunc(ns, "setValuableDrops", function()
+    onSetting:NotifyUpdate()
+    thresholdSetting:NotifyUpdate()
+  end)
+end
+
 local category -- registered at ADDON_LOADED
 
 -- Opens Kezan's category in the game's Settings, for the main window's
@@ -371,15 +449,25 @@ ns.on("ADDON_LOADED", function(loadedName)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("GPH frame"))
   local frameShownInitializer = addFrameShown(category)
+  addFrameLayout(category, frameShownInitializer)
   addFrameRows(category, frameShownInitializer, FRAME_SPENDING_VARIABLE, "costs", "Show costs on the frame",
     "Costs: the session's spending (vendor purchases, repairs and flights) and the value of its"
       .. " consumables used, so that Total less Costs is its net gold. Net GPH: net gold per hour.")
   addFrameRows(category, frameShownInitializer, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH w/o top drop",
     "GPH w/o top drop: the session's GPH with its single most valuable item left out,"
       .. " so one lucky drop doesn't flatter it.")
+  addFrameRows(category, frameShownInitializer, FRAME_RECENT_VARIABLE, "recent", "Show the last 10 minutes' GPH",
+    "Last 10 min: GPH over the last 10 minutes of active time, so you see how the farm goes now."
+      .. " Paused time doesn't count.")
+  addFrameRows(category, frameShownInitializer, FRAME_EXPERIENCE_VARIABLE, "xp", "Show XP per hour",
+    "XP per hour: the experience gained while the session runs, per hour of active time, and the time"
+      .. " to your next level at that rate. Hidden at the level cap.")
   addFrameLocked(category, frameShownInitializer)
   addResetPositions(layout)
   addAfkPause(category)
+
+  layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Alerts"))
+  addValuableDrops(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Display"))
   addTooltipValuesShown(category)

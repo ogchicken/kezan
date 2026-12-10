@@ -43,6 +43,8 @@ OpenedItems.lua
 Spending.lua
 Commands.lua
 AfkPause.lua
+Experience.lua
+Alerts.lua
 Frame.lua
 MinimapButton.lua
 Settings.lua
