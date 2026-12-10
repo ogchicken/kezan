@@ -14,6 +14,8 @@ Core\Money.lua
 Core\ItemRules.lua
 Core\Disenchant.lua
 Core\SaleRate.lua
+Core\Timeline.lua
+Core\ValuableDrop.lua
 Core\Valuation.lua
 Core\Items.lua
 Core\Kills.lua
@@ -28,6 +30,7 @@ Core\Ledger.lua
 Core\Consumption.lua
 Core\NetWorth.lua
 Core\Sales.lua
+Core\Goals.lua
 Kezan.lua
 Text.lua
 Windows.lua
@@ -50,6 +53,8 @@ SyndicatorInventory.lua
 Sales.lua
 Commands.lua
 AfkPause.lua
+Experience.lua
+Alerts.lua
 Frame.lua
 MinimapButton.lua
 Settings.lua
@@ -62,6 +67,7 @@ Values.lua
 Zones.lua
 Mobs.lua
 Gold.lua
+Goals.lua
 Ledger.lua
 SalesSection.lua
 DataBroker.lua

@@ -22,6 +22,7 @@ describe("a tracker with no session", function()
       killsPerHour = 0,
       nodes = 0,
       hiddenLootWindows = 0,
+      recentGph = 0,
       commands = { "start" },
     }, tracker:frameFigures())
   end)
