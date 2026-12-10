@@ -259,6 +259,30 @@ function Tracker:lootedQuantity(itemID)
   return ns.Items.quantity(session.items, itemID)
 end
 
+-- Every session of `character` ("Name-Realm") that looted the item with
+-- this item ID, its stopped sessions and its current one, oldest first:
+-- { startedAt, quantity } each, quantity being how many it looted. For
+-- tying the character's AH postings to the sessions that looted them
+-- (Core/Sales.lua).
+function Tracker:sessionsThatLooted(character, itemID)
+  local list = {}
+  for _, stored in ipairs(self.saved.history) do
+    local quantity = stored.character == character and ns.Items.quantity(stored.items, itemID) or 0
+    if quantity > 0 then
+      table.insert(list, { startedAt = stored.startedAt, quantity = quantity })
+    end
+  end
+  local current = self.saved.currentSessions[character]
+  local quantity = current and ns.Items.quantity(current.items, itemID) or 0
+  if quantity > 0 then
+    table.insert(list, { startedAt = current.startedAt, quantity = quantity })
+  end
+  table.sort(list, function(a, b)
+    return a.startedAt < b.startedAt
+  end)
+  return list
+end
+
 -- The current session if it is counting loot, else nil.
 function Tracker:runningSession()
   local session = self:currentSession()
