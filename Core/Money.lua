@@ -37,13 +37,19 @@ function Money.parse(text)
 end
 
 -- `copper` over `seconds` of active time, as whole copper per hour,
--- rounded down; 0 with no active time. Used for GPH, net GPH and GPH
--- without the top drop.
+-- rounded toward zero, so that a loss is never shown bigger than it is;
+-- 0 with no active time. Used for GPH, net GPH and GPH without the top
+-- drop.
 function Money.perHour(copper, seconds)
-  if seconds > 0 then
-    return math.floor(copper * SECONDS_PER_HOUR / seconds)
+  if seconds <= 0 then
+    return 0
   end
-  return 0
+  local exact = copper * SECONDS_PER_HOUR / seconds
+  local whole = math.floor(math.abs(exact))
+  if exact < 0 and whole > 0 then
+    return -whole
+  end
+  return whole
 end
 
 ns.Money = Money

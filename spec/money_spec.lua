@@ -33,3 +33,31 @@ describe("a typed price", function()
     end
   end)
 end)
+
+-- Money.perHour: whole copper per hour of active time.
+describe("money per hour", function()
+  local Money = support.loadCore().Money
+
+  it("rounds a gain down", function()
+    assert.are.equal(1, Money.perHour(1, 3599))
+    assert.are.equal(49, Money.perHour(99, 7200))
+    assert.are.equal(0, Money.perHour(1, 7200))
+  end)
+
+  it("rounds a loss toward zero, so it is never shown bigger than it is", function()
+    assert.are.equal(-49, Money.perHour(-99, 7200))
+    assert.are.equal(-1, Money.perHour(-1, 3599))
+    assert.are.equal(-7200, Money.perHour(-7200, 3600))
+  end)
+
+  it("gives 0, never -0, for a loss below a copper an hour", function()
+    local copper = Money.perHour(-1, 7200)
+    assert.are.equal(0, copper)
+    assert.are.equal("0", tostring(copper))
+  end)
+
+  it("is 0 with no active time", function()
+    assert.are.equal(0, Money.perHour(500, 0))
+    assert.are.equal(0, Money.perHour(-500, 0))
+  end)
+end)
