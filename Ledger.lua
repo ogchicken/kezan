@@ -1,9 +1,11 @@
 -- In-game layer: the Ledger section of the main window. It shows
--- ledger:summary(): income and spending by money category, with gained,
--- spent and net, and a total line, over a period the player picks (Today,
--- Last 7 days, Last 30 days or All time), for the logged-in character or
--- every character. The two choices are rows of buttons above the table,
--- styled as the main window's sidebar; they last until the UI reloads.
+-- ledger:summary(): income, spending and net by money category, and a
+-- total line, over a period the player picks (Today, Last 7 days, Last 30
+-- days or All time), for the logged-in character, the characters of its
+-- faction, or every character (the default). The two choices are rows of
+-- buttons above the table, styled as the main window's sidebar; they last
+-- until the UI reloads. A greyed line above the table says since when the
+-- ledger has counted.
 --
 -- The table has a fixed row per category, in Ledger.CATEGORIES order, so
 -- it needs no scrolling; a category with no money is greyed. It is
@@ -44,8 +46,11 @@ local PERIODS = {
 }
 local PERIOD_BUTTON_WIDTH = 100
 
+-- Each faction has its own auction house, so a faction's characters are
+-- a scope of their own.
 local SCOPES = {
   { id = "character", label = "This character" },
+  { id = "faction", label = "This faction" },
   { id = "all", label = "All characters" },
 }
 local SCOPE_BUTTON_WIDTH = 120
@@ -54,8 +59,8 @@ local SCOPE_BUTTON_WIDTH = 120
 -- justification and how a summary row's cell reads.
 local COLUMNS = {
   { heading = "Category", width = 140, justify = "LEFT", text = function(row) return row.label end },
-  { heading = "Gained", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.gained) end },
-  { heading = "Spent", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.spent) end },
+  { heading = "Income", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.gained) end },
+  { heading = "Spending", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.spent) end },
   { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return ns.signedMoneyText(row.net) end },
 }
 local NET_COLUMN = #COLUMNS
@@ -67,8 +72,9 @@ end
 local pane -- the section's pane, built with the main window
 local periodButtons, scopeButtons = {}, {}
 local categoryRows, totalRow -- each a list of cells
+local countingSince -- the greyed line above the table
 local period = "week"
-local scope = "character"
+local scope = "all"
 
 -- The day `daysBack` days before today, as the ledger keys days. Noon
 -- keeps a daylight saving change from moving it to another day.
@@ -77,8 +83,26 @@ local function dayBefore(daysBack)
   return date("%Y-%m-%d", time({ year = now.year, month = now.month, day = now.day - daysBack, hour = 12 }))
 end
 
+-- The logged-in character's faction tag, or nil when it can't be read.
+local function playerFaction()
+  local faction = UnitFactionGroup("player")
+  if ns.isSecret(faction) then
+    return nil
+  end
+  return faction
+end
+
+-- The summary filter for the choices made. "This faction" keeps to the
+-- logged-in character when its faction can't be read, rather than show
+-- every character's.
 local function filter()
-  local chosen = { character = scope == "character" and ns.characterKey() or nil }
+  local chosen = {}
+  local faction = scope == "faction" and playerFaction()
+  if faction then
+    chosen.faction = faction
+  elseif scope ~= "all" then
+    chosen.character = ns.characterKey()
+  end
   for _, entry in ipairs(PERIODS) do
     if entry.id == period and entry.daysBack then
       chosen.fromDay = dayBefore(entry.daysBack)
@@ -119,9 +143,20 @@ local function markSelected(buttons, selectedId)
   end
 end
 
+-- "Counting since 2026-12-03", from the ledger's earliest day, or
+-- "Counting from today" before it has counted another day.
+local function countingSinceText()
+  local first = ns.ledger:firstDay()
+  if first == nil or first >= dayBefore(0) then
+    return "Counting from today"
+  end
+  return "Counting since " .. first
+end
+
 local function rebuild()
   markSelected(periodButtons, period)
   markSelected(scopeButtons, scope)
+  countingSince:SetText(countingSinceText())
   local summary = ns.ledger:summary(filter())
   for index, row in ipairs(summary.categories) do
     row.label = CATEGORY_TEXT[row.category]
@@ -148,6 +183,9 @@ local function build()
   choiceRow(SCOPES, SCOPE_BUTTON_WIDTH, -BUTTON_HEIGHT - BUTTON_GAP, scopeButtons, function(id) scope = id end)
 
   local y = -2 * BUTTON_HEIGHT - BUTTON_GAP - SECTION_GAP
+  countingSince = pane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  countingSince:SetPoint("TOPLEFT", 0, y)
+  y = y - ROW_HEIGHT
   ListView.headings(pane, COLUMNS, y)
   y = y - HEADING_HEIGHT
 
