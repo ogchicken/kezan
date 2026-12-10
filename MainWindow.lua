@@ -17,6 +17,8 @@
 --     closes it.
 --   ns.openMainWindow(id) opens the window on section `id`, or on the
 --     selected section when `id` is nil.
+--   ns.resetPositions() puts the frame and the main window back at their
+--     default places, for the settings' Reset positions and /kz reset.
 
 local _, ns = ...
 
@@ -139,6 +141,19 @@ local function build()
   window:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
 end
 
+-- Puts the main window back at its default place: the saved position now,
+-- so that a window not yet built opens there, and the window itself if it
+-- is built.
+local function resetWindowPosition()
+  local saved = windowLayout()
+  saved.point, saved.relativePoint = DEFAULT_POSITION.point, DEFAULT_POSITION.relativePoint
+  saved.x, saved.y = DEFAULT_POSITION.x, DEFAULT_POSITION.y
+  if window then
+    window:ClearAllPoints()
+    window:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
+  end
+end
+
 function ns.addMainWindowSection(id, label, buildPane)
   local section = { id = id, label = label, buildPane = buildPane }
   table.insert(sections, section)
@@ -165,4 +180,14 @@ function ns.toggleMainWindow()
   end
 end
 
+-- Call it after ADDON_LOADED.
+function ns.resetPositions()
+  ns.resetFramePosition()
+  resetWindowPosition()
+  ns.print("The frame and the main window are back in their default places.")
+end
+
 ns.addCommand("open", "open or close Kezan's main window", ns.toggleMainWindow)
+ns.addCommand("reset", "put the frame and the main window back in their default places", function()
+  ns.resetPositions()
+end)

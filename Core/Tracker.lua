@@ -636,6 +636,20 @@ function Tracker:refresh()
   end
 end
 
+-- How many of the current session's looted items are priced each way now,
+-- by pricing ("ah", "stale", "vendor" and so on; see Core/Items.lua), each
+-- item counted once however many units were looted: the frame says how
+-- many are stale. Empty with no current session. Read after refresh, so
+-- that pricing is current.
+function Tracker:pricingCounts()
+  local counts = {}
+  local session = self:currentSession()
+  for _, entry in pairs(session and session.items or {}) do
+    counts[entry.pricing] = (counts[entry.pricing] or 0) + 1
+  end
+  return counts
+end
+
 -- The commands that apply in each state, in the order the frame shows
 -- their buttons. Each is the name of a tracker method.
 local COMMANDS = {

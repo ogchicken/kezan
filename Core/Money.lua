@@ -1,7 +1,8 @@
--- Money as the player types it, and money per hour. Plain functions, so
--- that /kz value and the Values section read prices the same way, and
--- every per-hour figure is computed alike. Money is shown with the
--- client's GetMoneyString, never from here.
+-- Money as the player types it, money per hour, and money as plain text.
+-- Plain functions, so that /kz value and the Values section read prices
+-- the same way, and every per-hour figure is computed alike. Money shown
+-- in the game uses the client's GetMoneyString; Money.text is only for
+-- text that leaves the game, such as a session copied into Discord.
 
 local _, ns = ...
 
@@ -75,6 +76,26 @@ function Money.perHour(copper, seconds)
     return -whole
   end
   return whole
+end
+
+-- Money as plain text, without coin textures, for text the player copies
+-- out of the game: "12g 34s 5c", coins that are 0 left out, "0c" for
+-- nothing and a minus sign for a loss.
+function Money.text(copper)
+  local sign = copper < 0 and "-" or ""
+  copper = math.abs(copper)
+  local parts = {}
+  for _, unit in ipairs({ "g", "s", "c" }) do
+    local amount = math.floor(copper / COPPER_PER[unit])
+    copper = copper - amount * COPPER_PER[unit]
+    if amount > 0 then
+      table.insert(parts, amount .. unit)
+    end
+  end
+  if #parts == 0 then
+    return "0c"
+  end
+  return sign .. table.concat(parts, " ")
 end
 
 ns.Money = Money

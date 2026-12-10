@@ -16,14 +16,20 @@ local BACKDROP = {
 -- Gives a frame built from BackdropTemplate the tooltip-style backdrop,
 -- its background black at `backgroundAlpha`, and lets the player drag it
 -- with the left button. `onMoved`, when given, runs after each drag.
-function ns.styleWindow(window, backgroundAlpha, onMoved)
+-- `isLocked`, when given, is asked at the start of each drag: while it
+-- returns true the window stays put.
+function ns.styleWindow(window, backgroundAlpha, onMoved, isLocked)
   window:SetBackdrop(BACKDROP)
   window:SetBackdropColor(0, 0, 0, backgroundAlpha)
 
   window:SetMovable(true)
   window:EnableMouse(true)
   window:RegisterForDrag("LeftButton")
-  window:SetScript("OnDragStart", window.StartMoving)
+  window:SetScript("OnDragStart", function()
+    if not (isLocked and isLocked()) then
+      window:StartMoving()
+    end
+  end)
   window:SetScript("OnDragStop", function()
     window:StopMovingOrSizing()
     if onMoved then

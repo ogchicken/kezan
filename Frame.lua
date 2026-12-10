@@ -1,9 +1,12 @@
 -- In-game layer: the GPH frame. A small movable frame that shows the
 -- tracker's frame figures and one button per command they offer. Stop asks
--- for confirmation first; /kz stop doesn't. Its position, whether it is
--- shown and which optional rows it shows are saved in KezanDB.frame. /kz
--- show and /kz hide, and the settings toggle, all go through
--- ns.setFrameShown; the settings' row toggles go through
+-- for confirmation first; /kz stop doesn't. Under its title, a line says
+-- how its number is priced: the price source, the AH cut and how many of
+-- the session's items have a stale price, in the stale colour when any
+-- do or when there is no price source. Its position, whether it is shown,
+-- whether it is locked in place and which optional rows it shows are
+-- saved in KezanDB.frame. /kz show and /kz hide, and the settings toggle,
+-- all go through ns.setFrameShown; the settings' row toggles go through
 -- ns.setFrameRowsShown. The frame's height follows the rows shown.
 
 local addonName, ns = ...
@@ -68,16 +71,17 @@ local ROW_GROUPS = {
 }
 
 -- KezanDB.frame: { shown, point, relativePoint, x, y, and hideSpending
--- (the costs rows) and hideWithoutTop, true when those rows are hidden }.
--- An optional table, filled with defaults on first use; no schema change.
--- A table saved before the row toggles has neither key, so every row
--- shows.
+-- (the costs rows) and hideWithoutTop, true when those rows are hidden,
+-- and locked, true when the frame can't be dragged }. An optional table,
+-- filled with defaults on first use; no schema change. A table saved
+-- before the row toggles or the lock has none of those keys, so every row
+-- shows and the frame moves.
 local function frameLayout()
   return ns.savedTable("frame", DEFAULT_LAYOUT)
 end
 
 local frame -- built at ADDON_LOADED
-local stateText, warning
+local stateText, warning, pricedBy
 -- Per row, in ROWS order: { label, value } font strings.
 local rowTexts = {}
 local buttons = {}
@@ -99,10 +103,22 @@ local function showButtons(names)
   end
 end
 
+-- The priced-by line's colour: grey, as a note, unless it warns.
+local PRICED_BY_COLOR = { r = 0.6, g = 0.6, b = 0.6 }
+
+-- Fills the priced-by line, in the stale colour when it warns.
+local function updatePricedBy()
+  local text, isWarning = ns.pricedByText()
+  local color = isWarning and ns.PRICING_COLORS.stale or PRICED_BY_COLOR
+  pricedBy.text:SetText(text)
+  pricedBy.text:SetTextColor(color.r, color.g, color.b)
+end
+
 local function update()
   local tracker = ns.tracker
   tracker:refresh()
   local figures = tracker:frameFigures()
+  updatePricedBy()
   if figures.state == "none" then
     -- The session was stopped some other way, such as /kz stop.
     confirmingStop = false
@@ -150,12 +166,13 @@ local function layOutRows()
     texts.value:SetShown(isShown)
     if isShown then
       shown = shown + 1
-      local top = -PADDING - ROW_HEIGHT * shown - 4
+      -- Below the title row and the priced-by line.
+      local top = -PADDING - ROW_HEIGHT * (shown + 1) - 4
       texts.label:SetPoint("TOPLEFT", PADDING, top)
       texts.value:SetPoint("TOPRIGHT", -PADDING, top)
     end
   end
-  frame:SetHeight(PADDING + ROW_HEIGHT * (1 + shown) + 10 + BUTTON_HEIGHT + PADDING)
+  frame:SetHeight(PADDING + ROW_HEIGHT * (2 + shown) + 10 + BUTTON_HEIGHT + PADDING)
 end
 
 local function savePosition()
@@ -164,12 +181,41 @@ local function savePosition()
   saved.point, saved.relativePoint, saved.x, saved.y = point, relativePoint, x, y
 end
 
+local function isLocked()
+  return frameLayout().locked == true
+end
+
+local function placeAtSaved()
+  local saved = frameLayout()
+  frame:ClearAllPoints()
+  frame:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
+end
+
+-- The priced-by line's tooltip: the line in full, should it be cut short,
+-- and what it means.
+local function showPricedByTooltip(owner)
+  local tracker = ns.tracker
+  local priceSource, noPriceAddon = tracker:priceSource()
+  GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+  GameTooltip:SetText(owner.text:GetText())
+  if priceSource == "none" then
+    GameTooltip:AddLine(noPriceAddon or "The price source is set to None.", 1, 1, 1, true)
+    GameTooltip:AddLine("Every item takes its vendor value.", 1, 1, 1, true)
+  else
+    GameTooltip:AddLine(("AH values come from %s, net of the AH cut."):format(ns.priceSourceLabel(priceSource)),
+      1, 1, 1, true)
+    GameTooltip:AddLine("A stale price is an AH value last seen more than 3 days ago, or of unknown age.",
+      1, 1, 1, true)
+  end
+  GameTooltip:Show()
+end
+
 local function build()
   frame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
   frame:SetWidth(WIDTH)
   frame:SetFrameStrata("MEDIUM")
   frame:SetClampedToScreen(true)
-  ns.styleWindow(frame, 0.8, savePosition)
+  ns.styleWindow(frame, 0.8, savePosition, isLocked)
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", PADDING, -PADDING)
@@ -195,6 +241,23 @@ local function build()
     GameTooltip:Show()
   end)
   warning:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+
+  -- The priced-by line, under the title, its tooltip on hover.
+  pricedBy = CreateFrame("Frame", nil, frame)
+  pricedBy:SetPoint("TOPLEFT", PADDING, -PADDING - ROW_HEIGHT - 2)
+  pricedBy:SetSize(WIDTH - 2 * PADDING, ROW_HEIGHT)
+  pricedBy.text = pricedBy:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  pricedBy.text:SetAllPoints()
+  pricedBy.text:SetJustifyH("LEFT")
+  pricedBy.text:SetWordWrap(false)
+  -- Hover only: clicks pass through to the frame, so that it can still be
+  -- dragged by the line.
+  pricedBy:SetMouseMotionEnabled(true)
+  pricedBy:SetMouseClickEnabled(false)
+  pricedBy:SetScript("OnEnter", showPricedByTooltip)
+  pricedBy:SetScript("OnLeave", function()
     GameTooltip:Hide()
   end)
 
@@ -229,8 +292,7 @@ local function build()
   end)
   frame:SetScript("OnShow", update)
 
-  local saved = frameLayout()
-  frame:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
+  placeAtSaved()
   frame:Hide()
 end
 
@@ -262,6 +324,28 @@ end
 -- ADDON_LOADED.
 function ns.areFrameRowsShown(group)
   return isGroupShown(group)
+end
+
+-- Locks the frame in place, so that it can't be dragged, or frees it, for
+-- the settings. The choice is saved. Call it after ADDON_LOADED.
+function ns.setFrameLocked(locked)
+  frameLayout().locked = locked and true or nil
+end
+
+-- Whether the frame is locked in place. Call it after ADDON_LOADED.
+function ns.isFrameLocked()
+  return isLocked()
+end
+
+-- Puts the frame back at its default place, locked or not, and saves it
+-- there. Call it after ADDON_LOADED.
+function ns.resetFramePosition()
+  local saved = frameLayout()
+  saved.point, saved.relativePoint = DEFAULT_LAYOUT.point, DEFAULT_LAYOUT.relativePoint
+  saved.x, saved.y = DEFAULT_LAYOUT.x, DEFAULT_LAYOUT.y
+  if frame then
+    placeAtSaved()
+  end
 end
 
 ns.on("ADDON_LOADED", function(loadedName)

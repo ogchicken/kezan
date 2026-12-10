@@ -2,12 +2,14 @@
 -- AddOns), in three sections under headers:
 -- - Item values: the price source, TradeSkillMaster's price string, the
 --   AH cut, what stale prices do and how uncommon and rare gear is valued;
--- - GPH frame: whether the frame is shown, and under it its optional rows,
---   greyed while the frame is hidden;
+-- - GPH frame: whether the frame is shown, and under it its optional rows
+--   and its lock, greyed while the frame is hidden; a button that resets
+--   the frame's and the main window's positions; and AFK auto-pause;
 -- - Display: values in item tooltips and the minimap button.
 -- All are proxy settings: the tracker, TsmPrices.lua, Tooltip.lua,
--- Frame.lua and MinimapButton.lua keep the values, so the panel never
--- holds a copy that could disagree with /kz tsm, show and hide.
+-- Frame.lua, AfkPause.lua and MinimapButton.lua keep the values, so the
+-- panel never holds a copy that could disagree with /kz tsm, show and
+-- hide.
 
 local addonName, ns = ...
 
@@ -20,6 +22,8 @@ local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
 local FRAME_SPENDING_VARIABLE = "KEZAN_FRAME_SPENDING"
 local FRAME_WITHOUT_TOP_VARIABLE = "KEZAN_FRAME_WITHOUT_TOP"
+local FRAME_LOCKED_VARIABLE = "KEZAN_FRAME_LOCKED"
+local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
 -- The price source dropdown: None and every price addon loaded now, by
@@ -238,6 +242,36 @@ local function addFrameRows(category, frameShownInitializer, variable, group, na
   initializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
 end
 
+-- The frame lock checkbox, kept by Frame.lua (ns.setFrameLocked), under
+-- the frame checkbox and greyed while the frame is hidden.
+local function addFrameLocked(category, frameShownInitializer)
+  local setting = Settings.RegisterProxySetting(category, FRAME_LOCKED_VARIABLE,
+    Settings.VarType.Boolean, "Lock the frame", Settings.Default.False,
+    ns.isFrameLocked, ns.setFrameLocked)
+  local initializer = Settings.CreateCheckbox(category, setting,
+    "A locked frame can't be dragged. Its buttons still work.")
+  initializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
+end
+
+-- The Reset positions button (ns.resetPositions, MainWindow.lua). The
+-- game's settings search finds it by its name and its button text.
+local function addResetPositions(layout)
+  local function reset()
+    ns.resetPositions()
+  end
+  layout:AddInitializer(CreateSettingsButtonInitializer("Reset positions", "Reset", reset,
+    "Puts the frame and the main window back in their default places. /kz reset does the same.", true))
+end
+
+-- The AFK auto-pause checkbox, kept by AfkPause.lua.
+local function addAfkPause(category)
+  local setting = Settings.RegisterProxySetting(category, AFK_PAUSE_VARIABLE,
+    Settings.VarType.Boolean, "Pause the session when I go AFK", Settings.Default.False,
+    ns.isAfkPauseOn, ns.setAfkPause)
+  Settings.CreateCheckbox(category, setting,
+    "Pauses a running session within a few seconds of your going AFK. Resume it yourself when you are back.")
+end
+
 -- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,
 -- kept by MinimapButton.lua; showing the button again never moves it.
 local function addMinimapButtonShown(category)
@@ -287,6 +321,9 @@ ns.on("ADDON_LOADED", function(loadedName)
   addFrameRows(category, frameShownInitializer, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH w/o top drop",
     "GPH w/o top drop: the session's GPH with its single most valuable item left out,"
       .. " so one lucky drop doesn't flatter it.")
+  addFrameLocked(category, frameShownInitializer)
+  addResetPositions(layout)
+  addAfkPause(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Display"))
   addTooltipValuesShown(category)

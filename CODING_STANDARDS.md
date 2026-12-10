@@ -16,7 +16,7 @@ The addon exposes two globals of its own: the `Kezan` table and the `KezanDB` sa
 
 ## Money is an integer number of copper
 
-Store, add and compare money as whole copper. Convert to gold, silver and copper only when formatting for display, with `GetMoneyString` or `C_CurrencyInfo.GetCoinTextureString`.
+Store, add and compare money as whole copper. Convert to gold, silver and copper only when formatting for display, with `GetMoneyString` or `C_CurrencyInfo.GetCoinTextureString`. Text meant to leave the game, such as a session copied for Discord, uses the session core's `Money.text` instead, since coin textures don't paste.
 
 ## Price addons are guarded and never bundled
 
