@@ -86,6 +86,14 @@ local function ahValue(link, context)
   return netOfCut(copper, context.ahCut), pricing, detail
 end
 
+-- The item's vendor value, or 0 and unpriced when it has none.
+local function vendorValue(facts)
+  if hasVendorValue(facts) then
+    return facts.vendorValue, Valuation.VENDOR, {}
+  end
+  return 0, Valuation.UNPRICED, {}
+end
+
 -- The item value of an item that is neither ruled, nor a grey, nor
 -- soulbound, by today's rules: its AH value net of the AH cut, falling
 -- back to its vendor value. Its pricing and detail as Valuation.itemValue.
@@ -98,10 +106,7 @@ local function marketValue(link, facts, context)
       return copper, pricing, detail
     end
   end
-  if hasVendorValue(facts) then
-    return facts.vendorValue, Valuation.VENDOR, {}
-  end
-  return 0, Valuation.UNPRICED, {}
+  return vendorValue(facts)
 end
 
 -- The item's disenchant value (see Core/Disenchant.lua), each material
@@ -151,10 +156,7 @@ function Valuation.itemValue(link, context)
     return 0, Valuation.UNPRICED, {}
   end
   if facts.quality == POOR or facts.soulbound then
-    if hasVendorValue(facts) then
-      return facts.vendorValue, Valuation.VENDOR, {}
-    end
-    return 0, Valuation.UNPRICED, {}
+    return vendorValue(facts)
   end
   local gearValue = context.gearValue or Valuation.GEAR_AH
   local disenchant = gearValue ~= Valuation.GEAR_AH and disenchantValue(facts, context)
