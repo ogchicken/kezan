@@ -19,10 +19,14 @@ stds.wow = {
     "AddonCompartmentFrame",
     "AHledgerAPI", -- AHledger's public API, not Blizzard's (ADR 0001)
     "Auctionator",
+    "AUCTION_EXPIRED_MAIL_SUBJECT",
+    "AUCTION_REMOVED_MAIL_SUBJECT",
+    "AUCTION_SOLD_MAIL_SUBJECT",
     "AuctionMaster", -- AuctionMaster's public API is its API field, not Blizzard's (ADR 0001)
     "AuxForeverAPI", -- auxForever's public API, not Blizzard's (ADR 0001)
     "BACKPACK_CONTAINER",
     "C_AddOns",
+    "C_AuctionHouse",
     "C_Bank",
     "C_ClassColor",
     "C_Container",
@@ -43,6 +47,9 @@ stds.wow = {
     "GetCursorPosition",
     "GetInboxHeaderInfo",
     "GetInboxInvoiceInfo",
+    "GetInboxItem",
+    "GetInboxItemLink",
+    "GetInboxNumItems",
     "GetLootSourceInfo",
     "GetMinimapShape",
     "GetMoney",

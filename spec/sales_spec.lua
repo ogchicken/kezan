@@ -1,0 +1,592 @@
+local support = require("spec.support.sales")
+local trackerSupport = require("spec.support.tracker")
+
+local MAIN = "Farmer-Realm"
+local ALT = "Fizzle-Realm"
+local SILK_ID = 4306
+local SILK = trackerSupport.itemLink(SILK_ID, "Silk Cloth")
+local LOTUS_ID = 13468
+local LOTUS = trackerSupport.itemLink(LOTUS_ID, "Black Lotus")
+local DAY = 86400
+
+-- A white item worth `vendorValue` copper at a vendor and nothing on the AH.
+local function vendorItem(itemID, vendorValue)
+  return { itemID = itemID, quality = 1, soulbound = false, vendorValue = vendorValue }
+end
+
+-- The share of each session in a posting, by start time, and the units no
+-- session gave.
+local function sharesOf(posting)
+  local shares, given = {}, 0
+  for _, share in ipairs(posting.shares) do
+    shares[tonumber(share.session:match("|(%d+)$"))] = share.units
+    given = given + share.units
+  end
+  return shares, posting.quantity - given
+end
+
+-- The newest stopped session's detail.
+local function newestDetail(built)
+  return built:sessionDetail(built:history()[1].key)
+end
+
+-- A tracker and sales record with Silk Cloth worth 50 copper a unit and
+-- Black Lotus 4000.
+local function newSales()
+  local itemFacts = trackerSupport.fakeItemFacts({
+    [SILK] = vendorItem(SILK_ID, 50),
+    [LOTUS] = vendorItem(LOTUS_ID, 4000),
+  })
+  return support.newSales({ itemFacts = itemFacts })
+end
+
+-- Estimated versus sold (#51, ADR 0007): postings tied to the sessions
+-- that looted them, and the sales, expiries and cancellations that follow.
+describe("estimated versus sold", function()
+  describe("tying postings to sessions", function()
+    it("takes units from the oldest session first, each capped at what it looted", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      support.lootSession(built, ports.clock, 5000, SILK, 30)
+
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 40, 60))
+
+      local shares, unattributed = sharesOf(posting)
+      assert.are.same({ [1000] = 20, [5000] = 20 }, shares)
+      assert.are.equal(0, unattributed)
+    end)
+
+    it("leaves what no session looted unattributed", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      support.lootSession(built, ports.clock, 5000, SILK, 30)
+
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 80, 60))
+
+      local shares, unattributed = sharesOf(posting)
+      assert.are.same({ [1000] = 20, [5000] = 30 }, shares)
+      assert.are.equal(30, unattributed)
+    end)
+
+    it("gives a later posting only what earlier postings left", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      support.lootSession(built, ports.clock, 5000, SILK, 30)
+
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 25, 60))
+      local second = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 40, 60))
+
+      local shares, unattributed = sharesOf(second)
+      assert.are.same({ [5000] = 25 }, shares)
+      assert.are.equal(15, unattributed)
+    end)
+
+    it("ties only the character's own sessions, and the current session too", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      ports.clock.set(5000)
+      built:start("Duskwood")
+      built:chatLine("loot", "You receive loot: " .. SILK .. "x5")
+
+      local alts = support.postNow(sales, support.post(ALT, SILK_ID, "Silk Cloth", 10, 60))
+      local mine = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 30, 60))
+
+      local altShares, altUnattributed = sharesOf(alts)
+      assert.are.same({}, altShares)
+      assert.are.equal(10, altUnattributed)
+      local shares, unattributed = sharesOf(mine)
+      assert.are.same({ [1000] = 20, [5000] = 5 }, shares)
+      assert.are.equal(5, unattributed)
+    end)
+
+    it("gives units that came back to the next posting again", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      sales:mailTaken(MAIN, {
+        kind = "expired", name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = 20,
+        signature = "expired silk", inInbox = 1,
+      })
+      sales:inboxChanged(function() return 0 end)
+
+      local repost = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 55))
+
+      assert.are.same({ [1000] = 20 }, (sharesOf(repost)))
+    end)
+  end)
+
+  describe("posts", function()
+    it("keeps a post only once the auction house confirms it", function()
+      local sales = newSales()
+
+      sales:postStarted(support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      assert.are.equal(0, #sales:openListings(MAIN))
+
+      sales:auctionCreated(7001)
+      local listings = sales:openListings(MAIN)
+      assert.are.equal(1, #listings)
+      assert.are.equal(20, listings[1].quantity)
+    end)
+
+    it("takes the deposit paid after a post as its deposit, which confirms it too", function()
+      local sales = newSales()
+
+      sales:postStarted(support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { expectedDeposit = 300 }))
+      local posting = sales:moneyChanged(MAIN, -300, "auction")
+      sales:auctionCreated(7001)
+
+      assert.are.equal(300, posting.deposit)
+      assert.are.same({ 7001 }, posting.auctionIDs)
+      assert.are.equal(1, #sales:openListings(MAIN))
+    end)
+
+    it("ties no deposit that isn't the post's, nor one paid away from the auction house", function()
+      local sales = newSales()
+
+      sales:postStarted(support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { expectedDeposit = 300 }))
+
+      assert.is_nil(sales:moneyChanged(MAIN, -5000, "auction"))
+      assert.is_nil(sales:moneyChanged(MAIN, -300, "repair"))
+      assert.are.equal(0, #sales:openListings(MAIN))
+    end)
+
+    it("waits again for a post the player confirms after a warning, and keeps it once", function()
+      local sales, _, ports = newSales()
+      local post = support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60)
+
+      sales:postStarted(post)
+      ports.clock.set(ports.clock.now() + 25)
+      sales:postConfirmed(post)
+      ports.clock.set(ports.clock.now() + 25)
+      sales:auctionCreated(7001)
+      sales:auctionCreated(7002)
+
+      assert.are.equal(1, #sales:openListings(MAIN))
+    end)
+
+    it("drops a post the auction house refused, or never confirmed", function()
+      local sales, _, ports = newSales()
+
+      sales:postStarted(support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      sales:postFailed()
+      sales:postStarted(support.post(MAIN, LOTUS_ID, "Black Lotus", 1, 90000))
+      ports.clock.set(ports.clock.now() + 31)
+      sales:auctionCreated(7001)
+
+      assert.are.equal(0, #sales:openListings(MAIN))
+    end)
+
+    it("keeps one posting for an item post that makes several auctions", function()
+      local sales = newSales()
+
+      sales:postStarted(support.post(MAIN, SILK_ID, "Silk Cloth", 3, 60, { auctions = 3 }))
+      sales:auctionCreated(1)
+      sales:auctionCreated(2)
+      sales:auctionCreated(3)
+      sales:postStarted(support.post(MAIN, LOTUS_ID, "Black Lotus", 1, 90000))
+      sales:auctionCreated(4)
+
+      local listings = sales:openListings(MAIN)
+      assert.are.equal(2, #listings)
+      assert.are.equal("Black Lotus", listings[1].name)
+      assert.are.equal(3, listings[2].quantity)
+    end)
+  end)
+
+  describe("commodities and items", function()
+    it("prices a commodity per unit", function()
+      local units, unitPrice, auctions = support.postedUnits({ commodity = true, quantity = 20, unitPrice = 60 })
+
+      assert.are.same({ 20, 60, 1 }, { units, unitPrice, auctions })
+    end)
+
+    it("prices an item per stack, normalised to per unit", function()
+      local units, unitPrice, auctions = support.postedUnits({ quantity = 1, stackSize = 5, buyout = 1000, bid = 800 })
+
+      assert.are.same({ 5, 200, 1 }, { units, unitPrice, auctions })
+    end)
+
+    it("posts an item several times as one auction each, at the bid when there is no buyout", function()
+      local units, unitPrice, auctions = support.postedUnits({ quantity = 3, stackSize = 1, bid = 4500 })
+
+      assert.are.same({ 3, 4500, 3 }, { units, unitPrice, auctions })
+    end)
+
+    it("matches the sale of a stack to its posting by the price per unit", function()
+      local sales = newSales()
+      local units, unitPrice = support.postedUnits({ quantity = 1, stackSize = 5, buyout = 1000 })
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", units, unitPrice))
+
+      local sale = support.collect(sales, MAIN, support.saleMail("Silk Cloth", 5, 1000))
+
+      assert.are.equal(5, sale.matched)
+    end)
+
+    it("matches an item sold on a bid by its buyout", function()
+      local sales = newSales()
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 5, 200))
+
+      local sale = support.collect(sales, MAIN, support.saleMail("Silk Cloth", 5, 900, { buyout = 1000 }))
+
+      assert.are.equal(5, sale.matched)
+      assert.are.equal(900 - 45, sale.received)
+    end)
+  end)
+
+  describe("sales", function()
+    it("matches a sale to the posting by character, item name and unit price", function()
+      local sales = newSales()
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 70))
+      local wanted = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      support.postNow(sales, support.post(ALT, SILK_ID, "Silk Cloth", 20, 60))
+
+      local sale = support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
+
+      assert.are.equal(20, sale.matched)
+      assert.are.equal(SILK_ID, sale.itemID)
+      assert.are.equal(20, wanted.sold)
+      assert.are.equal(1200 - 60, wanted.received)
+    end)
+
+    it("settles the oldest of identical postings first", function()
+      local sales, _, ports = newSales()
+      local first = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 10, 60))
+      ports.clock.set(ports.clock.now() + 60)
+      local second = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 10, 60))
+
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 10, 600))
+
+      assert.are.equal(10, first.sold)
+      assert.are.equal(0, second.sold)
+    end)
+
+    it("splits a posting when only part of it sold", function()
+      local sales = newSales()
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 5, 300))
+
+      assert.are.equal(5, posting.sold)
+      local listings = sales:openListings(MAIN)
+      assert.are.equal(15, listings[1].quantity)
+    end)
+
+    it("records a sale it can't match, with nothing matched", function()
+      local sales = newSales()
+
+      local sale = support.collect(sales, MAIN, support.saleMail("Runecloth", 20, 4000))
+
+      assert.are.equal(0, sale.matched)
+      assert.are.equal("Runecloth", sales:recentEvents(MAIN)[1].name)
+    end)
+
+    it("counts a sale once its money arrives, not when the take is asked", function()
+      local sales = newSales()
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+
+      sales:mailTaken(MAIN, support.saleMail("Silk Cloth", 20, 1200))
+
+      assert.are.equal(0, posting.sold)
+      assert.are.equal(0, #sales:recentEvents(MAIN))
+    end)
+
+    it("counts the same mail's money once, however often it is taken", function()
+      local sales = newSales()
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 40, 60))
+      local mail = support.saleMail("Silk Cloth", 20, 1200, { take = "1|3|mail" })
+
+      -- An open-all addon asks for the money twice before the server
+      -- answers, and again after the inbox changed; the money comes once.
+      sales:mailTaken(MAIN, mail)
+      sales:mailTaken(MAIN, mail)
+      local retried = {}
+      for field, value in pairs(mail) do
+        retried[field] = value
+      end
+      retried.take = "1|4|mail"
+      sales:mailTaken(MAIN, retried)
+      sales:moneyChanged(MAIN, mail.money, "auction")
+
+      assert.are.equal(20, posting.sold)
+      assert.are.equal(1, #sales:recentEvents(MAIN))
+    end)
+
+    it("counts two identical sales twice when both their moneys arrive", function()
+      local sales = newSales()
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 40, 60))
+      local mail = support.saleMail("Silk Cloth", 20, 1200)
+
+      sales:mailTaken(MAIN, mail)
+      sales:mailTaken(MAIN, mail)
+      sales:moneyChanged(MAIN, mail.money, "auction")
+      sales:moneyChanged(MAIN, mail.money, "auction")
+
+      assert.are.equal(40, posting.sold)
+      assert.are.equal(2, #sales:recentEvents(MAIN))
+    end)
+
+    it("takes no money as a sale that isn't the mail's, or comes too late", function()
+      local sales, _, ports = newSales()
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      local mail = support.saleMail("Silk Cloth", 20, 1200)
+
+      sales:mailTaken(MAIN, mail)
+      sales:moneyChanged(MAIN, mail.money + 1, "loot")
+      ports.clock.set(ports.clock.now() + 31)
+      sales:moneyChanged(MAIN, mail.money, "auction")
+
+      assert.are.equal(0, posting.sold)
+    end)
+  end)
+
+  describe("expiries and cancellations", function()
+    local function returned(kind, quantity, signature, inInbox)
+      return {
+        kind = kind, name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = quantity,
+        signature = signature, inInbox = inInbox,
+      }
+    end
+
+    it("returns the units of an expired auction to unsold once its mail is taken", function()
+      local sales = newSales()
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+
+      sales:mailTaken(MAIN, returned("expired", 20, "expired silk 20", 1))
+      assert.are.equal(0, posting.expired)
+      sales:inboxChanged(function() return 0 end)
+
+      assert.are.equal(20, posting.expired)
+      assert.are.equal(0, #sales:openListings(MAIN))
+      assert.are.equal("expired", sales:recentEvents(MAIN)[1].kind)
+    end)
+
+    it("counts a cancelled auction apart from an expired one", function()
+      local sales = newSales()
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+
+      sales:mailTaken(MAIN, returned("cancelled", 20, "cancelled silk 20", 1))
+      sales:inboxChanged(function() return 0 end)
+
+      assert.are.equal(20, posting.cancelled)
+      assert.are.equal(0, posting.expired)
+    end)
+
+    it("counts a returned mail once, however often its item is taken", function()
+      local sales = newSales()
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 40, 60))
+      local inbox = 2 -- two identical expired mails
+
+      -- The first is asked for twice, then the inbox changes without it,
+      -- and it is asked for again before it goes.
+      sales:mailTaken(MAIN, returned("expired", 10, "expired silk 10", inbox))
+      sales:mailTaken(MAIN, returned("expired", 10, "expired silk 10", inbox))
+      sales:inboxChanged(function() return inbox end)
+      inbox = 1
+      sales:inboxChanged(function() return inbox end)
+
+      assert.are.equal(10, posting.expired)
+
+      sales:mailTaken(MAIN, returned("expired", 10, "expired silk 10", inbox))
+      inbox = 0
+      sales:inboxChanged(function() return inbox end)
+
+      assert.are.equal(20, posting.expired)
+    end)
+
+    it("leaves units sold, expired and listed in one posting", function()
+      local sales = newSales()
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 3, 4500, { auctions = 3 }))
+
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 1, 4500))
+      sales:mailTaken(MAIN, returned("expired", 1, "expired silk 1", 1))
+      sales:inboxChanged(function() return 0 end)
+
+      assert.are.same({ 1, 1, 0 }, { posting.sold, posting.expired, posting.cancelled })
+      assert.are.equal(1, sales:openListings(MAIN)[1].quantity)
+    end)
+  end)
+
+  describe("session figures", function()
+    it("gives none for a session with no postings", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      local detail = newestDetail(built)
+
+      assert.is_nil(sales:sessionFigures(detail.character, detail.startedAt, detail.items))
+    end)
+
+    it("gives what sold, for how much, against the session's estimate", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 120)
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 120, 60))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 34, 34 * 60))
+      sales:mailTaken(MAIN, {
+        kind = "expired", name = "Silk Cloth", itemID = SILK_ID, quantity = 20, signature = "x", inInbox = 1,
+      })
+      sales:inboxChanged(function() return 0 end)
+      local detail = newestDetail(built)
+
+      local figures = sales:sessionFigures(detail.character, detail.startedAt, detail.items)
+
+      assert.are.same({ 120, 34, 20, 0, 66 }, {
+        figures.listed, figures.sold, figures.expired, figures.cancelled, figures.open,
+      })
+      assert.are.equal(34 * 60 - math.floor(34 * 60 * 0.05), figures.received)
+      assert.are.equal(34 * 50, figures.estimate)
+      assert.are.equal(34, figures.items[SILK_ID].sold)
+    end)
+
+    it("gives everything sold when every unit sold", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      support.lootSession(built, ports.clock, 5000, LOTUS, 1)
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
+      local oldest = built:history()[2]
+      local detail = built:sessionDetail(oldest.key)
+
+      local figures = sales:sessionFigures(detail.character, detail.startedAt, detail.items)
+
+      assert.are.same({ 20, 20, 0 }, { figures.listed, figures.sold, figures.open })
+      assert.are.equal(1000, figures.estimate)
+      assert.are.equal(1200 - 60, figures.received)
+      local newest = newestDetail(built)
+      assert.is_nil(sales:sessionFigures(newest.character, newest.startedAt, newest.items))
+    end)
+
+    it("settles the oldest session's units first and splits the money between sessions", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 10)
+      support.lootSession(built, ports.clock, 5000, SILK, 10)
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 61))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 15, 915, { consignment = 0 }))
+
+      local newest, oldest = built:history()[1], built:history()[2]
+      local old = built:sessionDetail(oldest.key)
+      local new = built:sessionDetail(newest.key)
+      local oldFigures = sales:sessionFigures(old.character, old.startedAt, old.items)
+      local newFigures = sales:sessionFigures(new.character, new.startedAt, new.items)
+
+      assert.are.same({ 10, 5 }, { oldFigures.sold, newFigures.sold })
+      assert.are.equal(915, oldFigures.received + newFigures.received)
+      assert.are.equal(610, oldFigures.received)
+    end)
+  end)
+
+  describe("the Sales section's figures", function()
+    it("gives each item's sell-through and realised price against the estimate at posting", function()
+      local sales = newSales()
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { estimate = 50 }))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 15, 900, { consignment = 0 }))
+      sales:mailTaken(MAIN, {
+        kind = "expired", name = "Silk Cloth", itemID = SILK_ID, quantity = 5, signature = "x", inInbox = 1,
+      })
+      sales:inboxChanged(function() return 0 end)
+
+      local item = sales:itemTotals(MAIN)[1]
+
+      assert.are.same({ 20, 15, 5, 0 }, { item.posted, item.sold, item.expired, item.open })
+      assert.are.equal(0.75, item.sellThrough)
+      assert.are.equal(60, item.realisedUnit)
+      assert.are.equal(50, item.estimateUnit)
+    end)
+
+    it("gives no sell-through before anything sold or expired", function()
+      local sales = newSales()
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+
+      local item = sales:itemTotals(nil)[1]
+
+      assert.is_nil(item.sellThrough)
+      assert.is_nil(item.realisedUnit)
+      assert.are.equal(20, item.open)
+    end)
+
+    it("marks open postings still listed when the owned auctions show them", function()
+      local sales, _, ports = newSales()
+      local listed = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      listed.auctionIDs = { 7001 }
+      local gone = support.postNow(sales, support.post(MAIN, LOTUS_ID, "Black Lotus", 1, 90000))
+      gone.auctionIDs = { 7002 }
+      ports.clock.set(ports.clock.now() + 3600)
+
+      sales:ownedAuctions(MAIN, { { auctionID = 7001, itemID = SILK_ID, active = true } })
+
+      assert.are.equal(ports.clock.now(), listed.seenListedAt)
+      assert.is_nil(gone.seenListedAt)
+    end)
+
+    it("lists open postings of every character, newest first", function()
+      local sales, _, ports = newSales()
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      ports.clock.set(ports.clock.now() + 60)
+      support.postNow(sales, support.post(ALT, LOTUS_ID, "Black Lotus", 1, 90000))
+
+      local listings = sales:openListings(nil)
+
+      assert.are.equal(2, #listings)
+      assert.are.equal(ALT, listings[1].character)
+      assert.are.same({ SILK_ID, 20, 60 }, { listings[2].itemID, listings[2].quantity, listings[2].unitPrice })
+    end)
+  end)
+
+  describe("pruning", function()
+    it("folds settled postings older than 90 days away, keeping the session figures", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { estimate = 50 }))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
+      local detail = newestDetail(built)
+      local before = sales:sessionFigures(detail.character, detail.startedAt, detail.items)
+      local itemBefore = sales:itemTotals(MAIN)[1]
+
+      ports.clock.set(ports.clock.now() + 91 * DAY)
+      local pruned = sales:prune()
+
+      assert.are.equal(2, pruned)
+      assert.are.equal(0, #ports.savedState.sales.postings)
+      assert.are.equal(0, #sales:recentEvents(MAIN))
+      assert.are.same(before, sales:sessionFigures(detail.character, detail.startedAt, detail.items))
+      assert.are.same(itemBefore, sales:itemTotals(MAIN)[1])
+    end)
+
+    it("keeps postings and events from the last 90 days", function()
+      local sales, _, ports = newSales()
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
+
+      ports.clock.set(ports.clock.now() + 89 * DAY)
+
+      assert.are.equal(0, sales:prune())
+      assert.are.equal(1, #ports.savedState.sales.postings)
+    end)
+
+    it("still counts archived units as taken from their session", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
+      ports.clock.set(ports.clock.now() + 91 * DAY)
+      sales:prune()
+
+      local later = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 5, 60))
+
+      local shares, unattributed = sharesOf(later)
+      assert.are.same({}, shares)
+      assert.are.equal(5, unattributed)
+    end)
+  end)
+
+  describe("saved state", function()
+    it("makes its table in KezanDB on first use and leaves the rest alone", function()
+      local savedState = { schemaVersion = 1, history = {} }
+      local sales = support.newSales({ savedState = savedState })
+
+      assert.are.same({}, sales:openListings(MAIN))
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+
+      assert.are.equal(1, savedState.schemaVersion)
+      assert.are.equal(1, #savedState.sales.postings)
+    end)
+  end)
+end)

@@ -24,6 +24,7 @@ Core\MoneyContext.lua
 Core\Ledger.lua
 Core\Consumption.lua
 Core\NetWorth.lua
+Core\Sales.lua
 Kezan.lua
 Text.lua
 Windows.lua
@@ -42,6 +43,7 @@ OpenedItems.lua
 Spending.lua
 Inventory.lua
 SyndicatorInventory.lua
+Sales.lua
 Commands.lua
 AfkPause.lua
 Frame.lua
@@ -54,4 +56,5 @@ Values.lua
 Zones.lua
 Gold.lua
 Ledger.lua
+SalesSection.lua
 DataBroker.lua
