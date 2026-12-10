@@ -8,11 +8,12 @@
 --   button that resets the frame's and the main window's positions; and
 --   AFK auto-pause;
 -- - Alerts: the valuable-drop alert and its threshold;
--- - Display: values in item tooltips and the minimap button.
+-- - Display: values in item tooltips, value per kill in mob tooltips and
+--   the minimap button.
 -- All are proxy settings: the tracker, TsmPrices.lua, Tooltip.lua,
--- Frame.lua, AfkPause.lua and MinimapButton.lua keep the values, so the
--- panel never holds a copy that could disagree with /kz tsm, show, hide
--- and alert.
+-- Mobs.lua, Frame.lua, AfkPause.lua and MinimapButton.lua keep the values,
+-- so the panel never holds a copy that could disagree with /kz tsm, show,
+-- hide and alert.
 
 local addonName, ns = ...
 
@@ -24,6 +25,7 @@ local GEAR_VALUE_VARIABLE = "KEZAN_GEAR_VALUE"
 local SLOW_SELLERS_VARIABLE = "KEZAN_SLOW_SELLERS"
 local SLOW_SELLER_THRESHOLD_VARIABLE = "KEZAN_SLOW_SELLER_THRESHOLD"
 local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
+local MOB_TOOLTIPS_SHOWN_VARIABLE = "KEZAN_MOB_TOOLTIPS_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
 local FRAME_SPENDING_VARIABLE = "KEZAN_FRAME_SPENDING"
 local FRAME_WITHOUT_TOP_VARIABLE = "KEZAN_FRAME_WITHOUT_TOP"
@@ -273,6 +275,17 @@ local function addTooltipValuesShown(category)
     "A line on item tooltips with the item's value as a session would give it now, and how it was found.")
 end
 
+-- The mob tooltip checkbox. Its value is KezanDB.mobTooltips, kept by
+-- Mobs.lua.
+local function addMobTooltipsShown(category)
+  local setting = Settings.RegisterProxySetting(category, MOB_TOOLTIPS_SHOWN_VARIABLE,
+    Settings.VarType.Boolean, "Show value per kill in mob tooltips", Settings.Default.True,
+    ns.areMobTooltipsShown, ns.setMobTooltipsShown)
+  Settings.CreateCheckbox(category, setting,
+    "A line on a mob's tooltip with what one kill of it has been worth over your sessions, and how many you"
+      .. " killed. Not shown inside instances, where the game hides which mob it is.")
+end
+
 -- The frame checkbox. /kz show and /kz hide also go through
 -- ns.setFrameShown; the hook tells the checkbox to read the value again.
 -- Returns the checkbox's initializer, the parent of the row checkboxes.
@@ -471,6 +484,7 @@ ns.on("ADDON_LOADED", function(loadedName)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Display"))
   addTooltipValuesShown(category)
+  addMobTooltipsShown(category)
   addMinimapButtonShown(category)
   Settings.RegisterAddOnCategory(category)
 end)

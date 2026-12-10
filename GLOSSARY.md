@@ -62,6 +62,16 @@ A drop looted while a session runs whose value, its quantity times its item valu
 An item that turns into loot when used: a clam, a lockbox, or an item being disenchanted. Its contents take its place in the session.
 _Avoid_: container (when disenchanting is meant too)
 
+**kill**:
+A mob whose corpse the player loots while a session runs, counted once per corpse however often it is opened again, skinned or looted. Kezan reads no combat log, so a mob whose corpse holds nothing, or that someone else loots, is no kill; nor is a Pick Pocket, nor a corpse the player only skins. Inside instances the game can hide which mob a corpse was: its loot counts, no kill does, and the session says how many loot windows that was.
+_Avoid_: death (a mob can die without being a kill)
+
+**node**:
+A gathering node the player loots while a session runs, such as a herb, a vein or a chest, counted once per node however often it is opened. A node is never a kill, and fishing is neither.
+
+**value per kill**:
+What a session's kills were worth each: the item value of the loot and the coin that came from the corpses killed, their skinning included, divided by the kills. Loot that came from no kill, such as a Pick Pocket's or a node's, is not in it. Unknown with no kills.
+
 **raw gold**:
 Coin received as loot during a session: coin the player loots, and the player's share of coin split in a group.
 
@@ -134,7 +144,7 @@ How long a gold goal still takes: what is left of it over the recent net GPH of 
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: Session (the current session, live), History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Gold (each character's money), Goals (the gold goals) and Ledger (income and spending by money category).
+Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: Session (the current session, live), History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Mobs (the history by mob), Gold (each character's money), Goals (the gold goals) and Ledger (income and spending by money category).
 _Avoid_: menu
 
 ### Items and prices

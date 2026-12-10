@@ -47,6 +47,8 @@ function Tracker.new(ports)
     table.sort(tracker.priceSourceOrder)
   end
   tracker.lines = ns.LootLines.new(ports.lootStrings)
+  -- Loot read in windows, waiting for its chat lines (Core/Kills.lua).
+  tracker.pendingLoot = {}
   return tracker
 end
 
@@ -353,7 +355,8 @@ end
 
 -- The figures of a session at `now`. Each of them is also kept in the
 -- history at stop (see Core/StoredSession.lua), except `state`. GPH is
--- gross; net GPH takes off spending and consumables used.
+-- gross; net GPH takes off spending and consumables used. The kill
+-- figures come from Core/Kills.lua.
 local function figuresOf(session, now)
   local seconds = activeTime(session, now)
   local lootedItemValue = ns.Items.value(session.items)
@@ -362,7 +365,7 @@ local function figuresOf(session, now)
   local consumedValue = ns.Items.value(session.consumed)
   local net = total - spent - consumedValue
   local topDropValue = ns.Items.topValue(session.items)
-  return {
+  return ns.Kills.addFigures({
     state = session.state,
     activeTime = seconds,
     rawGold = session.rawGold,
@@ -376,7 +379,7 @@ local function figuresOf(session, now)
     netGph = ns.Money.perHour(net, seconds),
     topDropValue = topDropValue,
     gphWithoutTop = ns.Money.perHour(total - topDropValue, seconds),
-  }
+  }, session, seconds)
 end
 
 -- Re-values a session's looted items and consumables used in `context`.
@@ -659,6 +662,7 @@ function Tracker:chatLine(kind, text)
     if copper then
       session.rawGold = session.rawGold + copper
       ns.Timeline.addCoin(session, seconds, copper)
+      ns.Kills.creditCoin(session, self.pendingLoot, copper, self.ports.clock.now())
     end
   elseif kind == "loot" then
     local link, quantity = self.lines:ownDrop(text)
@@ -672,6 +676,7 @@ function Tracker:chatLine(kind, text)
       session.lootOrder = session.lootOrder or {}
       session.lootOrder[held] = session.lootCount
       ns.Timeline.addItem(session, seconds, held, quantity)
+      ns.Kills.creditDrop(session, self.pendingLoot, link, held, quantity, self.ports.clock.now())
       local entry = session.items[held]
       local value = quantity * entry.itemValue
       return {
@@ -715,6 +720,28 @@ end
 function Tracker:isValuableDrop(value)
   local on, threshold = self:valuableDrops()
   return on and ns.ValuableDrop.isValuable(value, threshold)
+end
+
+-- A loot window read while the session runs (see Core/Kills.lua): counts
+-- the kills and gathering nodes among its sources, and keeps their loot
+-- pending until the chat lines count it, so that each mob and node is
+-- credited what it gave. how: nil for a window the player looted,
+-- "pickpocket" or "gathering". sources: { guid, link, coin, quantity }
+-- per source of each slot. With no session running it is ignored.
+function Tracker:lootSources(how, sources)
+  local session = self:runningSession()
+  if session then
+    ns.Kills.read(session, self.pendingLoot, how, sources, self.ports.clock.now())
+  end
+end
+
+-- A notice that a loot window opened whose sources the game hid, as
+-- inside instances: its loot counts, but no kill can be told from it.
+function Tracker:hiddenLootWindow()
+  local session = self:runningSession()
+  if session then
+    ns.Kills.hiddenWindow(session)
+  end
 end
 
 -- A notice that a loot window opened from an item (ADR 0004, opened
@@ -866,6 +893,20 @@ end
 -- (see Core/ZoneStats.lua). The current session is not in it.
 function Tracker:zoneStats(character)
   return ns.ZoneStats.rows(self.saved.history, character)
+end
+
+-- The history grouped by mob, for `character` ("Name-Realm") or for every
+-- character when it is nil: one row per mob killed, most kills first (see
+-- Kills.mobRows). The current session is not in it.
+function Tracker:mobStats(character)
+  return ns.Kills.mobRows(self.saved.history, character)
+end
+
+-- The kills of the mob with this NPC ID over the history of every
+-- character, { kills, value, valuePerKill }, for its unit tooltip (see
+-- Kills.mobTotal).
+function Tracker:mobTotal(npcID)
+  return ns.Kills.mobTotal(self.saved.history, npcID)
 end
 
 ns.Tracker = Tracker
