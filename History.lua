@@ -31,10 +31,7 @@
 
 local _, ns = ...
 
-local ROW_HEIGHT = 18
-local HEADING_HEIGHT = 20
-local COLUMN_GAP = 4
-local SCROLL_BAR_GAP = 4
+local HEADING_HEIGHT = ns.ListView.HEADING_HEIGHT
 local BUTTON_WIDTH = 80
 local BUTTON_HEIGHT = 22
 local FIGURE_HEIGHT = 16
@@ -131,59 +128,9 @@ local headerWidgets, confirmWidgets, confirmText
 -- The session detail on screen, nil while the list is shown.
 local shownDetail
 
--- One cell per column across `parent`, from its left edge.
-local function cells(parent, columns, template)
-  local list = {}
-  local x = 0
-  for index, column in ipairs(columns) do
-    local cell = parent:CreateFontString(nil, "OVERLAY", template)
-    cell:SetWidth(column.width)
-    cell:SetJustifyH(column.justify)
-    cell:SetWordWrap(false)
-    cell:SetPoint("LEFT", x, 0)
-    list[index] = cell
-    x = x + column.width + COLUMN_GAP
-  end
-  return list
-end
-
--- A row of column headings across the top of `parent`, `y` from its top.
-local function headings(parent, columns, y)
-  local row = CreateFrame("Frame", nil, parent)
-  row:SetPoint("TOPLEFT", 0, y)
-  row:SetPoint("TOPRIGHT", 0, y)
-  row:SetHeight(HEADING_HEIGHT)
-  for index, cell in ipairs(cells(row, columns, "GameFontNormalSmall")) do
-    cell:SetText(columns[index].heading)
-  end
-  return row
-end
-
--- A ScrollBox list view with its scroll bar, filling `parent` from `y`
--- below its top. initRow(row, element) fills a recycled row button.
-local function scrollList(parent, y, initRow)
-  local scrollBar = CreateFrame("EventFrame", nil, parent, "MinimalScrollBar")
-  scrollBar:SetPoint("TOPRIGHT", 0, y)
-  scrollBar:SetPoint("BOTTOMRIGHT")
-
-  local scrollBox = CreateFrame("Frame", nil, parent, "WowScrollBoxList")
-  scrollBox:SetPoint("TOPLEFT", 0, y)
-  scrollBox:SetPoint("BOTTOMRIGHT", scrollBar, "BOTTOMLEFT", -SCROLL_BAR_GAP, 0)
-
-  local view = CreateScrollBoxListLinearView()
-  view:SetElementExtent(ROW_HEIGHT)
-  view:SetElementInitializer("Button", initRow)
-  ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
-  return scrollBox
-end
-
--- A greyed line of text, hidden until wanted.
-local function emptyText(parent, text)
-  local line = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  line:SetText(text)
-  line:Hide()
-  return line
-end
+-- The tables' helpers, shared with the other sections (ListView.lua).
+local cells, headings = ns.ListView.cells, ns.ListView.headings
+local scrollList, emptyText = ns.ListView.scrollList, ns.ListView.emptyText
 
 local function rebuildList()
   local rows = ns.tracker:history()

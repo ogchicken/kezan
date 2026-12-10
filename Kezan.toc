@@ -28,4 +28,5 @@ Frame.lua
 MinimapButton.lua
 Settings.lua
 MainWindow.lua
+ListView.lua
 History.lua
