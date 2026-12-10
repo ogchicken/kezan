@@ -14,10 +14,11 @@
 --   spent = <copper>, consumedValue = <copper>, net = <copper>,
 --   netGph = <copper>, topDropValue = <copper>, gphWithoutTop = <copper>,
 --   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule,
---     slowSeller, saleRate, soldPerDay } },
+--     slowSeller, saleRate, soldPerDay, buyingPrice } },
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
 --   note = <text or nil>, repricedAt = <s or nil>,
+--   kind, instance, deaths, pulls: a raid night's (see Core/Raid.lua),
 -- }
 --
 -- Sessions stored before price detail (spec #34) have no source, ageDays
@@ -30,7 +31,9 @@
 -- without it from their items, and gives nil for the rest, which can't be
 -- known: no schema change. Sessions stored before notes and re-pricing
 -- (spec #47) have neither; those read as nil, no note and never
--- re-priced.
+-- re-priced. Sessions stored before raid nights (#49) have no kind,
+-- deaths or pulls: ordinary sessions, their deaths unknown; those stored
+-- before buying prices have no buyingPrice on their consumables used.
 
 local _, ns = ...
 
@@ -59,6 +62,7 @@ local function itemsByValue(items)
       slowSeller = entry.slowSeller,
       saleRate = entry.saleRate,
       soldPerDay = entry.soldPerDay,
+      buyingPrice = entry.buyingPrice,
     })
   end
   table.sort(list, function(a, b)
@@ -84,6 +88,7 @@ local function copyItems(items)
       slowSeller = entry.slowSeller,
       saleRate = entry.saleRate,
       soldPerDay = entry.soldPerDay,
+      buyingPrice = entry.buyingPrice,
     }
   end
   return copy
@@ -137,6 +142,7 @@ function StoredSession.new(session, figures, character, now)
     consumed = copyItems(session.consumed),
     spending = copySpending(session.spending),
   }
+  ns.Raid.copy(session, stored)
   for key, value in pairs(figures) do
     if key ~= "state" then
       stored[key] = value
@@ -174,11 +180,12 @@ end
 -- (nil when it wasn't known), start and stop times, figures, `items` and
 -- `consumed`, every item by value (see itemsByValue), `spending` (see
 -- spendingByAmount), its note and when it was re-priced (each nil when
--- it has none). New tables throughout, so a caller can't change the
+-- it has none), and a raid night's `kind`, `deaths` and `raid` (see
+-- Raid.addToDetail). New tables throughout, so a caller can't change the
 -- history through it.
 function StoredSession.detail(stored)
   local topDropValue, gphWithoutTop = topDropFigures(stored)
-  return {
+  local detail = {
     key = StoredSession.key(stored),
     character = stored.character,
     startZone = stored.startZone,
@@ -202,6 +209,8 @@ function StoredSession.detail(stored)
     note = stored.note,
     repricedAt = stored.repricedAt,
   }
+  ns.Raid.addToDetail(detail, stored)
+  return detail
 end
 
 -- The current session's detail, shaped as a stored session's (see

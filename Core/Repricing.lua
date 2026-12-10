@@ -16,14 +16,17 @@ local _, ns = ...
 local Repricing = {}
 
 -- Re-values `stored`, a stored session, in `context` (see
--- Valuation.itemValue), as of `now`. The figures follow as the tracker
+-- Valuation.itemValue), as of `now`: its looted items in `context`, its
+-- consumables used in `consumedContext`, as the player now has them
+-- valued (buying or selling price; `context` when nil). Its raid night
+-- pulls follow, as they take their consumables' values from it. The figures follow as the tracker
 -- works them out for a running session (Core/Tracker.lua, figuresOf). A
 -- session stored before spending was counted has no spending, consumables
 -- used, net gold or net GPH, and still has none after: they can't be
 -- known.
-function Repricing.reprice(stored, context, now)
+function Repricing.reprice(stored, context, now, consumedContext)
   ns.Items.refresh(stored.items, context)
-  ns.Items.refresh(stored.consumed, context)
+  ns.Items.refresh(stored.consumed, consumedContext or context)
   local seconds = stored.activeTime
   stored.lootedItemValue = ns.Items.value(stored.items)
   stored.total = stored.rawGold + stored.lootedItemValue

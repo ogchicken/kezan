@@ -20,6 +20,7 @@ Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
 Core\ZoneStats.lua
+Core\Raid.lua
 Core\SessionText.lua
 Core\Tracker.lua
 Core\MoneyContext.lua

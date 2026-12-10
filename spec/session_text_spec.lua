@@ -238,6 +238,29 @@ describe("a session as text", function()
     }, { unpack(text, 1, 5) })
   end)
 
+  it("gives a raid night's pulls, cost per boss and each boss's cost after its figures", function()
+    local raid = {
+      instance = "Molten Core", pulls = 3, bossKills = 2, wipes = 1, deaths = 1, costPerBoss = 15000,
+      encounters = {
+        { name = "Lucifron", pulls = 2, kills = 1, cost = 20000 },
+        { pulls = 1, kills = 1, cost = 500 },
+      },
+      betweenPulls = { cost = 9500 },
+    }
+
+    local text = lines(SessionText.of(detail({ raid = raid }), settings()))
+
+    assert.are.same({
+      "Net GPH: 8g 73s 60c",
+      "Raid night: Molten Core · 3 pulls: 2 kills, 1 wipe · 1 death",
+      "Cost per boss: 1g 50s",
+      "Lucifron: 2 pulls (1 kill), 2g",
+      "Unknown boss: 1 pull (1 kill), 5s",
+      "Between pulls: 95s",
+      "Top items: none",
+    }, { unpack(text, 10, 16) })
+  end)
+
   it("says when the session is still in progress", function()
     local current = detail({ current = true, state = "running" })
     current.key, current.stoppedAt = nil, nil

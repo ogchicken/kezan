@@ -141,6 +141,15 @@ function Tracker:valuationContext()
   }
 end
 
+-- What valuing a consumable used reads: the valuation context, priced at
+-- the buying price unless the player chose the selling price (see
+-- Tracker:consumableValue).
+function Tracker:consumedContext()
+  local context = self:valuationContext()
+  context.buyingPrice = self:consumableValue() == ns.Valuation.BUYING_PRICE or nil
+  return context
+end
+
 -- One item's value as a session would give it now, whether or not a
 -- session is running: the item value in whole copper, how it was priced,
 -- and its detail, { source, ageDays, rule } (see Valuation.itemValue).
@@ -274,6 +283,26 @@ function Tracker:setSlowSellers(on, threshold)
   return true
 end
 
+-- How consumables used are valued (#49): "buying" (the default), at their
+-- buying price, what replacing them would cost, with no AH cut taken off;
+-- or "selling", at their item value, as looted items are (see
+-- Valuation.itemValue, buyingPrice).
+function Tracker:consumableValue()
+  return self.saved.consumableValue or ns.Valuation.BUYING_PRICE
+end
+
+-- Keeps how consumables used are valued in saved state (account-wide) and
+-- re-values the current session at once. Stopped sessions keep their
+-- values. True, or nil and a reason.
+function Tracker:setConsumableValue(policy)
+  if policy ~= ns.Valuation.BUYING_PRICE and policy ~= ns.Valuation.SELLING_PRICE then
+    return nil, "Consumables used are valued at their buying price or their selling price."
+  end
+  self.saved.consumableValue = policy
+  self:refresh()
+  return true
+end
+
 -- How many of the item with this item ID the current session (running or
 -- paused) has looted, every link of it added up: by item ID, so that a
 -- link from a bag or a chat line finds the item whatever its other
@@ -379,18 +408,21 @@ local function figuresOf(session, now)
   }
 end
 
--- Re-values a session's looted items and consumables used in `context`.
-local function refreshSession(session, context)
+-- Re-values a session's looted items in `context` and its consumables
+-- used in `consumedContext`.
+local function refreshSession(session, context, consumedContext)
   ns.Items.refresh(session.items, context)
-  ns.Items.refresh(session.consumed, context)
+  ns.Items.refresh(session.consumed, consumedContext)
 end
 
 -- Commands return a true value on success, or nil and a reason the slash
 -- command can print.
 --
 -- zone: the name of the zone the session starts in, kept for the history;
--- nil when the in-game layer could not tell.
-function Tracker:start(zone)
+-- nil when the in-game layer could not tell. kind: "raid" to start a raid
+-- night (see Core/Raid.lua), in the raid instance `instance` (nil when
+-- unknown), or nil for an ordinary session.
+function Tracker:start(zone, kind, instance)
   local current = self:currentSession()
   if current and current.state == PAUSED then
     return nil, "A session is already paused. Resume or stop it first."
@@ -410,6 +442,9 @@ function Tracker:start(zone)
     spending = {},
     consumed = {},
   })
+  if kind == ns.Raid.RAID then
+    ns.Raid.mark(self:currentSession(), instance)
+  end
   return true
 end
 
@@ -436,6 +471,7 @@ function Tracker:resume()
   end
   session.runStartedAt = self.ports.clock.now()
   session.state = RUNNING
+  session.autoPaused = nil
   return true
 end
 
@@ -449,7 +485,8 @@ function Tracker:stop()
     return nil, "There is no session to stop."
   end
   local now = self.ports.clock.now()
-  refreshSession(session, self:valuationContext())
+  ns.Raid.endOpenPull(session, now)
+  refreshSession(session, self:valuationContext(), self:consumedContext())
   local stored = ns.StoredSession.new(session, figuresOf(session, now), self.character, now)
   table.insert(self.saved.history, stored)
   self:setCurrentSession(nil)
@@ -584,7 +621,7 @@ function Tracker:reprice(key)
   if not stored then
     return nil, "That session is not in the history."
   end
-  ns.Repricing.reprice(stored, self:valuationContext(), self.ports.clock.now())
+  ns.Repricing.reprice(stored, self:valuationContext(), self.ports.clock.now(), self:consumedContext())
   return ns.StoredSession.detail(stored)
 end
 
@@ -615,6 +652,11 @@ end
 -- counts. After a reload a new run starts now; after a login the session
 -- is paused. A paused session is left as it is.
 function Tracker:gameLoaded(kind)
+  local current = self:currentSession()
+  if current and kind ~= "reload" then
+    -- A pull can't outlast a logout; its end was not seen.
+    ns.Raid.endOpenPull(current, current.lastSavedAt or self.ports.clock.now())
+  end
   local session = self:runningSession()
   if not session then
     return
@@ -698,6 +740,7 @@ function Tracker:spent(category, copper)
   end
   session.spending = session.spending or {}
   session.spending[category] = (session.spending[category] or 0) + copper
+  ns.Raid.spent(session, category, copper)
 end
 
 local function isCount(quantity)
@@ -732,10 +775,12 @@ end
 
 -- Consumables used: `quantity` units of the item with this link were used
 -- up while the session runs, such as potions drunk or arrows shot. They
--- are kept per item and valued like loot, item rules included; with no
--- session running they are ignored. Units bought during the session are
--- used first: they are listed with the rest but valued at 0, as their
--- cost is already spending (see Core/Items.lua, fromPurchase).
+-- are kept per item and valued at their buying price or, as the player
+-- chooses, like loot (Tracker:consumableValue), item rules included; with
+-- no session running they are ignored. Units bought during the session
+-- are used first: they are listed with the rest but valued at 0, as their
+-- cost is already spending (see Core/Items.lua, fromPurchase). The boss
+-- pull running, if any, keeps them too (Core/Raid.lua).
 function Tracker:consumed(link, quantity)
   local session = self:runningSession()
   if not session then
@@ -743,7 +788,8 @@ function Tracker:consumed(link, quantity)
   end
   local fromPurchase = takeBought(session, ns.ItemLinks.itemID(link), quantity)
   session.consumed = session.consumed or {}
-  ns.Items.add(session.consumed, link, quantity, self:valuationContext(), fromPurchase)
+  local held = ns.Items.add(session.consumed, link, quantity, self:consumedContext(), fromPurchase)
+  ns.Raid.consumed(session, held, quantity, fromPurchase)
 end
 
 -- A notice that a loot or coin line arrived secret, so its text could not
@@ -761,7 +807,7 @@ end
 function Tracker:refresh()
   local session = self:currentSession()
   if session then
-    refreshSession(session, self:valuationContext())
+    refreshSession(session, self:valuationContext(), self:consumedContext())
   end
 end
 
@@ -801,6 +847,109 @@ end
 -- (see Core/ZoneStats.lua). The current session is not in it.
 function Tracker:zoneStats(character)
   return ns.ZoneStats.rows(self.saved.history, character)
+end
+
+-- Raid nights (#49; see Core/Raid.lua). A running session records boss
+-- pulls and deaths; a raid night's detail shows them.
+
+-- A boss pull started (ENCOUNTER_START): the encounter's ID, name,
+-- difficulty ID and group size, each nil when unknown. Ignored with no
+-- session running.
+function Tracker:encounterStarted(encounterID, name, difficultyID, groupSize)
+  local session = self:runningSession()
+  if session then
+    ns.Raid.encounterStarted(session, self.ports.clock.now(), {
+      encounterID = encounterID, name = name, difficultyID = difficultyID, groupSize = groupSize,
+    })
+  end
+end
+
+-- The boss pull ended (ENCOUNTER_END): as encounterStarted, and success,
+-- true for a kill, false for a wipe, nil when unknown. It ends the pull
+-- running even while the session is paused.
+function Tracker:encounterEnded(encounterID, name, difficultyID, groupSize, success)
+  local session = self:currentSession()
+  if session then
+    ns.Raid.encounterEnded(session, self.ports.clock.now(), {
+      encounterID = encounterID, name = name, difficultyID = difficultyID, groupSize = groupSize,
+    }, success)
+  end
+end
+
+-- The player died (PLAYER_DEAD). Ignored with no session running.
+function Tracker:died()
+  local session = self:runningSession()
+  if session then
+    ns.Raid.died(session)
+  end
+end
+
+-- Marks the current session as a raid night, or as an ordinary session
+-- when `isRaidNight` is false. instance: the raid instance the player is
+-- in, nil outside one. True, or nil and a reason when there is no
+-- session.
+function Tracker:markRaidNight(isRaidNight, instance)
+  local session = self:currentSession()
+  if not session then
+    return nil, "There is no session to mark as a raid night."
+  end
+  if isRaidNight then
+    ns.Raid.mark(session, instance)
+  else
+    ns.Raid.unmark(session)
+  end
+  return true
+end
+
+-- Marks the stopped session with this key as a raid night, or not, as
+-- Tracker:markRaidNight. Its key stays the same. True, or nil and a
+-- reason when no session has that key.
+function Tracker:markStoredRaidNight(key, isRaidNight)
+  local stored = findStored(self.saved.history, key)
+  if not stored then
+    return nil, "That session is not in the history."
+  end
+  if isRaidNight then
+    ns.Raid.mark(stored)
+  else
+    ns.Raid.unmark(stored)
+  end
+  return true
+end
+
+-- Whether a raid night starts on entering a raid, off until the player
+-- turns it on (account-wide).
+function Tracker:raidAutoStart()
+  return self.saved.raidAutoStart == true
+end
+
+function Tracker:setRaidAutoStart(on)
+  self.saved.raidAutoStart = on and true or nil
+end
+
+-- A notice that the player entered a zone or instance, after a loading
+-- screen: instanceType as IsInInstance() gives it ("raid" in a raid, nil
+-- when unknown) and the instance's name. Starts, pauses or resumes a raid
+-- night with auto-start on (see Raid.instanceEntered), and returns what it
+-- did.
+function Tracker:instanceEntered(instanceType, name)
+  local wasInRaid = self.inRaid
+  self.inRaid = instanceType == ns.Raid.RAID_INSTANCE
+  return ns.Raid.instanceEntered(self, instanceType, name, wasInRaid)
+end
+
+-- The farming rate a raid night's cost is put in hours of: `character`'s
+-- net GPH over its sessions that are not raid nights, of the 30 days up
+-- to `before` (see Raid.farmingRate), or nil when it has none.
+function Tracker:farmingRate(character, before)
+  return ns.Raid.farmingRate(self.saved.history, character, before)
+end
+
+-- The raid nights of the history, of `character` or of every character
+-- when it is nil, by raid week, newest first (see Raid.weeks). nextReset:
+-- the next weekly reset, in seconds since the epoch, as the game says.
+function Tracker:raidWeeks(character, nextReset)
+  return ns.Raid.weeks(self.saved.history, character, nextReset)
 end
 
 ns.Tracker = Tracker
