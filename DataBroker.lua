@@ -16,16 +16,11 @@ local _, ns = ...
 -- session's items on each refresh, and has nothing to do without one.
 local UPDATE_SECONDS = 5
 
-local COPPER_PER_SILVER = 100
-
--- Gold per hour as the feed shows it, "12g 30s/h": to the silver, since
--- copper would change the width of a panel every few seconds, unless it is
--- under a silver.
+-- Gold per hour as the feed shows it, "12g 30s/h", shortened
+-- (ns.shortMoneyText), since copper would change the width of a panel
+-- every few seconds.
 local function gphText(gph)
-  if gph >= COPPER_PER_SILVER then
-    gph = gph - gph % COPPER_PER_SILVER
-  end
-  return GetMoneyString(gph) .. "/h"
+  return ns.shortMoneyText(gph) .. "/h"
 end
 
 local function feedText()

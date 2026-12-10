@@ -90,6 +90,9 @@ end
 -- Kezan can read, at file load. `source` is a price source port (see
 -- Core/Tracker.lua) with:
 -- - label: the name the settings panel shows, or a function returning it;
+-- - shortLabel, optional: the name shown beside an item, in the session
+--   detail's Priced column and in item tooltips, or a function returning
+--   it; the label when there is none;
 -- - isLoaded(): whether the addon's public API can be called now;
 -- - ahValue(itemLink): the AH value in copper or nil, its age in days or
 --   nil, and true when the source can't tell ages at all;
@@ -104,17 +107,30 @@ function ns.registerPriceSource(id, source)
   table.insert(ns.priceSourceOrder, id)
 end
 
+-- A label a price source gives, read from a string or a function.
+local function labelOf(label)
+  if type(label) == "function" then
+    return label()
+  end
+  return label
+end
+
 -- The label of a price source, or "None".
 function ns.priceSourceLabel(id)
   local source = ns.priceSources[id]
   if not source then
     return "None"
   end
-  local label = source.label
-  if type(label) == "function" then
-    return label()
+  return labelOf(source.label)
+end
+
+-- The short label of a price source: its shortLabel, else its label.
+function ns.priceSourceShortLabel(id)
+  local source = ns.priceSources[id]
+  if source and source.shortLabel then
+    return labelOf(source.shortLabel)
   end
-  return label
+  return ns.priceSourceLabel(id)
 end
 
 -- The credit line of a price source, or nil when it has none.

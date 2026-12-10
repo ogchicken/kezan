@@ -54,13 +54,24 @@ end
 -- true when the age can't be told at all. The age comes from the
 -- undocumented GetAuctionAgeByItemLink, so it is called only when it
 -- exists and inside pcall; when it is missing or fails, the age is unknown
--- and no price is marked stale.
+-- and no price is marked stale. The labels say when the API comes from
+-- another addon; the short one marks it with an asterisk.
+local function isAuctionatorItself()
+  return C_AddOns.IsAddOnLoaded("Auctionator")
+end
+
 ns.auctionatorPrices = {
   label = function()
-    if C_AddOns.IsAddOnLoaded("Auctionator") then
+    if isAuctionatorItself() then
       return "Auctionator"
     end
     return "Auctionator API (from another addon)"
+  end,
+  shortLabel = function()
+    if isAuctionatorItself() then
+      return "Auctionator"
+    end
+    return "Auctionator*"
   end,
   isLoaded = isLoaded,
   ahValue = function(itemLink)

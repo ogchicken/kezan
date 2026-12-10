@@ -104,6 +104,7 @@ end
 -- credit and a link wherever its prices are shown.
 ns.tsmPrices = {
   label = "TradeSkillMaster",
+  shortLabel = "TSM",
   credit = "Pricing data from TradeSkillMaster (tradeskillmaster.com).",
   isLoaded = isLoaded,
   ahValue = function(itemLink)
