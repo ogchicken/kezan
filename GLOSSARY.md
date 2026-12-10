@@ -68,14 +68,21 @@ Consumables and ammunition (items of the Consumable or Projectile class) used up
 A session's raw gold and looted item value, less its spending and the value of its consumables used. Can be below zero.
 _Avoid_: profit
 
+**costs**:
+A session's spending and the value of its consumables used, together: Total less Costs is net gold. The GPH frame and the session detail show them as one figure.
+_Avoid_: spent (said of spending alone)
+
 **net GPH**:
 Net gold divided by the session's active time in hours.
 
 **top drop**:
 A session's single most valuable item: of its drops added up per item, the one with the highest quantity times item value.
 
-**GPH without top drop**:
+**GPH without top drop (GPH w/o top drop)**:
 GPH with the session's top drop left out, so that one lucky drop doesn't flatter it.
+
+**best GPH**:
+Of a start zone's sessions, the highest GPH any one of them reached.
 
 **start zone**:
 The zone a session started in, by the client's zone name; inside an instance, the instance. A session keeps it even when the player moves on.
@@ -90,7 +97,7 @@ _Avoid_: summary
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button or the addon compartment. It holds the history now and Kezan's later features.
+Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Gold (each character's money) and Ledger (income and spending by money category).
 _Avoid_: menu
 
 ### Items and prices
