@@ -115,11 +115,12 @@ local function addRule()
   end
   local rule = { kind = selectedKind }
   if selectedKind == "fixed" then
-    rule.copper = ns.Money.parse(priceBox:GetText())
-    if not rule.copper then
-      ns.print("Type a price such as 1g20s, 1g 20s 5c or 1.5 (gold).")
+    local copper, reason = ns.Money.parse(priceBox:GetText())
+    if not copper then
+      ns.print(reason)
       return
     end
+    rule.copper = copper
   end
   if ns.setItemRule(itemID, rule) then
     itemBox:SetText("")
