@@ -18,6 +18,9 @@
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
 --   note = <text or nil>, repricedAt = <s or nil>,
+--   stopValues = { [itemID] = { value, quantity } } or nil: the looted
+--     items' values at stop, kept from the first re-pricing on (see
+--     Core/Repricing.lua),
 --   kills = <n>, killsPerHour = <n>, valuePerKill = <copper or nil>,
 --   nodes = <n>, hiddenLootWindows = <n>,
 --   mobs = { [npcID] = { kills, coin, items = { [itemLink] = <n> } } },
@@ -184,11 +187,23 @@ function StoredSession.historyRow(stored)
   }
 end
 
+-- A copy of a stored session's values at stop, or nil when it has none.
+local function copyStopValues(stopValues)
+  if not stopValues then
+    return nil
+  end
+  local copy = {}
+  for itemID, entry in pairs(stopValues) do
+    copy[itemID] = { value = entry.value, quantity = entry.quantity }
+  end
+  return copy
+end
+
 -- The session detail of a stored session: its key, character, start zone
 -- (nil when it wasn't known), start and stop times, figures, `items` and
 -- `consumed`, every item by value (see itemsByValue), `spending` (see
--- spendingByAmount), its note and when it was re-priced (each nil when
--- it has none), its kill figures, `mobs`, each mob killed by value,
+-- spendingByAmount), its note, when it was re-priced and its values at
+-- stop (each nil when it has none), its kill figures, `mobs`, each mob killed by value,
 -- `objects`, each kind of gathering node by value (see Kills.mobList and
 -- Kills.nodeList), and a raid night's `kind`, `deaths` and `raid` (see
 -- Raid.addToDetail). New tables throughout, so a caller can't change the
@@ -218,6 +233,7 @@ function StoredSession.detail(stored)
     spending = spendingByAmount(stored.spending),
     note = stored.note,
     repricedAt = stored.repricedAt,
+    stopValues = copyStopValues(stored.stopValues),
     kills = stored.kills,
     killsPerHour = stored.killsPerHour,
     valuePerKill = stored.valuePerKill,

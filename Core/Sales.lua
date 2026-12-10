@@ -11,6 +11,7 @@
 -- needs no schema change:
 -- {
 --   nextId = <n>,
+--   shareCounters = true,            once the shares keep their own counters
 --   postings = { <posting>, ... },   oldest first
 --   events = { <event>, ... },       oldest first
 --   archive = {
@@ -29,17 +30,25 @@
 --   deposit = <copper or nil>,      the fall in money the post caused
 --   estimate = <copper or nil>,     Kezan's item value per unit at posting
 --   auctionIDs = { <id>, ... },     as the auction house gave them, if it did
---   shares = { { session = <sessionKey>, units = <n> }, ... },
+--   shares = { <share>, ... },
 --   sold, expired, cancelled = <units>,
 --   received = <copper>,            what the units sold brought, net of the AH cut
 --   settledAt = <s or nil>,         when its last unit was sold or came back
 --   seenListedAt = <s or nil>,      when the owned auctions last showed it
+--   endsAt = <s or nil>,            when they said its auction ends
 -- }
 -- `shares` ties the posting to the sessions that looted its units, oldest
 -- session first; units in no share are unattributed (bought, crafted, or
--- from before Kezan). A posting's units are sold first, then come back
--- expired, then cancelled, in share order: so a partial sale settles the
--- oldest session's units first.
+-- from before Kezan). A share is
+-- { session = <sessionKey>, units = <n>, sold, expired, cancelled = <units>,
+--   received = <copper> }:
+-- its own counters, which a sale, expiry or cancellation adds to as it is
+-- recorded, the oldest share with units still open first and the
+-- unattributed units last; so a partial sale settles the oldest session's
+-- units first, and what is recorded never moves from one share to another.
+-- Postings saved before shares kept counters are given them once, as
+-- their totals were read then: sold first, then expired, then cancelled,
+-- in share order.
 --
 -- An event is one sale, expiry or cancellation, as its mail said, kept for
 -- the Sales section's recent activity:
@@ -66,6 +75,15 @@ local DEPOSIT_ROUNDING = 100
 -- Settled postings, and events, are kept this many days.
 local KEEP_DAYS = 90
 local SECONDS_PER_DAY = 86400
+local SECONDS_PER_HOUR = 3600
+-- How long an auction lasts, by the duration index the auction house was
+-- asked for (the Auction House UI's three choices), and at most when the
+-- index is unknown.
+local DURATION_HOURS = { 12, 24, 48 }
+local LONGEST_HOURS = 48
+-- A posting the owned auctions showed this many seconds ago may still be
+-- up, whatever its duration says.
+local SEEN_RECENTLY = SECONDS_PER_HOUR
 
 local SOLD, EXPIRED, CANCELLED = "sold", "expired", "cancelled"
 
@@ -82,22 +100,6 @@ function Sales.new(ports)
   sales.posts = {} -- posts waiting for, or just given, the auction house's confirmation
   sales.takes = {} -- takes of mails waiting for their money or their mail to go
   return sales
-end
-
--- KezanDB.sales, made on first use.
-function Sales:saved()
-  local saved = self.ports.savedState.sales
-  if not saved then
-    saved = {}
-    self.ports.savedState.sales = saved
-  end
-  saved.nextId = saved.nextId or 1
-  saved.postings = saved.postings or {}
-  saved.events = saved.events or {}
-  saved.archive = saved.archive or {}
-  saved.archive.sessions = saved.archive.sessions or {}
-  saved.archive.items = saved.archive.items or {}
-  return saved
 end
 
 -- The key a posting's share names a session by: its character and start
@@ -119,44 +121,105 @@ local function openUnits(posting)
   return posting.quantity - posting.sold - posting.expired - posting.cancelled
 end
 
+-- Units of a share still neither sold nor back.
+local function shareOpen(share)
+  return share.units - share.sold - share.expired - share.cancelled
+end
+
+-- Splits `copper` over parts of `quantity` units: the part of `units`
+-- units after `before` units, rounded so that the parts add up.
+local function part(copper, quantity, before, units)
+  return math.floor(copper * (before + units) / quantity) - math.floor(copper * before / quantity)
+end
+
 -- How many of the units from `first` to `last` (counted from 0, `last`
 -- excluded) fall from `from` to `to`.
 local function overlap(first, last, from, to)
   return math.max(0, math.min(last, to) - math.max(first, from))
 end
 
--- What became of one share of a posting: { listed, sold, expired,
--- cancelled, received }. `start` is the units of the shares before it.
-local function shareOutcome(posting, start, units)
-  local last = start + units
+-- Gives the shares of a posting saved before shares kept counters the
+-- counters its totals were read as then: its units sold first, then
+-- expired, then cancelled, in share order, and the money split by units
+-- sold.
+local function countShares(posting)
+  local start = 0
   local soldTo = posting.sold
   local expiredTo = soldTo + posting.expired
   local cancelledTo = expiredTo + posting.cancelled
-  local sold = overlap(start, last, 0, soldTo)
-  local received = 0
-  if sold > 0 then
-    -- Its part of the money, the first shares rounded down and the last
-    -- taking what is left, so that the parts add up.
-    local before = overlap(0, start, 0, soldTo)
-    local upTo = before + sold
-    received = math.floor(posting.received * upTo / posting.sold)
-      - math.floor(posting.received * before / posting.sold)
+  for _, share in ipairs(posting.shares or {}) do
+    if share.sold == nil then
+      local last = start + share.units
+      share.sold = overlap(start, last, 0, soldTo)
+      share.expired = overlap(start, last, soldTo, expiredTo)
+      share.cancelled = overlap(start, last, expiredTo, cancelledTo)
+      share.received = share.sold > 0
+        and part(posting.received, posting.sold, overlap(0, start, 0, soldTo), share.sold) or 0
+    end
+    start = start + share.units
   end
+end
+
+-- KezanDB.sales, made on first use.
+function Sales:saved()
+  local saved = self.ports.savedState.sales
+  if not saved then
+    saved = {}
+    self.ports.savedState.sales = saved
+  end
+  saved.nextId = saved.nextId or 1
+  saved.postings = saved.postings or {}
+  saved.events = saved.events or {}
+  saved.archive = saved.archive or {}
+  saved.archive.sessions = saved.archive.sessions or {}
+  saved.archive.items = saved.archive.items or {}
+  if not saved.shareCounters then
+    for _, posting in ipairs(saved.postings) do
+      countShares(posting)
+    end
+    saved.shareCounters = true
+  end
+  return saved
+end
+
+-- Adds `units` of a posting sold, expired or cancelled (`kind`) to its
+-- shares, the oldest share with units still open first; what no share
+-- has open is of the unattributed units. A sale's money, `received`, is
+-- split between the shares by units.
+local function addToShares(posting, kind, units, received)
+  local left, given = units, 0
+  for _, share in ipairs(posting.shares or {}) do
+    if left == 0 then
+      break
+    end
+    local taken = math.min(left, shareOpen(share))
+    if taken > 0 then
+      share[kind] = share[kind] + taken
+      if received then
+        share.received = share.received + part(received, units, given, taken)
+      end
+      given = given + taken
+      left = left - taken
+    end
+  end
+end
+
+-- What became of one share of a posting: { listed, sold, expired,
+-- cancelled, received }.
+local function shareOutcome(share)
   return {
-    listed = units,
-    sold = sold,
-    expired = overlap(start, last, soldTo, expiredTo),
-    cancelled = overlap(start, last, expiredTo, cancelledTo),
-    received = received,
+    listed = share.units,
+    sold = share.sold,
+    expired = share.expired,
+    cancelled = share.cancelled,
+    received = share.received,
   }
 end
 
 -- Calls visit(share, outcome) for each share of the posting.
 local function eachShare(posting, visit)
-  local start = 0
   for _, share in ipairs(posting.shares or {}) do
-    visit(share, shareOutcome(posting, start, share.units))
-    start = start + share.units
+    visit(share, shareOutcome(share))
   end
 end
 
@@ -176,11 +239,11 @@ local function unitsTaken(saved, key, itemID)
   end
   for _, posting in ipairs(saved.postings) do
     if posting.itemID == itemID then
-      eachShare(posting, function(share, outcome)
+      for _, share in ipairs(posting.shares or {}) do
         if share.session == key then
-          taken = taken + outcome.listed - outcome.expired - outcome.cancelled
+          taken = taken + share.units - share.expired - share.cancelled
         end
-      end)
+      end
     end
   end
   return taken
@@ -199,7 +262,7 @@ local function shareOut(self, saved, posting)
     local free = (session.quantity or 0) - unitsTaken(saved, key, posting.itemID)
     local units = math.min(left, free)
     if units > 0 then
-      table.insert(shares, { session = key, units = units })
+      table.insert(shares, { session = key, units = units, sold = 0, expired = 0, cancelled = 0, received = 0 })
       left = left - units
     end
   end
@@ -393,12 +456,6 @@ local function addEvent(self, event)
   return event
 end
 
--- Splits `copper` over parts of `quantity` units: the part of `units`
--- units after `before` units, rounded so that the parts add up.
-local function part(copper, quantity, before, units)
-  return math.floor(copper * (before + units) / quantity) - math.floor(copper * before / quantity)
-end
-
 -- Whether a sale's money fits the posting's unit price: the sale price or
 -- the buyout, for the units sold, within a copper a unit for rounding.
 local function priceFits(posting, mail)
@@ -434,7 +491,9 @@ local function recordSale(self, take, now)
     if posting.character == take.character and posting.name == mail.name and openUnits(posting) > 0
       and priceFits(posting, mail) then
       local units = math.min(left, openUnits(posting))
-      posting.received = posting.received + part(net, mail.quantity, event.matched, units)
+      local received = part(net, mail.quantity, event.matched, units)
+      addToShares(posting, SOLD, units, received)
+      posting.received = posting.received + received
       posting.sold = posting.sold + units
       markSettled(posting, now)
       event.matched = event.matched + units
@@ -462,6 +521,7 @@ local function recordReturn(self, take, now)
       or (mail.itemID == nil and posting.name == mail.name)
     if posting.character == take.character and sameItem and openUnits(posting) > 0 then
       local units = math.min(left, openUnits(posting))
+      addToShares(posting, mail.kind, units, nil)
       posting[mail.kind] = posting[mail.kind] + units
       markSettled(posting, now)
       event.matched = event.matched + units
@@ -585,38 +645,80 @@ function Sales:inboxChanged(countOf)
   return recorded
 end
 
+-- When an owned auction row ends, or nil when it doesn't say.
+local function rowEnd(row, now)
+  if type(row.timeLeftSeconds) == "number" and row.timeLeftSeconds >= 0 then
+    return now + math.floor(row.timeLeftSeconds)
+  end
+  return nil
+end
+
+-- The later of two times, either of which may be nil.
+local function later(a, b)
+  if a == nil or (b ~= nil and b > a) then
+    return b
+  end
+  return a
+end
+
 -- The owned auctions, as the client listed them when the player, or
--- another addon, opened them: rows = { { auctionID, itemID, active }, ... }.
--- Each open posting of the character still listed is marked as seen now:
--- by its auction IDs, or, for a posting with none, by its item.
+-- another addon, opened them: rows = { { auctionID, itemID, active,
+-- timeLeftSeconds }, ... }, timeLeftSeconds nil when the client doesn't
+-- say. Each open posting of the character still listed is marked as seen
+-- now, by its auction IDs, or, for a posting with none, by its item; and
+-- keeps when its auction ends, when the rows say.
 function Sales:ownedAuctions(character, rows)
   local now = self.ports.clock.now()
   local activeIDs, activeItems = {}, {}
   for _, row in ipairs(rows or {}) do
     if row.active then
+      local ends = rowEnd(row, now)
       if row.auctionID ~= nil then
-        activeIDs[row.auctionID] = true
+        activeIDs[row.auctionID] = { ends = ends }
       end
       if row.itemID ~= nil then
-        activeItems[row.itemID] = true
+        local item = activeItems[row.itemID] or {}
+        activeItems[row.itemID] = item
+        item.ends = later(item.ends, ends)
       end
     end
   end
   for _, posting in ipairs(self:saved().postings) do
     if posting.character == character and openUnits(posting) > 0 then
-      local seen = false
+      local seen, ends = false, nil
       if posting.auctionIDs then
         for _, auctionID in ipairs(posting.auctionIDs) do
-          seen = seen or activeIDs[auctionID] == true
+          local active = activeIDs[auctionID]
+          if active then
+            seen, ends = true, later(ends, active.ends)
+          end
         end
-      else
-        seen = activeItems[posting.itemID] == true
+      elseif activeItems[posting.itemID] then
+        seen, ends = true, activeItems[posting.itemID].ends
       end
       if seen then
         posting.seenListedAt = now
+        posting.endsAt = ends or posting.endsAt
       end
     end
   end
+end
+
+-- When a posting's auction ends: when the owned auctions last said, else
+-- its posting time plus its duration, the longest one when unknown.
+local function endOf(posting)
+  if posting.endsAt then
+    return posting.endsAt
+  end
+  local hours = DURATION_HOURS[posting.duration] or LONGEST_HOURS
+  return posting.postedAt + hours * SECONDS_PER_HOUR
+end
+
+-- Whether a posting's auction can still be up at `now`: before it ends,
+-- or seen listed a moment ago.
+local function canBeUp(posting, now)
+  return now < endOf(posting)
+    or (posting.seenListedAt ~= nil and now - posting.seenListedAt < SEEN_RECENTLY)
 end
 
 -- Whether a posting or an event is of the character, or of any when
@@ -625,16 +727,16 @@ local function ofCharacter(record, character)
   return character == nil or record.character == character
 end
 
--- Every open posting, of the character or of every character when it is
--- nil, newest first: { id, character, itemID, link, name, quantity (units
--- still listed), unitPrice, postedAt, seenListedAt, estimate } each.
--- Copies. For the Sales section and the net worth of listings.
-function Sales:openListings(character)
+-- The open postings, of the character or of every character when it is
+-- nil, that are up (`up` true) or whose auctions have ended (`up` false),
+-- newest first. Copies.
+local function openPostings(self, character, up)
+  local now = self.ports.clock.now()
   local list = {}
   local postings = self:saved().postings
   for index = #postings, 1, -1 do
     local posting = postings[index]
-    if ofCharacter(posting, character) and openUnits(posting) > 0 then
+    if ofCharacter(posting, character) and openUnits(posting) > 0 and canBeUp(posting, now) == up then
       table.insert(list, {
         id = posting.id,
         character = posting.character,
@@ -644,12 +746,30 @@ function Sales:openListings(character)
         quantity = openUnits(posting),
         unitPrice = posting.unitPrice,
         postedAt = posting.postedAt,
+        endsAt = endOf(posting),
         seenListedAt = posting.seenListedAt,
         estimate = posting.estimate,
       })
     end
   end
   return list
+end
+
+-- Every open posting whose auction can still be up, of the character or
+-- of every character when it is nil, newest first: { id, character,
+-- itemID, link, name, quantity (units still listed), unitPrice, postedAt,
+-- endsAt, seenListedAt, estimate } each. Copies. For the Sales section and
+-- the net worth of listings. A posting is up until its auction ends (see
+-- endOf), or while the owned auctions showed it a moment ago.
+function Sales:openListings(character)
+  return openPostings(self, character, true)
+end
+
+-- Every open posting whose auction has ended, sold, expired or cancelled,
+-- and whose mail the player has not taken yet, shaped as openListings'.
+-- Not in net worth: what it became is in the mail, as money or items.
+function Sales:awaitingMail(character)
+  return openPostings(self, character, false)
 end
 
 -- Every sale, expiry and cancellation kept, of the character or of every
@@ -748,10 +868,12 @@ function Sales:itemTotals(character)
   return list
 end
 
--- A session's looted item value per unit for each item ID, from a session
--- detail's items ({ link, quantity, itemValue } each): the items of one ID
--- under several links averaged by quantity, as { value, quantity }.
-local function lootValues(items)
+-- A session's looted item values for each item ID, from a session
+-- detail's items ({ link, quantity, itemValue } each): the value of all
+-- the units of one ID, under however many links, and how many there are,
+-- as { value, quantity }. Re-pricing keeps these as the values at stop
+-- (Core/Repricing.lua).
+function Sales.lootValues(items)
   local values = {}
   for _, item in ipairs(items or {}) do
     local itemID = item.link and ns.ItemLinks.itemID(item.link)
@@ -766,14 +888,16 @@ local function lootValues(items)
 end
 
 -- Estimated versus sold for one session, computed when asked, from the
--- postings tied to it and its frozen item values: character and startedAt
--- name the session, items are its detail's items. Returns { listed, sold,
+-- postings tied to it and its item values at stop: character and startedAt
+-- name the session, items are its detail's items, and stopValues, nil
+-- unless it was re-priced, the values it had at stop (Sales.lootValues),
+-- which then stand instead of its items' values. Returns { listed, sold,
 -- expired, cancelled, open, received, estimate, items } or nil when no
 -- posting is tied to it: received is what its units sold brought, net of
 -- the AH cut; estimate what the session valued those units at; items the
 -- same counts per item ID. Deposits are not in it: the ledger counts them
 -- as auction house spending.
-function Sales:sessionFigures(character, startedAt, items)
+function Sales:sessionFigures(character, startedAt, items, stopValues)
   local saved = self:saved()
   local key = Sales.sessionKey(character, startedAt)
   local byItem = {}
@@ -793,7 +917,7 @@ function Sales:sessionFigures(character, startedAt, items)
     return nil
   end
 
-  local values = lootValues(items)
+  local values = stopValues or Sales.lootValues(items)
   local figures = { listed = 0, sold = 0, expired = 0, cancelled = 0, received = 0, estimate = 0, items = {} }
   for itemID, total in pairs(byItem) do
     local loot = values[itemID]

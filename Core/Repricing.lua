@@ -10,11 +10,24 @@
 -- every figure that follows from them. What was counted, not valued,
 -- never changes: raw gold, spending, quantities, active time, kills. The
 -- value per kill follows the items (Core/Kills.lua). The session
--- keeps when it was re-priced, `repricedAt`, which its detail shows.
+-- keeps when it was re-priced, `repricedAt`, which its detail shows, and,
+-- from the first re-pricing on, its looted items' values at stop,
+-- `stopValues`, which estimated versus sold compares its sales with
+-- (Sales.lootValues, ADR 0007).
 
 local _, ns = ...
 
 local Repricing = {}
+
+-- A stored session's looted item values by item ID, as Sales.lootValues
+-- gives them.
+local function lootValues(items)
+  local list = {}
+  for link, entry in pairs(items or {}) do
+    table.insert(list, { link = link, quantity = entry.quantity, itemValue = entry.itemValue })
+  end
+  return ns.Sales.lootValues(list)
+end
 
 -- Re-values `stored`, a stored session, in `context` (see
 -- Valuation.itemValue), as of `now`: its looted items in `context`, its
@@ -26,6 +39,7 @@ local Repricing = {}
 -- used, net gold or net GPH, and still has none after: they can't be
 -- known.
 function Repricing.reprice(stored, context, now, consumedContext)
+  stored.stopValues = stored.stopValues or lootValues(stored.items)
   ns.Items.refresh(stored.items, context)
   ns.Items.refresh(stored.consumed, consumedContext or context)
   local seconds = stored.activeTime
