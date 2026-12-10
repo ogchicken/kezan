@@ -145,3 +145,23 @@ _Avoid_: DE value
 
 **unpriced item**:
 An item with neither an AH value nor a vendor value. It counts at zero and is listed as unpriced, never dropped.
+
+### Selling
+
+**posting**:
+One post of an item at the auction house by the player, kept from the moment the auction house confirms it: its character, item, units, price per unit, deposit and when. A posting is tied to the sessions of its character that looted the item, oldest first, each giving at most what it looted and has not yet posted; the rest is unattributed (ADR 0007).
+_Avoid_: listing (said of what is still up), auction (said of the auction house's own)
+
+**sale**:
+Units of a posting sold, counted once, when the player takes the money from the mailbox and it arrives. A sale is matched to a posting by character, item name and price per unit, the oldest posting first, and can settle part of one. Expired and cancelled auctions come back to the posting as units unsold.
+_Avoid_: income (the ledger's)
+
+**realised value**:
+What a sale brought: its sale price less the AH cut, the deposit given back left out. Per unit, it is what the Sales section compares with the item value at posting.
+_Avoid_: profit, proceeds
+
+**sell-through**:
+Of an item's units that left the auction house, the share that sold: units sold over units sold plus units expired. Cancelled units and units still listed are left out.
+
+**estimated versus sold**:
+A stopped session's loot as its item values estimated it, beside what the units posted from it actually sold for: units listed, sold, expired and still listed, the realised value of those sold and their estimate, worked out whenever it is read.
