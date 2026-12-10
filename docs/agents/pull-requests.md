@@ -13,11 +13,10 @@ check passing. A pull request that changes the in-game layer, the UI or the
 TOC also states what was checked in game, on which build, and that no Lua
 error appeared with `/console scriptErrors 1`.
 
-During milestones 1 and 2, in-game checks are deferred (AGENTS.md):
-instead of stating what was checked in game, the pull request lists its
-ticket's in-game checks under "In game: pending (#28)" and merges on its
-automated checks. #28 covers both milestones; milestone 1's own pass, #16,
-was closed unrun.
+Milestones 1 to 3 deferred their in-game checks to the owner's
+verification passes, #28 and #40, and listed them under "In game: pending";
+both passes are closed (AGENTS.md). New pull requests state what was
+checked in game.
 
 If `main` gained commits after the pull request's last check, merge `main`
 into the branch and push before merging.
