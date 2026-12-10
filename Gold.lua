@@ -483,7 +483,13 @@ end
 
 ns.onMoneyChange(rebuildSoon)
 ns.onInventoryChange(rebuildSoon)
-ns.on("GET_ITEM_INFO_RECEIVED", rebuildSoon)
+-- Item info arriving rebuilds only when the report waited for that item:
+-- browsing the auction house brings it for hundreds of others.
+ns.on("GET_ITEM_INFO_RECEIVED", function(itemID, success)
+  if success ~= false and not ns.isSecret(itemID) and ns.netWorthWaitsFor(itemID) then
+    rebuildSoon()
+  end
+end)
 
 ns.addMainWindowSection("gold", "Net worth", function(builtPane)
   pane = builtPane

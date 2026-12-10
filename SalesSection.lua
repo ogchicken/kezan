@@ -1,10 +1,12 @@
 -- In-game layer: estimated versus sold on screen (ADR 0007). It reads
 -- the sales record (ns.sales, Sales.lua) and nothing else.
 --
--- The Sales section of the main window has three views, as a row of
+-- The Sales section of the main window has four views, as a row of
 -- choice buttons picks, each one table in a ScrollBox list view:
--- - Listings: the open postings, newest first, with when the owned
---   auctions last showed each still listed;
+-- - Listings: the postings whose auctions can still be up, newest first,
+--   with when the owned auctions last showed each still listed;
+-- - Awaiting mail: the postings whose auctions have ended, sold, expired
+--   or cancelled, until the player takes their mail; not in net worth;
 -- - Activity: the sales, expiries and cancellations kept, newest first;
 -- - Items: per item, units posted, sold and expired, sell-through, and
 --   what a unit sold brought against Kezan's estimate at posting.
@@ -12,15 +14,17 @@
 -- the History's, picks whose. Neither choice is saved: the section opens
 -- on Listings for all characters after a reload. The table is rebuilt
 -- whenever the pane is shown, a choice changes, and, while it is on
--- screen, after every posting, sale or return (ns.onSalesChange).
+-- screen, after every posting, sale or return (ns.onSalesChange); it keeps
+-- its scroll position unless a choice changed.
 --
 -- Hovering a row with an item shows the item's tooltip.
 --
 -- For other modules:
 --   ns.addSalesToDetail(detail) adds estimated versus sold to a session
---     detail as the tracker gives it: detail.sales (Sales:sessionFigures,
---     nil when no posting is tied to the session) and, on each item that
---     sold, item.sold.
+--     detail as the tracker gives it, stopped or current: detail.sales
+--     (Sales:sessionFigures, at the values from stop when the session was
+--     re-priced; nil when no posting is tied to the session) and, on each
+--     item that sold, item.sold.
 --   ns.soldLineText(detail) is the detail's "Sold 34 of 120 for 412g
 --     (estimated 450g, -8%)" line, or nil when nothing was posted; this
 --     file adds it to the session detail as a block (SessionDetail.lua).
@@ -51,7 +55,8 @@ local function firstOfEach(items)
 end
 
 function ns.addSalesToDetail(detail)
-  detail.sales = ns.sales and ns.sales:sessionFigures(detail.character, detail.startedAt, detail.items) or nil
+  detail.sales = ns.sales
+    and ns.sales:sessionFigures(detail.character, detail.startedAt, detail.items, detail.stopValues) or nil
   if not detail.sales then
     return
   end
@@ -103,7 +108,7 @@ end
 
 -- The sold line, a session detail block (SessionDetail.lua) under the
 -- figures, shown when any of the session's loot was posted. The History
--- section adds the sales to a detail before showing it.
+-- and Session sections add the sales to a detail before showing it.
 ns.addSessionDetailBlock({
   id = "sold",
   build = function(frame)
@@ -175,6 +180,31 @@ local VIEWS = {
     empty = "No open listings. Items you post at the auction house show here.",
   },
   {
+    id = "awaiting", label = "Awaiting mail",
+    columns = {
+      { heading = "Item", width = 170, justify = "LEFT", text = itemText },
+      { heading = "Qty", width = 40, justify = "RIGHT", text = function(row) return tostring(row.quantity) end },
+      {
+        heading = "Each", width = 80, justify = "RIGHT",
+        text = function(row) return ns.shortMoneyText(row.unitPrice) end,
+      },
+      {
+        heading = "Posted", width = 66, justify = "LEFT",
+        text = function(row) return ns.shortTimestampText(row.postedAt) end,
+      },
+      {
+        heading = "Ended", width = 66, justify = "LEFT",
+        text = function(row) return ns.shortTimestampText(row.endsAt) end,
+      },
+      {
+        heading = "Character", width = 80, justify = "LEFT",
+        text = function(row) return ns.characterText(row.character) end,
+      },
+    },
+    rows = function(character) return ns.sales:awaitingMail(character) end,
+    empty = "Nothing awaiting mail. An auction that has ended waits here until you take its mail.",
+  },
+  {
     id = "activity", label = "Activity",
     columns = {
       { heading = "When", width = 66, justify = "LEFT", text = function(row) return ns.shortTimestampText(row.at) end },
@@ -229,6 +259,10 @@ local TOOLTIP_LINES = {
     end
     return "Not seen listed since it was posted. Open the auction house's Auctions tab to check."
   end,
+  awaiting = function()
+    return "Its auction has ended: sold, expired or cancelled. It counts when you take its mail,"
+      .. " and is not in net worth meanwhile."
+  end,
   items = function()
     return "Sell-through: sold over sold plus expired. Sold at: what a unit brought, net of the AH cut."
       .. " Estimate: Kezan's item value when it was posted."
@@ -245,8 +279,11 @@ local viewButtons, scopeButtons = {}, {}
 local tables = {} -- by view id: { frame, scrollBox, emptyLine }
 local view = "listings"
 local scope = "all"
+local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition
 
-local function rebuild()
+-- Rebuilds the table shown, keeping its scroll position when keepScroll
+-- is true, as when a sale comes in while the player scrolls it.
+local function rebuild(keepScroll)
   if not ns.sales then
     return
   end
@@ -257,7 +294,7 @@ local function rebuild()
     tables[entry.id].frame:SetShown(shown)
     if shown then
       local rows = entry.rows(character)
-      tables[entry.id].scrollBox:SetDataProvider(CreateDataProvider(rows))
+      tables[entry.id].scrollBox:SetDataProvider(CreateDataProvider(rows), keepScroll and RETAIN_SCROLL or nil)
       tables[entry.id].emptyLine:SetShown(#rows == 0)
     end
   end
@@ -328,12 +365,14 @@ end
 
 ns.onSalesChange(function()
   if pane and pane:IsVisible() then
-    rebuild()
+    rebuild(true)
   end
 end)
 
 ns.addMainWindowSection("sales", "Sales", function(builtPane)
   pane = builtPane
   build()
-  pane:SetScript("OnShow", rebuild)
+  pane:SetScript("OnShow", function()
+    rebuild(true)
+  end)
 end)

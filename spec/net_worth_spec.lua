@@ -105,6 +105,34 @@ describe("net worth", function()
       assert.are.equal(1, valued.pending)
     end)
 
+    it("asks the value port once for each item, link and binding in a report", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      local asked = {}
+      local function counted(itemID, link, bound)
+        local key = ("%d|%s|%s"):format(itemID, tostring(link), tostring(bound))
+        asked[key] = (asked[key] or 0) + 1
+        return itemValue(itemID, link, bound)
+      end
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { SILK, 4 }, { DAGGER, 2, true } }), NOW)
+      netWorth:seen(MAIN, "bank", holding(NetWorth, { { SILK, 6 }, { DAGGER, 1 } }), NOW)
+      netWorth:seen(ALT, "bags", holding(NetWorth, { { SILK, 10 } }), NOW)
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 0 }, { character = ALT, money = 0 } },
+        itemValue = counted,
+      })
+
+      assert.are.same({
+        [SILK .. "|nil|false"] = 1, [DAGGER .. "|nil|false"] = 1, [DAGGER .. "|nil|true"] = 1,
+      }, asked)
+      local rows = byCharacter(report)
+      -- Silk at its AH value wherever it is; the bound daggers at their
+      -- vendor value, the other at its AH value.
+      assert.are.same({ 4 * 2000 + 2 * 400, 6 * 2000 + 50000 },
+        { rows[MAIN].groups.bags.value, rows[MAIN].groups.bank.value })
+      assert.are.equal(10 * 2000, rows[ALT].worth)
+    end)
+
     it("ignores a stack with no item ID or no count", function()
       local _, _, _, NetWorth = newNetWorth()
 

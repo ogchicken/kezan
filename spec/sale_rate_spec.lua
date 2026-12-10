@@ -90,6 +90,28 @@ describe("an item's sales in its price detail", function()
     assert.are.same({ source = "auctionator", ageDays = 0, saleRate = 0.4, soldPerDay = 25 }, detail)
   end)
 
+  it("are not looked up for a value alone, as net worth asks, unless the slow-seller rule needs them", function()
+    local saleRates = support.fakeSaleRates({ [SILK] = { saleRate = 0.01, soldPerDay = 1 } })
+    local lookups = 0
+    local counted = {
+      lookup = function(link)
+        lookups = lookups + 1
+        return saleRates.lookup(link)
+      end,
+    }
+    local tracker = salesTracker(nil, { saleRates = counted })
+
+    local copper, _, detail = tracker:itemValue(SILK, nil, true)
+    assert.are.equal(1000, copper)
+    assert.is_nil(detail.saleRate)
+    assert.are.equal(0, lookups)
+
+    tracker:setSlowSellers(true)
+    copper = tracker:itemValue(SILK, nil, true)
+    assert.are.equal(37, copper)
+    assert.are.equal(1, lookups)
+  end)
+
   it("gives them for greys and for items with an item rule, but not for soulbound items", function()
     local tracker = salesTracker({
       [BROKEN_FANG] = { saleRate = 0.01, soldPerDay = 2 },
