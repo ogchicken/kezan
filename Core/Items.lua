@@ -11,7 +11,8 @@
 -- session.items[itemLink] = {
 --   quantity = <n>,          -- every drop of the item added up
 --   itemValue = <copper>,    -- per unit, from the last valuation
---   pricing = "ah" | "stale" | "vendor" | "fixed" | "ignored" | "unpriced",
+--   pricing = "ah" | "stale" | "vendor" | "fixed" | "ignored" | "unpriced"
+--     | "disenchant",
 --   source = <id or nil>,    -- the price source an AH value came from
 --   ageDays = <n or nil>,    -- that AH value's age, nil when unknown
 --   rule = <kind or nil>,    -- the item rule applied, if any
@@ -71,6 +72,18 @@ function Items.remove(session, itemID)
     end
   end
   return false
+end
+
+-- The quantity of the item with this item ID the session holds, every
+-- link of it added up: 0 when it holds none.
+function Items.quantity(session, itemID)
+  local quantity = 0
+  for link, entry in pairs(session.items or {}) do
+    if ns.ItemLinks.itemID(link) == itemID then
+      quantity = quantity + entry.quantity
+    end
+  end
+  return quantity
 end
 
 -- Re-values every item of the session in `context`.

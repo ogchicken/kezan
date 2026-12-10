@@ -1,7 +1,8 @@
 -- Valuation step: the per-unit item value of one item, how it was priced
--- and why, by the rules of spec #3 ("Valuation rules") and spec #34 (item
--- rules, the AH cut and stale prices). Internal to the session core; the
--- session's items and tracker:itemValue call it.
+-- and why, by the rules of spec #3 ("Valuation rules"), spec #34 (item
+-- rules, the AH cut and stale prices) and #38 (the disenchant value).
+-- Internal to the session core; the session's items and tracker:itemValue
+-- call it.
 
 local _, ns = ...
 
@@ -15,11 +16,19 @@ Valuation.VENDOR = "vendor"
 Valuation.FIXED = "fixed"
 Valuation.IGNORED = "ignored"
 Valuation.UNPRICED = "unpriced"
+Valuation.DISENCHANT = "disenchant"
 
 -- The stale price policies: use a stale AH value, or give way to the
 -- vendor value when the item has one.
 Valuation.USE_STALE = "use"
 Valuation.VENDOR_FOR_STALE = "vendor"
+
+-- The gear value policies, for tradable uncommon and rare armor and
+-- weapons: the AH value as for any item, the disenchant value, or the
+-- higher of the two.
+Valuation.GEAR_AH = "ah"
+Valuation.GEAR_DISENCHANT = "disenchant"
+Valuation.GEAR_BEST = "best"
 
 -- Item quality of a grey (Enum.ItemQuality.Poor).
 local POOR = 0
@@ -77,33 +86,11 @@ local function ahValue(link, context)
   return netOfCut(copper, context.ahCut), pricing, detail
 end
 
--- link: the item link. context, read and never changed:
--- - itemFacts: the item facts port;
--- - priceSource: the price source port, or nil for None;
--- - priceSourceId: that source's id, kept in the detail;
--- - rules: item rules by item ID (see Core/ItemRules.lua), or nil;
--- - ahCut: the AH cut, a whole percent, 0 when nil;
--- - stalePrices: "use" (the default) or "vendor".
--- Returns the item value in whole copper, how it was priced, and the
--- detail: a new table of `source` (the price source id) and `ageDays` (the
--- AH value's age in days, nil when unknown) when an AH value was used, and
--- `rule` (the rule's kind) when an item rule applied.
---
--- An item rule comes first. Without one, greys and soulbound items take
--- their vendor value: noisy AH prices for vendor trash, and gear that
--- can't be sold on the AH. Other items take their AH value, net of the AH
--- cut, falling back to the vendor value.
-function Valuation.itemValue(link, context)
-  local facts = context.itemFacts.lookup(link)
-  local rule = context.rules and context.rules[ns.ItemLinks.itemID(link)]
-  if rule then
-    return ruled(rule, facts)
-  end
-  if not facts then
-    return 0, Valuation.UNPRICED, {}
-  end
-  local tradable = facts.quality ~= POOR and not facts.soulbound
-  if tradable and context.priceSource then
+-- The item value of an item that is neither ruled, nor a grey, nor
+-- soulbound, by today's rules: its AH value net of the AH cut, falling
+-- back to its vendor value. Its pricing and detail as Valuation.itemValue.
+local function marketValue(link, facts, context)
+  if context.priceSource then
     local copper, pricing, detail = ahValue(link, context)
     local staleGivesWay = pricing == Valuation.STALE
       and context.stalePrices == Valuation.VENDOR_FOR_STALE and hasVendorValue(facts)
@@ -115,6 +102,70 @@ function Valuation.itemValue(link, context)
     return facts.vendorValue, Valuation.VENDOR, {}
   end
   return 0, Valuation.UNPRICED, {}
+end
+
+-- The item's disenchant value (see Core/Disenchant.lua), each material
+-- valued in the same context but as no gear, or nil when the table does
+-- not cover the item. Materials are not gear, so a material never asks for
+-- a disenchant value of its own; the context is cleared of the gear value
+-- policy all the same.
+local function disenchantValue(facts, context)
+  local materialContext = {}
+  for key, value in pairs(context) do
+    materialContext[key] = value
+  end
+  materialContext.gearValue = nil
+  return ns.Disenchant.expectedValue(facts, function(itemID)
+    return (Valuation.itemValue(ns.Disenchant.materialLink(itemID), materialContext))
+  end)
+end
+
+-- link: the item link. context, read and never changed:
+-- - itemFacts: the item facts port;
+-- - priceSource: the price source port, or nil for None;
+-- - priceSourceId: that source's id, kept in the detail;
+-- - rules: item rules by item ID (see Core/ItemRules.lua), or nil;
+-- - ahCut: the AH cut, a whole percent, 0 when nil;
+-- - stalePrices: "use" (the default) or "vendor";
+-- - gearValue: "ah" (the default), "disenchant" or "best", for tradable
+--   uncommon and rare armor and weapons.
+-- Returns the item value in whole copper, how it was priced, and the
+-- detail: a new table of `source` (the price source id) and `ageDays` (the
+-- AH value's age in days, nil when unknown) when an AH value was used, and
+-- `rule` (the rule's kind) when an item rule applied.
+--
+-- An item rule comes first. Without one, greys and soulbound items take
+-- their vendor value: noisy AH prices for vendor trash, and gear that
+-- can't be sold on the AH. Other items take their AH value, net of the AH
+-- cut, falling back to the vendor value. Tradable uncommon and rare gear
+-- may take its disenchant value instead, as the gear value policy says;
+-- a disenchant value of 0, when none of its materials has a value, never
+-- does.
+function Valuation.itemValue(link, context)
+  local facts = context.itemFacts.lookup(link)
+  local rule = context.rules and context.rules[ns.ItemLinks.itemID(link)]
+  if rule then
+    return ruled(rule, facts)
+  end
+  if not facts then
+    return 0, Valuation.UNPRICED, {}
+  end
+  if facts.quality == POOR or facts.soulbound then
+    if hasVendorValue(facts) then
+      return facts.vendorValue, Valuation.VENDOR, {}
+    end
+    return 0, Valuation.UNPRICED, {}
+  end
+  local gearValue = context.gearValue or Valuation.GEAR_AH
+  local disenchant = gearValue ~= Valuation.GEAR_AH and disenchantValue(facts, context)
+  if disenchant and disenchant > 0 and gearValue == Valuation.GEAR_DISENCHANT then
+    return disenchant, Valuation.DISENCHANT, {}
+  end
+  local copper, pricing, detail = marketValue(link, facts, context)
+  if disenchant and disenchant > copper then
+    return disenchant, Valuation.DISENCHANT, {}
+  end
+  return copper, pricing, detail
 end
 
 ns.Valuation = Valuation

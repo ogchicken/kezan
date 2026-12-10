@@ -5,10 +5,12 @@ local _, ns = ...
 
 local ItemLinks = {}
 
--- The item ID in an item link, such as 2447 in "|Hitem:2447::...", or nil
--- when the text holds no item.
+-- The item ID in an item link, such as 2447 in "|Hitem:2447::...", or in
+-- an item string such as "item:2447", which the core asks about a
+-- disenchant material by (see Disenchant.materialLink). Nil when the text
+-- holds no item.
 function ItemLinks.itemID(link)
-  return tonumber(link:match("|Hitem:(%d+)"))
+  return tonumber(link:match("|Hitem:(%d+)") or link:match("^item:(%d+)"))
 end
 
 -- The fields of an item string before the player's level: the item ID,
