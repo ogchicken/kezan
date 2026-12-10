@@ -381,9 +381,15 @@ function NetWorth:report(input)
   end
   table.sort(keys)
   table.sort(order)
+  -- A Kezan character takes one Syndicator record at most; a second one
+  -- matched to it by name stands as a character of its own.
   for _, record in ipairs(input.syndicator or {}) do
     if type(record.name) == "string" then
-      fillSyndicator(row(NetWorth.matchCharacter(keys, record.name) or record.name), record)
+      local character = NetWorth.matchCharacter(keys, record.name)
+      if not character or rows[character].syndicator then
+        character = record.name
+      end
+      fillSyndicator(row(character), record)
     end
   end
 

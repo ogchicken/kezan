@@ -255,6 +255,24 @@ describe("net worth", function()
       assert.is_nil(NetWorth.matchCharacter(keys, "Grimble-PvP"))
       assert.is_nil(NetWorth.matchCharacter(keys, "Nobody-PvP"))
     end)
+
+    it("keeps a second Syndicator character matched to the same one apart", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+
+      local report = netWorth:report({
+        known = { { character = ALT, money = 1 } },
+        syndicator = {
+          { name = "Fizzle-PvP", money = 2, bags = holding(NetWorth, { { PEACEBLOOM, 1 } }) },
+          { name = "Fizzle-PvE", money = 3 },
+        },
+        itemValue = itemValue,
+      })
+
+      local rows = byCharacter(report)
+      assert.are.equal(2, #report.characters)
+      assert.are.equal(100, rows[ALT].groups.bags.value)
+      assert.are.equal(3, rows["Fizzle-PvE"].money)
+    end)
   end)
 
   describe("listings", function()
