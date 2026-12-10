@@ -55,10 +55,12 @@ Settings.lua
 MainWindow.lua
 ListView.lua
 SessionDetail.lua
+Raid.lua
 Session.lua
 History.lua
 Values.lua
 Zones.lua
+RaidsSection.lua
 Gold.lua
 Ledger.lua
 SalesSection.lua

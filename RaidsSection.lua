@@ -1,0 +1,222 @@
+-- In-game layer: the Raids section of the main window. It totals raid
+-- nights by raid week: tracker:raidWeeks(), newest week first, each week
+-- a row with its nights, pulls, kills, wipes, deaths, consumables used,
+-- repairs and total cost, then a row per night, newest first, with its
+-- instance, date and the same figures, in one ScrollBox list view. A raid
+-- week starts at the weekly reset, which the game tells
+-- (C_DateAndTime.GetSecondsUntilWeeklyReset); should it not, weeks run
+-- from the session core's fallback (Raid.weekStart).
+--
+-- A row of choice buttons above the table, This character and All
+-- characters, as the Zones section's, picks whose raid nights it counts;
+-- the choice is not saved. Hovering a row shows its costs in full, other
+-- spending included; clicking a night opens its session detail in the
+-- History section, where its bosses and pulls are listed. Money cells drop
+-- their smaller coins (ns.shortMoneyText).
+--
+-- The table is rebuilt whenever the pane is shown (the section selected
+-- or the window opened). It reads nothing but the tracker's calls.
+
+local _, ns = ...
+
+local HEADING_HEIGHT = ns.ListView.HEADING_HEIGHT
+local SCOPE_BUTTON_WIDTH = 120
+local BUTTON_HEIGHT = 22
+local BUTTON_GAP = 4
+local SECTION_GAP = 8
+
+-- The week rows' colour, the game's normal (gold) text.
+local WEEK_COLOR = { r = 1, g = 0.82, b = 0 }
+
+local function counted(count, noun)
+  return ("%d %s%s"):format(count, noun, count == 1 and "" or "s")
+end
+
+-- The columns, left to right, as ListView.lua's, reading a week row or a
+-- night row (Raid.weeks): a week has `nightList`.
+local COLUMNS = {
+  {
+    heading = "Raid", width = 104, justify = "LEFT",
+    text = function(row)
+      if row.nightList then
+        return "Week of " .. date("%m-%d", row.weekStart)
+      end
+      return "   " .. ns.startZoneText(row.instance)
+    end,
+  },
+  {
+    heading = "Date", width = 58, justify = "LEFT",
+    text = function(row)
+      if row.nightList then
+        return counted(row.nights, "night")
+      end
+      return date("%m-%d", row.startedAt)
+    end,
+  },
+  { heading = "Pulls", width = 34, justify = "RIGHT", text = function(row) return tostring(row.pulls) end },
+  { heading = "Kills", width = 30, justify = "RIGHT", text = function(row) return tostring(row.bossKills) end },
+  { heading = "Wipes", width = 34, justify = "RIGHT", text = function(row) return tostring(row.wipes) end },
+  { heading = "Deaths", width = 40, justify = "RIGHT", text = function(row) return tostring(row.deaths) end },
+  {
+    heading = "Consumables", width = 68, justify = "RIGHT",
+    text = function(row) return ns.shortMoneyText(row.consumedValue) end,
+  },
+  {
+    heading = "Repairs", width = 58, justify = "RIGHT",
+    text = function(row) return ns.shortMoneyText(row.repairs) end,
+  },
+  { heading = "Cost", width = 62, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.cost) end },
+}
+
+local SCOPES = {
+  {
+    id = "character", label = "This character",
+    character = function() return ns.tracker.character end,
+    empty = "No raid nights on this character yet.",
+  },
+  {
+    id = "all", label = "All characters",
+    character = function() return nil end,
+    empty = "No raid nights yet. A session started in a raid is one; so is /kz start raid.",
+  },
+}
+
+local pane -- the section's pane, built with the main window
+local scrollBox, noNights
+local scopeButtons = {}
+local scope = "all"
+
+local function chosenScope()
+  for _, entry in ipairs(SCOPES) do
+    if entry.id == scope then
+      return entry
+    end
+  end
+end
+
+-- The next weekly reset, in seconds since the epoch, or nil when the game
+-- doesn't say.
+local function nextReset()
+  local dateAndTime = C_DateAndTime
+  if not dateAndTime or type(dateAndTime.GetSecondsUntilWeeklyReset) ~= "function" then
+    return nil
+  end
+  local ok, seconds = pcall(dateAndTime.GetSecondsUntilWeeklyReset)
+  if not ok or ns.isSecret(seconds) or type(seconds) ~= "number" then
+    return nil
+  end
+  return time() + seconds
+end
+
+-- The weeks and their nights as one list, each week before its nights.
+local function rows()
+  local list = {}
+  for _, week in ipairs(ns.tracker:raidWeeks(chosenScope().character(), nextReset())) do
+    table.insert(list, week)
+    for _, night in ipairs(week.nightList) do
+      table.insert(list, night)
+    end
+  end
+  return list
+end
+
+-- Rebuilds the table. `retainScroll` keeps the scroll position, for a
+-- refresh of the same view; a new scope starts at the top.
+local function rebuild(retainScroll)
+  local list = rows()
+  scrollBox:SetDataProvider(CreateDataProvider(list), retainScroll and ScrollBoxConstants.RetainScrollPosition)
+  noNights:SetText(chosenScope().empty)
+  noNights:SetShown(#list == 0)
+  for id, button in pairs(scopeButtons) do
+    button:SetSelected(id == scope)
+  end
+end
+
+local function showTooltip(owner)
+  local row = owner.entry
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+  if row.nightList then
+    GameTooltip:SetText("Raid week from " .. ns.timestampText(row.weekStart))
+    GameTooltip:AddLine(("%s, %s"):format(counted(row.nights, "night"), counted(row.bossKills, "boss kill")), 1, 1, 1)
+  else
+    GameTooltip:SetText(ns.startZoneText(row.instance))
+    GameTooltip:AddLine(("%s, %s"):format(ns.characterText(row.character), ns.timestampText(row.startedAt)), 1, 1, 1)
+  end
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddDoubleLine("Consumables used", GetMoneyString(row.consumedValue), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Repairs", GetMoneyString(row.repairs), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Other spending", GetMoneyString(row.otherSpending), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Total cost", GetMoneyString(row.cost), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Deaths", tostring(row.deaths), 1, 0.82, 0, 1, 1, 1)
+  if not row.nightList then
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Click for its bosses and pulls.", 0.6, 0.6, 0.6)
+  end
+  GameTooltip:Show()
+end
+
+-- Opens a night's session detail in the History section; a night deleted
+-- since the table was built is gone from it, so the table is rebuilt.
+local function openNight(row)
+  local detail, reason = ns.tracker:sessionDetail(row.key)
+  if not detail then
+    ns.print(reason)
+    rebuild(true)
+    return
+  end
+  ns.openSessionDetail(detail)
+end
+
+-- Fills a table row from a week or a night. The ScrollBox recycles row
+-- frames, so a frame gets its cells and handlers the first time it is
+-- used.
+local function initRow(row, entry)
+  if not row.cells then
+    row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    ns.addRowHighlight(row)
+    row:SetScript("OnEnter", showTooltip)
+    row:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
+    row:SetScript("OnClick", function(self)
+      if not self.entry.nightList then
+        openNight(self.entry)
+      end
+    end)
+  end
+  row.entry = entry
+  for index, column in ipairs(COLUMNS) do
+    local cell = row.cells[index]
+    cell:SetText(column.text(entry))
+    if entry.nightList then
+      cell:SetTextColor(WEEK_COLOR.r, WEEK_COLOR.g, WEEK_COLOR.b)
+    else
+      cell:SetTextColor(1, 1, 1)
+    end
+  end
+end
+
+local function build()
+  for index, entry in ipairs(SCOPES) do
+    local button = ns.choiceButton(pane, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
+      scope = entry.id
+      rebuild()
+    end)
+    button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + BUTTON_GAP), 0)
+    scopeButtons[entry.id] = button
+  end
+
+  local y = -BUTTON_HEIGHT - SECTION_GAP
+  ns.ListView.headings(pane, COLUMNS, y)
+  scrollBox = ns.ListView.scrollList(pane, y - HEADING_HEIGHT, initRow)
+  noNights = ns.ListView.emptyText(pane, "")
+  noNights:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
+end
+
+ns.addMainWindowSection("raids", "Raids", function(builtPane)
+  pane = builtPane
+  build()
+  pane:SetScript("OnShow", function()
+    rebuild()
+  end)
+end)

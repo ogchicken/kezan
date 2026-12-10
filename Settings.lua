@@ -1,14 +1,16 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
 -- AddOns), in three sections under headers:
 -- - Item values: the price source, TradeSkillMaster's price string, the
---   AH cut, what stale prices do, how uncommon and rare gear is valued
---   and whether slow sellers take their vendor value;
+--   AH cut, what stale prices do, how uncommon and rare gear is valued,
+--   whether slow sellers take their vendor value and the price
+--   consumables used are valued at;
 -- - GPH frame: whether the frame is shown, and under it its optional rows
 --   and its lock, greyed while the frame is hidden; a button that resets
---   the frame's and the main window's positions; and AFK auto-pause;
+--   the frame's and the main window's positions; AFK auto-pause; and
+--   raid night auto-start;
 -- - Display: values in item tooltips and the minimap button.
 -- All are proxy settings: the tracker, TsmPrices.lua, Tooltip.lua,
--- Frame.lua, AfkPause.lua and MinimapButton.lua keep the values, so the
+-- Frame.lua, AfkPause.lua, Raid.lua and MinimapButton.lua keep the values, so the
 -- panel never holds a copy that could disagree with /kz tsm, show and
 -- hide.
 
@@ -21,6 +23,8 @@ local STALE_PRICES_VARIABLE = "KEZAN_STALE_PRICES"
 local GEAR_VALUE_VARIABLE = "KEZAN_GEAR_VALUE"
 local SLOW_SELLERS_VARIABLE = "KEZAN_SLOW_SELLERS"
 local SLOW_SELLER_THRESHOLD_VARIABLE = "KEZAN_SLOW_SELLER_THRESHOLD"
+local CONSUMABLE_VALUE_VARIABLE = "KEZAN_CONSUMABLE_VALUE"
+local RAID_AUTO_START_VARIABLE = "KEZAN_RAID_AUTO_START"
 local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
 local FRAME_SPENDING_VARIABLE = "KEZAN_FRAME_SPENDING"
@@ -256,6 +260,27 @@ local function addSlowSellers(category)
   thresholdInitializer:SetParentInitializer(onInitializer, isOn)
 end
 
+-- The dropdown of the price consumables used are valued at:
+-- tracker:consumableValue.
+local function addConsumableValue(category)
+  addTrackerDropdown(category, {
+    variable = CONSUMABLE_VALUE_VARIABLE,
+    varType = Settings.VarType.String,
+    name = "Value consumables used at",
+    default = "buying",
+    get = function()
+      return ns.tracker:consumableValue()
+    end,
+    set = function(policy)
+      ns.tracker:setConsumableValue(policy)
+    end,
+    choices = { { "buying", "Buying price (no AH cut)" }, { "selling", "Selling price (after AH cut)" } },
+    tooltip = "What a potion, flask or arrow you use costs you. The buying price is what replacing it costs:"
+      .. " its AH value, with no AH cut taken off, and slow sellers keep theirs. The selling price is the"
+      .. " value any item you loot takes. Item rules come first either way. Stopped sessions keep their values.",
+  })
+end
+
 -- The item tooltip checkbox. Its value is KezanDB.tooltipValues, kept by
 -- Tooltip.lua.
 local function addTooltipValuesShown(category)
@@ -327,6 +352,16 @@ local function addAfkPause(category)
     "Pauses a running session within a few seconds of your going AFK. Resume it yourself when you are back.")
 end
 
+-- The raid night auto-start checkbox, kept by the tracker (Raid.lua).
+local function addRaidAutoStart(category)
+  local setting = Settings.RegisterProxySetting(category, RAID_AUTO_START_VARIABLE,
+    Settings.VarType.Boolean, "Start a raid night when I enter a raid", Settings.Default.False,
+    ns.isRaidAutoStartOn, ns.setRaidAutoStart)
+  Settings.CreateCheckbox(category, setting,
+    "Starts a raid night when you enter a raid with no session running, pauses it when you leave the raid,"
+      .. " and resumes it when you go back in.")
+end
+
 -- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,
 -- kept by MinimapButton.lua; showing the button again never moves it.
 local function addMinimapButtonShown(category)
@@ -368,6 +403,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   addStalePrices(category)
   addGearValue(category)
   addSlowSellers(category)
+  addConsumableValue(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("GPH frame"))
   local frameShownInitializer = addFrameShown(category)
@@ -380,6 +416,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   addFrameLocked(category, frameShownInitializer)
   addResetPositions(layout)
   addAfkPause(category)
+  addRaidAutoStart(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Display"))
   addTooltipValuesShown(category)

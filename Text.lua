@@ -201,6 +201,9 @@ end
 function ns.pricedExplanation(pricing, detail)
   if pricing == "ah" or pricing == "stale" then
     local text = pricing == "stale" and "Stale AH value" or "AH value"
+    if detail.buyingPrice then
+      text = text .. " with no AH cut (buying price)"
+    end
     if detail.source then
       text = text .. " from " .. sourceExplanation(detail.source)
     end
