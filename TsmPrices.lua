@@ -149,9 +149,7 @@ ns.tsmSaleRates = {
 -- /kz tsm <price string> sets the price string; /kz tsm alone prints it. A
 -- string TSM refuses is still kept, with TSM's reason: TSM may refuse every
 -- string until it has loaded its prices after login. Help lists it last,
--- after the commands every player uses.
-local HELP_ORDER = 1
-
+-- after the commands every player uses (Kezan.lua, HELP_ORDER).
 ns.addCommand("tsm", "show or set TradeSkillMaster's price string, such as /kz tsm DBMinBuyout", function(rest)
   if rest == "" then
     ns.print(("TradeSkillMaster's price string is %s."):format(ns.tsmPriceString()))
@@ -167,4 +165,4 @@ ns.addCommand("tsm", "show or set TradeSkillMaster's price string, such as /kz t
     print("  TradeSkillMaster says: " .. problem)
     print("  Items get no TSM value while it refuses the string.")
   end
-end, HELP_ORDER)
+end)

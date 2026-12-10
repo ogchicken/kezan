@@ -7,8 +7,8 @@
 -- "Add a goal" row (a name box, an amount box in gold, a scope dropdown
 -- and an Add button), and every goal in a ScrollBox list, one row each
 -- with its name, its scope, a progress bar with its percentage, what is
--- left and its ETA, then a Pin and a Remove button. Hovering a row says
--- its progress and ETA in full. The list is rebuilt when its pane is
+-- left and its ETA, then a Pin and a Remove button; Remove asks first, in
+-- a dialog. Hovering a row says its progress and ETA in full. The list is rebuilt when its pane is
 -- shown, after every change of money and, while it is on screen, every
 -- few seconds, since a running session moves the ETA.
 --
@@ -178,6 +178,24 @@ local function removeGoal(id)
   ns.refreshGoals()
 end
 
+-- The dialog's text names the goal (%s); its data is the goal's id.
+StaticPopupDialogs.KEZAN_REMOVE_GOAL = {
+  text = "Remove the goal %s?",
+  button1 = "Remove",
+  button2 = "Cancel",
+  OnAccept = function(_, id)
+    removeGoal(id)
+  end,
+  timeout = 0,
+  whileDead = true,
+  hideOnEscape = true,
+}
+
+-- Asks whether to remove a goal, and removes it if the player confirms.
+local function confirmRemoveGoal(entry)
+  StaticPopup_Show("KEZAN_REMOVE_GOAL", entry.name, nil, entry.id)
+end
+
 -- Pins the goal to the frame, or unpins it when it is the pinned one.
 local function togglePin(entry)
   ns.goals:pin(not entry.pinned and entry.id or nil)
@@ -303,9 +321,7 @@ local function initRow(row, entry)
     ns.addRowHighlight(row)
     row.cells = ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
     row.bar = progressBar(row)
-    row.remove = rowButton(row, REMOVE_WIDTH, function(goal)
-      removeGoal(goal.id)
-    end)
+    row.remove = rowButton(row, REMOVE_WIDTH, confirmRemoveGoal)
     row.remove:SetPoint("RIGHT")
     row.remove:SetText("Remove")
     row.pin = rowButton(row, PIN_WIDTH, togglePin)
@@ -342,11 +358,15 @@ ns.addMainWindowSection("goals", "Goals", function(builtPane)
   intro:SetHeight(INTRO_HEIGHT)
   intro:SetJustifyH("LEFT")
   intro:SetJustifyV("TOP")
-  intro:SetText(("A goal's ETA is at your net GPH: the running session's, else that of your sessions of the"
-    .. " last %d days. Pin a goal to show it on the frame."):format(Goals.RECENT_DAYS))
+  intro:SetText(("A goal's ETA is worked out from your net GPH: the running session's, else that of your"
+    .. " sessions of the last %d days. Pin a goal to show it on the frame."):format(Goals.RECENT_DAYS))
   buildAddRow(-INTRO_HEIGHT - SECTION_GAP)
   buildList(-INTRO_HEIGHT - SECTION_GAP - HEADING_HEIGHT - INPUT_HEIGHT - 2 * SECTION_GAP)
   pane:SetScript("OnShow", rebuild)
+  -- Leaving the section drops the question it asked.
+  pane:SetScript("OnHide", function()
+    StaticPopup_Hide("KEZAN_REMOVE_GOAL")
+  end)
   -- OnUpdate runs only while the pane is shown.
   local sinceRebuild = 0
   pane:SetScript("OnUpdate", function(_, elapsed)

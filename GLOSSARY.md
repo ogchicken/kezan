@@ -141,7 +141,7 @@ _Avoid_: delete (said of a stopped session)
 A short text of at most 60 characters the player gives a session, such as what was farmed. Set on the current session or a stopped one; it goes into the history with the session at stop, and the history list shows and searches it.
 
 **re-price**:
-To value a stopped session's items and consumables used again at today's item values: the price source, item rules and AH cut now. Its figures follow; raw gold, spending and quantities never change. The session detail says when it was re-priced.
+To value a stopped session's items and consumables used again at today's item values and settings: the item rules and every Item values setting as they are now (the price source, the AH cut, what stale prices do, how gear is valued, slow sellers and the price consumables used are valued at). Its figures follow; raw gold, spending and quantities never change. The session detail says when it was re-priced.
 _Avoid_: refresh (said of the current session's values)
 
 ### Goals
@@ -156,7 +156,7 @@ How long a gold goal still takes: what is left of it over the recent net GPH of 
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections: Session (the current session, live), History (the history and each session detail), Values (the item rules), Zones (the history by start zone), Mobs (the history by mob), Raids (the raid nights by raid week), Gold (each character's money), Goals (the gold goals) and Ledger (income and spending by money category).
+Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections, top to bottom: Session (the current session, live), History (the history and each session detail), Zones (the history by start zone), Mobs (the history by mob), Raids (the raid nights by raid week), Sales (the AH postings and what they sold for), Ledger (income and spending by money category), Net worth (each character's net worth), Goals (the gold goals) and Item rules (the item rules).
 _Avoid_: menu
 
 ### Items and prices
