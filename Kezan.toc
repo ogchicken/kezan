@@ -31,3 +31,5 @@ MinimapButton.lua
 Settings.lua
 MainWindow.lua
 History.lua
+Gold.lua
+Ledger.lua
