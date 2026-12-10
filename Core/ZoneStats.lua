@@ -5,19 +5,13 @@ local _, ns = ...
 
 local ZoneStats = {}
 
-local SECONDS_PER_HOUR = 3600
-
 -- The grouping key of sessions whose start zone is unknown, since nil
 -- can't key a table.
 local UNKNOWN = {}
 
--- GPH as a session's is computed (Core/Tracker.lua): whole copper per hour
--- of active time, 0 with no active time.
+-- GPH as a session's is computed (Money.perHour).
 local function gphOf(total, seconds)
-  if seconds > 0 then
-    return math.floor(total * SECONDS_PER_HOUR / seconds)
-  end
-  return 0
+  return ns.Money.perHour(total, seconds)
 end
 
 -- Highest GPH first. Zones of equal GPH keep a fixed order: by name, an

@@ -1,8 +1,10 @@
 -- In-game layer: the GPH frame. A small movable frame that shows the
 -- tracker's frame figures and one button per command they offer. Stop asks
--- for confirmation first; /kz stop doesn't. Its position and whether it is
--- shown are saved in KezanDB.frame. /kz show and /kz hide, and the settings
--- toggle, all go through ns.setFrameShown.
+-- for confirmation first; /kz stop doesn't. Its position, whether it is
+-- shown and which optional rows it shows are saved in KezanDB.frame. /kz
+-- show and /kz hide, and the settings toggle, all go through
+-- ns.setFrameShown; the settings' row toggles go through
+-- ns.setFrameRowsShown. The frame's height follows the rows shown.
 
 local addonName, ns = ...
 
@@ -10,7 +12,7 @@ local addonName, ns = ...
 -- often while shown; plan section 5 asks for at least every 5 seconds.
 local UPDATE_SECONDS = 1
 
-local WIDTH = 220
+local WIDTH = 240
 local PADDING = 10
 local ROW_HEIGHT = 16
 local BUTTON_HEIGHT = 22
@@ -33,24 +35,49 @@ local BUTTON_LABELS = {
   cancelStop = "Cancel",
 }
 
--- The figures shown, one row each, top to bottom.
+-- The figures shown, one row each, top to bottom: label and how the
+-- frame figures read. A row with a `group` is shown only while that group
+-- is (see ns.setFrameRowsShown).
 local ROWS = {
-  { key = "activeTime", label = "Active time", format = ns.activeTimeText },
-  { key = "rawGold", label = "Raw gold", format = GetMoneyString },
-  { key = "lootedItemValue", label = "Looted item value", format = GetMoneyString },
-  { key = "total", label = "Total", format = GetMoneyString },
-  { key = "gph", label = "Per hour", format = GetMoneyString },
+  { label = "Active time", text = function(f) return ns.activeTimeText(f.activeTime) end },
+  { label = "Raw gold", text = function(f) return GetMoneyString(f.rawGold) end },
+  { label = "Looted item value", text = function(f) return GetMoneyString(f.lootedItemValue) end },
+  { label = "Total", text = function(f) return GetMoneyString(f.total) end },
+  { label = "Per hour", text = function(f) return GetMoneyString(f.gph) end },
+  {
+    label = "Per hour w/o top drop", group = "withoutTop",
+    text = function(f) return GetMoneyString(f.gphWithoutTop) end,
+  },
+  -- Spent here is all the session cost: spending and consumables used,
+  -- so that Total less Spent is net gold.
+  {
+    label = "Spent", group = "spending",
+    text = function(f) return GetMoneyString(f.spent + f.consumedValue) end,
+  },
+  {
+    label = "Net per hour", group = "spending",
+    text = function(f) return ns.signedMoneyText(f.netGph) end,
+  },
 }
 
--- KezanDB.frame: { shown, point, relativePoint, x, y }. An optional table,
--- filled with defaults on first use; no schema change.
+-- The optional row groups, each with the KezanDB.frame key that hides it.
+local ROW_GROUPS = {
+  spending = "hideSpending",
+  withoutTop = "hideWithoutTop",
+}
+
+-- KezanDB.frame: { shown, point, relativePoint, x, y, and hideSpending
+-- and hideWithoutTop, true when those rows are hidden }. An optional
+-- table, filled with defaults on first use; no schema change. A table
+-- saved before the row toggles has neither key, so every row shows.
 local function frameLayout()
   return ns.savedTable("frame", DEFAULT_LAYOUT)
 end
 
 local frame -- built at ADDON_LOADED
 local stateText, warning
-local values = {}
+-- Per row, in ROWS order: { label, value } font strings.
+local rowTexts = {}
 local buttons = {}
 -- True while the frame asks whether to stop.
 local confirmingStop = false
@@ -78,8 +105,8 @@ local function update()
     -- The session was stopped some other way, such as /kz stop.
     confirmingStop = false
   end
-  for _, row in ipairs(ROWS) do
-    values[row.key]:SetText(row.format(figures[row.key]))
+  for index, row in ipairs(ROWS) do
+    rowTexts[index].value:SetText(row.text(figures))
   end
   warning.unreadableLines = figures.unreadableLines
   warning:SetShown(figures.unreadableLines > 0)
@@ -106,6 +133,29 @@ local function onButton(name)
   update()
 end
 
+local function isGroupShown(group)
+  return group == nil or not frameLayout()[ROW_GROUPS[group]]
+end
+
+-- Places the rows shown one under another, hides the rest, and sizes the
+-- frame to fit them.
+local function layOutRows()
+  local shown = 0
+  for index, row in ipairs(ROWS) do
+    local texts = rowTexts[index]
+    local isShown = isGroupShown(row.group)
+    texts.label:SetShown(isShown)
+    texts.value:SetShown(isShown)
+    if isShown then
+      shown = shown + 1
+      local top = -PADDING - ROW_HEIGHT * shown - 4
+      texts.label:SetPoint("TOPLEFT", PADDING, top)
+      texts.value:SetPoint("TOPRIGHT", -PADDING, top)
+    end
+  end
+  frame:SetHeight(PADDING + ROW_HEIGHT * (1 + shown) + 10 + BUTTON_HEIGHT + PADDING)
+end
+
 local function savePosition()
   local point, _, relativePoint, x, y = frame:GetPoint()
   local saved = frameLayout()
@@ -114,7 +164,7 @@ end
 
 local function build()
   frame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-  frame:SetSize(WIDTH, PADDING + ROW_HEIGHT * (1 + #ROWS) + 10 + BUTTON_HEIGHT + PADDING)
+  frame:SetWidth(WIDTH)
   frame:SetFrameStrata("MEDIUM")
   frame:SetClampedToScreen(true)
   ns.styleWindow(frame, 0.8, savePosition)
@@ -147,15 +197,13 @@ local function build()
   end)
 
   for index, row in ipairs(ROWS) do
-    local top = -PADDING - ROW_HEIGHT * index - 4
     local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    label:SetPoint("TOPLEFT", PADDING, top)
     label:SetText(row.label)
     local value = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    value:SetPoint("TOPRIGHT", -PADDING, top)
     value:SetJustifyH("RIGHT")
-    values[row.key] = value
+    rowTexts[index] = { label = label, value = value }
   end
+  layOutRows()
 
   for name, label in pairs(BUTTON_LABELS) do
     local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
@@ -196,6 +244,22 @@ end
 -- Whether the frame is set to be shown. Call it after ADDON_LOADED.
 function ns.isFrameShown()
   return frameLayout().shown
+end
+
+-- Shows or hides a group of the frame's optional rows, for the settings:
+-- "spending" (Spent and Net per hour) or "withoutTop" (Per hour w/o top
+-- drop). The choice is saved. Call it after ADDON_LOADED.
+function ns.setFrameRowsShown(group, shown)
+  frameLayout()[ROW_GROUPS[group]] = not shown or nil
+  if frame then
+    layOutRows()
+  end
+end
+
+-- Whether a group of the frame's optional rows is shown. Call it after
+-- ADDON_LOADED.
+function ns.areFrameRowsShown(group)
+  return isGroupShown(group)
 end
 
 ns.on("ADDON_LOADED", function(loadedName)

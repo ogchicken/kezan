@@ -65,3 +65,12 @@ function ns.selectableButton(parent, width, height, label, onClick)
   button:SetScript("OnClick", onClick)
   return button
 end
+
+-- A selectable button that is one of a row of choices, such as a period
+-- or a view, its label centred.
+function ns.choiceButton(parent, label, width, height, onClick)
+  local button = ns.selectableButton(parent, width, height, label, onClick)
+  button.label:ClearAllPoints()
+  button.label:SetPoint("CENTER")
+  return button
+end

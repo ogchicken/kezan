@@ -25,7 +25,7 @@ Money a character gained, as the ledger counts it: every rise of its money, in a
 _Avoid_: raw gold, earnings
 
 **spending**:
-Money a character paid, as the ledger counts it: every fall of its money, such as purchases, repairs, flights, AH deposits, postage and training.
+Money a character paid, as the ledger counts it: every fall of its money, such as purchases, repairs, flights, AH deposits, postage and training. A session counts only the vendor purchases, repairs and flights paid while it runs, totalled per money category.
 _Avoid_: cost, loss
 
 ### Sessions
@@ -59,7 +59,23 @@ Coin received as loot during a session: coin the player loots, and the player's 
 The sum over a session's drops of quantity times item value.
 
 **gold per hour (GPH)**:
-(Raw gold + looted item value) divided by the session's active time in hours. Gross: repairs, reagents and other spending are not subtracted.
+(Raw gold + looted item value) divided by the session's active time in hours. Gross: repairs, reagents and other spending are not subtracted; net GPH subtracts them.
+
+**consumables used**:
+Consumables and ammunition (items of the Consumable or Projectile class) used up from the bags while a session runs, such as potions drunk or arrows shot. Valued at their item value, item rules included, kept per item like the session's drops, and frozen at stop. Items sold, mailed, traded, posted, banked, handed in, opened or deleted are not used.
+
+**net gold**:
+A session's raw gold and looted item value, less its spending and the value of its consumables used. Can be below zero.
+_Avoid_: profit
+
+**net GPH**:
+Net gold divided by the session's active time in hours.
+
+**top drop**:
+A session's single most valuable item: of its drops added up per item, the one with the highest quantity times item value.
+
+**GPH without top drop**:
+GPH with the session's top drop left out, so that one lucky drop doesn't flatter it.
 
 **start zone**:
 The zone a session started in, by the client's zone name; inside an instance, the instance. A session keeps it even when the player moves on.

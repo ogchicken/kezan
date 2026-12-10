@@ -6,8 +6,6 @@ local _, ns = ...
 local Tracker = {}
 Tracker.__index = Tracker
 
-local SECONDS_PER_HOUR = 3600
-
 -- Session states, as stored on a session and shown in the frame figures.
 -- NO_SESSION is never stored: it is the state when there is no current
 -- session.
@@ -246,7 +244,7 @@ function Tracker:lootedQuantity(itemID)
   if not session then
     return 0
   end
-  return ns.Items.quantity(session, itemID)
+  return ns.Items.quantity(session.items, itemID)
 end
 
 -- The current session if it is counting loot, else nil.
@@ -277,25 +275,51 @@ local NO_SESSION_RECORD = {
   unreadableLines = 0,
 }
 
+-- The money categories a session counts as spending (Core/Ledger.lua):
+-- vendor purchases, repairs and flights.
+local isSpendingCategory = { merchant = true, repair = true, flight = true }
+
+-- The sum of a session's spending over every category.
+local function spentOf(session)
+  local spent = 0
+  for _, copper in pairs(session.spending or {}) do
+    spent = spent + copper
+  end
+  return spent
+end
+
 -- The figures of a session at `now`. Each of them is also kept in the
--- history at stop (see Core/StoredSession.lua), except `state`.
+-- history at stop (see Core/StoredSession.lua), except `state`. GPH is
+-- gross; net GPH takes off spending and consumables used.
 local function figuresOf(session, now)
   local seconds = activeTime(session, now)
-  local lootedItemValue = ns.Items.lootedItemValue(session)
+  local lootedItemValue = ns.Items.value(session.items)
   local total = session.rawGold + lootedItemValue
-  local gph = 0
-  if seconds > 0 then
-    gph = math.floor(total * SECONDS_PER_HOUR / seconds)
-  end
+  local spent = spentOf(session)
+  local consumedValue = ns.Items.value(session.consumed)
+  local net = total - spent - consumedValue
+  local topDropValue = ns.Items.topValue(session.items)
   return {
     state = session.state,
     activeTime = seconds,
     rawGold = session.rawGold,
     lootedItemValue = lootedItemValue,
     total = total,
-    gph = gph,
+    gph = ns.Money.perHour(total, seconds),
     unreadableLines = session.unreadableLines,
+    spent = spent,
+    consumedValue = consumedValue,
+    net = net,
+    netGph = ns.Money.perHour(net, seconds),
+    topDropValue = topDropValue,
+    gphWithoutTop = ns.Money.perHour(total - topDropValue, seconds),
   }
+end
+
+-- Re-values a session's looted items and consumables used in `context`.
+local function refreshSession(session, context)
+  ns.Items.refresh(session.items, context)
+  ns.Items.refresh(session.consumed, context)
 end
 
 -- Commands return a true value on success, or nil and a reason the slash
@@ -319,6 +343,9 @@ function Tracker:start(zone)
     accumulatedSeconds = 0,
     rawGold = 0,
     unreadableLines = 0,
+    items = {},
+    spending = {},
+    consumed = {},
   })
   return true
 end
@@ -359,7 +386,7 @@ function Tracker:stop()
     return nil, "There is no session to stop."
   end
   local now = self.ports.clock.now()
-  ns.Items.refresh(session, self:valuationContext())
+  refreshSession(session, self:valuationContext())
   local stored = ns.StoredSession.new(session, figuresOf(session, now), self.character, now)
   table.insert(self.saved.history, stored)
   self:setCurrentSession(nil)
@@ -402,9 +429,13 @@ end
 -- The session detail of the stopped session with this key (a history
 -- row's `key`): its key, character, startZone (nil when unknown),
 -- startedAt and stoppedAt; activeTime, rawGold, lootedItemValue, total,
--- gph and unreadableLines; and `items`, every item as { link, quantity,
--- itemValue, value, pricing, source, ageDays, rule }, most valuable first,
--- equal values ordered by link (see Core/StoredSession.lua). Nil and a reason when no session has that key.
+-- gph and unreadableLines; spent, consumedValue, net, netGph,
+-- topDropValue and gphWithoutTop; `items`, every item as { link,
+-- quantity, itemValue, value, pricing, source, ageDays, rule }, most
+-- valuable first, equal values ordered by link; `consumed`, the
+-- consumables used, listed the same way; and `spending`, { category,
+-- copper } per category spent in, most first (see
+-- Core/StoredSession.lua). Nil and a reason when no session has that key.
 function Tracker:sessionDetail(key)
   local stored = findStored(self.saved.history, key)
   if not stored then
@@ -485,7 +516,8 @@ function Tracker:chatLine(kind, text)
   elseif kind == "loot" then
     local link, quantity = self.lines:ownDrop(text)
     if link then
-      ns.Items.add(session, link, quantity, self:valuationContext())
+      session.items = session.items or {}
+      ns.Items.add(session.items, link, quantity, self:valuationContext())
     end
   end
 end
@@ -506,13 +538,42 @@ function Tracker:lootWindowOpened(itemID)
   self.windowFromOldStock = nil
   local session = self:runningSession()
   if session and itemID then
-    self.windowFromOldStock = not ns.Items.remove(session, itemID)
+    self.windowFromOldStock = not ns.Items.remove(session.items, itemID)
   end
 end
 
 -- A notice that the loot window closed: lines count as usual again.
 function Tracker:lootWindowClosed()
   self.windowFromOldStock = nil
+end
+
+-- Spending: `copper` (a positive whole number) paid in a money category
+-- while the session runs. Only purchases, repairs and flights count
+-- (isSpendingCategory); any other category, and spending with no session
+-- running, is ignored. The session keeps the total per category.
+function Tracker:spent(category, copper)
+  local session = self:runningSession()
+  if not session or not isSpendingCategory[category] then
+    return
+  end
+  if type(copper) ~= "number" or copper <= 0 or copper ~= math.floor(copper) then
+    return
+  end
+  session.spending = session.spending or {}
+  session.spending[category] = (session.spending[category] or 0) + copper
+end
+
+-- Consumables used: `quantity` units of the item with this link were used
+-- up while the session runs, such as potions drunk or arrows shot. They
+-- are kept per item and valued like loot, item rules included; with no
+-- session running they are ignored.
+function Tracker:consumed(link, quantity)
+  local session = self:runningSession()
+  if not session then
+    return
+  end
+  session.consumed = session.consumed or {}
+  ns.Items.add(session.consumed, link, quantity, self:valuationContext())
 end
 
 -- A notice that a loot or coin line arrived secret, so its text could not
@@ -530,7 +591,7 @@ end
 function Tracker:refresh()
   local session = self:currentSession()
   if session then
-    ns.Items.refresh(session, self:valuationContext())
+    refreshSession(session, self:valuationContext())
   end
 end
 

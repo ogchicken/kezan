@@ -106,6 +106,7 @@ function ns.fillKezanTooltip(tooltip)
     tooltip:AddLine(stateLabel, 1, 1, 1)
     tooltip:AddDoubleLine("Total", GetMoneyString(figures.total), nil, nil, nil, 1, 1, 1)
     tooltip:AddDoubleLine("Per hour", GetMoneyString(figures.gph), nil, nil, nil, 1, 1, 1)
+    tooltip:AddDoubleLine("Net per hour", ns.signedMoneyText(figures.netGph), nil, nil, nil, 1, 1, 1)
   else
     tooltip:AddLine("No session", 1, 1, 1)
   end

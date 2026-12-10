@@ -1,9 +1,9 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
 -- AddOns). It chooses the price source, TradeSkillMaster's price string,
 -- the AH cut, what stale prices do and how uncommon and rare gear is
--- valued, and shows or hides values in item tooltips, the frame and the
--- minimap button. All are proxy settings: the tracker, TsmPrices.lua,
--- Tooltip.lua, Frame.lua and
+-- valued, and shows or hides values in item tooltips, the frame, its
+-- optional rows and the minimap button. All are proxy settings: the
+-- tracker, TsmPrices.lua, Tooltip.lua, Frame.lua and
 -- MinimapButton.lua keep the values, so the panel never holds a copy that
 -- could disagree with /kz tsm, show and hide.
 
@@ -16,6 +16,8 @@ local STALE_PRICES_VARIABLE = "KEZAN_STALE_PRICES"
 local GEAR_VALUE_VARIABLE = "KEZAN_GEAR_VALUE"
 local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
+local FRAME_SPENDING_VARIABLE = "KEZAN_FRAME_SPENDING"
+local FRAME_WITHOUT_TOP_VARIABLE = "KEZAN_FRAME_WITHOUT_TOP"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
 -- The price source dropdown: None and every price addon loaded now, by
@@ -208,6 +210,20 @@ local function addFrameShown(category)
   end)
 end
 
+-- A checkbox for a group of the frame's optional rows, kept by Frame.lua
+-- (ns.setFrameRowsShown).
+local function addFrameRows(category, variable, group, name, tooltip)
+  local setting = Settings.RegisterProxySetting(category, variable,
+    Settings.VarType.Boolean, name, Settings.Default.True,
+    function()
+      return ns.areFrameRowsShown(group)
+    end,
+    function(shown)
+      ns.setFrameRowsShown(group, shown)
+    end)
+  Settings.CreateCheckbox(category, setting, tooltip)
+end
+
 -- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,
 -- kept by MinimapButton.lua; showing the button again never moves it.
 local function addMinimapButtonShown(category)
@@ -241,6 +257,12 @@ ns.on("ADDON_LOADED", function(loadedName)
   addGearValue(category)
   addTooltipValuesShown(category)
   addFrameShown(category)
+  addFrameRows(category, FRAME_SPENDING_VARIABLE, "spending", "Show spending on the frame",
+    "Spent (purchases, repairs, flights and consumables used) and Net per hour, the session's GPH"
+      .. " after what it cost.")
+  addFrameRows(category, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH without the top drop",
+    "Per hour w/o top drop: the session's GPH with its single most valuable item left out,"
+      .. " so one lucky drop doesn't flatter it.")
   addMinimapButtonShown(category)
   Settings.RegisterAddOnCategory(category)
 end)

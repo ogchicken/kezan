@@ -50,22 +50,13 @@ local SCOPES = {
 }
 local SCOPE_BUTTON_WIDTH = 120
 
--- Signed money: a loss reads with a minus sign, since GetMoneyString
--- takes no negative amount.
-local function signedMoney(copper)
-  if copper < 0 then
-    return "-" .. GetMoneyString(-copper)
-  end
-  return GetMoneyString(copper)
-end
-
 -- The table's columns, left to right, as ListView.lua's: heading, width,
 -- justification and how a summary row's cell reads.
 local COLUMNS = {
   { heading = "Category", width = 140, justify = "LEFT", text = function(row) return row.label end },
   { heading = "Gained", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.gained) end },
   { heading = "Spent", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.spent) end },
-  { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return signedMoney(row.net) end },
+  { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return ns.signedMoneyText(row.net) end },
 }
 local NET_COLUMN = #COLUMNS
 local TABLE_WIDTH = -COLUMN_GAP
@@ -139,20 +130,11 @@ local function rebuild()
   fillRow(totalRow, { label = "Total", gained = summary.gained, spent = summary.spent, net = summary.net }, GOLD)
 end
 
--- A button that is one of a row of choices, styled as the main window's
--- sidebar entries, its label centred.
-local function choiceButton(label, width, onClick)
-  local button = ns.selectableButton(pane, width, BUTTON_HEIGHT, label, onClick)
-  button.label:ClearAllPoints()
-  button.label:SetPoint("CENTER")
-  return button
-end
-
 -- A row of choice buttons at `y` below the pane's top, one per entry;
 -- choosing one sets it with `choose(id)` and rebuilds the table.
 local function choiceRow(entries, width, y, buttons, choose)
   for index, entry in ipairs(entries) do
-    local button = choiceButton(entry.label, width, function()
+    local button = ns.choiceButton(pane, entry.label, width, BUTTON_HEIGHT, function()
       choose(entry.id)
       rebuild()
     end)

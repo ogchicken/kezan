@@ -22,6 +22,12 @@
 --     change is recorded: category is one of Ledger.CATEGORIES, delta the
 --     change in whole copper, positive when gained and negative when spent.
 --     Handlers run in the order they were added.
+--   ns.onWindow(handler) calls handler(window, isOpen) whenever a window
+--     this file watches opens or closes: a money category's window, as
+--     the money context knows them ("merchant", "mail", "auction",
+--     "training", "flight", "trade", "quest", "loot"), or the bank
+--     ("bank") or guild bank ("guildBank"), which move items but have no
+--     money category, so the money context never hears of them.
 
 local _, ns = ...
 
@@ -34,9 +40,14 @@ local LATE_CHECK = 1
 local context = ns.MoneyContext.new({ clock = { now = GetTime } })
 local lastMoney -- nil until the first reading
 local listeners = {}
+local windowListeners = {}
 
 function ns.onMoneyChange(handler)
   table.insert(listeners, handler)
+end
+
+function ns.onWindow(handler)
+  table.insert(windowListeners, handler)
 end
 
 -- The day it is in the player's time, as the ledger keys days.
@@ -122,7 +133,9 @@ end)
 
 -- Windows. The merchant, mailbox, auction house and trainer open through
 -- the player interaction manager on Forever (MAIL_CLOSED no longer fires
--- there); flight masters and trades also have events of their own.
+-- there); flight masters and trades also have events of their own. So do
+-- the bank, which Forever's bank frame opens for three interaction types,
+-- and the guild bank.
 local interactionTypes = Enum and Enum.PlayerInteractionType or {}
 local windowByInteraction = {}
 for typeName, window in pairs({
@@ -132,23 +145,43 @@ for typeName, window in pairs({
   Trainer = "training",
   TaxiNode = "flight",
   TradePartner = "trade",
+  Banker = "bank",
+  CharacterBanker = "bank",
+  AccountBanker = "bank",
+  GuildBanker = "guildBank",
 }) do
   if interactionTypes[typeName] then
     windowByInteraction[interactionTypes[typeName]] = window
   end
 end
 
+-- Windows that move items but have no money category.
+local NO_MONEY_CATEGORY = { bank = true, guildBank = true }
+
+local function windowChanged(window, isOpen)
+  if not NO_MONEY_CATEGORY[window] then
+    if isOpen then
+      context:opened(window)
+    else
+      context:closed(window)
+    end
+  end
+  for _, listener in ipairs(windowListeners) do
+    listener(window, isOpen)
+  end
+end
+
 ns.on("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(interactionType)
   local window = windowByInteraction[readable(interactionType)]
   if window then
-    context:opened(window)
+    windowChanged(window, true)
   end
 end)
 
 ns.on("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(interactionType)
   local window = windowByInteraction[readable(interactionType)]
   if window then
-    context:closed(window)
+    windowChanged(window, false)
   end
 end)
 
@@ -160,10 +193,10 @@ for window, events in pairs({
   loot = { "LOOT_OPENED", "LOOT_CLOSED" },
 }) do
   ns.on(events[1], function()
-    context:opened(window)
+    windowChanged(window, true)
   end)
   ns.on(events[2], function()
-    context:closed(window)
+    windowChanged(window, false)
   end)
 end
 

@@ -9,11 +9,20 @@
 --   startedAt = <s>, stoppedAt = <s>, activeTime = <s>,
 --   rawGold = <copper>, lootedItemValue = <copper>, total = <copper>,
 --   gph = <copper>, unreadableLines = <n>,
+--   spent = <copper>, consumedValue = <copper>, net = <copper>,
+--   netGph = <copper>, topDropValue = <copper>, gphWithoutTop = <copper>,
 --   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule } },
+--   consumed = { [itemLink] = <as items> },
+--   spending = { [category] = <copper> },
 -- }
 --
 -- Sessions stored before price detail (spec #34) have no source, ageDays
 -- or rule on their items; those read as nil, as for a vendor value.
+-- Sessions stored before spending was counted (spec #37) have none of
+-- spent, consumedValue, net, netGph, topDropValue, gphWithoutTop,
+-- consumed and spending. Their detail works out the top drop and GPH
+-- without it from their items, and gives nil for the rest, which can't be
+-- known: no schema change.
 
 local _, ns = ...
 
@@ -61,6 +70,40 @@ local function copyItems(items)
   return copy
 end
 
+local function copySpending(spending)
+  local copy = {}
+  for category, copper in pairs(spending or {}) do
+    copy[category] = copper
+  end
+  return copy
+end
+
+-- A stored session's spending as a list, { category, copper } each, most
+-- first; equal amounts by category name.
+local function spendingByAmount(spending)
+  local list = {}
+  for category, copper in pairs(spending or {}) do
+    table.insert(list, { category = category, copper = copper })
+  end
+  table.sort(list, function(a, b)
+    if a.copper ~= b.copper then
+      return a.copper > b.copper
+    end
+    return a.category < b.category
+  end)
+  return list
+end
+
+-- The top drop and GPH without it, as kept at stop or, for a session
+-- stored before they were, worked out from its items.
+local function topDropFigures(stored)
+  if stored.topDropValue then
+    return stored.topDropValue, stored.gphWithoutTop
+  end
+  local top = ns.Items.topValue(stored.items)
+  return top, ns.Money.perHour(stored.total - top, stored.activeTime)
+end
+
 -- What the history keeps of a session stopped at `now`, given its final
 -- figures: every figure but `state`. Its items are copies, so they no
 -- longer follow prices.
@@ -71,6 +114,8 @@ function StoredSession.new(session, figures, character, now)
     startedAt = session.startedAt,
     stoppedAt = now,
     items = copyItems(session.items),
+    consumed = copyItems(session.consumed),
+    spending = copySpending(session.spending),
   }
   for key, value in pairs(figures) do
     if key ~= "state" then
@@ -89,7 +134,8 @@ function StoredSession.key(stored)
 end
 
 -- A history row: what the history list shows of a stored session, with
--- its key. startZone is nil when it wasn't known.
+-- its key. startZone is nil when it wasn't known, netGph when the session
+-- was stored before spending was counted.
 function StoredSession.historyRow(stored)
   return {
     key = StoredSession.key(stored),
@@ -99,14 +145,17 @@ function StoredSession.historyRow(stored)
     activeTime = stored.activeTime,
     total = stored.total,
     gph = stored.gph,
+    netGph = stored.netGph,
   }
 end
 
 -- The session detail of a stored session: its key, character, start zone
--- (nil when it wasn't known), start and stop times, figures, and `items`,
--- every item by value (see itemsByValue). New tables throughout, so a
--- caller can't change the history through it.
+-- (nil when it wasn't known), start and stop times, figures, `items` and
+-- `consumed`, every item by value (see itemsByValue), and `spending` (see
+-- spendingByAmount). New tables throughout, so a caller can't change the
+-- history through it.
 function StoredSession.detail(stored)
+  local topDropValue, gphWithoutTop = topDropFigures(stored)
   return {
     key = StoredSession.key(stored),
     character = stored.character,
@@ -119,7 +168,15 @@ function StoredSession.detail(stored)
     total = stored.total,
     gph = stored.gph,
     unreadableLines = stored.unreadableLines,
+    spent = stored.spent,
+    consumedValue = stored.consumedValue,
+    net = stored.net,
+    netGph = stored.netGph,
+    topDropValue = topDropValue,
+    gphWithoutTop = gphWithoutTop,
     items = itemsByValue(stored.items),
+    consumed = itemsByValue(stored.consumed),
+    spending = spendingByAmount(stored.spending),
   }
 end
 

@@ -1,0 +1,116 @@
+local support = require("spec.support.tracker")
+
+local POTION = support.itemLink(929, "Healing Potion")
+local ARROW = support.itemLink(2512, "Rough Arrow")
+local BREAD = support.itemLink(4540, "Tough Hunk of Bread")
+
+-- A consumption watch on a fake clock at 100 seconds, with its first
+-- count of the bags taken: 5 potions, 200 arrows and 10 bread.
+local function newWatch()
+  local ns = support.loadCore()
+  local clock = support.fakeClock(100)
+  local watch = ns.Consumption.new({ clock = clock })
+  watch:bagsCounted({
+    [929] = { count = 5, link = POTION },
+    [2512] = { count = 200, link = ARROW },
+    [4540] = { count = 10, link = BREAD },
+  })
+  return watch, clock
+end
+
+local function counts(potions, arrows, bread)
+  return {
+    [929] = potions > 0 and { count = potions, link = POTION } or nil,
+    [2512] = arrows > 0 and { count = arrows, link = ARROW } or nil,
+    [4540] = bread > 0 and { count = bread, link = BREAD } or nil,
+  }
+end
+
+-- Sorts the watch's answer by link, for comparing.
+local function used(list)
+  table.sort(list, function(a, b)
+    return a.link < b.link
+  end)
+  return list
+end
+
+-- The consumption watch (spec #37): consumables used, found from the
+-- counts of consumables in the bags after each bag update.
+describe("the consumption watch", function()
+  it("sets its base from the first count, and reports nothing for it", function()
+    local ns = support.loadCore()
+    local watch = ns.Consumption.new({ clock = support.fakeClock(0) })
+
+    assert.are.same({}, watch:bagsCounted(counts(5, 200, 10)))
+  end)
+
+  it("reports each fall in a count as used, with the item's link", function()
+    local watch = newWatch()
+
+    assert.are.same({
+      { link = ARROW, quantity = 15 },
+      { link = POTION, quantity = 1 },
+    }, used(watch:bagsCounted(counts(4, 185, 10))))
+  end)
+
+  it("reports an item whose last unit was used, by the link it was counted with", function()
+    local watch = newWatch()
+
+    assert.are.same({ { link = BREAD, quantity = 10 } }, watch:bagsCounted(counts(5, 200, 0)))
+  end)
+
+  it("compares each count with the one before, never twice with the same", function()
+    local watch = newWatch()
+    watch:bagsCounted(counts(4, 200, 10))
+
+    assert.are.same({}, watch:bagsCounted(counts(4, 200, 10)))
+    assert.are.same({ { link = POTION, quantity = 2 } }, watch:bagsCounted(counts(2, 200, 10)))
+  end)
+
+  it("ignores rises, such as loot or a purchase", function()
+    local watch = newWatch()
+
+    assert.are.same({}, watch:bagsCounted(counts(8, 400, 12)))
+    assert.are.same({ { link = POTION, quantity = 1 } }, watch:bagsCounted(counts(7, 400, 12)))
+  end)
+
+  for _, window in ipairs({ "merchant", "mail", "auction", "trade", "bank", "guildBank", "quest" }) do
+    it("reports nothing that leaves the bags while the " .. window .. " window is open", function()
+      local watch = newWatch()
+      watch:opened(window)
+
+      assert.are.same({}, watch:bagsCounted(counts(0, 0, 0)))
+      watch:closed(window)
+      assert.are.same({}, watch:bagsCounted(counts(0, 0, 0)))
+    end)
+  end
+
+  it("still ignores falls a moment after the window closed, then counts again", function()
+    local watch, clock = newWatch()
+    watch:opened("merchant")
+    watch:closed("merchant")
+
+    clock.set(102)
+    assert.are.same({}, watch:bagsCounted(counts(4, 200, 10)))
+    clock.set(103)
+    assert.are.same({ { link = POTION, quantity = 1 } }, watch:bagsCounted(counts(3, 200, 10)))
+  end)
+
+  it("counts while windows that move no items are open, such as a flight master", function()
+    local watch = newWatch()
+    watch:opened("flight")
+    watch:opened("loot")
+
+    assert.are.same({ { link = POTION, quantity = 1 } }, watch:bagsCounted(counts(4, 200, 10)))
+  end)
+
+  it("ignores a fall of an item leaving the bags otherwise, such as deleted, for a moment", function()
+    local watch, clock = newWatch()
+    watch:leaving(929)
+
+    assert.are.same({ { link = ARROW, quantity = 1 } }, watch:bagsCounted(counts(0, 199, 10)))
+    clock.set(103)
+    watch:bagsCounted(counts(5, 199, 10))
+    assert.are.same({ { link = POTION, quantity = 1 } }, watch:bagsCounted(counts(4, 199, 10)))
+  end)
+end)

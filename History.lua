@@ -4,9 +4,11 @@
 --   character, newest first, one row each in a ScrollBox list view;
 -- - the detail view shows one session's detail from the tracker
 --   (tracker:sessionDetail, tracker:stop or tracker:latestDetail): its
---   figures, the unreadable-line warning when there were any, and every
---   item by value in a ScrollBox, with a Back button to the list and a
---   Delete button.
+--   figures, the unreadable-line warning when there were any, and a
+--   table in a ScrollBox that shows either every item looted by value or
+--   the session's spending (each money category, then each consumable
+--   used, most first), as two buttons above it choose, with a Back button
+--   to the list and a Delete button.
 -- It reads nothing but the tracker's calls.
 --
 -- Delete asks for confirmation first, the way the GPH frame's Stop does:
@@ -23,6 +25,9 @@
 --
 -- List rows are buttons that keep their history row's key in `row.key`;
 -- clicking one asks the tracker for that session's detail and shows it.
+--
+-- The history list has no Net/h column: its columns already fill the
+-- pane's width.
 --
 -- Item rows show how each item was priced in the Priced column, and their
 -- tooltip says it in full. Right-clicking one opens a menu that gives the
@@ -88,14 +93,29 @@ local PRICING_COLORS = {
   disenchant = { r = 0.8, g = 0.6, b = 1 },
 }
 
--- The items table's columns, left to right, as LIST_COLUMNS, reading a
--- session detail's item.
+-- How each money category a session spends in reads.
+local SPENDING_TEXT = {
+  merchant = "Vendor purchases",
+  repair = "Repairs",
+  flight = "Flights",
+}
+
+-- The items table's columns, left to right, as LIST_COLUMNS, reading an
+-- element of the table: a session detail's item (looted, or a consumable
+-- used), or, in the Spending view, a money category's row, { label,
+-- value }, which has no link, quantity or pricing.
 local ITEM_COLUMNS = {
-  { heading = "Item", width = 190, justify = "LEFT", text = function(item) return item.link end },
-  { heading = "Qty", width = 40, justify = "RIGHT", text = function(item) return tostring(item.quantity) end },
+  {
+    heading = "Item", width = 190, justify = "LEFT",
+    text = function(item) return item.link or item.label end,
+  },
+  {
+    heading = "Qty", width = 40, justify = "RIGHT",
+    text = function(item) return item.quantity and tostring(item.quantity) or "" end,
+  },
   {
     heading = "Each", width = 92, justify = "RIGHT",
-    text = function(item) return GetMoneyString(item.itemValue) end,
+    text = function(item) return item.itemValue and GetMoneyString(item.itemValue) or "" end,
   },
   {
     heading = "Value", width = 92, justify = "RIGHT",
@@ -103,13 +123,45 @@ local ITEM_COLUMNS = {
   },
   {
     heading = "Priced", width = 94, justify = "RIGHT",
-    text = function(item) return ns.pricedText(item.pricing, item) end,
+    text = function(item) return item.pricing and ns.pricedText(item.pricing, item) or "" end,
   },
 }
 local PRICED_COLUMN = #ITEM_COLUMNS
 
+-- The two views of the table, each with its first heading, what it says
+-- when empty, and its elements from a session detail.
+local TABLE_VIEWS = {
+  {
+    id = "items", label = "Items looted", heading = "Item",
+    empty = function() return "No items looted." end,
+    elements = function(detail) return detail.items end,
+  },
+  {
+    id = "spending", label = "Spending", heading = "Spent on",
+    empty = function(detail)
+      if detail.spent == nil then
+        return "Spending wasn't counted when this session was played."
+      end
+      return "Nothing spent."
+    end,
+    elements = function(detail)
+      local elements = {}
+      for _, spending in ipairs(detail.spending) do
+        local label = SPENDING_TEXT[spending.category] or spending.category
+        table.insert(elements, { label = label, value = spending.copper })
+      end
+      for _, item in ipairs(detail.consumed) do
+        table.insert(elements, item)
+      end
+      return elements
+    end,
+  },
+}
+local VIEW_BUTTON_WIDTH = 110
+
 -- The detail's figure rows in two columns, top to bottom: label and how a
--- session detail's figure reads.
+-- session detail's figure reads. A session stored before spending was
+-- counted has no spending figures; ns.signedMoneyText shows "—" for them.
 local FIGURE_COLUMNS = {
   {
     { label = "Character", text = function(d) return ns.characterText(d.character) end },
@@ -117,12 +169,17 @@ local FIGURE_COLUMNS = {
     { label = "Started", text = function(d) return ns.timestampText(d.startedAt) end },
     { label = "Stopped", text = function(d) return ns.timestampText(d.stoppedAt) end },
     { label = "Active time", text = function(d) return ns.activeTimeText(d.activeTime) end },
-  },
-  {
     { label = "Raw gold", text = function(d) return GetMoneyString(d.rawGold) end },
     { label = "Looted item value", text = function(d) return GetMoneyString(d.lootedItemValue) end },
+  },
+  {
     { label = "Total", text = function(d) return GetMoneyString(d.total) end },
     { label = "Per hour", text = function(d) return GetMoneyString(d.gph) end },
+    { label = "Without top drop", text = function(d) return GetMoneyString(d.gphWithoutTop) end },
+    { label = "Spent", text = function(d) return ns.signedMoneyText(d.spent) end },
+    { label = "Consumables used", text = function(d) return ns.signedMoneyText(d.consumedValue) end },
+    { label = "Net", text = function(d) return ns.signedMoneyText(d.net) end },
+    { label = "Net per hour", text = function(d) return ns.signedMoneyText(d.netGph) end },
   },
 }
 local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
@@ -130,6 +187,10 @@ local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 local pane -- the section's pane, built with the main window
 local listView, listScrollBox, noSessions
 local detailView, figureValues, warning, itemsBlock, itemScrollBox, noItems
+-- The table's view buttons by view id, its first heading, and the view
+-- shown: "items" until the player picks another, until the UI reloads.
+local viewButtons, firstHeading
+local tableView = "items"
 -- The detail's header: its usual widgets, and those that ask whether to
 -- delete, one set shown at a time.
 local headerWidgets, confirmWidgets, confirmText
@@ -167,8 +228,23 @@ local function showList()
   listView:Show()
 end
 
+-- Fills the table from the shown detail, in the view chosen.
+local function fillTable()
+  for _, view in ipairs(TABLE_VIEWS) do
+    viewButtons[view.id]:SetSelected(view.id == tableView)
+    if view.id == tableView then
+      local elements = view.elements(shownDetail)
+      firstHeading:SetText(view.heading)
+      itemScrollBox:SetDataProvider(CreateDataProvider(elements))
+      noItems:SetText(view.empty(shownDetail))
+      noItems:SetShown(#elements == 0)
+    end
+  end
+end
+
 -- Lays out the detail view for `detail` from the figures down: the
--- warning only when some lines were unreadable, then the items table.
+-- warning only when some lines were unreadable, then the view buttons
+-- over the table.
 local function showDetail(detail)
   shownDetail = detail
   setConfirmingDelete(false)
@@ -185,10 +261,11 @@ local function showDetail(detail)
     warning:SetPoint("TOPLEFT", 0, y)
     y = y - FIGURE_HEIGHT - SECTION_GAP
   end
-  itemsBlock:SetPoint("TOPLEFT", 0, y)
-
-  itemScrollBox:SetDataProvider(CreateDataProvider(detail.items))
-  noItems:SetShown(#detail.items == 0)
+  for index, view in ipairs(TABLE_VIEWS) do
+    viewButtons[view.id]:SetPoint("TOPLEFT", (index - 1) * (VIEW_BUTTON_WIDTH + SECTION_GAP / 2), y)
+  end
+  itemsBlock:SetPoint("TOPLEFT", 0, y - BUTTON_HEIGHT - SECTION_GAP / 2)
+  fillTable()
 
   listView:Hide()
   detailView:Show()
@@ -222,7 +299,7 @@ end
 -- section with the item filled in.
 local function openItemMenu(row)
   local link = row.item.link
-  local itemID = ns.ItemLinks.itemID(link)
+  local itemID = link and ns.ItemLinks.itemID(link)
   if not itemID then
     return
   end
@@ -246,9 +323,9 @@ local function openItemMenu(row)
   end)
 end
 
--- Fills an items table row from a session detail's item; hovering it
--- shows the item's tooltip and how it was priced, and right-clicking it
--- opens its menu.
+-- Fills a table row from an element of the table; hovering an item shows
+-- its tooltip and how it was priced, and right-clicking it opens its
+-- menu. A money category's row has neither.
 local function initItemRow(row, item)
   if not row.cells then
     row.cells = cells(row, ITEM_COLUMNS, "GameFontHighlightSmall")
@@ -257,6 +334,9 @@ local function initItemRow(row, item)
     row:SetScript("OnClick", openItemMenu)
     row:SetScript("OnEnter", function(self)
       local shown = self.item
+      if not shown.link then
+        return
+      end
       local color = PRICING_COLORS[shown.pricing]
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetHyperlink(shown.link)
@@ -273,7 +353,7 @@ local function initItemRow(row, item)
   for index, column in ipairs(ITEM_COLUMNS) do
     row.cells[index]:SetText(column.text(item))
   end
-  local color = PRICING_COLORS[item.pricing]
+  local color = PRICING_COLORS[item.pricing] or PRICING_COLORS.ah
   row.cells[PRICED_COLUMN]:SetTextColor(color.r, color.g, color.b)
 end
 
@@ -374,12 +454,21 @@ local function buildDetail()
   warning = fontString(detailView, "GameFontHighlightSmall", 2 * FIGURE_COLUMN_WIDTH)
   warning:SetTextColor(1, 0.2, 0.2)
 
-  -- The items table, its top placed by showDetail below the warning.
+  -- The view buttons and the table, placed by showDetail below the
+  -- warning.
+  viewButtons = {}
+  for _, view in ipairs(TABLE_VIEWS) do
+    viewButtons[view.id] = ns.choiceButton(detailView, view.label, VIEW_BUTTON_WIDTH, BUTTON_HEIGHT, function()
+      tableView = view.id
+      fillTable()
+    end)
+  end
   itemsBlock = CreateFrame("Frame", nil, detailView)
   itemsBlock:SetPoint("BOTTOMRIGHT")
-  headings(itemsBlock, ITEM_COLUMNS, 0)
+  local _, headingCells = headings(itemsBlock, ITEM_COLUMNS, 0)
+  firstHeading = headingCells[1]
   itemScrollBox = scrollList(itemsBlock, -HEADING_HEIGHT, initItemRow)
-  noItems = emptyText(itemsBlock, "No items looted.")
+  noItems = emptyText(itemsBlock, "")
   noItems:SetPoint("TOPLEFT", 0, -HEADING_HEIGHT - 4)
 end
 
