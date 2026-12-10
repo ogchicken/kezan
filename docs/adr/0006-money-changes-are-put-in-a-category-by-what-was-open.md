@@ -5,7 +5,7 @@ The ledger records every change of the player's money, and the game says only th
 Two kinds of evidence, the more precise first:
 
 1. **Something the player just did** explains one change, the oldest first, and lapses after 2 seconds if no change comes:
-   - repairing, from a read-only hook on `RepairAllItems` (not `RepairAllItems(true)`, which the guild bank pays) or from the repair cursor (`InRepairMode()`), explains money spent as `repair`;
+   - repairing, from a read-only hook on `RepairAllItems` (not `RepairAllItems(true)`, which the guild bank pays) or from the repair cursor (`InRepairMode()`), explains money spent as `repair`. A "Repair All" click leaves a note only when `GetRepairAllCost()` reports a cost above nothing that the player's money covers: a click that repairs nothing would otherwise make the next purchase within 2 seconds a repair;
    - taking money or a cash-on-delivery item from a mail, from hooks on `TakeInboxMoney`, `AutoLootMailItem` and `TakeInboxItem`, explains a change as `auction` when the mail's invoice (`GetInboxInvoiceInfo`) is of type `"seller"`, and as `mail` otherwise. A take of a plain item moves no money and leaves no note;
    - turning in a quest that pays or costs money (`QUEST_TURNED_IN`) explains a change as `quest`;
    - a coin loot line (`CHAT_MSG_MONEY`) explains money gained in the next second as `loot`.

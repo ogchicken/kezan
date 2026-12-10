@@ -43,6 +43,7 @@ stds.wow = {
     "GetMoneyString",
     "GetNumLootItems",
     "GetRealmName",
+    "GetRepairAllCost",
     "GetRealZoneText",
     "GetZoneText",
     "GetTime",

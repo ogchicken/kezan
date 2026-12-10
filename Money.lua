@@ -7,8 +7,8 @@
 --
 -- The money context learns what is open from the windows' events, and
 -- what the player just did from read-only hooks and two events:
--- - RepairAllItems, unless the guild bank pays, and the repair cursor
---   (InRepairMode) mark a repair;
+-- - RepairAllItems, unless the guild bank pays or it costs the player
+--   nothing, and the repair cursor (InRepairMode) mark a repair;
 -- - TakeInboxMoney, AutoLootMailItem and, for cash on delivery,
 --   TakeInboxItem mark a mail taken: "auction" when its invoice is an
 --   auction house sale, else "mail";
@@ -187,10 +187,28 @@ local function hookAfter(name, hook)
   end
 end
 
+-- Whether a repair of everything moves the player's money: something
+-- needs repair and the player can pay for it. A click that repairs
+-- nothing leaves no note, so a purchase just after is not a repair. When
+-- the cost can't be read, assume it moves money.
+local function repairAllCosts()
+  if type(GetRepairAllCost) ~= "function" then
+    return true
+  end
+  local cost, canRepair = GetRepairAllCost()
+  cost, canRepair = readable(cost), readable(canRepair)
+  local money = readMoney()
+  if type(cost) ~= "number" or not money then
+    return true
+  end
+  return canRepair ~= false and cost > 0 and cost <= money
+end
+
 -- RepairAllItems(true) has the guild bank pay, which leaves the player's
--- money alone.
+-- money alone. The hook runs before the server answers, so the cost is
+-- still the one the click paid.
 hookAfter("RepairAllItems", function(guildBankRepair)
-  if not guildBankRepair then
+  if not guildBankRepair and repairAllCosts() then
     context:repairing()
   end
 end)
