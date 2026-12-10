@@ -14,11 +14,11 @@ Kezan tells you how much gold a farming session earns per hour: the coin you loo
 
 **A session.** Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't. `/kz stop` ends it and opens its detail. A session survives a reload or a logout and comes back paused.
 
-**The frame** is the small movable window with the running session's active time, raw gold, looted item value, total and gold per hour, and its Start, Pause, Resume and Stop buttons.
+**The frame** is the small movable window with the running session's active time, raw gold, looted item value, total and gold per hour, and its Start, Pause, Resume and Stop buttons. It also shows gold per hour without the session's most valuable drop, what the session has spent (vendor purchases, repairs, flights and consumables used) and its net gold per hour; the settings hide these rows.
 
 **The main window** opens from the minimap button, the addon compartment or `/kz open`. Its sections:
 
-- **History**: every character's stopped sessions, newest first. Click one for its detail: every item by value and where the value came from, with Delete.
+- **History**: every character's stopped sessions, newest first. Click one for its detail: every item by value and where the value came from, or what the session spent, by category and consumable, with Delete.
 - **Values**: the item value rules you've given, such as "always the vendor value", a fixed price or "ignore".
 - **Zones**: the history by start zone, with average and best gold per hour.
 - **Gold**: each character's gold, and the total per faction.
@@ -125,6 +125,7 @@ Lifecycle.lua            in-game layer: login, reload and logout
 Chat.lua                 in-game layer: chat-event adapters
 ItemFacts.lua            in-game layer: item facts from the game
 OpenedItems.lua          in-game layer: which item a loot window was opened from
+Spending.lua             in-game layer: a session's spending and consumables used
 *Prices.lua              in-game layer: price-source adapters, one per price addon
 Commands.lua             in-game layer: the /kz session commands
 Frame.lua                in-game layer: the GPH frame
