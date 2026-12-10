@@ -63,9 +63,23 @@ Added 29 November 2026. The main window is where later features live; milestone 
 | History list | The History section lists stopped sessions newest first: start time, character, start zone, active time, total and GPH. |
 | Session detail | Clicking a row shows that session's detail, with a Back button; a confirmed Delete removes the session. Stopping a session and `/kz last` open the detail; the summary window is gone. |
 
+### Milestone 3: values players can trust, and the gold ledger
+
+Added 10 December 2026 from the research in `research/2026-12-10-goldmaking-features/` (report.md). Gold per hour is a crowded field on Forever (201 CurseForge projects), so Kezan wins on numbers players can trust and explain rather than on feature count: every item value says where it came from, the player can overrule it, and the session counts what it cost as well as what it earned. The ledger and the per-zone view make the history useful beyond one session. In-game checks are deferred to one verification pass at the end of the milestone, as in milestones 1 and 2.
+
+| Ticket | Acceptance |
+|---|---|
+| More price sources | TradeSkillMaster (with a chosen price string), Goldwright, AHledger and auxForever are price sources beside Auctionator, each read only through its public API and offered only while loaded; Auctionator is found by its API table, so Naowh Forever's stand-in counts; a missing or failing API causes no Lua error; sources whose terms ask for credit show it. |
+| Item value rules and price detail | The player can give any item a rule (vendor value, a fixed price, or ignore) from the session detail or `/kz value`, and list and remove rules in the main window's Values section; AH values can be taken net of the auction house cut (none, faction 5%, Blackwater 15%); stale prices can fall back to the vendor value; every item keeps the price source and age its value came from, and the session detail shows them. |
+| Gold ledger and characters | Every change of the player's money is put in a category (loot, vendor sales, AH sales, mail, quests, trade, vendor purchases, repairs, flights, AH fees and purchases, training, other) and totalled per character and day; the Gold section shows each character's gold and the total per faction; the Ledger section shows income and spending by category for today, 7 days, 30 days or all time, for one character or all. |
+| Per-zone comparison | A Zones section compares the history by start zone: sessions, active time, total, average GPH and best GPH, sortable by each. |
+| Net gold per hour | A session counts its spending: vendor purchases, repairs and flights paid while it runs, and consumables used at their item value; the frame, the history and the session detail show spending, net gold and net GPH, and GPH without the session's most valuable drop. |
+| Item tooltips and disenchant value | Item tooltips show Kezan's item value and how it was found (source, age, rule), behind a setting; unbound uncommon and rare gear can be valued at its expected disenchant value. |
+| LibDataBroker feed and release packaging | When another addon has loaded LibDataBroker, Kezan publishes a feed with the session's GPH and the minimap button's clicks and tooltip (ADR 0005); a tagged release builds the addon zip without development files. |
+
 ### Later (unordered)
 
-TradeSkillMaster as a price source, with a chosen price string; per-zone comparison of sessions; a LibDataBroker feed; tooltip values; vendor-trash auto-sell; spending and net gold per hour (repairs, reagents, consumables); an opt-in setting to show gold per hour without the session's most valuable drop; mail and AH sales accounting; profit tracking across characters; crafting and flipping helpers.
+Mail and AH sales tied to the session that looted them ("estimated versus sold"); a raid-night cost view built on net gold per hour; a party total of the group's loot. Not planned, because maintained Forever addons already do them well (research/2026-12-10-goldmaking-features/report.md, "Don't build"): AH scanning or posting, crafting queues, gathering maps, vendor-trash auto-sell, plain AH tooltip prices, open-all mail and a "what should I farm" recommender.
 
 ## 6. Open questions
 
