@@ -1,19 +1,20 @@
 -- In-game layer: text the commands and windows share. Active time,
 -- timestamps, character names, start zones, item rules and how items were
--- priced as the player reads them, and the name of the zone the player is
--- in. GetMoneyString formats money; money that can be a loss, or missing,
--- and money in a table's narrow cells need the helpers here.
+-- priced as the player reads them, the name of the zone the player is in,
+-- and a session as text to copy. The text the session core can build is
+-- built there (Core/SessionText.lua); this file adds what only the client
+-- knows, such as a price source's label. GetMoneyString formats money;
+-- money that can be a loss, or missing, and money in a table's narrow
+-- cells need the helpers here.
 
 local _, ns = ...
 
 local COPPER_PER_SILVER = 100
 local COPPER_PER_GOLD = 10000
 
--- Active time in seconds as "h:mm:ss".
+-- Active time in seconds as "h:mm:ss" (Core/SessionText.lua).
 function ns.activeTimeText(seconds)
-  local hours = math.floor(seconds / 3600)
-  local minutes = math.floor(seconds % 3600 / 60)
-  return ("%d:%02d:%02d"):format(hours, minutes, seconds % 60)
+  return ns.SessionText.activeTime(seconds)
 end
 
 -- An amount of money with its smaller coins dropped: copper from 1 gold
@@ -134,29 +135,56 @@ function ns.ruleText(rule)
   return "Vendor value"
 end
 
-local SHORT_PRICING = {
-  vendor = "Vendor", fixed = "Fixed", ignored = "Ignored", unpriced = "Unpriced", disenchant = "Disenchant",
-}
-
 -- How an item was priced, in short, for a column: "Auctionator, 2d",
 -- "Auctionator, today", "TSM", "Vendor", "Fixed", "Ignored", "Unpriced"
--- or "Disenchant".
+-- or "Disenchant" (Core/SessionText.lua).
 -- pricing: as the tracker gives it; detail: a table with the price
 -- detail's source, ageDays and rule, such as a session detail's item. An
 -- item stored before price detail has no source and reads "AH".
 function ns.pricedText(pricing, detail)
-  if SHORT_PRICING[pricing] then
-    return SHORT_PRICING[pricing]
-  end
-  local text = detail.source and sourceText(detail.source) or "AH"
-  if detail.ageDays == 0 then
-    return text .. ", today"
-  elseif detail.ageDays then
-    return ("%s, %dd"):format(text, detail.ageDays)
-  elseif pricing == "stale" then
-    return text .. ", stale"
-  end
-  return text
+  return ns.SessionText.pricedText(pricing, detail, sourceText)
+end
+
+-- The colour of each pricing mark, for the session detail's Priced column
+-- and the frame's priced-by line.
+ns.PRICING_COLORS = {
+  ah = { r = 1, g = 1, b = 1 },
+  stale = { r = 1, g = 0.6, b = 0.2 },
+  vendor = { r = 1, g = 1, b = 1 },
+  fixed = { r = 0.5, g = 0.8, b = 1 },
+  ignored = { r = 0.6, g = 0.6, b = 0.6 },
+  unpriced = { r = 0.6, g = 0.6, b = 0.6 },
+  disenchant = { r = 0.8, g = 0.6, b = 1 },
+}
+
+-- How the running session's number is priced, for the frame: "Auctionator
+-- · AH cut 5% · 3 stale", or "Vendor values only: no price addon", and
+-- whether to show it in the stale colour (Core/SessionText.lua). Read
+-- after tracker:refresh, so that the stale count is current.
+function ns.pricedByText()
+  local tracker = ns.tracker
+  local priceSource, noPriceAddon = tracker:priceSource()
+  return ns.SessionText.pricedBy({
+    priceSource = priceSource,
+    noPriceAddon = noPriceAddon ~= nil,
+    sourceLabel = sourceText,
+    ahCut = tracker:ahCut(),
+    staleItems = tracker:pricingCounts().stale or 0,
+  })
+end
+
+-- A stopped session as plain text for the player to copy, from a session
+-- detail as the tracker gives it (Core/SessionText.lua), with the price
+-- settings now.
+function ns.sessionCopyText(detail)
+  local tracker = ns.tracker
+  return ns.SessionText.of(detail, {
+    priceSource = (tracker:priceSource()),
+    sourceLabel = sourceText,
+    ahCut = tracker:ahCut(),
+    stalePrices = tracker:stalePrices(),
+    timestamp = ns.timestampText,
+  })
 end
 
 local function ageText(ageDays)
