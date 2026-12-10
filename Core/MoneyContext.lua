@@ -8,7 +8,10 @@
 -- - notes: something the player just did that moves money once: a
 --   repair, a mail taken, a quest turned in, a coin loot line. A note
 --   explains one change, the oldest note first, and lapses after a
---   moment if no change comes;
+--   moment if no change comes. A quest turned in or a coin loot line can
+--   come just after the change it reports; when a window has already
+--   explained that change, the late note is dropped, so it does not claim
+--   the next one;
 -- - windows: a merchant, flight master, mailbox, auction house, trade,
 --   trainer, quest or loot window. A change while one is open falls in
 --   its category; the window opened last wins. The game can report the
@@ -41,6 +44,9 @@ function MoneyContext.new(ports)
   context.windows = {}
   -- { category, at, sign, within } each, oldest first.
   context.notes = {}
+  -- By category: when, in seconds, a window last explained a change, for
+  -- the note of that change that may still come late.
+  context.explainedAt = {}
   context.sequence = 0
   return context
 end
@@ -71,6 +77,18 @@ function MoneyContext:note(category, sign, within)
   table.insert(self.notes, { category = category, at = self.clock.now(), sign = sign, within = within })
 end
 
+-- Notes a change that the game can report before the note: unless a
+-- window of the same category explained a change within `within`, in
+-- which case this is that change's note, come late, and is dropped.
+function MoneyContext:lateNote(category, sign, within)
+  local explainedAt = self.explainedAt[category]
+  self.explainedAt[category] = nil
+  if explainedAt and self.clock.now() - explainedAt <= within then
+    return
+  end
+  self:note(category, sign, within)
+end
+
 -- The player repaired, all items or one, paying it themselves.
 function MoneyContext:repairing()
   self:note("repair", SPENT, GRACE)
@@ -84,12 +102,12 @@ end
 
 -- The player turned in a quest that pays or costs money.
 function MoneyContext:questTurnedIn()
-  self:note("quest", nil, GRACE)
+  self:lateNote("quest", nil, GRACE)
 end
 
 -- A coin loot line arrived: the player looted coin or got a share of it.
 function MoneyContext:lootLine()
-  self:note("loot", GAINED, LOOT_LINE)
+  self:lateNote("loot", GAINED, LOOT_LINE)
 end
 
 local function explains(note, delta)
@@ -136,7 +154,15 @@ end
 -- now, or nil when nothing open or just done explains it: the caller may
 -- then ask lateCategory a moment later.
 function MoneyContext:category(delta)
-  return self:takeNote(delta) or self:windowCategory()
+  local category = self:takeNote(delta)
+  if category then
+    return category
+  end
+  category = self:windowCategory()
+  if category then
+    self.explainedAt[category] = self.clock.now()
+  end
+  return category
 end
 
 -- The category of a change nothing explained when it came, asked a moment
