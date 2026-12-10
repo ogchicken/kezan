@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Kezan
-## Notes: Gold per hour and gold-making tools for WoW Forever.
+## Notes: Gold per hour, raid-night cost and what your loot sold for, on WoW Forever.
 ## Author: ogchicken
-## Version: 0.3.0
+## Version: 0.4.0
 ## SavedVariables: KezanDB
 ## OptionalDeps: Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever, AuctionMaster, Syndicator
 ## X-License: MIT
