@@ -14,6 +14,8 @@ Core\Valuation.lua
 Core\Items.lua
 Core\StoredSession.lua
 Core\Tracker.lua
+Core\MoneyContext.lua
+Core\Ledger.lua
 Kezan.lua
 Text.lua
 Windows.lua
