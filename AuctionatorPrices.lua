@@ -5,8 +5,7 @@
 -- Auctionator is found by its API table, not by its addon name: another
 -- addon can answer the same API while Auctionator is not installed (Naowh
 -- Forever's "Prices for Other Addons"), and its prices are then read the
--- same way (research/2026-12-10-goldmaking-features/notes/r2-price-data.md,
--- C14).
+-- same way.
 
 local _, ns = ...
 
