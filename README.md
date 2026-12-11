@@ -8,7 +8,7 @@ Kezan is named after the goblin homeland, seat of the trade cartels.
 
 ## Status
 
-Milestones 1 to 3 are on `main`, and their in-game checks are done (verification passes #28 and #40). Milestone 4 is on the `milestone-4` branch; its in-game checks are pending, in the owner's verification pass #55. Milestones 1 and 2 brought a session tracker with the GPH frame, and a main window with the session history, opened from a minimap button or the addon compartment. Milestone 3 brought more price sources, item rules and price detail, the gold ledger, the Zones section, net GPH, item tooltips and disenchant value, and a LibDataBroker feed. Milestone 4 brings the running session in the main window, kills and value per mob, raid-night cost, gold goals, estimated versus sold, AuctionMaster and TSM sale rates, net worth, and a compact frame with alerts. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) what comes next. The research behind the name and the target platform is in [research/](research/).
+Milestones 1 to 4 are on `main`, and their in-game checks are done (verification passes #28, #40 and #55). Milestones 1 and 2 brought a session tracker with the GPH frame, and a main window with the session history, opened from a minimap button or the addon compartment. Milestone 3 brought more price sources, item rules and price detail, the gold ledger, the Zones section, net GPH, item tooltips and disenchant value, and a LibDataBroker feed. Milestone 4 brings the running session in the main window, kills and value per mob, raid-night cost, gold goals, estimated versus sold, AuctionMaster and TSM sale rates, net worth, and a compact frame with alerts. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) what comes next. The research behind the name and the target platform is in [research/](research/).
 
 ## For players
 
@@ -103,7 +103,7 @@ Options > AddOns > Kezan, in five sections:
 
 ## Start here
 
-Set up the addon for development (below); `/kezan` in game prints the version. Milestone 4's in-game checks are pending in #55. Plan section 6 records the open questions and how they were settled.
+Set up the addon for development (below); `/kezan` in game prints the version. No in-game checks are pending. Plan section 6 records the open questions and how they were settled.
 
 ## Install for development
 

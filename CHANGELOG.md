@@ -2,9 +2,9 @@
 
 What changed in Kezan, newest first, by milestone (docs/PROJECT_PLAN.md, section 5). Versions 0.1.0 and 0.2.0 were not packaged; from 0.3.0 on, a pushed `v*` tag builds the release zip.
 
-## 0.4.0: the farm in view, raid nights, and gold actually made (unreleased)
+## 0.4.0: the farm in view, raid nights, and gold actually made
 
-Milestone 4, built on the `milestone-4` branch. Its in-game checks are pending, in one verification pass at the end of the milestone (#55).
+Milestone 4, 11 December 2026, built on the `milestone-4` branch. Its in-game checks were done in one verification pass at the end of the milestone (#55).
 
 - The running session in view: a Session section, first in the main window, shows the current session live in the same detail a stopped session has, its items newest looted first or by value, with Pause, Resume, Stop, Discard and Copy. `/kz discard` ends a session without keeping it, after asking. A session can have a note of up to 60 characters, set with `/kz note` or in any session's detail; the History list shows notes and its new filter box searches notes, start zones and characters. A stopped session can be re-priced at today's item values and settings, after asking; its detail says when.
 - Kills and value per mob, from loot windows, never the combat log: each corpse looted counts once as a kill, whatever is looted from it again; herbs, veins and chests count as nodes; a Pick Pocket counts its loot and no kill. A session keeps its kills, kills per hour, value per kill and nodes, and per mob its kills and loot value, shown in a block and a Mobs & nodes tab of its detail. Inside instances, where the game can hide the mob, the detail says how many loot windows were hidden. A Mobs section totals the history and the current session per mob, with each mob's best zone, and mob tooltips show value per kill, behind a setting.
