@@ -18,6 +18,11 @@ describe("a tracker with no session", function()
       netGph = 0,
       topDropValue = 0,
       gphWithoutTop = 0,
+      kills = 0,
+      killsPerHour = 0,
+      nodes = 0,
+      hiddenLootWindows = 0,
+      recentGph = 0,
       commands = { "start" },
     }, tracker:frameFigures())
   end)

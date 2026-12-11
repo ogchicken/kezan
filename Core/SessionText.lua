@@ -22,17 +22,44 @@ function SessionText.activeTime(seconds)
   return ("%d:%02d:%02d"):format(hours, minutes, seconds % 60)
 end
 
+-- A span of time that is an estimate rather than a clock, such as an ETA,
+-- the time to the next level or hours of farming: "45m", "6h 20m", "6h",
+-- "3d 4h" from 48 hours. Rounded up to the minute, so that what is nearly
+-- done never reads 0. Active time reads as a clock instead (activeTime).
+function SessionText.duration(seconds)
+  local minutes = math.max(1, math.ceil(seconds / 60))
+  if minutes < 60 then
+    return ("%dm"):format(minutes)
+  end
+  local hours = math.floor(minutes / 60)
+  if hours < 48 then
+    local rest = minutes % 60
+    if rest == 0 then
+      return ("%dh"):format(hours)
+    end
+    return ("%dh %dm"):format(hours, rest)
+  end
+  local days = math.floor(hours / 24)
+  if hours % 24 == 0 then
+    return ("%dd"):format(days)
+  end
+  return ("%dd %dh"):format(days, hours % 24)
+end
+
 local SHORT_PRICING = {
   vendor = "Vendor", fixed = "Fixed", ignored = "Ignored", unpriced = "Unpriced", disenchant = "Disenchant",
 }
 
 -- How an item was priced, in short: "Auctionator, 2d", "Auctionator,
--- today", "TSM", "Vendor", "Fixed", "Ignored", "Unpriced" or
--- "Disenchant". pricing: as the tracker gives it; item: a table with the
--- price detail's source and ageDays, such as a session detail's item;
--- sourceLabel(id): the label to show for a price source. An item stored
--- before price detail has no source and reads "AH".
+-- today", "TSM", "Vendor", "Slow seller", "Fixed", "Ignored", "Unpriced"
+-- or "Disenchant". pricing: as the tracker gives it; item: a table with
+-- the price detail's source, ageDays and slowSeller, such as a session
+-- detail's item; sourceLabel(id): the label to show for a price source.
+-- An item stored before price detail has no source and reads "AH".
 function SessionText.pricedText(pricing, item, sourceLabel)
+  if pricing == "vendor" and item.slowSeller then
+    return "Slow seller"
+  end
   if SHORT_PRICING[pricing] then
     return SHORT_PRICING[pricing]
   end
@@ -45,6 +72,48 @@ function SessionText.pricedText(pricing, item, sourceLabel)
     return text .. ", stale"
   end
   return text
+end
+
+-- Sales per day as read: one decimal below 10 ("3.2"), "<0.1" for fewer
+-- than that but some, "0" for none, and whole numbers from 10 up
+-- ("11960").
+local function perDayText(soldPerDay)
+  if soldPerDay == 0 then
+    return "0"
+  elseif soldPerDay < 0.05 then
+    return "<0.1"
+  elseif soldPerDay < 9.95 then
+    return ("%.1f"):format(soldPerDay)
+  end
+  return ("%d"):format(math.floor(soldPerDay + 0.5))
+end
+
+-- A sale rate, a fraction from 0 to 1, as a whole percent: "12%", and
+-- "<1%" for less than half a percent but more than none.
+local function saleRateText(saleRate)
+  local percent = math.floor(saleRate * 100 + 0.5)
+  if percent == 0 and saleRate > 0 then
+    return "<1%"
+  end
+  return ("%d%%"):format(percent)
+end
+
+-- How fast an item sells, from the saleRate and soldPerDay of its price
+-- detail: "Sells 3.2/day · sale rate 12%", either half alone when only
+-- it is known ("Sells 3.2/day", "Sale rate 12%"), or nil when neither is.
+function SessionText.salesText(item)
+  local parts = {}
+  if item.soldPerDay then
+    table.insert(parts, ("sells %s/day"):format(perDayText(item.soldPerDay)))
+  end
+  if item.saleRate then
+    table.insert(parts, "sale rate " .. saleRateText(item.saleRate))
+  end
+  if #parts == 0 then
+    return nil
+  end
+  local text = table.concat(parts, " · ")
+  return text:sub(1, 1):upper() .. text:sub(2)
 end
 
 local function ahCutText(percent)
@@ -118,6 +187,32 @@ local STALE_PRICES_TEXT = {
   vendor = "stale prices give way to the vendor value",
 }
 
+-- A count and its noun, "1 kill" or "2 kills".
+local function counted(count, noun)
+  return ("%d %s%s"):format(count, noun, count == 1 and "" or "s")
+end
+
+-- A raid night's lines (see Raid.summary): its pulls, kills, wipes and
+-- deaths, its cost per boss when a boss died, and each boss's pulls and
+-- cost.
+local function raidLines(detail)
+  local raid = detail.raid
+  local lines = {
+    ("Raid night: %s · %s: %s, %s · %s"):format(raid.instance or detail.startZone or "Unknown",
+      counted(raid.pulls, "pull"), counted(raid.bossKills, "kill"), counted(raid.wipes, "wipe"),
+      counted(raid.deaths, "death")),
+  }
+  if raid.costPerBoss then
+    table.insert(lines, "Cost per boss: " .. ns.Money.text(raid.costPerBoss))
+  end
+  for _, encounter in ipairs(raid.encounters) do
+    table.insert(lines, ("%s: %s (%s), %s"):format(encounter.name or "Unknown boss", counted(encounter.pulls, "pull"),
+      counted(encounter.kills, "kill"), ns.Money.text(encounter.cost)))
+  end
+  table.insert(lines, "Between pulls: " .. ns.Money.text(raid.betweenPulls.cost))
+  return lines
+end
+
 local function settingsLine(settings)
   local source = "no price source"
   if settings.priceSource ~= NONE then
@@ -127,18 +222,48 @@ local function settingsLine(settings)
     STALE_PRICES_TEXT[settings.stalePrices] or settings.stalePrices)
 end
 
--- A stopped session as plain text, one figure per line: its start zone
--- and character, its start and active time, its figures from raw gold to
--- net GPH, its top 5 items with their value and how they were priced,
--- and the price settings now. detail: a session detail as the tracker
--- gives it. settings: { priceSource (an id, or "none"), sourceLabel(id),
--- ahCut, stalePrices, timestamp(seconds), the start time as the player
--- reads it }.
+-- A session's kills and gathering nodes as one line of plain text: "Kills:
+-- 12 (30/h), 1g 20s per kill · Nodes: 3", each part only when it is
+-- above 0. Nil when there is neither, as in a session stored before kills
+-- were counted.
+function SessionText.killsLine(detail)
+  local parts = {}
+  if (detail.kills or 0) > 0 then
+    table.insert(parts, ("Kills: %d (%d/h), %s per kill"):format(detail.kills, detail.killsPerHour or 0,
+      moneyText(detail.valuePerKill)))
+  end
+  if (detail.nodes or 0) > 0 then
+    table.insert(parts, ("Nodes: %d"):format(detail.nodes))
+  end
+  if #parts == 0 then
+    return nil
+  end
+  return table.concat(parts, " · ")
+end
+
+-- A session as plain text, one figure per line: its start zone and
+-- character, its note when it has one, its start and active time, when
+-- it was re-priced if it was, its figures from raw gold to net GPH, its
+-- kills and nodes when it has any, a raid night's pulls and cost per
+-- boss, its top 5 items with their value and how they were priced, and the
+-- price settings now. detail: a session detail as the tracker gives it, of a
+-- stopped session or of the current one, which reads "in progress".
+-- settings: { priceSource (an id, or "none"), sourceLabel(id), ahCut,
+-- stalePrices, timestamp(seconds), a moment as the player reads it }.
 function SessionText.of(detail, settings)
   local lines = {
-    ("Kezan session: %s, %s"):format(detail.startZone or "Unknown", characterText(detail.character)),
-    ("Started %s, active time %s"):format(settings.timestamp(detail.startedAt),
-      SessionText.activeTime(detail.activeTime)),
+    ("Kezan session%s: %s, %s"):format(detail.current and " (in progress)" or "",
+      detail.startZone or "Unknown", characterText(detail.character)),
+  }
+  if detail.note then
+    table.insert(lines, "Note: " .. detail.note)
+  end
+  table.insert(lines, ("Started %s, active time %s"):format(settings.timestamp(detail.startedAt),
+    SessionText.activeTime(detail.activeTime)))
+  if detail.repricedAt then
+    table.insert(lines, ("Re-priced %s"):format(settings.timestamp(detail.repricedAt)))
+  end
+  for _, line in ipairs({
     "Raw gold: " .. moneyText(detail.rawGold),
     "Looted item value: " .. moneyText(detail.lootedItemValue),
     "Total: " .. moneyText(detail.total),
@@ -147,7 +272,18 @@ function SessionText.of(detail, settings)
     "Costs: " .. moneyText(costs(detail)),
     "Net gold: " .. moneyText(detail.net),
     "Net GPH: " .. moneyText(detail.netGph),
-  }
+  }) do
+    table.insert(lines, line)
+  end
+  local killsLine = SessionText.killsLine(detail)
+  if killsLine then
+    table.insert(lines, killsLine)
+  end
+  if detail.raid then
+    for _, line in ipairs(raidLines(detail)) do
+      table.insert(lines, line)
+    end
+  end
   if #detail.items == 0 then
     table.insert(lines, "Top items: none")
   else

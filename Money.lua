@@ -3,7 +3,7 @@
 -- the ledger (Core/Ledger.lua) under the money category the money context
 -- gives it (Core/MoneyContext.lua, ADR 0006). The first reading after the
 -- UI loads sets the base only. Every reading also notes the character's
--- money, faction and class for the Gold section.
+-- money, faction and class for the Net worth section.
 --
 -- The money context learns what is open from the windows' events, and
 -- what the player just did from read-only hooks and two events:
@@ -72,7 +72,7 @@ local function readMoney()
 end
 
 -- Notes the character's money now, with its faction and class, for the
--- Gold section. A field the game could not read keeps its last value.
+-- Net worth section. A field the game could not read keeps its last value.
 local function noteCharacter(money)
   local _, class = UnitClass("player")
   local faction = UnitFactionGroup("player")

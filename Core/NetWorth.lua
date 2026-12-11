@@ -1,0 +1,499 @@
+-- Session core (ADR 0003): net worth. What each character holds, valued at
+-- Kezan's item values: its gold, its bags, its bank and, where Kezan has
+-- them, its mail and its AH listings; and a daily snapshot of each
+-- character's net worth, for its change over 7 and 30 days. Plain Lua 5.1
+-- that reads no WoW global: Inventory.lua tells it what the bags and the
+-- bank hold, and the Net worth section asks it for a report.
+--
+-- Its state is two optional tables of KezanDB, each made on first write,
+-- so it needs no schema change:
+-- - KezanDB.inventory, the inventory snapshots Kezan took itself:
+--   {
+--     characters = { [character] = { bags = <group>, bank = <group> } },
+--     accountBank = <group>, -- only where the client shows an account bank
+--   }
+--   where <group> = { items = { [itemID] = count }, bound = { [itemID] =
+--   count }, seenAt = <s> }: how many of each item the group held when it
+--   was last seen, how many of those were bound to the character, and
+--   when, in seconds since the epoch;
+-- - KezanDB.netWorth = { [character] = { [day] = <copper> } }: each
+--   character's net worth, once a day, the day as "YYYY-MM-DD", kept for
+--   KEEP_DAYS days.
+--
+-- Values are never stored: an inventory is valued when a report is asked
+-- for, at the item values of that moment, so that item rules, the price
+-- source and the AH cut always apply.
+
+local _, ns = ...
+
+local NetWorth = {}
+NetWorth.__index = NetWorth
+
+-- The groups a character's items are held in, in the order the Net worth
+-- section shows them. Kezan sees the bags and the bank itself; mail comes
+-- from Syndicator only, listings from the sales store only.
+NetWorth.GROUPS = { "bags", "bank", "mail", "listings" }
+
+-- The groups Kezan records itself, for a character and for the account.
+local OWN_GROUPS = { bags = true, bank = true }
+
+-- How many days of snapshots are kept, and the periods a report gives the
+-- change over.
+NetWorth.KEEP_DAYS = 90
+NetWorth.PERIODS = { 7, 30 }
+
+-- ports: savedState, the table the in-game layer stores as KezanDB. A net
+-- worth built later on the same table carries on where this one left off.
+function NetWorth.new(ports)
+  local netWorth = setmetatable({}, NetWorth)
+  netWorth.savedState = ports.savedState
+  return netWorth
+end
+
+-- An empty holding: what one group holds, as the report takes it.
+-- { items = { [itemID] = count }, bound = { [itemID] = count }, links =
+-- { [itemID] = itemLink } }; links are optional and only ever used to
+-- value the item, never stored.
+function NetWorth.newHolding()
+  return { items = {}, bound = {}, links = {} }
+end
+
+-- Adds one stack to a holding: `count` units of the item, bound to the
+-- character when `isBound` is true, with its item link when known. A
+-- stack with no item ID or no positive count is ignored.
+function NetWorth.addStack(holding, itemID, count, isBound, link)
+  if type(itemID) ~= "number" or type(count) ~= "number" or count <= 0 then
+    return
+  end
+  holding.items[itemID] = (holding.items[itemID] or 0) + count
+  if isBound then
+    holding.bound[itemID] = (holding.bound[itemID] or 0) + count
+  end
+  if link and not holding.links[itemID] then
+    holding.links[itemID] = link
+  end
+end
+
+local function copyCounts(counts)
+  local copy = {}
+  for itemID, count in pairs(counts or {}) do
+    copy[itemID] = count
+  end
+  return copy
+end
+
+-- A holding as stored: its counts and when it was seen, no links.
+local function storedGroup(holding, seenAt)
+  return { items = copyCounts(holding.items), bound = copyCounts(holding.bound), seenAt = seenAt }
+end
+
+-- KezanDB.inventory, made on first use when `create` is true.
+function NetWorth:inventory(create)
+  local inventory = self.savedState.inventory
+  if not inventory and create then
+    inventory = {}
+    self.savedState.inventory = inventory
+  end
+  if inventory and create then
+    inventory.characters = inventory.characters or {}
+  end
+  return inventory
+end
+
+-- Notes what one of a character's own groups, "bags" or "bank", holds now,
+-- replacing what was seen before. `seenAt`: seconds since the epoch. Any
+-- other group is ignored, since Kezan doesn't see it.
+function NetWorth:seen(character, group, holding, seenAt)
+  if not OWN_GROUPS[group] then
+    return
+  end
+  local characters = self:inventory(true).characters
+  local groups = characters[character] or {}
+  characters[character] = groups
+  groups[group] = storedGroup(holding, seenAt)
+end
+
+-- Notes what the account bank holds now, for a client that shows one.
+function NetWorth:seenAccountBank(holding, seenAt)
+  self:inventory(true).accountBank = storedGroup(holding, seenAt)
+end
+
+-- A stored group as a holding: valued by item ID alone.
+local function storedHolding(group)
+  return { items = group.items or {}, bound = group.bound or {}, links = {} }
+end
+
+-- Values a holding. itemValue(itemID, link, bound) is the value port: the
+-- per-unit item value in whole copper, or nil while the item's info has
+-- not reached the client; `link` may be nil, and `bound` is true for the
+-- units bound to the character, which can't be sold on the AH. Returns {
+-- value, pending, items }: pending counts the items not valued yet (at 0
+-- meanwhile), and items lists { itemID, link, count, value } each.
+function NetWorth.valueHolding(holding, itemValue)
+  local valued = { value = 0, pending = 0, items = {} }
+  for itemID, count in pairs(holding.items) do
+    local link = holding.links and holding.links[itemID]
+    local bound = math.min(holding.bound and holding.bound[itemID] or 0, count)
+    local value, pending = 0, false
+    for _, part in ipairs({ { units = count - bound, bound = false }, { units = bound, bound = true } }) do
+      if part.units > 0 then
+        local unitValue = itemValue(itemID, link, part.bound)
+        if unitValue == nil then
+          pending = true
+        else
+          value = value + unitValue * part.units
+        end
+      end
+    end
+    if pending then
+      valued.pending = valued.pending + 1
+    end
+    valued.value = valued.value + value
+    table.insert(valued.items, { itemID = itemID, link = link, count = count, value = value })
+  end
+  return valued
+end
+
+-- The name part of a character key, "Name" of "Name-Realm".
+local function namePart(character)
+  return (character:match("^([^-]*)")) or character
+end
+
+-- Which of `keys`, Kezan's own character keys, a character Syndicator
+-- knows by `name` is: the key that equals it, else the only key with the
+-- same name before the hyphen. Kezan keys a character "Name-Realm" by
+-- GetRealmName(), which is empty on Forever, while Syndicator names it its
+-- own way. Nil when none matches, or more than one does by name alone.
+function NetWorth.matchCharacter(keys, name)
+  local byName
+  for _, key in ipairs(keys) do
+    if key == name then
+      return key
+    end
+    if namePart(key) == namePart(name) then
+      if byName then
+        return nil
+      end
+      byName = key
+    end
+  end
+  return byName
+end
+
+-- "YYYY-MM-DD" as a count of days since 1970-01-01, by the proleptic
+-- Gregorian calendar, so that days can be counted without the os library.
+local function dayNumber(day)
+  local y, m, d = day:match("^(%d+)-(%d+)-(%d+)$")
+  y, m, d = tonumber(y), tonumber(m), tonumber(d)
+  if not y then
+    return nil
+  end
+  if m <= 2 then
+    y = y - 1
+  end
+  local era = math.floor(y / 400)
+  local yearOfEra = y - era * 400
+  local dayOfYear = math.floor((153 * ((m + 9) % 12) + 2) / 5) + d - 1
+  local dayOfEra = yearOfEra * 365 + math.floor(yearOfEra / 4) - math.floor(yearOfEra / 100) + dayOfYear
+  return era * 146097 + dayOfEra - 719468
+end
+NetWorth.dayNumber = dayNumber
+
+-- Keeps a character's net worth for `day`, "YYYY-MM-DD", unless one is
+-- kept for that day already: the first of the day stands. Returns true
+-- when it kept this one.
+function NetWorth:snapshot(character, day, copper)
+  local saved = self.savedState.netWorth or {}
+  self.savedState.netWorth = saved
+  local days = saved[character] or {}
+  saved[character] = days
+  if days[day] ~= nil then
+    return false
+  end
+  days[day] = copper
+  return true
+end
+
+-- Drops every snapshot more than KEEP_DAYS days before `today`, and the
+-- characters left with none.
+function NetWorth:prune(today)
+  local saved = self.savedState.netWorth
+  local todayNumber = dayNumber(today)
+  if not saved or not todayNumber then
+    return
+  end
+  for character, days in pairs(saved) do
+    for day in pairs(days) do
+      local number = dayNumber(day)
+      if not number or todayNumber - number > NetWorth.KEEP_DAYS then
+        days[day] = nil
+      end
+    end
+    if next(days) == nil then
+      saved[character] = nil
+    end
+  end
+end
+
+-- The change of a character's net worth over `days` days: `copper`, its
+-- net worth now, less its snapshot of `days` days before `today`. A day
+-- with no snapshot, as when the player didn't log in, takes the latest
+-- snapshot before it, up to `days` days earlier still; so a 7-day change
+-- reads from a snapshot 7 to 14 days old. Nil when there is none.
+function NetWorth:change(character, today, copper, days)
+  local saved = self.savedState.netWorth
+  local snapshots = saved and saved[character]
+  local todayNumber = dayNumber(today)
+  if not snapshots or not todayNumber then
+    return nil
+  end
+  local newest, oldest = todayNumber - days, todayNumber - 2 * days
+  local baseNumber, base
+  for day, value in pairs(snapshots) do
+    local number = dayNumber(day)
+    if number and number <= newest and number >= oldest and (not baseNumber or number > baseNumber) then
+      baseNumber, base = number, value
+    end
+  end
+  if base == nil then
+    return nil
+  end
+  return copper - base
+end
+
+-- A character's row of the report, before its groups are valued.
+local function newRow(character)
+  return { character = character, money = 0, groups = {}, items = {}, worth = 0, pending = 0 }
+end
+
+-- Fills a row's facts from Kezan's own: money, faction, class, and when
+-- its money was seen.
+local function fillKnown(row, known)
+  row.money = known.money or 0
+  row.moneySeenAt = known.seenAt
+  row.faction = known.faction
+  row.class = known.class
+  row.known = true
+end
+
+-- Fills a row's facts from Syndicator where Kezan has none.
+local function fillSyndicator(row, record)
+  if not row.known then
+    row.money = record.money or 0
+    row.faction = record.faction
+    row.class = record.class
+  end
+  row.syndicator = record
+end
+
+-- Values one group into the row: { value, seenAt, fromSyndicator }.
+local function addGroup(row, group, holding, seenAt, fromSyndicator, itemValue)
+  local valued = NetWorth.valueHolding(holding, itemValue)
+  row.groups[group] = { value = valued.value, seenAt = seenAt, fromSyndicator = fromSyndicator }
+  row.worth = row.worth + valued.value
+  row.pending = row.pending + valued.pending
+  for _, item in ipairs(valued.items) do
+    item.group = group
+    table.insert(row.items, item)
+  end
+end
+
+-- The oldest thing Kezan saw itself of a row: { group, seenAt }, "gold"
+-- for its money; nil when everything came from Syndicator.
+local function oldestSeen(row)
+  local oldest
+  if row.known and row.moneySeenAt and not row.syndicator then
+    oldest = { group = "gold", seenAt = row.moneySeenAt }
+  end
+  for _, group in ipairs(NetWorth.GROUPS) do
+    local valued = row.groups[group]
+    if valued and valued.seenAt and (not oldest or valued.seenAt < oldest.seenAt) then
+      oldest = { group = group, seenAt = valued.seenAt }
+    end
+  end
+  return oldest
+end
+
+local function byValue(a, b)
+  if a.value ~= b.value then
+    return a.value > b.value
+  end
+  if a.itemID ~= b.itemID then
+    return a.itemID < b.itemID
+  end
+  return a.group < b.group
+end
+
+-- The value port, asked once for each item, link and binding: a report
+-- holds the same items many times over, across groups and characters.
+-- An item not valued yet stays so for the rest of the report.
+local function valuedOnce(itemValue)
+  local values = {}
+  return function(itemID, link, bound)
+    local key = ("%s|%s|%s"):format(tostring(itemID), tostring(link), tostring(bound))
+    local known = values[key]
+    if not known then
+      known = { value = itemValue(itemID, link, bound) }
+      values[key] = known
+    end
+    return known.value
+  end
+end
+
+-- Every character's net worth, for the Net worth section. input:
+-- - known: Kezan's own characters, as ledger:characters().characters gives
+--   them: { character, money, faction, class, seenAt } each;
+-- - syndicator, optional: the characters Syndicator knows, { name, money,
+--   faction, class, bags, bank, mail } each, the groups as holdings (nil
+--   when Syndicator has none of that group);
+-- - listings, optional: listings(character), the character's AH listings
+--   still up as a holding, or nil when it has none. Without it the report
+--   has no listings at all;
+-- - itemValue: the value port, as NetWorth.valueHolding's, asked once
+--   for each item, link and binding in a report;
+-- - today, optional: "YYYY-MM-DD", for the change over each of PERIODS.
+--
+-- Syndicator's data wins over Kezan's own for a character it knows: its
+-- bags, bank and mail replace what Kezan last saw, group by group, where
+-- it has them. Kezan's money, faction and class stand where Kezan knows
+-- the character, since the ledger notes them at every change of money.
+--
+-- Returns { characters, factions, total, accountBank, hasMail,
+-- hasListings, pending }:
+-- - characters: each { character, faction, class, money, groups, worth,
+--   oldest, fromSyndicator, pending, items, change }, the richest first:
+--   groups by group name as { value, seenAt, fromSyndicator }; worth its
+--   money plus every group's value; oldest as { group, seenAt }, the
+--   oldest data Kezan saw itself, nil when all of it is Syndicator's;
+--   items every item it holds, each { itemID, link, count, value, group },
+--   most valuable first; change by period, nil where unknown;
+-- - factions: { faction, money, worth, characters } each, by faction tag;
+--   a character whose faction is unknown is in none;
+-- - total: { money, worth, characters } over every character, the account
+--   bank's value in worth;
+-- - accountBank: { value, seenAt }, or nil when Kezan never saw one;
+-- - pending: how many items were not valued yet, across the report.
+function NetWorth:report(input)
+  local itemValue = valuedOnce(input.itemValue)
+  local inventory = self:inventory(false) or {}
+  local ownGroups = inventory.characters or {}
+  local rows, order = {}, {}
+  local function row(character)
+    if not rows[character] then
+      rows[character] = newRow(character)
+      table.insert(order, character)
+    end
+    return rows[character]
+  end
+
+  for _, known in ipairs(input.known or {}) do
+    fillKnown(row(known.character), known)
+  end
+  for character in pairs(ownGroups) do
+    row(character)
+  end
+  local keys = {}
+  for _, character in ipairs(order) do
+    table.insert(keys, character)
+  end
+  table.sort(keys)
+  table.sort(order)
+  -- A Kezan character takes one Syndicator record at most; a second one
+  -- matched to it by name stands as a character of its own.
+  for _, record in ipairs(input.syndicator or {}) do
+    if type(record.name) == "string" then
+      local character = NetWorth.matchCharacter(keys, record.name)
+      if not character or rows[character].syndicator then
+        character = record.name
+      end
+      fillSyndicator(row(character), record)
+    end
+  end
+
+  local report = {
+    characters = {}, factions = {}, total = { money = 0, worth = 0, characters = 0 },
+    hasMail = false, hasListings = input.listings ~= nil, pending = 0,
+  }
+  local byFaction = {}
+  for _, character in ipairs(order) do
+    local entry = rows[character]
+    local syndicator = entry.syndicator
+    local own = ownGroups[character] or {}
+    for _, group in ipairs(NetWorth.GROUPS) do
+      if syndicator and syndicator[group] then
+        addGroup(entry, group, syndicator[group], nil, true, itemValue)
+        entry.fromSyndicator = true
+        report.hasMail = report.hasMail or group == "mail"
+      elseif own[group] then
+        addGroup(entry, group, storedHolding(own[group]), own[group].seenAt, false, itemValue)
+      elseif group == "listings" and input.listings then
+        local listings = input.listings(character)
+        if listings then
+          addGroup(entry, group, listings, nil, false, itemValue)
+        end
+      end
+    end
+    entry.worth = entry.worth + entry.money
+    entry.oldest = oldestSeen(entry)
+    table.sort(entry.items, byValue)
+    entry.change = {}
+    if input.today then
+      for _, days in ipairs(NetWorth.PERIODS) do
+        entry.change[days] = self:change(character, input.today, entry.worth, days)
+      end
+    end
+    entry.known, entry.syndicator, entry.moneySeenAt = nil, nil, nil
+    table.insert(report.characters, entry)
+
+    report.total.money = report.total.money + entry.money
+    report.total.worth = report.total.worth + entry.worth
+    report.total.characters = report.total.characters + 1
+    report.pending = report.pending + entry.pending
+    if entry.faction then
+      local faction = byFaction[entry.faction]
+        or { faction = entry.faction, money = 0, worth = 0, characters = 0 }
+      byFaction[entry.faction] = faction
+      faction.money = faction.money + entry.money
+      faction.worth = faction.worth + entry.worth
+      faction.characters = faction.characters + 1
+    end
+  end
+
+  if inventory.accountBank then
+    local valued = NetWorth.valueHolding(storedHolding(inventory.accountBank), itemValue)
+    report.accountBank = { value = valued.value, seenAt = inventory.accountBank.seenAt }
+    report.total.worth = report.total.worth + valued.value
+    report.pending = report.pending + valued.pending
+  end
+
+  table.sort(report.characters, function(a, b)
+    if a.worth ~= b.worth then
+      return a.worth > b.worth
+    end
+    return a.character < b.character
+  end)
+  for _, faction in pairs(byFaction) do
+    table.insert(report.factions, faction)
+  end
+  table.sort(report.factions, function(a, b)
+    return a.faction < b.faction
+  end)
+  return report
+end
+
+-- Keeps today's snapshot of every character in a report whose items were
+-- all valued, the first of the day standing, then prunes old ones. A
+-- character with items still loading is left for a later report, so that
+-- a snapshot never counts them at 0. Returns how many it kept.
+function NetWorth:keepSnapshots(report, today)
+  local kept = 0
+  for _, entry in ipairs(report.characters) do
+    if entry.pending == 0 and self:snapshot(entry.character, today, entry.worth) then
+      kept = kept + 1
+    end
+  end
+  self:prune(today)
+  return kept
+end
+
+ns.NetWorth = NetWorth

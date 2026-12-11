@@ -1,10 +1,10 @@
 ## Interface: 16001
 ## Title: Kezan
-## Notes: Gold per hour and gold-making tools for WoW Forever.
+## Notes: Gold per hour, raid-night cost and what your loot sold for, on WoW Forever.
 ## Author: ogchicken
-## Version: 0.3.0
+## Version: 0.4.0
 ## SavedVariables: KezanDB
-## OptionalDeps: Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever
+## OptionalDeps: Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever, AuctionMaster, Syndicator
 ## X-License: MIT
 ## X-Website: https://github.com/ogchicken/kezan
 
@@ -13,15 +13,25 @@ Core\ItemLinks.lua
 Core\Money.lua
 Core\ItemRules.lua
 Core\Disenchant.lua
+Core\SaleRate.lua
+Core\Timeline.lua
+Core\ValuableDrop.lua
 Core\Valuation.lua
 Core\Items.lua
+Core\Kills.lua
 Core\StoredSession.lua
+Core\SessionNote.lua
+Core\Repricing.lua
 Core\ZoneStats.lua
+Core\Raid.lua
 Core\SessionText.lua
 Core\Tracker.lua
 Core\MoneyContext.lua
 Core\Ledger.lua
 Core\Consumption.lua
+Core\NetWorth.lua
+Core\Sales.lua
+Core\Goals.lua
 Kezan.lua
 Text.lua
 Windows.lua
@@ -35,18 +45,32 @@ TsmPrices.lua
 GoldwrightPrices.lua
 AhledgerPrices.lua
 AuxForeverPrices.lua
+AuctionMasterPrices.lua
 OpenedItems.lua
+LootSources.lua
 Spending.lua
+Inventory.lua
+SyndicatorInventory.lua
+Sales.lua
 Commands.lua
 AfkPause.lua
+Experience.lua
+Alerts.lua
 Frame.lua
 MinimapButton.lua
 Settings.lua
 MainWindow.lua
 ListView.lua
+SessionDetail.lua
+Raid.lua
+Session.lua
 History.lua
 Values.lua
 Zones.lua
+Mobs.lua
+RaidsSection.lua
 Gold.lua
+Goals.lua
 Ledger.lua
+SalesSection.lua
 DataBroker.lua

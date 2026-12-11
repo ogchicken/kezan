@@ -1,0 +1,161 @@
+-- In-game layer: the Session section of the main window, first in its
+-- sidebar. It shows the character's current session, running or paused,
+-- as it goes: tracker:currentDetail() in the session detail view
+-- (SessionDetail.lua), the same view the History section shows a stopped
+-- session in, so that the two look the same. Its items can be listed
+-- newest looted first or by value.
+--
+-- A header above it says whether the session is running or paused and has
+-- the buttons that apply: Pause or Resume, Stop and Discard, and Copy.
+-- With no session it says so and offers Start. Stop and Discard ask first,
+-- in a dialog: Stop then stops the session and opens its detail in the
+-- History section, as /kz stop does; Discard ends it without keeping it
+-- (ns.confirmDiscardSession, Commands.lua).
+--
+-- While the section is on screen it refreshes the tracker (re-valuing
+-- every item) and redraws every UPDATE_SECONDS, keeping the table's scroll
+-- position, and at once after one of its buttons. It reads nothing but the
+-- tracker's calls, and what of the session's loot was posted and sold
+-- (ns.addSalesToDetail, SalesSection.lua), for its sold line.
+--
+-- For other modules:
+--   ns.refreshSessionSection() redraws the section if it is on screen, as
+--     after a session is discarded.
+
+local _, ns = ...
+
+-- Plan section 5 and spec #47 ask for at least every 5 seconds.
+local UPDATE_SECONDS = 2
+
+local BUTTON_WIDTH = 80
+local BUTTON_HEIGHT = 22
+local SECTION_GAP = 8
+
+local STATE_TEXT = {
+  none = "No session",
+  running = "Running",
+  paused = "Paused",
+}
+
+local pane -- the section's pane, built with the main window
+local stateText, noSession, sessionDetail
+local buttons = {}
+
+-- The buttons that apply in each state, left to right, at the header's
+-- right end.
+local SHOWN_BUTTONS = {
+  none = { "start" },
+  running = { "copy", "pause", "stop", "discard" },
+  paused = { "copy", "resume", "stop", "discard" },
+}
+
+local update -- defined below
+
+-- The header's buttons: label and what each does. A session command
+-- prints what happened, or the tracker's reason (Commands.lua).
+local BUTTONS = {
+  start = { label = "Start", run = function() ns.sessionCommands.start() end },
+  pause = { label = "Pause", run = function() ns.sessionCommands.pause() end },
+  resume = { label = "Resume", run = function() ns.sessionCommands.resume() end },
+  stop = { label = "Stop", run = function() StaticPopup_Show("KEZAN_STOP_SESSION") end },
+  discard = { label = "Discard", run = function() ns.confirmDiscardSession() end },
+  copy = { label = "Copy", run = function() sessionDetail:copy() end },
+}
+
+StaticPopupDialogs.KEZAN_STOP_SESSION = {
+  text = "Stop the session and keep it in the history?",
+  button1 = "Stop",
+  button2 = "Cancel",
+  OnAccept = function()
+    ns.stopSessionAndShowDetail()
+  end,
+  timeout = 0,
+  whileDead = true,
+  hideOnEscape = true,
+}
+
+-- Shows the named buttons side by side at the header's right end, hiding
+-- the rest.
+local function showButtons(names)
+  for _, button in pairs(buttons) do
+    button:Hide()
+  end
+  local x = 0
+  for index = #names, 1, -1 do
+    local button = buttons[names[index]]
+    button:SetPoint("TOPRIGHT", -x, 0)
+    button:Show()
+    x = x + BUTTON_WIDTH + SECTION_GAP
+  end
+end
+
+function update()
+  local tracker = ns.tracker
+  tracker:refresh()
+  local detail = tracker:currentDetail()
+  local state = detail and detail.state or "none"
+  stateText:SetText(STATE_TEXT[state])
+  showButtons(SHOWN_BUTTONS[state])
+  noSession:SetShown(detail == nil)
+  sessionDetail.frame:SetShown(detail ~= nil)
+  if detail then
+    -- What of its loot was posted and sold so far (SalesSection.lua).
+    ns.addSalesToDetail(detail)
+    sessionDetail:show(detail, true)
+  end
+end
+
+local function build()
+  local title = pane:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  title:SetPoint("LEFT", pane, "TOPLEFT", 0, -BUTTON_HEIGHT / 2)
+  title:SetText("Current session")
+
+  stateText = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  stateText:SetPoint("LEFT", title, "RIGHT", SECTION_GAP, 0)
+
+  for name, entry in pairs(BUTTONS) do
+    local button = CreateFrame("Button", nil, pane, "UIPanelButtonTemplate")
+    button:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
+    button:SetText(entry.label)
+    button:SetScript("OnClick", function()
+      entry.run()
+      update()
+    end)
+    buttons[name] = button
+  end
+
+  local top = -BUTTON_HEIGHT - SECTION_GAP
+  noSession = ns.ListView.emptyText(pane, "No session. Type /kz start or press Start.")
+  noSession:SetPoint("TOPLEFT", 0, top)
+  sessionDetail = ns.SessionDetail.new(pane, top)
+
+  -- OnUpdate runs only while the pane is shown, so the section costs
+  -- nothing in another section or with the window closed.
+  local sinceUpdate = 0
+  pane:SetScript("OnUpdate", function(_, elapsed)
+    sinceUpdate = sinceUpdate + elapsed
+    if sinceUpdate >= UPDATE_SECONDS then
+      sinceUpdate = 0
+      update()
+    end
+  end)
+  pane:SetScript("OnShow", function()
+    sinceUpdate = 0
+    update()
+  end)
+  -- Leaving the section drops a question it asked.
+  pane:SetScript("OnHide", function()
+    StaticPopup_Hide("KEZAN_STOP_SESSION")
+  end)
+end
+
+function ns.refreshSessionSection()
+  if pane and pane:IsVisible() then
+    update()
+  end
+end
+
+ns.addMainWindowSection("session", "Session", function(builtPane)
+  pane = builtPane
+  build()
+end)

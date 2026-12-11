@@ -10,6 +10,14 @@ Forever runs the Mainline API (Interface 16001). Use `C_Item.GetItemInfo`, `C_Co
 
 Registering an event the client does not have raises an error. A new event goes in only after it has been seen to fire on the Forever client, and the pull request says so.
 
+## Check for a secret value before using it
+
+A value the game may make secret, such as a unit's GUID or name, a chat line, an event's payload or a container read inside an instance, goes through `ns.isSecret` before any comparison, concatenation or use as a table key: each raises a Lua error on a secret value. A secret value counts as unknown. The specs run without secret values, so luacheck and busted pass either way; milestone 4's mob tooltip compared a unit's GUID before the check and raised an error on every unit tooltip inside instances, caught only in review (#65).
+
+## Orders are explicit, never the TOC's
+
+Where several files register into one list, its order is written down in one place: the sidebar's sections (`SECTION_ORDER`, MainWindow.lua), the session detail's blocks and tabs (`BLOCK_ORDER` and `TAB_ORDER`, SessionDetail.lua) and `/kz help` (`HELP_ORDER`, Kezan.lua). A new section, block, tab or command is added to its list; an entry missing from it falls to the end.
+
 ## One global namespace
 
 The addon exposes two globals of its own: the `Kezan` table and the `KezanDB` saved variable, plus the `SLASH_KEZAN*` names the slash-command system requires and two named frames: `KezanMainWindow`, the main window, which `UISpecialFrames` needs a name for so that Escape closes it, and `KezanMinimapButton`, the minimap button, which minimap button collectors find by name (ADR 0005). Everything else is local or hangs off the namespace table passed to each file (`local _, ns = ...`). Slash commands are `/kezan` and `/kz`.
@@ -20,7 +28,7 @@ Store, add and compare money as whole copper. Convert to gold, silver and copper
 
 ## Price addons are guarded and never bundled
 
-Every call into a price addon (Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever) first checks that its API table and the function called exist, goes through `pcall`, passes `"Kezan"` as the caller id where the API asks for one, and treats a nil or non-number price as "no data", not zero. No file from any of them is copied into this repository (ADR 0001 and its amendments).
+Every call into a price addon (Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever, AuctionMaster) first checks that its API table and the function called exist, goes through `pcall`, passes `"Kezan"` as the caller id where the API asks for one, and treats a nil or non-number price as "no data", not zero. No file from any of them is copied into this repository (ADR 0001 and its amendments).
 
 ## Saved variables are migrated, not reset
 

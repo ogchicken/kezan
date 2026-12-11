@@ -1,7 +1,8 @@
 -- In-game layer: Kezan's line on item tooltips (#38). It gives the item
 -- value a session would give the item now, and how it was found, in the
--- words of the session detail's Priced column; a second line says how many
--- the current session has looted, when it has. Shown while the "Show
+-- words of the session detail's Priced column; a line under it says how
+-- fast the item sells, when TradeSkillMaster knows (#52), and another how
+-- many the current session has looted, when it has. Shown while the "Show
 -- values in item tooltips" setting is ticked, as it is by default.
 --
 -- An item in the bags or equipped that is already bound to the player,
@@ -35,7 +36,7 @@ local function shownLink(tooltip, data)
   local link
   if type(data) == "table" then
     local guid = data.guid
-    if guid ~= nil and not ns.isSecret(guid) then
+    if not ns.isSecret(guid) and guid ~= nil then
       link = C_Item.GetItemLinkByGUID(guid)
     end
     if link == nil then
@@ -141,11 +142,12 @@ end
 -- The value line: "Kezan: 1g 20s each (Auctionator, 2d)", with the
 -- stack's value when it holds more than one ("Kezan: 1g 20s each, 24g for
 -- 20 (Auctionator, 2d)"); "Kezan: 5g fixed" or "Kezan: ignored" when an
--- item rule applies; "Kezan: unpriced" when the item has no value.
+-- item rule applies; "Kezan: unpriced" when the item has no value. Then
+-- the price detail, for the sales line.
 local function valueLine(link, count, bound)
   local copper, pricing, detail = itemValue(link, bound)
   if pricing == "ignored" or pricing == "unpriced" then
-    return "Kezan: " .. pricing
+    return "Kezan: " .. pricing, detail
   end
   local text = GetMoneyString(copper) .. (pricing == "fixed" and " fixed" or " each")
   if count > 1 then
@@ -154,7 +156,7 @@ local function valueLine(link, count, bound)
   if pricing ~= "fixed" then
     text = ("%s (%s)"):format(text, ns.pricedText(pricing, detail))
   end
-  return "Kezan: " .. text
+  return "Kezan: " .. text, detail
 end
 
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
@@ -165,7 +167,12 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
   if not link then
     return
   end
-  tooltip:AddLine(valueLine(link, stackCount(tooltip), isShownItemBound(tooltip)))
+  local line, detail = valueLine(link, stackCount(tooltip), isShownItemBound(tooltip))
+  tooltip:AddLine(line)
+  local sales = ns.salesText(detail)
+  if sales then
+    tooltip:AddLine(sales)
+  end
   local looted = ns.tracker:lootedQuantity(ns.ItemLinks.itemID(link))
   if looted > 0 then
     tooltip:AddLine(("This session: %d looted"):format(looted))

@@ -19,6 +19,10 @@
 --   source = <id or nil>,    -- the price source an AH value came from
 --   ageDays = <n or nil>,    -- that AH value's age, nil when unknown
 --   rule = <kind or nil>,    -- the item rule applied, if any
+--   slowSeller = <true or nil>, -- a slow seller valued at its vendor value
+--   buyingPrice = <true or nil>, -- an AH value taken at the buying price
+--   saleRate = <0..1 or nil>,   -- the share of its auctions that sell
+--   soldPerDay = <n or nil>,    -- units sold a day across the region
 --   fromPurchase = <n or nil>, -- consumables used only: see below
 -- }
 --
@@ -39,6 +43,8 @@ local function value(entry, link, context)
   local detail
   entry.itemValue, entry.pricing, detail = ns.Valuation.itemValue(link, context)
   entry.source, entry.ageDays, entry.rule = detail.source, detail.ageDays, detail.rule
+  entry.slowSeller, entry.saleRate, entry.soldPerDay = detail.slowSeller, detail.saleRate, detail.soldPerDay
+  entry.buyingPrice = detail.buyingPrice
 end
 
 -- The link `entries` hold the item under, or nil if they hold none.
@@ -57,7 +63,8 @@ end
 
 -- Adds `quantity` units of the item to `entries`, and values the item in
 -- `context`. fromPurchase: how many of those units were bought during the
--- session, for consumables used; 0 when nil.
+-- session, for consumables used; 0 when nil. Returns the link `entries`
+-- hold the item under.
 function Items.add(entries, link, quantity, context, fromPurchase)
   link = heldLink(entries, link) or link
   local entry = entries[link]
@@ -70,6 +77,7 @@ function Items.add(entries, link, quantity, context, fromPurchase)
     entry.fromPurchase = (entry.fromPurchase or 0) + fromPurchase
   end
   value(entry, link, context)
+  return link
 end
 
 -- The units of an entry that count at its item value: all of them, less
@@ -80,7 +88,8 @@ end
 
 -- Takes one unit of the item with this item ID out of `entries`, for an
 -- opened item. An item whose quantity reaches 0 leaves them. Returns true
--- if they held a unit, else false. entries: nil holds nothing.
+-- and the link they held it under if they held a unit, else false.
+-- entries: nil holds nothing.
 function Items.remove(entries, itemID)
   for link, entry in pairs(entries or {}) do
     if ns.ItemLinks.itemID(link) == itemID and entry.quantity > 0 then
@@ -88,7 +97,7 @@ function Items.remove(entries, itemID)
       if entry.quantity == 0 then
         entries[link] = nil
       end
-      return true
+      return true, link
     end
   end
   return false

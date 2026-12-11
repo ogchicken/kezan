@@ -3,7 +3,9 @@
 -- core; only the tracker calls it.
 --
 -- A stored session, one entry of KezanDB.history, is plain data frozen at
--- stop; nothing changes it afterwards:
+-- stop. Only the player changes it afterwards: its note, and its item
+-- values and the figures that follow from them when the player re-prices
+-- it (see Core/Repricing.lua):
 -- {
 --   character = "Name-Realm", startZone = <name or nil>,
 --   startedAt = <s>, stoppedAt = <s>, activeTime = <s>,
@@ -11,18 +13,37 @@
 --   gph = <copper>, unreadableLines = <n>,
 --   spent = <copper>, consumedValue = <copper>, net = <copper>,
 --   netGph = <copper>, topDropValue = <copper>, gphWithoutTop = <copper>,
---   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule } },
+--   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule,
+--     slowSeller, saleRate, soldPerDay, buyingPrice } },
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
+--   note = <text or nil>, repricedAt = <s or nil>,
+--   stopValues = { [itemID] = { value, quantity } } or nil: the looted
+--     items' values at stop, kept from the first re-pricing on (see
+--     Core/Repricing.lua),
+--   kills = <n>, killsPerHour = <n>, valuePerKill = <copper or nil>,
+--   nodes = <n>, hiddenLootWindows = <n>,
+--   mobs = { [npcID] = { kills, coin, items = { [itemLink] = <n> } } },
+--   objects = { [objectID] = { count, coin, items } },
+--   kind, instance, deaths, pulls: a raid night's (see Core/Raid.lua),
 -- }
 --
 -- Sessions stored before price detail (spec #34) have no source, ageDays
--- or rule on their items; those read as nil, as for a vendor value.
+-- or rule on their items; those read as nil, as for a vendor value. Those
+-- stored before sale rates (#52) have no slowSeller, saleRate or
+-- soldPerDay, which read as nil, as for an item of unknown sales.
 -- Sessions stored before spending was counted (spec #37) have none of
 -- spent, consumedValue, net, netGph, topDropValue, gphWithoutTop,
 -- consumed and spending. Their detail works out the top drop and GPH
 -- without it from their items, and gives nil for the rest, which can't be
--- known: no schema change.
+-- known: no schema change. Sessions stored before notes and re-pricing
+-- (spec #47) have neither; those read as nil, no note and never
+-- re-priced. Those stored before kills were counted (#48) have no kill
+-- figures, mobs or objects: their detail gives nil for the figures and
+-- no mobs or nodes (see Core/Kills.lua). Sessions stored before raid nights
+-- (#49) have no kind, deaths or pulls: ordinary sessions, their deaths
+-- unknown; those stored before buying prices have no buyingPrice on
+-- their consumables used.
 
 local _, ns = ...
 
@@ -30,9 +51,10 @@ local StoredSession = {}
 
 -- The stored session's items as a list, most valuable first. Each is
 -- { link, quantity, itemValue, value, pricing, source, ageDays, rule,
--- fromPurchase }, value being quantity times item value, less the units
--- bought during the session for a consumable used; source, ageDays, rule
--- and fromPurchase are nil when the item has none (see Core/Items.lua).
+-- fromPurchase, slowSeller, saleRate, soldPerDay }, value being quantity
+-- times item value, less the units bought during the session for a
+-- consumable used; the fields after pricing are nil when the item has
+-- none (see Core/Items.lua).
 -- Items of equal value keep a fixed order, by link.
 local function itemsByValue(items)
   local list = {}
@@ -47,6 +69,10 @@ local function itemsByValue(items)
       ageDays = entry.ageDays,
       rule = entry.rule,
       fromPurchase = entry.fromPurchase,
+      slowSeller = entry.slowSeller,
+      saleRate = entry.saleRate,
+      soldPerDay = entry.soldPerDay,
+      buyingPrice = entry.buyingPrice,
     })
   end
   table.sort(list, function(a, b)
@@ -69,6 +95,10 @@ local function copyItems(items)
       ageDays = entry.ageDays,
       rule = entry.rule,
       fromPurchase = entry.fromPurchase,
+      slowSeller = entry.slowSeller,
+      saleRate = entry.saleRate,
+      soldPerDay = entry.soldPerDay,
+      buyingPrice = entry.buyingPrice,
     }
   end
   return copy
@@ -109,18 +139,21 @@ local function topDropFigures(stored)
 end
 
 -- What the history keeps of a session stopped at `now`, given its final
--- figures: every figure but `state`. Its items are copies, so they no
--- longer follow prices.
+-- figures: every figure but `state`, and its note. Its items are copies,
+-- so they no longer follow prices.
 function StoredSession.new(session, figures, character, now)
   local stored = {
     character = character,
     startZone = session.startZone,
     startedAt = session.startedAt,
     stoppedAt = now,
+    note = session.note,
     items = copyItems(session.items),
     consumed = copyItems(session.consumed),
     spending = copySpending(session.spending),
   }
+  ns.Kills.store(stored, session)
+  ns.Raid.copy(session, stored)
   for key, value in pairs(figures) do
     if key ~= "state" then
       stored[key] = value
@@ -139,7 +172,7 @@ end
 
 -- A history row: what the history list shows of a stored session, with
 -- its key. startZone is nil when it wasn't known, netGph when the session
--- was stored before spending was counted.
+-- was stored before spending was counted, note when it has none.
 function StoredSession.historyRow(stored)
   return {
     key = StoredSession.key(stored),
@@ -150,17 +183,34 @@ function StoredSession.historyRow(stored)
     total = stored.total,
     gph = stored.gph,
     netGph = stored.netGph,
+    note = stored.note,
   }
+end
+
+-- A copy of a stored session's values at stop, or nil when it has none.
+local function copyStopValues(stopValues)
+  if not stopValues then
+    return nil
+  end
+  local copy = {}
+  for itemID, entry in pairs(stopValues) do
+    copy[itemID] = { value = entry.value, quantity = entry.quantity }
+  end
+  return copy
 end
 
 -- The session detail of a stored session: its key, character, start zone
 -- (nil when it wasn't known), start and stop times, figures, `items` and
--- `consumed`, every item by value (see itemsByValue), and `spending` (see
--- spendingByAmount). New tables throughout, so a caller can't change the
+-- `consumed`, every item by value (see itemsByValue), `spending` (see
+-- spendingByAmount), its note, when it was re-priced and its values at
+-- stop (each nil when it has none), its kill figures, `mobs`, each mob killed by value,
+-- `objects`, each kind of gathering node by value (see Kills.mobList and
+-- Kills.nodeList), and a raid night's `kind`, `deaths` and `raid` (see
+-- Raid.addToDetail). New tables throughout, so a caller can't change the
 -- history through it.
 function StoredSession.detail(stored)
   local topDropValue, gphWithoutTop = topDropFigures(stored)
-  return {
+  local detail = {
     key = StoredSession.key(stored),
     character = stored.character,
     startZone = stored.startZone,
@@ -181,7 +231,60 @@ function StoredSession.detail(stored)
     items = itemsByValue(stored.items),
     consumed = itemsByValue(stored.consumed),
     spending = spendingByAmount(stored.spending),
+    note = stored.note,
+    repricedAt = stored.repricedAt,
+    stopValues = copyStopValues(stored.stopValues),
+    kills = stored.kills,
+    killsPerHour = stored.killsPerHour,
+    valuePerKill = stored.valuePerKill,
+    nodes = stored.nodes,
+    hiddenLootWindows = stored.hiddenLootWindows,
+    mobs = ns.Kills.mobList(stored),
+    objects = ns.Kills.nodeList(stored),
   }
+  ns.Raid.addToDetail(detail, stored)
+  return detail
+end
+
+-- The current session's detail, shaped as a stored session's (see
+-- StoredSession.detail), so that one view shows both: what the history
+-- would keep of it if it stopped now, given its figures now, with these
+-- differences: no key and no stop time, since it has neither yet;
+-- `current`, true; `state`, "running" or "paused"; and `lootOrder`, the
+-- order its items were last looted in, { [link] = <n> }, a higher n
+-- looted later, for the items listed (see Tracker:chatLine).
+function StoredSession.currentDetail(session, figures, character)
+  local detail = StoredSession.detail(StoredSession.new(session, figures, character, nil))
+  detail.key = nil
+  detail.current = true
+  detail.state = session.state
+  detail.lootOrder = {}
+  for _, item in ipairs(detail.items) do
+    detail.lootOrder[item.link] = session.lootOrder and session.lootOrder[item.link] or 0
+  end
+  return detail
+end
+
+-- A current session detail's items (see currentDetail) newest first: the
+-- item looted last first, by `lootOrder`; items of equal order, as those
+-- of a session started before the order was kept, by value, then by
+-- link. A new list; the items are the same tables.
+function StoredSession.newestFirst(items, lootOrder)
+  local list = {}
+  for index, item in ipairs(items) do
+    list[index] = item
+  end
+  table.sort(list, function(a, b)
+    local orderA, orderB = lootOrder[a.link] or 0, lootOrder[b.link] or 0
+    if orderA ~= orderB then
+      return orderA > orderB
+    end
+    if a.value ~= b.value then
+      return a.value > b.value
+    end
+    return a.link < b.link
+  end)
+  return list
 end
 
 ns.StoredSession = StoredSession

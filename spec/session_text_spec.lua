@@ -68,6 +68,26 @@ local function lines(text)
   return list
 end
 
+-- An estimate's span of time, such as an ETA or hours of farming: one
+-- form everywhere, rounded up to the minute.
+describe("a span of time", function()
+  local HOUR, DAY = 3600, 86400
+
+  it("reads minutes, hours and minutes, or days and hours", function()
+    assert.are.equal("1m", SessionText.duration(5))
+    assert.are.equal("45m", SessionText.duration(44 * 60 + 1))
+    assert.are.equal("6h 20m", SessionText.duration(6 * HOUR + 20 * 60))
+    assert.are.equal("2h", SessionText.duration(2 * HOUR))
+    assert.are.equal("47h 59m", SessionText.duration(48 * HOUR - 60))
+    assert.are.equal("3d 4h", SessionText.duration(3 * DAY + 4 * HOUR + 59))
+    assert.are.equal("3d", SessionText.duration(3 * DAY))
+  end)
+
+  it("never reads 0", function()
+    assert.are.equal("1m", SessionText.duration(0))
+  end)
+end)
+
 -- Core/Money.lua's plain text money, for text that leaves the game, such
 -- as a session pasted into Discord: no coin textures.
 describe("money as plain text", function()
@@ -224,6 +244,51 @@ describe("a session as text", function()
     assert.are.equal("Price settings now: Auctionator · AH cut 5% · stale prices used", use[#use])
     assert.are.equal("Price settings now: no price source · no AH cut · stale prices give way to the vendor value",
       vendor[#vendor])
+  end)
+
+  it("gives the session's note under its place, and when it was re-priced under its start", function()
+    local text = lines(SessionText.of(detail({ note = "Golems and cloth", repricedAt = 9000 }), settings()))
+
+    assert.are.same({
+      "Kezan session: Elwynn Forest, Farmer-Realm",
+      "Note: Golems and cloth",
+      "Started at 100, active time 1:02:03",
+      "Re-priced at 9000",
+      "Raw gold: 1g 23s 45c",
+    }, { unpack(text, 1, 5) })
+  end)
+
+  it("gives a raid night's pulls, cost per boss and each boss's cost after its figures", function()
+    local raid = {
+      instance = "Molten Core", pulls = 3, bossKills = 2, wipes = 1, deaths = 1, costPerBoss = 15000,
+      encounters = {
+        { name = "Lucifron", pulls = 2, kills = 1, cost = 20000 },
+        { pulls = 1, kills = 1, cost = 500 },
+      },
+      betweenPulls = { cost = 9500 },
+    }
+
+    local text = lines(SessionText.of(detail({ raid = raid }), settings()))
+
+    assert.are.same({
+      "Net GPH: 8g 73s 60c",
+      "Raid night: Molten Core · 3 pulls: 2 kills, 1 wipe · 1 death",
+      "Cost per boss: 1g 50s",
+      "Lucifron: 2 pulls (1 kill), 2g",
+      "Unknown boss: 1 pull (1 kill), 5s",
+      "Between pulls: 95s",
+      "Top items: none",
+    }, { unpack(text, 10, 16) })
+  end)
+
+  it("says when the session is still in progress", function()
+    local current = detail({ current = true, state = "running" })
+    current.key, current.stoppedAt = nil, nil
+
+    local text = lines(SessionText.of(current, settings()))
+
+    assert.are.equal("Kezan session (in progress): Elwynn Forest, Farmer-Realm", text[1])
+    assert.are.equal("Raw gold: 1g 23s 45c", text[3])
   end)
 end)
 

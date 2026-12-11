@@ -17,7 +17,12 @@ local function chatAdapter(kind)
     if isSecret(text) then
       tracker:unreadableLine()
     else
-      tracker:chatLine(kind, text)
+      -- A drop the session counted may call for the valuable-drop
+      -- alert (Alerts.lua).
+      local drop = tracker:chatLine(kind, text)
+      if drop then
+        ns.dropLooted(drop)
+      end
     end
   end
 end

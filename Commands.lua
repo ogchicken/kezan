@@ -1,6 +1,7 @@
 -- In-game layer: the session commands of /kz. Each calls the tracker and
 -- prints the result, or the reason the tracker refused it. The frame's
--- buttons run the same commands through ns.sessionCommands.
+-- buttons run the same commands through ns.sessionCommands, and the
+-- Session section's through those and ns.confirmDiscardSession.
 
 local _, ns = ...
 
@@ -14,9 +15,18 @@ local function sessionCommand(name, help, run)
   ns.addCommand(name, help, run)
 end
 
-sessionCommand("start", "start a session", function()
-  local ok, reason = ns.tracker:start(ns.currentZone())
-  ns.print(ok and "Session started." or reason)
+-- A session started in a raid is a raid night (Raid.lua), and so is one
+-- started with /kz start raid.
+sessionCommand("start", "start a session; /kz start raid starts a raid night", function(rest)
+  local kind = (rest or ""):lower()
+  if kind ~= "" and kind ~= "raid" then
+    ns.print("/kz start starts a session; /kz start raid starts a raid night.")
+    return nil
+  end
+  local instance = ns.raidInstance()
+  local isRaidNight = instance ~= nil or kind == "raid"
+  local ok, reason = ns.tracker:start(ns.currentZone(), isRaidNight and "raid" or nil, instance)
+  ns.print(ok and (isRaidNight and "Raid night started." or "Session started.") or reason)
   return ok
 end)
 
@@ -53,6 +63,47 @@ function ns.stopSessionAndShowDetail()
 end
 
 sessionCommand("stop", "stop the session and show what it earned", ns.stopSessionAndShowDetail)
+
+StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
+  text = "Discard the current session? Its loot and costs won't be kept in the history.",
+  button1 = "Discard",
+  button2 = "Cancel",
+  OnAccept = function()
+    local ok, reason = ns.tracker:discard()
+    ns.print(ok and "Session discarded. It isn't in the history." or reason)
+    ns.refreshSessionSection()
+  end,
+  timeout = 0,
+  whileDead = true,
+  hideOnEscape = true,
+}
+
+-- Asks whether to discard the current session, in a dialog, and discards
+-- it if the player confirms: /kz discard and the Session section's
+-- Discard. With no session it says so instead.
+function ns.confirmDiscardSession()
+  if not ns.tracker:currentSession() then
+    ns.print("There is no session to discard.")
+    return
+  end
+  StaticPopup_Show("KEZAN_DISCARD_SESSION")
+end
+
+ns.addCommand("discard", "end the session without keeping it in the history, after asking", function()
+  ns.confirmDiscardSession()
+end)
+
+ns.addCommand("note", "give the session a short note; /kz note alone clears it", function(rest)
+  local ok, note = ns.tracker:setNote(rest)
+  if not ok then
+    ns.print(note)
+  elseif note then
+    ns.print(("Note set: %s"):format(note))
+  else
+    ns.print("Note cleared.")
+  end
+  ns.refreshSessionSection()
+end)
 
 ns.addCommand("last", "show your latest session's detail again", function()
   local detail, reason = ns.tracker:latestDetail()

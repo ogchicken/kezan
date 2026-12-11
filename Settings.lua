@@ -1,15 +1,20 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
--- AddOns), in three sections under headers:
+-- AddOns), in five sections under headers:
 -- - Item values: the price source, TradeSkillMaster's price string, the
---   AH cut, what stale prices do and how uncommon and rare gear is valued;
--- - GPH frame: whether the frame is shown, and under it its optional rows
---   and its lock, greyed while the frame is hidden; a button that resets
---   the frame's and the main window's positions; and AFK auto-pause;
--- - Display: values in item tooltips and the minimap button.
+--   AH cut, what stale prices do, how uncommon and rare gear is valued,
+--   whether slow sellers take their vendor value and the price
+--   consumables used are valued at;
+-- - GPH frame: whether the frame is shown, and under it its layout, its
+--   optional rows and its lock, greyed while the frame is hidden; and a
+--   button that resets the frame's and the main window's positions;
+-- - Sessions: AFK auto-pause and raid night auto-start;
+-- - Alerts: the valuable-drop alert and its threshold;
+-- - Display: values in item tooltips, value per kill in mob tooltips and
+--   the minimap button.
 -- All are proxy settings: the tracker, TsmPrices.lua, Tooltip.lua,
--- Frame.lua, AfkPause.lua and MinimapButton.lua keep the values, so the
--- panel never holds a copy that could disagree with /kz tsm, show and
--- hide.
+-- Mobs.lua, Frame.lua, AfkPause.lua, Raid.lua and MinimapButton.lua keep
+-- the values, so the panel never holds a copy that could disagree with
+-- /kz tsm, show, hide and alert.
 
 local addonName, ns = ...
 
@@ -18,11 +23,21 @@ local TSM_PRICE_STRING_VARIABLE = "KEZAN_TSM_PRICE_STRING"
 local AH_CUT_VARIABLE = "KEZAN_AH_CUT"
 local STALE_PRICES_VARIABLE = "KEZAN_STALE_PRICES"
 local GEAR_VALUE_VARIABLE = "KEZAN_GEAR_VALUE"
+local SLOW_SELLERS_VARIABLE = "KEZAN_SLOW_SELLERS"
+local SLOW_SELLER_THRESHOLD_VARIABLE = "KEZAN_SLOW_SELLER_THRESHOLD"
+local CONSUMABLE_VALUE_VARIABLE = "KEZAN_CONSUMABLE_VALUE"
+local RAID_AUTO_START_VARIABLE = "KEZAN_RAID_AUTO_START"
 local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
+local MOB_TOOLTIPS_SHOWN_VARIABLE = "KEZAN_MOB_TOOLTIPS_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
 local FRAME_SPENDING_VARIABLE = "KEZAN_FRAME_SPENDING"
 local FRAME_WITHOUT_TOP_VARIABLE = "KEZAN_FRAME_WITHOUT_TOP"
 local FRAME_LOCKED_VARIABLE = "KEZAN_FRAME_LOCKED"
+local FRAME_LAYOUT_VARIABLE = "KEZAN_FRAME_LAYOUT"
+local FRAME_RECENT_VARIABLE = "KEZAN_FRAME_RECENT"
+local FRAME_EXPERIENCE_VARIABLE = "KEZAN_FRAME_EXPERIENCE"
+local VALUABLE_DROPS_VARIABLE = "KEZAN_VALUABLE_DROPS"
+local VALUABLE_DROP_THRESHOLD_VARIABLE = "KEZAN_VALUABLE_DROP_THRESHOLD"
 local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
@@ -207,6 +222,73 @@ local function addGearValue(category)
   })
 end
 
+-- The thresholds the slow-seller dropdown offers, whole percents; the
+-- default is the session core's.
+local SLOW_SELLER_THRESHOLDS = { 1, 2, 5, 10, 20 }
+
+-- The slow-seller checkbox (tracker:slowSellers) and, under it and greyed
+-- while it is off, its threshold. Sale rates come from TradeSkillMaster,
+-- so both are offered only while TSM is loaded, as its price string is.
+local function addSlowSellers(category)
+  if not ns.tsmPrices.isLoaded() and not C_AddOns.IsAddOnLoaded("TradeSkillMaster") then
+    return
+  end
+  local function isOn()
+    return (ns.tracker:slowSellers())
+  end
+  local function threshold()
+    return select(2, ns.tracker:slowSellers())
+  end
+
+  local onSetting = Settings.RegisterProxySetting(category, SLOW_SELLERS_VARIABLE,
+    Settings.VarType.Boolean, "Value slow sellers at vendor value", Settings.Default.False,
+    isOn, function(on)
+      ns.tracker:setSlowSellers(on)
+    end)
+  local onInitializer = Settings.CreateCheckbox(category, onSetting,
+    "A tradable item that rarely sells on the AH takes its vendor value, when it has one, and is marked"
+      .. " slow seller. Sale rates come from TradeSkillMaster's region data; an item of unknown sale rate"
+      .. " keeps its value, and item rules come first. Stopped sessions keep their values.")
+
+  local thresholdSetting = Settings.RegisterProxySetting(category, SLOW_SELLER_THRESHOLD_VARIABLE,
+    Settings.VarType.Number, "Slow below a sale rate of", ns.SaleRate.DEFAULT_THRESHOLD,
+    threshold, function(percent)
+      ns.tracker:setSlowSellers(isOn(), percent)
+    end)
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    for _, percent in ipairs(SLOW_SELLER_THRESHOLDS) do
+      container:Add(percent, ("%d%%"):format(percent))
+    end
+    return container:GetData()
+  end
+  local thresholdInitializer = Settings.CreateDropdown(category, thresholdSetting, options,
+    "The sale rate is the share of an item's auctions that sell."
+      .. " An item selling less often than this is a slow seller.")
+  thresholdInitializer:SetParentInitializer(onInitializer, isOn)
+end
+
+-- The dropdown of the price consumables used are valued at:
+-- tracker:consumableValue.
+local function addConsumableValue(category)
+  addTrackerDropdown(category, {
+    variable = CONSUMABLE_VALUE_VARIABLE,
+    varType = Settings.VarType.String,
+    name = "Value consumables used at",
+    default = "buying",
+    get = function()
+      return ns.tracker:consumableValue()
+    end,
+    set = function(policy)
+      ns.tracker:setConsumableValue(policy)
+    end,
+    choices = { { "buying", "Buying price (no AH cut)" }, { "selling", "Selling price (after AH cut)" } },
+    tooltip = "What a potion, flask or arrow you use costs you. The buying price is what replacing it costs:"
+      .. " its AH value, with no AH cut taken off, and slow sellers keep theirs. The selling price is the"
+      .. " value any item you loot takes. Item rules come first either way. Stopped sessions keep their values.",
+  })
+end
+
 -- The item tooltip checkbox. Its value is KezanDB.tooltipValues, kept by
 -- Tooltip.lua.
 local function addTooltipValuesShown(category)
@@ -215,6 +297,17 @@ local function addTooltipValuesShown(category)
     ns.areTooltipValuesShown, ns.setTooltipValuesShown)
   Settings.CreateCheckbox(category, setting,
     "A line on item tooltips with the item's value as a session would give it now, and how it was found.")
+end
+
+-- The mob tooltip checkbox. Its value is KezanDB.mobTooltips, kept by
+-- Mobs.lua.
+local function addMobTooltipsShown(category)
+  local setting = Settings.RegisterProxySetting(category, MOB_TOOLTIPS_SHOWN_VARIABLE,
+    Settings.VarType.Boolean, "Show value per kill in mob tooltips", Settings.Default.True,
+    ns.areMobTooltipsShown, ns.setMobTooltipsShown)
+  Settings.CreateCheckbox(category, setting,
+    "A line on a mob's tooltip with what one kill of it has been worth over your sessions, and how many you"
+      .. " killed. Not shown inside instances, where the game hides which mob it is.")
 end
 
 -- The frame checkbox. /kz show and /kz hide also go through
@@ -248,6 +341,23 @@ local function addFrameRows(category, frameShownInitializer, variable, group, na
   initializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
 end
 
+-- The frame layout dropdown, kept by Frame.lua (ns.setFrameLayout),
+-- under the frame checkbox and greyed while the frame is hidden.
+local function addFrameLayout(category, frameShownInitializer)
+  local setting = Settings.RegisterProxySetting(category, FRAME_LAYOUT_VARIABLE,
+    Settings.VarType.String, "Frame layout", "full", ns.frameLayoutChoice, ns.setFrameLayout)
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    container:Add("full", "Full")
+    container:Add("compact", "Compact")
+    return container:GetData()
+  end
+  local initializer = Settings.CreateDropdown(category, setting, options,
+    "Full shows every figure and the buttons. Compact shows two lines: the active time, the total and GPH"
+      .. " (net GPH while costs are shown), with small buttons. Hover the compact frame for every figure.")
+  initializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
+end
+
 -- The frame lock checkbox, kept by Frame.lua (ns.setFrameLocked), under
 -- the frame checkbox and greyed while the frame is hidden.
 local function addFrameLocked(category, frameShownInitializer)
@@ -278,6 +388,16 @@ local function addAfkPause(category)
     "Pauses a running session within a few seconds of your going AFK. Resume it yourself when you are back.")
 end
 
+-- The raid night auto-start checkbox, kept by the tracker (Raid.lua).
+local function addRaidAutoStart(category)
+  local setting = Settings.RegisterProxySetting(category, RAID_AUTO_START_VARIABLE,
+    Settings.VarType.Boolean, "Start a raid night when I enter a raid", Settings.Default.False,
+    ns.isRaidAutoStartOn, ns.setRaidAutoStart)
+  Settings.CreateCheckbox(category, setting,
+    "Starts a raid night when you enter a raid with no session running, pauses it when you leave the raid,"
+      .. " and resumes it when you go back in within 12 hours.")
+end
+
 -- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,
 -- kept by MinimapButton.lua; showing the button again never moves it.
 local function addMinimapButtonShown(category)
@@ -286,6 +406,60 @@ local function addMinimapButtonShown(category)
     ns.isMinimapButtonShown, ns.setMinimapButtonShown)
   Settings.CreateCheckbox(category, setting,
     "The Kezan button on the minimap's edge. Kezan stays in the addon compartment either way.")
+end
+
+-- The thresholds the valuable-drop dropdown offers, in copper; the
+-- default is the session core's, 10 gold.
+local VALUABLE_DROP_THRESHOLDS = { 10000, 50000, 100000, 250000, 500000, 1000000 }
+
+-- The valuable-drop checkbox and, under it and greyed while it is off,
+-- its threshold, both kept by the tracker (Alerts.lua,
+-- ns.setValuableDrops). /kz alert also goes through ns.setValuableDrops;
+-- the hook tells both. The dropdown's options are the presets and, when
+-- /kz alert set another amount, that one.
+local function addValuableDrops(category)
+  local function isOn()
+    return (ns.valuableDrops())
+  end
+  local function threshold()
+    return select(2, ns.valuableDrops())
+  end
+
+  local onSetting = Settings.RegisterProxySetting(category, VALUABLE_DROPS_VARIABLE,
+    Settings.VarType.Boolean, "Alert on valuable drops", Settings.Default.True,
+    isOn, function(on)
+      ns.setValuableDrops(on)
+    end)
+  local onInitializer = Settings.CreateCheckbox(category, onSetting,
+    "While a session runs, a drop worth at least the amount below plays a sound and shows a message"
+      .. " with the item and its value.")
+
+  local thresholdSetting = Settings.RegisterProxySetting(category, VALUABLE_DROP_THRESHOLD_VARIABLE,
+    Settings.VarType.Number, "Alert for drops worth at least", ns.ValuableDrop.DEFAULT_THRESHOLD,
+    threshold, function(copper)
+      ns.setValuableDrops(isOn(), copper)
+    end)
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    local current = threshold()
+    local isPreset = false
+    for _, copper in ipairs(VALUABLE_DROP_THRESHOLDS) do
+      container:Add(copper, GetMoneyString(copper))
+      isPreset = isPreset or copper == current
+    end
+    if not isPreset then
+      container:Add(current, GetMoneyString(current))
+    end
+    return container:GetData()
+  end
+  local thresholdInitializer = Settings.CreateDropdown(category, thresholdSetting, options,
+    "A drop's value is its quantity times its item value. /kz alert sets any other amount, such as /kz alert 7g50s.")
+  thresholdInitializer:SetParentInitializer(onInitializer, isOn)
+
+  hooksecurefunc(ns, "setValuableDrops", function()
+    onSetting:NotifyUpdate()
+    thresholdSetting:NotifyUpdate()
+  end)
 end
 
 local category -- registered at ADDON_LOADED
@@ -318,21 +492,37 @@ ns.on("ADDON_LOADED", function(loadedName)
   addAhCut(category)
   addStalePrices(category)
   addGearValue(category)
+  addSlowSellers(category)
+  addConsumableValue(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("GPH frame"))
   local frameShownInitializer = addFrameShown(category)
+  addFrameLayout(category, frameShownInitializer)
   addFrameRows(category, frameShownInitializer, FRAME_SPENDING_VARIABLE, "costs", "Show costs on the frame",
     "Costs: the session's spending (vendor purchases, repairs and flights) and the value of its"
       .. " consumables used, so that Total less Costs is its net gold. Net GPH: net gold per hour.")
   addFrameRows(category, frameShownInitializer, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH w/o top drop",
     "GPH w/o top drop: the session's GPH with its single most valuable item left out,"
       .. " so one lucky drop doesn't flatter it.")
+  addFrameRows(category, frameShownInitializer, FRAME_RECENT_VARIABLE, "recent", "Show the last 10 minutes' GPH",
+    "Last 10 min: GPH over the last 10 minutes of active time, so you see how the farm goes now."
+      .. " Paused time doesn't count.")
+  addFrameRows(category, frameShownInitializer, FRAME_EXPERIENCE_VARIABLE, "xp", "Show XP per hour",
+    "XP per hour: the experience gained while the session runs, per hour of active time, and the time"
+      .. " to your next level at that rate. Hidden at the level cap.")
   addFrameLocked(category, frameShownInitializer)
   addResetPositions(layout)
+
+  layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Sessions"))
   addAfkPause(category)
+  addRaidAutoStart(category)
+
+  layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Alerts"))
+  addValuableDrops(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Display"))
   addTooltipValuesShown(category)
+  addMobTooltipsShown(category)
   addMinimapButtonShown(category)
   Settings.RegisterAddOnCategory(category)
 end)

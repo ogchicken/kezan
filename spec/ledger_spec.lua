@@ -232,7 +232,7 @@ describe("the ledger", function()
   end)
 end)
 
--- ledger:seen and ledger:characters, for the main window's Gold section.
+-- ledger:seen and ledger:characters, for the main window's Net worth section.
 describe("the ledger's characters", function()
   it("lists every character seen with its money, faction, class and when it was seen", function()
     local ledger = support.newLedger()
