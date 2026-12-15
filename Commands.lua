@@ -42,6 +42,10 @@ sessionCommand("resume", "resume the paused session", function()
   return ok
 end)
 
+-- One figure of a stopped session's chat summary: an indented line with
+-- its label in the game's label yellow, so each figure reads at a glance.
+local STOP_FIGURE = "  |cffffd100%s:|r %s"
+
 -- Stops the session, prints what it earned, rebuilds the History list or
 -- the Zones table if the main window shows it, and opens the main window
 -- on the session's detail (History.lua). Returns true, or prints the tracker's reason and
@@ -55,9 +59,15 @@ function ns.stopSessionAndShowDetail()
   ns.refreshHistory()
   ns.refreshZones()
   ns.print(("Session stopped after %s of active time."):format(ns.activeTimeText(stopped.activeTime)))
-  print(("  Raw gold %s, looted item value %s, total %s: GPH %s, net GPH %s."):format(
-    GetMoneyString(stopped.rawGold), GetMoneyString(stopped.lootedItemValue),
-    GetMoneyString(stopped.total), GetMoneyString(stopped.gph), ns.signedMoneyText(stopped.netGph)))
+  for _, figure in ipairs({
+    { "Raw gold", GetMoneyString(stopped.rawGold) },
+    { "Looted item value", GetMoneyString(stopped.lootedItemValue) },
+    { "Total", GetMoneyString(stopped.total) },
+    { "GPH", GetMoneyString(stopped.gph) },
+    { "Net GPH", ns.signedMoneyText(stopped.netGph) },
+  }) do
+    print(STOP_FIGURE:format(figure[1], figure[2]))
+  end
   ns.openSessionDetail(stopped)
   return true
 end
