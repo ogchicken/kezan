@@ -93,8 +93,9 @@ end
 -- can't be known now, as Items.refreshLoaded does. fromPurchase: how many
 -- of those units were bought during the session, for consumables used; 0
 -- when nil. Returns the link `entries` hold the item under, and true when
--- the item's value can't be known now: it kept its value, or it is
--- unpriced until the client loads the item.
+-- the item's value can't be known now (Valuation.knownNow): it kept its
+-- value, or it is unpriced until the client loads the item or, for a
+-- disenchant value, one of its materials.
 function Items.add(entries, link, quantity, context, fromPurchase)
   link = heldLink(entries, link) or link
   local entry = entries[link]

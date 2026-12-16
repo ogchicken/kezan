@@ -10,7 +10,7 @@
 -- A drop whose item info hasn't loaded is worth 0 when it arrives, or the
 -- last value of an item the session holds already (the report's
 -- `pending`). It waits for GET_ITEM_INFO_RECEIVED, for a short while,
--- and is valued again then.
+-- and is valued again then, whatever its value on arrival.
 --
 -- The alert's on/off and threshold are the tracker's, account-wide.
 -- /kz alert and the settings both go through ns.setValuableDrops.
@@ -42,15 +42,15 @@ local waiting = {}
 
 -- A drop the tracker counted (see Tracker:chatLine). Chat.lua calls it.
 function ns.dropLooted(drop)
-  if drop.valuable then
-    announce(drop.link, drop.quantity, drop.value)
-  elseif drop.pending and not ns.itemFacts.lookup(drop.link) then
+  if drop.pending and not ns.itemFacts.lookup(drop.link) then
     table.insert(waiting, {
       link = drop.link,
       itemID = ns.ItemLinks.itemID(drop.link),
       quantity = drop.quantity,
       waitUntil = GetTime() + WAIT_SECONDS,
     })
+  elseif drop.valuable then
+    announce(drop.link, drop.quantity, drop.value)
   end
 end
 

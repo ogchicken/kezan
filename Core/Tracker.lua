@@ -729,13 +729,13 @@ end
 -- A drop the session counts is reported, so that the in-game layer can
 -- alert the player to a valuable one: { link, quantity, value, pricing,
 -- valuable, pending, watch }, value being quantity times the item value
--- it was given now, pricing how it was priced ("unpriced" while the
--- item's info has not loaded), pending true while its value can't be
--- known yet, so that it may change once the client loads the item (an
--- item the session holds already keeps its last value meanwhile),
--- valuable whether the valuable-drop alert is on and
--- the value is at or above its threshold (see Tracker:isValuableDrop)
--- and watch, for a watched item, the streak it ended (see
+-- it was given now, pricing how it was priced ("unpriced" while the info
+-- of an item the session did not hold has not loaded), pending true while
+-- its value can't be known yet, so that it may change once the client
+-- loads the item (an item the session holds already keeps its last value
+-- meanwhile), valuable whether the valuable-drop alert is on and the
+-- value is at or above its threshold (see Tracker:isValuableDrop) and
+-- watch, for a watched item, the streak it ended (see
 -- Tracker:watchedDrop; nil otherwise). Nothing is reported for coin, or
 -- when the line doesn't count. Each counted line also goes in the
 -- session's quarter hours (Core/SessionTime.lua).
