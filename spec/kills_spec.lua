@@ -516,8 +516,10 @@ describe("a session's mobs", function()
     tracker:stop()
 
     local stored = savedState.history[1]
-    assert.are.same({ [BANDIT] = { kills = 1, coin = 0, items = { [LINEN] = 1 } } }, stored.mobs)
-    assert.are.same({ [VEIN] = { count = 1, coin = 0, items = { [COPPER_ORE] = 1 } } }, stored.objects)
+    assert.are.same({ [BANDIT] = { kills = 1, coin = 0, items = { [LINEN] = 1 }, drops = { [LINEN] = 1 } } },
+      stored.mobs)
+    assert.are.same({ [VEIN] = { count = 1, coin = 0, items = { [COPPER_ORE] = 1 }, drops = { [COPPER_ORE] = 1 } } },
+      stored.objects)
     assert.is_nil(stored.lootedGuids)
     assert.are.equal(1, stored.nodes)
   end)
@@ -656,6 +658,6 @@ describe("a session's kills as text to copy", function()
       timestamp = tostring,
     })
 
-    assert.truthy(text:find("Net GPH: 0c\nKills: 1 (0/h), 10c per kill\nTop items:", 1, true))
+    assert.truthy(text:find("Net GPH: 0c\nKills: 1 (0/h), 10c per kill\nSources: mobs 10c\nTop items:", 1, true))
   end)
 end)

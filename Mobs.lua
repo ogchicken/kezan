@@ -12,15 +12,20 @@
 --   and the current sessions grouped by mob, one row per mob, for this
 --   character or all, sorted by
 --   any column as the Zones section's table is. Neither choice is saved:
---   it opens on all characters, most kills first, after a reload;
+--   it opens on all characters, most kills first, after a reload.
+--   Clicking a row opens the mob's drill-down (DropTable.lua): its drop
+--   table over the same sessions, tracker:mobDropTable(); Back returns
+--   to the list;
 -- - unit tooltips: hovering a mob the history or a current session knows
---   adds "Kezan: 1g 20s per kill (48 kills)", while "Show value per kill in mob tooltips" is
---   ticked, as it is by default. A mob whose GUID is secret, as inside
---   instances, gets no line.
+--   adds "Kezan: 1g 20s per kill (48 kills)" and, when it gave items, a
+--   line of its three most valuable per kill ("Runecloth 0.82/kill ·
+--   Pattern: Runecloth Bag 1 in 413", DropTables.tooltipText), while
+--   "Show value per kill in mob tooltips" is ticked, as it is by default.
+--   A mob whose GUID is secret, as inside instances, gets no line.
 -- Mobs are named by ns.mobName (LootSources.lua); a node by the item it
--- gave most of. The Mobs table is rebuilt when its pane is shown and
--- whenever the Zones table is (ns.refreshZones: a session stopped or
--- deleted).
+-- gave most of. The Mobs table, and the drill-down when it is open, is
+-- rebuilt when its pane is shown and whenever the Zones table is
+-- (ns.refreshZones: a session stopped or deleted).
 --
 -- For other modules:
 --   ns.areMobTooltipsShown() and ns.setMobTooltipsShown(shown), for the
@@ -247,14 +252,18 @@ ns.addSessionDetailTab({
 -- Unit tooltips. The post call runs several times a second while a unit
 -- is hovered, so a mob's totals are kept for a moment.
 local CACHE_SECONDS = 1
-local cached -- { npcID, at, total }
+local cached -- { npcID, at, total, dropsText }
 
 local function mobTotal(npcID)
   local now = GetTime()
   if not cached or cached.npcID ~= npcID or now - cached.at > CACHE_SECONDS then
-    cached = { npcID = npcID, at = now, total = ns.tracker:mobTotal(npcID) }
+    local dropTable = ns.tracker:mobDropTable(npcID)
+    cached = {
+      npcID = npcID, at = now, total = ns.tracker:mobTotal(npcID),
+      dropsText = dropTable and ns.DropTables.tooltipText(dropTable),
+    }
   end
-  return cached.total
+  return cached.total, cached.dropsText
 end
 
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tooltip, data)
@@ -269,9 +278,12 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tool
   if kind ~= "mob" then
     return
   end
-  local total = mobTotal(npcID)
+  local total, dropsText = mobTotal(npcID)
   if total.kills > 0 then
     tooltip:AddLine(("Kezan: %s per kill (%s)"):format(GetMoneyString(total.valuePerKill), killsText(total.kills)))
+    if dropsText then
+      tooltip:AddLine(dropsText, 1, 1, 1)
+    end
   end
 end)
 
@@ -321,6 +333,8 @@ local SCOPES = {
 }
 
 local pane -- the section's pane, built with the main window
+local listView, dropDetail -- the list, and the drill-down of one mob
+local shownMob -- { npcID, character, scopeLabel } while the drill-down is open
 local scrollBox, noKills
 local scopeButtons = {}
 local arrows = {}
@@ -367,7 +381,35 @@ local function showSortArrow()
   end
 end
 
+local function showList()
+  shownMob = nil
+  dropDetail.frame:Hide()
+  listView:Show()
+end
+
+-- Fills the drill-down from the tracker, or goes back to the list when
+-- the mob has no kills left in it, as after its sessions were deleted.
+local function fillDrillDown(retainScroll)
+  local entry = ns.tracker:mobDropTable(shownMob.npcID, shownMob.character)
+  if not entry then
+    showList()
+    return
+  end
+  dropDetail:show(entry, ("%s · %s"):format(ns.mobName(shownMob.npcID), shownMob.scopeLabel), retainScroll)
+end
+
+local function openDrillDown(row)
+  local chosen = chosenScope()
+  shownMob = { npcID = row.npcID, character = chosen.character(), scopeLabel = chosen.label }
+  listView:Hide()
+  dropDetail.frame:Show()
+  fillDrillDown(false)
+end
+
 local function rebuild(retainScroll)
+  if shownMob then
+    fillDrillDown(retainScroll)
+  end
   local chosen = chosenScope()
   local rows = sorted(ns.tracker:mobStats(chosen.character()))
   scrollBox:SetDataProvider(CreateDataProvider(rows), retainScroll and ScrollBoxConstants.RetainScrollPosition)
@@ -402,10 +444,15 @@ local function initRow(row, entry)
         1, 1, 1)
       GameTooltip:AddLine(("Best in %s, %s per kill"):format(ns.startZoneText(shown.bestZone),
         GetMoneyString(shown.bestValuePerKill)), 1, 1, 1)
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine("Click for its drop table.", 0.6, 0.6, 0.6)
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
+    end)
+    row:SetScript("OnClick", function(self)
+      openDrillDown(self.entry)
     end)
   end
   row.entry = entry
@@ -415,7 +462,7 @@ local function initRow(row, entry)
 end
 
 local function buildHeadings(y)
-  local row, cells = ListView.headings(pane, COLUMNS, y)
+  local row, cells = ListView.headings(listView, COLUMNS, y)
   for index, cell in ipairs(cells) do
     local button = CreateFrame("Button", nil, row)
     button:SetPoint("TOP")
@@ -440,8 +487,12 @@ local function buildHeadings(y)
 end
 
 local function build()
+  listView = CreateFrame("Frame", nil, pane)
+  listView:SetAllPoints()
+  dropDetail = ns.DropDetail.new(pane, "mob", showList)
+
   for index, entry in ipairs(SCOPES) do
-    local button = ns.choiceButton(pane, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
+    local button = ns.choiceButton(listView, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
       scope = entry.id
       rebuild()
     end)
@@ -451,8 +502,8 @@ local function build()
 
   local y = -BUTTON_HEIGHT - SECTION_GAP
   buildHeadings(y)
-  scrollBox = ListView.scrollList(pane, y - HEADING_HEIGHT, initRow)
-  noKills = ListView.emptyText(pane, "")
+  scrollBox = ListView.scrollList(listView, y - HEADING_HEIGHT, initRow)
+  noKills = ListView.emptyText(listView, "")
   noKills:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
 end
 

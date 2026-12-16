@@ -23,8 +23,11 @@
 --     Core/Repricing.lua),
 --   kills = <n>, killsPerHour = <n>, valuePerKill = <copper or nil>,
 --   nodes = <n>, hiddenLootWindows = <n>,
---   mobs = { [npcID] = { kills, coin, items = { [itemLink] = <n> } } },
---   objects = { [objectID] = { count, coin, items } },
+--   mobs = { [npcID] = { kills, coin, items = { [itemLink] = <n> },
+--     drops = { [itemLink] = <n> } } },
+--   objects = { [objectID] = { count, coin, items, drops } },
+--   sources = { [kind] = { coin, items = { [itemLink] = <n> } } }: income
+--     by source (see Core/Sources.lua),
 --   kind, instance, deaths, pulls: a raid night's (see Core/Raid.lua),
 --   currencies = { [currencyID] = { net, earned, byEncounter } }: its
 --     Reals, and reals, realsEarned, realsPerHour, realsValue, realValue,
@@ -48,9 +51,12 @@
 -- unknown; those stored before buying prices have no buyingPrice on
 -- their consumables used. Those stored before realised rules (#75) have
 -- no rulePercent, which reads as nil, as for any other rule or none.
--- their consumables used. Those stored before Reals were counted (#77),
--- and those with none, have no currencies and no Reals figures: their
--- total is raw gold and looted item value alone.
+-- Those stored before Reals were counted (#77), and those with none,
+-- have no currencies and no Reals figures: their total is raw gold and
+-- looted item value alone. Those stored before the corpse counter (#73)
+-- have no drops on their mobs and nodes: drop tables count their units
+-- instead (see Core/DropTables.lua); and no sources: their detail has
+-- none.
 
 local _, ns = ...
 
@@ -163,6 +169,7 @@ function StoredSession.new(session, figures, character, now)
     spending = copySpending(session.spending),
   }
   ns.Kills.store(stored, session)
+  stored.sources = ns.Sources.copy(session.sources)
   ns.Raid.copy(session, stored)
   ns.Currency.store(stored, session)
   for key, value in pairs(figures) do
@@ -216,7 +223,8 @@ end
 -- spendingByAmount), its note, when it was re-priced and its values at
 -- stop (each nil when it has none), its kill figures, `mobs`, each mob killed by value,
 -- `objects`, each kind of gathering node by value (see Kills.mobList and
--- Kills.nodeList), and a raid night's `kind`, `deaths` and `raid` (see
+-- Kills.nodeList), `sources`, its income by source (Sources.list; nil
+-- when it has none), a raid night's `kind`, `deaths` and `raid` (see
 -- Raid.addToDetail), and its Reals figures and `realsByBoss` (see
 -- Currency.addToDetail). New tables throughout, so a caller can't change
 -- the history through it.
@@ -253,6 +261,7 @@ function StoredSession.detail(stored)
     hiddenLootWindows = stored.hiddenLootWindows,
     mobs = ns.Kills.mobList(stored),
     objects = ns.Kills.nodeList(stored),
+    sources = ns.Sources.list(stored),
   }
   ns.Raid.addToDetail(detail, stored)
   ns.Currency.addToDetail(detail, stored)

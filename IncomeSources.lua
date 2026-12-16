@@ -1,0 +1,111 @@
+-- In-game layer: a session's income by source as the player sees it
+-- (Core/Sources.lua). Every session detail (SessionDetail.lua), the
+-- current one in the Session section and each stopped one, gets a
+-- Sources tab: each source the loot came from (mob loot, skinning, Pick
+-- Pocket, herbalism, mining, chests and other nodes, fishing) with its
+-- value, its share of the session's loot (raw gold and looted item value;
+-- Reals have figures of their own), its coin and its items' value,
+-- most first, then Other, what came from no source Kezan could tell.
+-- Hovering a row lists its items. A session stored before sources were
+-- kept has no tab.
+
+local _, ns = ...
+
+-- How each source reads, and what its tooltip says it is.
+local SOURCES = {
+  mobs = { label = "Mob loot", about = "Corpses you looted, each a kill." },
+  skinning = { label = "Skinning", about = "Corpses you skinned, whoever killed them." },
+  pickpocket = { label = "Pick Pocket", about = "Mobs you picked the pockets of." },
+  herbalism = { label = "Herbalism", about = "Herbs you gathered." },
+  mining = { label = "Mining", about = "Veins you mined." },
+  nodes = { label = "Chests and other nodes", about = "Chests and other objects opened with no gathering cast." },
+  fishing = { label = "Fishing", about = "Fish and whatever else came up on the line." },
+  other = {
+    label = "Other",
+    about = "Loot from no source Kezan could tell: won rolls, opened items' contents, and windows whose"
+      .. " source the game hid.",
+  },
+}
+
+-- How many of a source's items its tooltip lists.
+local TOOLTIP_ITEMS = 8
+
+-- A share from 0 to 1 as a whole percent: "41%", "<1%" for some but less
+-- than half a percent, "—" when unknown.
+local function shareText(share)
+  if not share then
+    return "—"
+  end
+  local percent = math.floor(share * 100 + 0.5)
+  if percent == 0 and share > 0 then
+    return "<1%"
+  end
+  return ("%d%%"):format(percent)
+end
+
+local function labelOf(kind)
+  return SOURCES[kind] and SOURCES[kind].label or kind
+end
+
+-- The columns, as ListView.lua's, reading a source row (Sources.list).
+-- They take 516 of the 536 pixels beside the scroll bar.
+local COLUMNS = {
+  { heading = "Source", width = 150, justify = "LEFT", text = function(row) return labelOf(row.kind) end },
+  { heading = "Value", width = 100, justify = "RIGHT", text = function(row) return GetMoneyString(row.value) end },
+  { heading = "Share", width = 50, justify = "RIGHT", text = function(row) return shareText(row.share) end },
+  { heading = "Coin", width = 100, justify = "RIGHT", text = function(row) return GetMoneyString(row.coin) end },
+  {
+    heading = "Items", width = 100, justify = "RIGHT",
+    text = function(row) return GetMoneyString(row.itemValue) end,
+  },
+}
+
+local function showTooltip(row)
+  local shown = row.element
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  GameTooltip:SetText(labelOf(shown.kind))
+  if SOURCES[shown.kind] then
+    GameTooltip:AddLine(SOURCES[shown.kind].about, 0.6, 0.6, 0.6, true)
+  end
+  for index = 1, math.min(TOOLTIP_ITEMS, #shown.items) do
+    local item = shown.items[index]
+    GameTooltip:AddDoubleLine(("%s x%d"):format(item.link, item.quantity), GetMoneyString(item.value),
+      1, 1, 1, 1, 1, 1)
+  end
+  if #shown.items > TOOLTIP_ITEMS then
+    GameTooltip:AddLine(("and %d more"):format(#shown.items - TOOLTIP_ITEMS), 0.6, 0.6, 0.6)
+  end
+  if shown.coin > 0 then
+    GameTooltip:AddDoubleLine("Coin", GetMoneyString(shown.coin), 1, 1, 1, 1, 1, 1)
+  end
+  GameTooltip:Show()
+end
+
+local function initRow(row, element)
+  if not row.cells then
+    row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    ns.addRowHighlight(row)
+    row:SetScript("OnEnter", showTooltip)
+    row:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
+  end
+  row.element = element
+  for index, column in ipairs(COLUMNS) do
+    row.cells[index]:SetText(column.text(element))
+  end
+end
+
+ns.addSessionDetailTab({
+  id = "sources", label = "Sources",
+  columns = COLUMNS,
+  initRow = initRow,
+  shown = function(detail) return detail.sources ~= nil end,
+  empty = function(detail)
+    if detail.current then
+      return "No loot yet."
+    end
+    return "No loot in this session."
+  end,
+  elements = function(detail) return detail.sources end,
+})

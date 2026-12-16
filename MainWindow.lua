@@ -48,7 +48,8 @@ end
 
 -- The sidebar's order, top to bottom, by section id.
 local SECTION_ORDER = {
-  "session", "history", "zones", "mobs", "raids", "sales", "ledger", "gold", "goals", "records", "values",
+  "session", "history", "zones", "mobs", "nodes", "raids", "sales", "ledger", "gold", "goals", "records",
+  "values",
 }
 
 -- Each section: { id, label, buildPane, added, button, pane }; button and

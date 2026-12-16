@@ -456,6 +456,7 @@ function Tracker:start(zone, kind, instance)
     items = {},
     spending = {},
     consumed = {},
+    sources = {},
   })
   ns.Timeline.ensure(self:currentSession())
   if kind == ns.Raid.RAID then
@@ -786,9 +787,11 @@ end
 -- A loot window read while the session runs (see Core/Kills.lua): counts
 -- the kills and gathering nodes among its sources, and keeps their loot
 -- pending until the chat lines count it, so that each mob and node is
--- credited what it gave. how: nil for a window the player looted,
--- "pickpocket" or "gathering". sources: { guid, link, coin, quantity }
--- per source of each slot. With no session running it is ignored.
+-- credited what it gave, and its income source. how: nil for a window
+-- the player looted, or how a cast opened it (Kills.PICK_POCKET,
+-- SKINNING, HERBALISM, MINING, FISHING or GATHERING). sources: { guid,
+-- link, coin, quantity } per source of each slot. With no session
+-- running it is ignored.
 function Tracker:lootSources(how, sources)
   local session = self:runningSession()
   if session then
@@ -1034,6 +1037,34 @@ function Tracker:priceHistory(itemID)
     self.priceIndex = { key = key, index = ns.PriceHistory.index(self.saved.history) }
   end
   return ns.PriceHistory.of(self.priceIndex.index, itemID)
+end
+
+-- Drop data (#73; see Core/DropTables.lua): drop tables per mob and node
+-- yields over the history and the current sessions, each current session
+-- as one session more, with its active time now. character: "Name-Realm",
+-- or nil for every character.
+function Tracker:sessionsWithCurrent()
+  local now = self.ports.clock.now()
+  return ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions, function(session)
+    return activeTime(session, now)
+  end)
+end
+
+-- The drop table of the mob with this NPC ID (DropTables.mob), nil when
+-- no session killed it.
+function Tracker:mobDropTable(npcID, character)
+  return ns.DropTables.mob(self:sessionsWithCurrent(), npcID, character)
+end
+
+-- One row per kind of node opened, most opened first (DropTables.nodeRows).
+function Tracker:nodeStats(character)
+  return ns.DropTables.nodeRows(self:sessionsWithCurrent(), character)
+end
+
+-- The yields of the kind of node with this object ID (DropTables.node),
+-- nil when no session opened one.
+function Tracker:nodeDropTable(objectID, character)
+  return ns.DropTables.node(self:sessionsWithCurrent(), objectID, character)
 end
 
 -- Raid nights (#49; see Core/Raid.lua). A running session records boss

@@ -18,8 +18,10 @@ Core\Timeline.lua
 Core\ValuableDrop.lua
 Core\Valuation.lua
 Core\Items.lua
+Core\Sources.lua
 Core\Kills.lua
 Core\Currency.lua
+Core\DropTables.lua
 Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
@@ -66,6 +68,7 @@ MinimapButton.lua
 Settings.lua
 MainWindow.lua
 ListView.lua
+SortableTable.lua
 SessionDetail.lua
 Raid.lua
 Reals.lua
@@ -73,7 +76,10 @@ Session.lua
 History.lua
 Values.lua
 Zones.lua
+DropTable.lua
 Mobs.lua
+Nodes.lua
+IncomeSources.lua
 RaidsSection.lua
 Gold.lua
 Goals.lua

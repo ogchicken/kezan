@@ -246,13 +246,49 @@ function SessionText.killsLine(detail)
   return table.concat(parts, " · ")
 end
 
+-- How each income source (Core/Sources.lua) reads in the copied text.
+local SOURCE_TEXT = {
+  mobs = "mobs", skinning = "skinning", pickpocket = "pick pocket", herbalism = "herbalism",
+  mining = "mining", nodes = "other nodes", fishing = "fishing", other = "other",
+}
+
+-- Money in whole gold from 1 gold up ("41g"), whole silver under it
+-- ("35s"), copper under 1 silver: a share of a session, where the
+-- smaller coins are noise.
+local function wholeText(copper)
+  if copper >= 10000 then
+    return ns.Money.text(copper - copper % 10000)
+  elseif copper >= 100 then
+    return ns.Money.text(copper - copper % 100)
+  end
+  return ns.Money.text(copper)
+end
+
+-- A session's income by source as one line of plain text, most first,
+-- "other" last, each in whole gold: "Sources: mobs 41g · herbalism 23g ·
+-- skinning 12g · pick pocket 8g". Nil when the session has no sources, as
+-- one stored before they were kept, or no loot.
+function SessionText.sourcesLine(detail)
+  local parts = {}
+  for _, source in ipairs(detail.sources or {}) do
+    if source.value > 0 then
+      table.insert(parts, ("%s %s"):format(SOURCE_TEXT[source.kind] or source.kind, wholeText(source.value)))
+    end
+  end
+  if #parts == 0 then
+    return nil
+  end
+  return "Sources: " .. table.concat(parts, " · ")
+end
+
 -- A session as plain text, one figure per line: its start zone and
 -- character, its note when it has one, its start and active time, when
 -- it was re-priced if it was, its figures from raw gold to net GPH, with
 -- its Reals before the total when it has any, its kills and nodes when it
--- has any, a raid night's pulls and cost per boss, its top 5 items with
--- their value and how they were priced, what of its haul is safe and what
--- needs the AH (Core/Haul.lua), and the
+-- has any, its income by source when it has any, a raid night's pulls
+-- and cost per boss, its top 5 items with their value and how they were
+-- priced, what of its haul is safe and what needs the AH (Core/Haul.lua),
+-- and the
 -- price settings now. detail: a session detail as the tracker gives it, of a
 -- stopped session or of the current one, which reads "in progress".
 -- settings: { priceSource (an id, or "none"), sourceLabel(id), ahCut,
@@ -289,6 +325,10 @@ function SessionText.of(detail, settings)
   local killsLine = SessionText.killsLine(detail)
   if killsLine then
     table.insert(lines, killsLine)
+  end
+  local sourcesLine = SessionText.sourcesLine(detail)
+  if sourcesLine then
+    table.insert(lines, sourcesLine)
   end
   if detail.raid then
     for _, line in ipairs(raidLines(detail)) do
