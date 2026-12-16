@@ -833,9 +833,11 @@ function Tracker:lootSources(how, sources)
   end
   local now = self.ports.clock.now()
   local seconds = activeTime(session, now)
-  for _, npcID in ipairs(ns.Kills.read(session, self.pendingLoot, how, sources, now)) do
+  local kills = ns.Kills.read(session, self.pendingLoot, how, sources, now)
+  local bossWatches = #kills > 0 and ns.Watch.bossCorpse(session, kills, now) or nil
+  for _, npcID in ipairs(kills) do
     ns.SessionTime.addKill(session, session.mobs[npcID], seconds)
-    ns.Watch.killed(self.saved.watched, npcID)
+    ns.Watch.killed(self.saved.watched, npcID, bossWatches)
     -- The last mob killed, for a watch that has no source yet; not kept
     -- in the history.
     session.lastMobKill = { npcID = npcID, at = now }
@@ -843,11 +845,13 @@ function Tracker:lootSources(how, sources)
 end
 
 -- A notice that a loot window opened whose sources the game hid, as
--- inside instances: its loot counts, but no kill can be told from it.
+-- inside instances: its loot counts, but no kill can be told from it,
+-- nor whether it was a boss's corpse (Watch.bossCorpse).
 function Tracker:hiddenLootWindow()
   local session = self:runningSession()
   if session then
     ns.Kills.hiddenWindow(session)
+    ns.Watch.bossCorpse(session, {}, self.ports.clock.now())
   end
 end
 
@@ -1280,7 +1284,7 @@ function Tracker:encounterEnded(encounterID, name, difficultyID, groupSize, succ
     if success then
       ns.Currency.bossKilled(session, encounterID, name, self.ports.clock.now())
       if session.state == RUNNING then
-        ns.Watch.bossKilled(self.saved.watched, encounterID)
+        ns.Watch.bossKilled(self.saved.watched, session, encounterID, self.ports.clock.now())
       end
     end
     self:readCurrencies()

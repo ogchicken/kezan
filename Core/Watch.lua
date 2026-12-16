@@ -20,6 +20,8 @@
 --     encounterKills = <n>, encounterDrops = <n>, -- boss kills of its
 --                           -- encounters while watched, and drops
 --                           -- credited to them
+--     bossCorpses = { [npcID] = <n> }, -- corpse kills that were a boss
+--                           -- kill already in encounterKills
 --   } }
 --
 -- Counting happens only while a session runs: each kill the session
@@ -32,11 +34,24 @@
 -- or, for a drop no mob or node was credited with (a hidden window in an
 -- instance) within BOSS_SECONDS of a boss kill, that encounter.
 --
+-- A boss can be both: its NPC a source mob and its encounter a source,
+-- as when the item drops from its corpse once and from a hidden window
+-- once. Each of its kills is counted once, as its encounter's. The first
+-- loot window the session opens within BOSS_SECONDS of a boss kill the
+-- watches counted is taken as the boss's (session.bossCorpse = { at,
+-- watches = { [itemID] = true } } until then; not kept in the history):
+-- when it is a corpse window holding a single kill, that kill raises no
+-- streak of those watches, and goes in their bossCorpses under its NPC
+-- ID, so that their rate counts it once too. A hidden window, or one with
+-- several kills, tells no boss's corpse; a corpse looted first that was
+-- not the boss's, as an add's, is taken as the boss's all the same.
+--
 -- Its rate is the typed one, else the player's own over the history and
 -- the current sessions: the kills of its source mobs over the corpses
 -- that gave it (the corpse counter; units for sessions from before it,
 -- as Core/DropTables.lua counts them), with boss kills over drops for its
--- encounters added in. Unknown until it has dropped at least once.
+-- encounters added in, less each source mob's bossCorpses. Unknown until
+-- it has dropped at least once.
 --
 -- Luck: at chance p = 1 / N per kill, a streak of n kills or more happens
 -- with probability (1 - p)^n, so about 1 streak in K = 1 / that lasts as
@@ -141,26 +156,58 @@ function Watch.hasSources(watch)
 end
 
 -- A kill the running session counted, of the mob with this NPC ID.
-function Watch.killed(watched, npcID)
-  for _, watch in pairs(watched or {}) do
-    if sourcesOf(watch).mobs[npcID] then
+-- bossWatches: the item IDs of the watches whose streaks already counted
+-- it as a boss kill (Watch.bossCorpse), nil when it is no boss's corpse.
+function Watch.killed(watched, npcID, bossWatches)
+  for itemID, watch in pairs(watched or {}) do
+    if bossWatches and bossWatches[itemID] then
+      watch.bossCorpses = watch.bossCorpses or {}
+      watch.bossCorpses[npcID] = (watch.bossCorpses[npcID] or 0) + 1
+    elseif sourcesOf(watch).mobs[npcID] then
       watch.killsSince = (watch.killsSince or 0) + 1
     end
   end
 end
 
--- A boss kill while the session runs, of the encounter with this ID (nil
--- when unknown, which counts for none).
-function Watch.bossKilled(watched, encounterID)
+-- A boss kill at `now` while `session` runs, of the encounter with this ID
+-- (nil when unknown, which counts for none). The watches it counted for
+-- wait for its corpse (Watch.bossCorpse); a session with none waits for
+-- no corpse.
+function Watch.bossKilled(watched, session, encounterID, now)
+  session.bossCorpse = nil
   if encounterID == nil then
     return
   end
-  for _, watch in pairs(watched or {}) do
+  local counted
+  for itemID, watch in pairs(watched or {}) do
     if sourcesOf(watch).encounters[encounterID] then
       watch.killsSince = (watch.killsSince or 0) + 1
       watch.encounterKills = (watch.encounterKills or 0) + 1
+      counted = counted or {}
+      counted[itemID] = true
     end
   end
+  if counted then
+    session.bossCorpse = { at = now, watches = counted }
+  end
+end
+
+-- A loot window the running session read at `now`, holding the kills
+-- `kills` counted (NPC IDs; none for a hidden window): when it is the
+-- first since a boss kill the watches counted, within BOSS_SECONDS, and
+-- holds a single kill, that kill is the boss's corpse. Returns the item
+-- IDs of the watches that counted the boss kill, for Watch.killed; nil
+-- when the window holds no boss's corpse.
+function Watch.bossCorpse(session, kills, now)
+  local wait = session.bossCorpse
+  if not wait then
+    return nil
+  end
+  session.bossCorpse = nil
+  if #kills == 1 and type(wait.at) == "number" and now - wait.at <= Watch.BOSS_SECONDS then
+    return wait.watches
+  end
+  return nil
 end
 
 -- Where a drop came from, for its watch: credits as Kills.creditDrop
@@ -244,15 +291,17 @@ end
 -- The player's own rate of the watched item with this item ID, N of "1
 -- in N", over `sessions` (every character's): kills of its source mobs
 -- over the corpses that gave it, boss kills over drops for its
--- encounters added in. Nil until it has dropped.
+-- encounters added in, a source mob's kills that were a boss kill
+-- already counted (bossCorpses) left out. Nil until it has dropped.
 function Watch.ownRate(watch, itemID, sessions)
   local kills, drops = watch.encounterKills or 0, watch.encounterDrops or 0
   local mobs = sourcesOf(watch).mobs
+  local mobKills = {}
   for _, session in ipairs(sessions) do
     for npcID in pairs(mobs) do
       local tally = session.mobs and session.mobs[npcID]
       if tally and (tally.kills or 0) > 0 then
-        kills = kills + tally.kills
+        mobKills[npcID] = (mobKills[npcID] or 0) + tally.kills
         for link, units in pairs(ns.Kills.lootedUnits(tally)) do
           if ns.ItemLinks.itemID(link) == itemID then
             drops = drops + (tally.drops and tally.drops[link] or math.min(units, tally.kills))
@@ -260,6 +309,10 @@ function Watch.ownRate(watch, itemID, sessions)
         end
       end
     end
+  end
+  for npcID, count in pairs(mobKills) do
+    local shared = watch.bossCorpses and watch.bossCorpses[npcID] or 0
+    kills = kills + math.max(count - shared, 0)
   end
   if drops <= 0 then
     return nil

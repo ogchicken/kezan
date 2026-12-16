@@ -56,6 +56,12 @@ local function killWithPattern(tracker, npcID, spawn)
   return loot(tracker, PATTERN)
 end
 
+-- A kill whose corpse gives the blade.
+local function killWithBlade(tracker, npcID, spawn)
+  tracker:lootSources(nil, { item(creature(npcID, spawn), BLADE, 1) })
+  return loot(tracker, BLADE)
+end
+
 -- A stopped session in which `kills` bandits died, `withPattern` of them
 -- giving the pattern.
 local function farmBandits(tracker, kills, withPattern, prefix)
@@ -366,6 +372,86 @@ describe("a watched boss drop", function()
     assert.are.equal("Edwin VanCleef", savedState.watched[1935].sources.encounters[VANCLEEF])
     -- The kill that gave it counts: 1 in 1 so far.
     assert.are.equal(1, savedState.watched[1935].encounterKills)
+  end)
+
+  it("counts a boss once when it drops from its readable corpse after it was watched by its encounter", function()
+    local clock = support.fakeClock(100)
+    local tracker = deadmines(clock)
+    -- The next run: VanCleef dies, his corpse is readable and the blade
+    -- drops from it.
+    clock.set(2000)
+    tracker:encounterEnded(VANCLEEF, "Edwin VanCleef", 1, 5, true)
+    clock.set(2010)
+    local drop = killWithBlade(tracker, VANCLEEF, "V1")
+    assert.are.equal(1, drop.watch.kills)
+    assert.are.same({ kind = "mob", id = VANCLEEF }, drop.watch.newSource)
+    -- One more run, one more kill, no blade.
+    clock.set(4000)
+    tracker:encounterEnded(VANCLEEF, "Edwin VanCleef", 1, 5, true)
+    clock.set(4010)
+    tracker:lootSources(nil, { item(creature(VANCLEEF, "V2"), LINEN, 1) })
+    loot(tracker, LINEN)
+
+    assert.are.equal(1, tracker:dryKills(1935))
+    -- 2 kills, 1 drop.
+    assert.are.equal(2, tracker:watchStatus(1935).rate)
+  end)
+
+  it("counts a boss once when its encounter joins its sources after it was watched by its corpse", function()
+    local clock = support.fakeClock(1000)
+    local tracker = newTracker({ clock = clock })
+    tracker:start("The Deadmines")
+    tracker:watch(BLADE, nil, VANCLEEF)
+    -- The boss dies, its corpse is readable, no blade.
+    tracker:encounterEnded(VANCLEEF, "Edwin VanCleef", 1, 5, true)
+    clock.set(1010)
+    tracker:lootSources(nil, { item(creature(VANCLEEF, "V1"), LINEN, 1) })
+    loot(tracker, LINEN)
+    -- The next run its window is hidden, and the blade drops.
+    clock.set(5000)
+    tracker:encounterEnded(VANCLEEF, "Edwin VanCleef", 1, 5, true)
+    clock.set(5010)
+    tracker:hiddenLootWindow()
+    local drop = loot(tracker, BLADE)
+    assert.are.equal("encounter", drop.watch.newSource.kind)
+    -- One more run, a readable corpse, no blade.
+    clock.set(9000)
+    tracker:encounterEnded(VANCLEEF, "Edwin VanCleef", 1, 5, true)
+    clock.set(9010)
+    tracker:lootSources(nil, { item(creature(VANCLEEF, "V2"), LINEN, 1) })
+    loot(tracker, LINEN)
+
+    assert.are.equal(1, tracker:dryKills(1935))
+    -- 3 kills, 1 drop.
+    assert.are.equal(3, tracker:watchStatus(1935).rate)
+  end)
+
+  it("takes only the first corpse looted after a boss kill as the boss's", function()
+    local clock = support.fakeClock(100)
+    local tracker = deadmines(clock)
+    tracker:watch(BLADE, nil, BANDIT)
+    clock.set(2000)
+    tracker:encounterEnded(VANCLEEF, "Edwin VanCleef", 1, 5, true)
+    clock.set(2010)
+    tracker:lootSources(nil, { item(creature(VANCLEEF, "V1"), LINEN, 1) })
+    loot(tracker, LINEN)
+    kill(tracker, BANDIT, 1, "B")
+    assert.are.equal(2, tracker:dryKills(1935))
+
+    -- A hidden window first: the boss's corpse can't be told.
+    clock.set(4000)
+    tracker:encounterEnded(VANCLEEF, "Edwin VanCleef", 1, 5, true)
+    clock.set(4010)
+    tracker:hiddenLootWindow()
+    kill(tracker, BANDIT, 1, "C")
+    assert.are.equal(4, tracker:dryKills(1935))
+
+    -- A corpse looted more than 180 seconds after the kill is no boss's.
+    clock.set(6000)
+    tracker:encounterEnded(VANCLEEF, "Edwin VanCleef", 1, 5, true)
+    clock.set(6181)
+    kill(tracker, BANDIT, 1, "D")
+    assert.are.equal(6, tracker:dryKills(1935))
   end)
 
   it("gives no source to a drop more than 180 seconds after the kill", function()
