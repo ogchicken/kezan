@@ -130,6 +130,13 @@ describe("the session detail", function()
       hiddenLootWindows = 0,
       mobs = {},
       objects = {},
+      -- Coin and Linen from no window: no source was credited them.
+      sources = {
+        {
+          kind = "other", value = 265, coin = 200, itemValue = 65, share = 1,
+          items = { { link = LINEN, quantity = 5, value = 65 } },
+        },
+      },
     }, detail)
   end)
 

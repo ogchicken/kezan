@@ -18,8 +18,10 @@ Core\Timeline.lua
 Core\ValuableDrop.lua
 Core\Valuation.lua
 Core\Items.lua
+Core\Sources.lua
 Core\Kills.lua
 Core\Currency.lua
+Core\DropTables.lua
 Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua

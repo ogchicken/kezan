@@ -60,6 +60,7 @@ describe("the history of stopped sessions", function()
         hiddenLootWindows = 0,
         mobs = {},
         objects = {},
+        sources = {},
       },
       {
         character = "Fizzle-Stormreaver",
@@ -87,6 +88,7 @@ describe("the history of stopped sessions", function()
         hiddenLootWindows = 0,
         mobs = {},
         objects = {},
+        sources = {},
       },
       {
         character = "Grimble-Stormreaver",
@@ -114,6 +116,7 @@ describe("the history of stopped sessions", function()
         hiddenLootWindows = 0,
         mobs = {},
         objects = {},
+        sources = {},
       },
     }, savedState.history)
   end)
