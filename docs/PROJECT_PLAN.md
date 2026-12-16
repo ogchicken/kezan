@@ -95,7 +95,7 @@ Added 10 December 2026 from gold-making research of that day, kept outside the r
 
 ### Milestone 5: insights from your own play
 
-Added 16 December 2026 from research of that day, kept outside the repository. The value per mob kill of milestone 4 is the kind of number players act on: it comes from their own play, not from anyone else's data. Players on the forums count kills since a drop and work out their odds by hand, and watch their farm's loot lose value, and none of the large Forever trackers answers either. Kezan already keeps most of what these insights need. Milestone 5 adds fourteen of them while staying passive and registering no new event. Its tickets (#73 to #78, from spec #72) merge into the `milestone-5` integration branch; its in-game checks are listed in one verification pass.
+Added 16 December 2026 from research of that day, kept outside the repository. The value per mob kill of milestone 4 is the kind of number players act on: it comes from their own play, not from anyone else's data. Players on the forums count kills since a drop and work out their odds by hand, and watch their farm's loot lose value, and none of the large Forever trackers answers either. Kezan already keeps most of what these insights need. Milestone 5 adds fourteen of them while staying passive and registering no new event. Its tickets (#73 to #78, from spec #72) merge into the `milestone-5` integration branch; its in-game checks are listed in one verification pass, #79.
 
 | Ticket | Acceptance |
 |---|---|
