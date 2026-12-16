@@ -167,8 +167,9 @@ end
 -- anything, most valuable first, equal values in KINDS order, "other"
 -- always last. Each row is { kind, value, coin, itemValue, share, items }:
 -- value is coin plus itemValue, its items valued with the session's item
--- values; share its part of the session's total (raw gold and looted item
--- value), from 0 to 1, nil when the total is 0; items { link, quantity,
+-- values; share its part of the session's loot, raw gold and looted item
+-- value (Reals, with figures of their own, left out), from 0 to 1, nil
+-- when there is none; items { link, quantity,
 -- value } as itemList. Nil for a session with no sources, as one stored
 -- before they were kept.
 function Sources.list(session)

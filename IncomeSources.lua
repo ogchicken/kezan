@@ -3,7 +3,8 @@
 -- current one in the Session section and each stopped one, gets a
 -- Sources tab: each source the loot came from (mob loot, skinning, Pick
 -- Pocket, herbalism, mining, chests and other nodes, fishing) with its
--- value, its share of the session's total, its coin and its items' value,
+-- value, its share of the session's loot (raw gold and looted item value;
+-- Reals have figures of their own), its coin and its items' value,
 -- most first, then Other, what came from no source Kezan could tell.
 -- Hovering a row lists its items. A session stored before sources were
 -- kept has no tab.
