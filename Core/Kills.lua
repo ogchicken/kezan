@@ -29,13 +29,15 @@
 -- kills and nodes and leaves one pending record per source and item (or
 -- coin). Each loot or coin line the session counts then credits its
 -- quantity to the pending records of that item, oldest first, and so to
--- the mob or node each came from. Loot that never arrives, such as an
--- item left on the corpse, is never credited, and a line no record
--- matches, such as a won roll, is the session's alone: nothing is counted
--- twice. A record is pending for PENDING_SECONDS; reading the same window
--- again replaces its records rather than adding to them. A record all of
--- whose loot arrived stays until then, empty, so that a corpse opened
--- again finds it.
+-- the mob or node each came from; a coin line credits one read's coin
+-- records only, split in proportion when it is a group share
+-- (Kills.creditCoin). Loot that never arrives, such as an item left on
+-- the corpse, is never credited, and a line no record matches, such as a
+-- won roll, is the session's alone: nothing is counted twice. A record
+-- is pending for PENDING_SECONDS; reading the same window again replaces
+-- its records rather than adding to them. A record all of whose loot
+-- arrived stays until then, empty, so that a corpse opened again finds
+-- it.
 --
 -- The corpse counter: a record is one source and one item, so the first
 -- credit of a record is one more corpse, or node, that gave the item at
@@ -46,11 +48,12 @@
 -- none:
 --   session.kills, session.nodes = <n>   -- totals
 --   session.hiddenLootWindows = <n>  -- windows whose source the game hid
---   session.lootedGuids = { [guid] = true } -- each counted once; not kept
---     in the history
---   session.gaveItems = { [guid .. "\n" .. item key] = true } -- each
---     source that gave each item, so that a corpse looted again after its
---     record expired is no second drop; not kept in the history
+--   session.lootedGuids = { [guid] = { at, gave } } -- each counted once;
+--     at the time it was last read, gave true once a corpse gave its first
+--     item, so that a corpse with any drop is counted once
+--   session.gaveItems = { [guid .. "\n" .. itemID] = <time> } -- each mob
+--     or node that gave each item, so that a corpse looted again after its
+--     record expired is no second drop
 --   session.mobs = { [npcID] = { kills, coin, items = { [link] = <n> },
 --     drops = { [link] = <n> } } }
 --   session.objects = { [objectID] = { count, coin, items, drops } } -- nodes
@@ -59,9 +62,13 @@
 --     credited each item; not kept in the history
 -- and each mob tally its kills and drops per quarter hour of active
 -- time, timeBuckets (Core/SessionTime.lua), which the tracker adds from
--- what Kills.read and Kills.creditDrop return. lootedGuids[guid] turns
--- from true to "gave" once the corpse gave its first item, so that a
--- corpse with any drop is counted once.
+-- what Kills.read and Kills.creditDrop return.
+-- lootedGuids and gaveItems are kept only for LOOTABLE_SECONDS after
+-- the time they hold, as long as a corpse or node can still be looted,
+-- and forgotten when a window is read, so that a long session's saved
+-- state stays small; neither is kept in the history. Saved before they
+-- held a time (true or "gave", and gaveItems keyed by item link), they
+-- are forgotten at the next read.
 -- drops[link] is at most items[link], nil with it. A tally made before
 -- the corpse counter has no drops, and gets none: readers count its
 -- units instead (Core/DropTables.lua).
@@ -80,6 +87,10 @@ local Kills = {}
 -- come within a moment of the item leaving the window, even when a
 -- fast-loot addon closes the window first.
 Kills.PENDING_SECONDS = 10
+
+-- How long a corpse or node looted may still be looted again, in seconds:
+-- the GUIDs looted and the items each gave are kept as long.
+Kills.LOOTABLE_SECONDS = 30 * 60
 
 -- How a loot window was opened, as the in-game layer tells it: by a
 -- Pick Pocket, Skinning, Herb Gathering, Mining or Fishing cast. GATHERING
@@ -149,21 +160,40 @@ local function tallyOf(session, kind, id)
   return entryOf(session.objects, id, "count")
 end
 
--- Counts a GUID read in a window as a kill or a node, once per session;
--- a new kill's NPC ID goes on `killed`. Returns the kind of tally its
--- loot goes to, "mob", "node" or nil when none, and its income source.
-local function count(session, kind, id, guid, how, killed)
+-- Forgets the GUIDs looted, and the items each gave, longer than
+-- LOOTABLE_SECONDS before `now`, and those saved before they held a time.
+local function forgetOld(session, now)
+  for _, list in ipairs({ session.lootedGuids or {}, session.gaveItems or {} }) do
+    for key, entry in pairs(list) do
+      local at = type(entry) == "table" and entry.at or entry
+      if type(at) ~= "number" or now - at > Kills.LOOTABLE_SECONDS then
+        list[key] = nil
+      end
+    end
+  end
+end
+
+-- Counts a GUID read in a window at `now` as a kill or a node, once per
+-- session; a new kill's NPC ID goes on `killed`. Returns the kind of
+-- tally its loot goes to, "mob", "node" or nil when none, and its income
+-- source.
+local function count(session, kind, id, guid, how, killed, now)
   session.lootedGuids = session.lootedGuids or {}
   local seen = session.lootedGuids[guid]
   if kind == "mob" then
     if how == Kills.PICK_POCKET then
       return nil, "pickpocket"
     elseif GATHERED_FROM_MOB[how] then
+      if seen then
+        seen.at = now
+      end
       return seen and "mob" or nil, GATHERED_FROM_MOB[how]
     end
   end
-  if not seen then
-    session.lootedGuids[guid] = true
+  if seen then
+    seen.at = now
+  else
+    session.lootedGuids[guid] = { at = now }
     local tally = tallyOf(session, kind, id)
     if kind == "mob" then
       tally.kills = tally.kills + 1
@@ -208,7 +238,7 @@ end
 -- Where a source read in a window gives its loot: the key of its records
 -- (its GUID), the kind and ID of its tally (kind nil when none) and its
 -- income source; nil when it gives none, as an opened item's.
-local function sortOut(session, how, source, killed)
+local function sortOut(session, how, source, killed, now)
   if how == Kills.FISHING then
     return FISHING_KEY, nil, nil, "fishing"
   end
@@ -216,7 +246,7 @@ local function sortOut(session, how, source, killed)
   if not kind then
     return nil
   end
-  local tallyKind, income = count(session, kind, id, source.guid, how, killed)
+  local tallyKind, income = count(session, kind, id, source.guid, how, killed, now)
   return source.guid, tallyKind, tallyKind and id, income
 end
 
@@ -234,12 +264,16 @@ end
 -- the order read.
 function Kills.read(session, pending, how, sources, now)
   prune(pending, session, now)
+  forgetOld(session, now)
   local killed = {}
   -- The quantities of this read, added up by source and item: a source
   -- may give one item in two slots.
   local read, order = {}, {}
+  -- Which read each record was last left by, for the coin line that
+  -- credits the read's coin as one (Kills.creditCoin).
+  local token = {}
   for _, source in ipairs(sources) do
-    local guid, kind, id, income = sortOut(session, how, source, killed)
+    local guid, kind, id, income = sortOut(session, how, source, killed, now)
     if guid then
       local waitsFor = source.coin and COIN or (source.link and ns.ItemLinks.sameItemKey(source.link))
       if waitsFor then
@@ -262,9 +296,9 @@ function Kills.read(session, pending, how, sources, now)
     -- The window as it is now replaces what an earlier read of it left.
     local record = findRecord(pending, entry.guid, entry.waitsFor, entry.source)
     if record then
-      record.quantity, record.at = entry.quantity, now
+      record.quantity, record.at, record.read = entry.quantity, now, token
     else
-      entry.session, entry.at = session, now
+      entry.session, entry.at, entry.read = session, now, token
       table.insert(pending, entry)
     end
   end
@@ -300,7 +334,8 @@ end
 -- A drop the session counted: `quantity` units of the item with this
 -- link, held in session.items under `heldLink`. The first credit of a
 -- record is one more corpse or node that gave the item, unless that
--- source gave it before, its record since expired. Returns what it
+-- source gave it before, its record since expired; only loot that goes to
+-- a mob's or node's tally counts here, so a Pick Pocket's never does. Returns what it
 -- credited, a list, empty when no record waited for the item: { kind,
 -- id, source, newDrop, newCorpse } per record, kind and id its tally's
 -- (nil when none), source its income source, newDrop true on the
@@ -309,18 +344,21 @@ end
 function Kills.creditDrop(session, pending, link, heldLink, quantity, now)
   local credits = {}
   local itemKey = ns.ItemLinks.sameItemKey(link)
+  local itemID = ns.ItemLinks.itemID(link) or itemKey
   credit(session, pending, itemKey, quantity, now, function(record, tally, taken)
     local newDrop = not record.credited
-    if newDrop and record.guid then
-      local key = record.guid .. "\n" .. itemKey
+    -- Only a record whose loot goes to a tally counts drops: a Pick
+    -- Pocket's item is no drop of the corpse looted later.
+    if newDrop and record.guid and record.kind then
+      local key = record.guid .. "\n" .. itemID
       session.gaveItems = session.gaveItems or {}
       newDrop = not session.gaveItems[key]
-      session.gaveItems[key] = true
+      session.gaveItems[key] = now
     end
     local newCorpse = false
-    if record.kind == "mob" and record.source == "mobs" and session.lootedGuids
-      and session.lootedGuids[record.guid] == true then
-      session.lootedGuids[record.guid] = "gave"
+    local looted = session.lootedGuids and session.lootedGuids[record.guid]
+    if record.kind == "mob" and record.source == "mobs" and type(looted) == "table" and not looted.gave then
+      looted.gave = true
       newCorpse = true
     end
     table.insert(credits, {
@@ -403,14 +441,62 @@ function Kills.removeItem(session, link)
   ns.Sources.removeItem(session, link, quantity, last and last.source)
 end
 
--- Coin the session counted as raw gold.
-function Kills.creditCoin(session, pending, copper, now)
-  credit(session, pending, COIN, copper, now, function(record, tally, taken)
-    if tally then
-      tally.coin = tally.coin + taken
+-- The coin records of the oldest read still waiting for coin, the
+-- copper they wait for added up, and whether any waits for an unknown
+-- amount.
+local function oldestCoinRead(pending)
+  local records, total, unknown = {}, 0, false
+  local read
+  for _, record in ipairs(pending) do
+    if record.waitsFor == COIN and record.quantity ~= 0 then
+      read = read or record.read
+      if record.read == read then
+        table.insert(records, record)
+        if record.quantity == nil then
+          unknown = true
+        else
+          total = total + record.quantity
+        end
+      end
     end
-    ns.Sources.addCoin(session, record.source, taken)
-  end)
+  end
+  return records, total, unknown
+end
+
+-- Coin the session counted as raw gold. A window's coin comes in one
+-- line, its corpses' together, so the line credits the coin records of
+-- the oldest read still waiting for coin and empties them all: in a
+-- group the line is only the player's share, and the rest never comes.
+-- A share smaller than the read's coin is split between its records in
+-- proportion, in whole copper that adds up to the line; otherwise each
+-- record takes its own, oldest first, one of unknown amount all that is
+-- left. Copper left over, as from a line no read waited for, is the
+-- session's alone.
+function Kills.creditCoin(session, pending, copper, now)
+  prune(pending, session, now)
+  local records, total, unknown = oldestCoinRead(pending)
+  local proportional = not unknown and copper < total
+  local left, before = copper, 0
+  for _, record in ipairs(records) do
+    local taken
+    if proportional then
+      local upTo = before + record.quantity
+      taken = math.floor(copper * upTo / total) - math.floor(copper * before / total)
+      before = upTo
+    else
+      taken = record.quantity and math.min(record.quantity, left) or left
+      left = left - taken
+    end
+    if taken > 0 then
+      if record.kind then
+        local tally = tallyOf(session, record.kind, record.id)
+        tally.coin = tally.coin + taken
+      end
+      ns.Sources.addCoin(session, record.source, taken)
+    end
+    record.credited = true
+    record.quantity = 0
+  end
 end
 
 -- The entry `items` (a session's looted items, see Core/Items.lua) hold
@@ -676,8 +762,12 @@ end
 -- The share of a session's costs (spending and consumables used) a tally
 -- of `kills` carries: the costs times its kills over the session's kills.
 -- Not rounded, so that shares add up exactly. 0 when the session has no
--- costs or no kills counted.
+-- costs or no kills counted; nil when its costs are unknown, as for a
+-- session stored before spending was counted.
 local function costsShare(stored, kills)
+  if stored.spent == nil and stored.consumedValue == nil then
+    return nil
+  end
   local sessionKills = stored.kills
   if not sessionKills or sessionKills <= 0 then
     return 0
@@ -691,8 +781,9 @@ end
 -- }, bestZone being the start zone where its kills were worth most (nil
 -- when unknown), netPerKill the value per kill less the costs per kill
 -- it carries: each session's costs shared out over its kills (see
--- costsShare). Most kills first, then by NPC ID. Sessions stored before
--- kills were counted have no mobs.
+-- costsShare), over the kills of the sessions whose costs are known; nil
+-- when none of its sessions' are, as netFigures. Most kills first, then
+-- by NPC ID. Sessions stored before kills were counted have no mobs.
 function Kills.mobRows(history, character)
   local rows, byNpc = {}, {}
   for _, stored in ipairs(history) do
@@ -701,7 +792,7 @@ function Kills.mobRows(history, character)
         if tally.kills > 0 then
           local row = byNpc[npcID]
           if not row then
-            row = { npcID = npcID, kills = 0, sessions = 0, value = 0, costs = 0, zones = {} }
+            row = { npcID = npcID, kills = 0, sessions = 0, value = 0, costs = 0, costedKills = 0, zones = {} }
             byNpc[npcID] = row
             table.insert(rows, row)
           end
@@ -709,7 +800,11 @@ function Kills.mobRows(history, character)
           row.kills = row.kills + tally.kills
           row.sessions = row.sessions + 1
           row.value = row.value + value
-          row.costs = row.costs + costsShare(stored, tally.kills)
+          local share = costsShare(stored, tally.kills)
+          if share then
+            row.costs = row.costs + share
+            row.costedKills = row.costedKills + tally.kills
+          end
           local key = stored.startZone or UNKNOWN
           local zone = row.zones[key]
           if not zone then
@@ -724,8 +819,10 @@ function Kills.mobRows(history, character)
   end
   for _, row in ipairs(rows) do
     row.valuePerKill = perKill(row.value, row.kills)
-    row.netPerKill = row.valuePerKill - math.floor(row.costs / row.kills)
-    row.costs = nil
+    if row.costedKills > 0 then
+      row.netPerKill = row.valuePerKill - math.floor(row.costs / row.costedKills)
+    end
+    row.costs, row.costedKills = nil, nil
     local best = bestZone(row.zones)
     row.bestZone, row.bestValuePerKill = best.name, best.valuePerKill
     row.zones = nil

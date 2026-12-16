@@ -468,6 +468,7 @@ function Tracker:start(zone, kind, instance)
     sources = {},
   })
   ns.Timeline.ensure(self:currentSession())
+  ns.SessionTime.ensure(self:currentSession())
   if kind == ns.Raid.RAID then
     ns.Raid.mark(self:currentSession(), instance)
   end
@@ -475,7 +476,9 @@ function Tracker:start(zone, kind, instance)
   return true
 end
 
--- Pausing adds the current run to the accumulated seconds.
+-- Pausing adds the current run to the accumulated seconds. The Reals
+-- gained since the last read count first: the next run reads a new
+-- baseline.
 function Tracker:pause()
   local session = self:currentSession()
   if not session then
@@ -483,6 +486,7 @@ function Tracker:pause()
   elseif session.state == PAUSED then
     return nil, "The session is already paused."
   end
+  self:readCurrencies()
   local now = self.ports.clock.now()
   session.accumulatedSeconds = activeTime(session, now)
   session.state = PAUSED
@@ -670,8 +674,11 @@ function Tracker:history()
 end
 
 -- A notice that the game is unloading, just before the client writes the
--- saved variables. The current session records the time as its last save.
+-- saved variables. The current session records the time as its last save,
+-- and counts the Reals gained since the last read: the next run reads a
+-- new baseline.
 function Tracker:gameUnloading()
+  self:readCurrencies()
   local session = self:currentSession()
   if session then
     session.lastSavedAt = self.ports.clock.now()
@@ -704,9 +711,11 @@ function Tracker:gameLoaded(kind)
     end
   end
   if current then
-    -- A session from before the recent rate begins its timeline here, at
-    -- its active time now that its last run is added.
+    -- A session from before the recent rate, or before its quarter hours
+    -- were kept, begins its timeline or its quarter hours here, at its
+    -- active time now that its last run is added.
     ns.Timeline.ensure(current)
+    ns.SessionTime.ensure(current)
   end
 end
 
@@ -1076,11 +1085,18 @@ end
 
 -- Drop data (#73; see Core/DropTables.lua): drop tables per mob and node
 -- yields over the history and the current sessions, each current session
--- as one session more, with its active time now. character: "Name-Realm",
--- or nil for every character.
+-- as one session more, with its active time now. Another character's
+-- session left running when it logged out is not running now: its run
+-- ends at its last save (as Tracker:gameLoaded will end it), or, with
+-- none on record, where it started. character: "Name-Realm", or nil for
+-- every character.
 function Tracker:sessionsWithCurrent()
   local now = self.ports.clock.now()
+  local own = self:currentSession()
   return ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions, function(session)
+    if session ~= own and session.state == RUNNING then
+      return activeTime(session, math.max(session.runStartedAt, session.lastSavedAt or session.runStartedAt))
+    end
     return activeTime(session, now)
   end)
 end
@@ -1372,8 +1388,8 @@ end
 -- Reads the character's quantity of each currency a session counts
 -- through the currencies port, and counts the change into the running
 -- session. The in-game layer calls it on loot windows closing, bag
--- updates and loading screens; the tracker itself at start, resume, stop,
--- refresh, boss kills and opened items. With no session running, or no
+-- updates and loading screens; the tracker itself at start, pause, resume,
+-- stop, refresh, boss kills, opened items and the game unloading. With no session running, or no
 -- currencies port, it does nothing.
 function Tracker:readCurrencies()
   local session = self:runningSession()

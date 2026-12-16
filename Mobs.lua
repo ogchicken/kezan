@@ -14,7 +14,8 @@
 --   and the current sessions grouped by mob, one row per mob, for this
 --   character or all, sorted by any column as the Zones section's table
 --   is; Net/kill is the value per kill less each session's costs shared
---   out over its kills. Neither choice is saved: it opens on all
+--   out over its kills, "—" (sorted last) when no session kept its costs.
+--   Neither choice is saved: it opens on all
 --   characters, most kills first, after a reload.
 --   Clicking a row opens the mob's drill-down (DropTable.lua): its drop
 --   table over the same sessions, tracker:mobDropTable(); Back returns
@@ -386,7 +387,8 @@ local function chosenScope()
 end
 
 -- `rows` in the chosen column's order; rows the column holds equal keep
--- the tracker's order.
+-- the tracker's order, and a row it holds nothing for (nil, as a net per
+-- kill whose costs are unknown) goes last either way.
 local function sorted(rows)
   local sortValue = COLUMNS[sortColumn].sortValue
   local position = {}
@@ -397,6 +399,8 @@ local function sorted(rows)
     local valueA, valueB = sortValue(a), sortValue(b)
     if valueA == valueB then
       return position[a] < position[b]
+    elseif valueA == nil or valueB == nil then
+      return valueB == nil
     elseif descending then
       return valueA > valueB
     end
@@ -477,8 +481,13 @@ local function initRow(row, entry)
       GameTooltip:SetText(ns.mobName(shown.npcID))
       GameTooltip:AddLine(("Loot worth %s over %s"):format(GetMoneyString(shown.value), killsText(shown.kills)),
         1, 1, 1)
-      GameTooltip:AddLine(("%s per kill net of costs: each session's spending and consumables used, shared"
-        .. " out over its kills."):format(ns.signedMoneyText(shown.netPerKill)), 1, 1, 1, true)
+      if shown.netPerKill then
+        GameTooltip:AddLine(("%s per kill net of costs: each session's spending and consumables used, shared"
+          .. " out over its kills."):format(ns.signedMoneyText(shown.netPerKill)), 1, 1, 1, true)
+      else
+        GameTooltip:AddLine("Net per kill unknown: its sessions were stored before costs were counted.",
+          1, 1, 1, true)
+      end
       GameTooltip:AddLine(("Best in %s, %s per kill"):format(ns.startZoneText(shown.bestZone),
         GetMoneyString(shown.bestValuePerKill)), 1, 1, 1)
       GameTooltip:AddLine(" ")

@@ -9,9 +9,11 @@
 -- each read after it adds the change since the last. Reads while the
 -- session is paused are not counted, and a new run (a resume, or a new
 -- run after a reload) reads a new baseline, so a change while paused never
--- counts. A fall, Reals spent, lowers the net: a crate bought with the
--- session's Reals and opened counts its contents as loot instead, so
--- nothing is counted twice. A rise within BOSS_SECONDS after a boss kill
+-- counts. The tracker reads once more as a run ends, at pause and as the
+-- game unloads, so that a change within the run is not lost. A fall,
+-- Reals spent, lowers the net: a crate bought with the session's Reals
+-- and opened counts its contents as loot instead, so nothing is counted
+-- twice. A rise within BOSS_SECONDS after a boss kill
 -- is that boss's.
 --
 -- A Real is worth the value the player fixed (/kz real), else the

@@ -94,6 +94,34 @@ describe("counting Reals", function()
     assert.are.equal(3, figures.realsEarned)
   end)
 
+  it("counts Reals gained since the last read when the session pauses", function()
+    local tracker, ports = newTracker(0)
+    tracker:start()
+    ports.clock.set(60)
+    ports.currencies.set(7)
+    tracker:pause()
+    tracker:resume()
+    local stopped = tracker:stop()
+
+    assert.are.equal(7, stopped.reals)
+  end)
+
+  it("counts Reals gained since the last read when the game unloads", function()
+    local savedState = {}
+    local tracker, ports = newTracker(0, { savedState = savedState })
+    tracker:start()
+    ports.clock.set(60)
+    ports.currencies.set(7)
+    tracker:gameUnloading()
+
+    local later, laterPorts = newTracker(7, { savedState = savedState })
+    laterPorts.clock.set(70)
+    later:gameLoaded("reload")
+    local stopped = later:stop()
+
+    assert.are.equal(7, stopped.reals)
+  end)
+
   it("reads a new baseline after a login, once the player resumes", function()
     local savedState = {}
     local tracker, ports = newTracker(10, { savedState = savedState })

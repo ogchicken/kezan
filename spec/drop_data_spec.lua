@@ -150,6 +150,25 @@ describe("the corpse counter", function()
     assert.is_nil(savedState.history[1].gaveItems)
   end)
 
+  it("counts a corpse's drop of an item its pockets gave before", function()
+    local savedState = {}
+    local tracker = newTracker({ savedState = savedState })
+    tracker:start()
+    local picked, other = creature(BANDIT, "A1"), creature(BANDIT, "A2")
+
+    tracker:lootSources("pickpocket", { item(picked, LINEN, 1) })
+    loot(tracker, LINEN)
+    tracker:lootSources(nil, { item(picked, LINEN, 1) })
+    loot(tracker, LINEN)
+    tracker:lootSources(nil, { item(other, LINEN, 1) })
+    loot(tracker, LINEN)
+
+    local tally = currentOf(savedState).mobs[BANDIT]
+    assert.are.equal(2, tally.kills)
+    assert.are.equal(2, tally.items[LINEN])
+    assert.are.equal(2, tally.drops[LINEN])
+  end)
+
   it("adds a skinning drop to the mob only for a counted kill", function()
     local savedState = {}
     local tracker = newTracker({ savedState = savedState })
@@ -614,6 +633,7 @@ describe("node yields", function()
     alt:lootSources("mining", { item(gameObject(VEIN, "V3"), COPPER_ORE, 1) })
     loot(alt, COPPER_ORE)
     clock.set(1200)
+    alt:gameUnloading()
 
     local all = main:nodeStats()[1]
     local alts = main:nodeStats("Fizzle-")[1]
@@ -626,6 +646,42 @@ describe("node yields", function()
     assert.are.equal(2, alts.opened)
     assert.are.equal(600, alts.activeTime)
     assert.are.same({}, main:nodeStats("Nobody-"))
+  end)
+
+  it("ends another character's running session at its last save, not now", function()
+    local savedState, clock = {}, support.fakeClock(0)
+    local alt = newTracker({ savedState = savedState, clock = clock, character = "Fizzle-" })
+    alt:start()
+    alt:lootSources("mining", { item(gameObject(VEIN, "V1"), COPPER_ORE, 1) })
+    loot(alt, COPPER_ORE)
+    -- The alt logs out an hour in, its session still running.
+    clock.set(3600)
+    alt:gameUnloading()
+    -- Two days later the main looks at the node yields.
+    clock.set(3600 + 48 * 3600)
+    local main = newTracker({ savedState = savedState, clock = clock, character = "Grimble-" })
+    main:gameLoaded("login")
+
+    local row = main:nodeStats()[1]
+
+    assert.are.equal(3600, row.activeTime)
+    assert.are.equal(1, row.nodesPerHour)
+  end)
+
+  it("gives another character's running session with no last save no time since its run started", function()
+    local savedState, clock = {}, support.fakeClock(0)
+    local alt = newTracker({ savedState = savedState, clock = clock, character = "Fizzle-" })
+    alt:start()
+    clock.set(600)
+    alt:pause()
+    clock.set(700)
+    alt:resume()
+    alt:lootSources("mining", { item(gameObject(VEIN, "V1"), COPPER_ORE, 1) })
+    loot(alt, COPPER_ORE)
+    clock.set(100000)
+    local main = newTracker({ savedState = savedState, clock = clock, character = "Grimble-" })
+
+    assert.are.equal(600, main:nodeStats()[1].activeTime)
   end)
 
   it("has no rate without active time", function()
