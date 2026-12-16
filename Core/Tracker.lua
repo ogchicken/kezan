@@ -1079,4 +1079,23 @@ function Tracker:raidWeeks(character, nextReset)
   return ns.Raid.weeks(self.saved.history, character, nextReset)
 end
 
+-- Personal records (#78; see Core/Records.lua), worked out from the
+-- history, never stored.
+
+-- The records of `character` ("Name-Realm"), or of every character when
+-- it is nil: its best sessions overall, per start zone and per mob, and
+-- its gold goals reached (see Records.list). The current session is not
+-- in it until it stops.
+function Tracker:records(character)
+  local goals = self.saved.goals
+  return ns.Records.list(self.saved.history, character, type(goals) == "table" and goals.list or nil)
+end
+
+-- The records of its character the stopped session with this key beat,
+-- at most three, each with the value it beat (see Records.beaten); an
+-- empty list when it beat none.
+function Tracker:recordsBeaten(key)
+  return ns.Records.beaten(self.saved.history, key)
+end
+
 ns.Tracker = Tracker
