@@ -140,18 +140,25 @@ end
 
 -- The item's disenchant value (see Core/Disenchant.lua), each material
 -- valued in the same context but as no gear, or nil when the table does
--- not cover the item. Materials are not gear, so a material never asks for
--- a disenchant value of its own; the context is cleared of the gear value
--- policy all the same.
+-- not cover the item; and true when the client has not loaded the facts
+-- of one of its materials, which then counts as 0. Materials are not
+-- gear, so a material never asks for a disenchant value of its own; the
+-- context is cleared of the gear value policy all the same.
 local function disenchantValue(facts, context)
   local materialContext = {}
   for key, value in pairs(context) do
     materialContext[key] = value
   end
   materialContext.gearValue = nil
-  return ns.Disenchant.expectedValue(facts, function(itemID)
-    return (Valuation.itemValue(ns.Disenchant.materialLink(itemID), materialContext))
+  local materialsUnknown = false
+  local value = ns.Disenchant.expectedValue(facts, function(itemID)
+    local link = ns.Disenchant.materialLink(itemID)
+    if materialContext.itemFacts.lookup(link) == nil then
+      materialsUnknown = true
+    end
+    return (Valuation.itemValue(link, materialContext))
   end)
+  return value, materialsUnknown
 end
 
 -- The item value of an item no item rule applies to, by the rules of
@@ -167,14 +174,20 @@ local function unruledValue(link, facts, bound, sales, context)
     return withSales(sales, vendorValue(facts))
   end
   local gearValue = not context.buyingPrice and context.gearValue or Valuation.GEAR_AH
-  local disenchant = gearValue ~= Valuation.GEAR_AH and disenchantValue(facts, context)
+  local disenchant, materialsUnknown
+  if gearValue ~= Valuation.GEAR_AH then
+    disenchant, materialsUnknown = disenchantValue(facts, context)
+  end
+  local copper, pricing, detail
   if disenchant and disenchant > 0 and gearValue == Valuation.GEAR_DISENCHANT then
-    return withSales(sales, disenchant, Valuation.DISENCHANT, {})
+    copper, pricing, detail = disenchant, Valuation.DISENCHANT, {}
+  else
+    copper, pricing, detail = marketValue(link, facts, context, sales)
+    if disenchant and disenchant > copper then
+      copper, pricing, detail = disenchant, Valuation.DISENCHANT, {}
+    end
   end
-  local copper, pricing, detail = marketValue(link, facts, context, sales)
-  if disenchant and disenchant > copper then
-    return withSales(sales, disenchant, Valuation.DISENCHANT, {})
-  end
+  detail.materialsUnknown = materialsUnknown or nil
   return withSales(sales, copper, pricing, detail)
 end
 
@@ -204,8 +217,11 @@ end
 -- `rule` (the rule's kind) when an item rule applied, with `rulePercent`
 -- for a realised rule, `slowSeller` (true) when a slow seller took its
 -- vendor value, `buyingPrice` (true) when an AH value was taken at the
--- buying price, and `saleRate` and `soldPerDay` when the sale-rate port
--- knows them, whatever the pricing, for any item that is not soulbound.
+-- buying price, `saleRate` and `soldPerDay` when the sale-rate port
+-- knows them, whatever the pricing, for any item that is not soulbound,
+-- and `materialsUnknown` (true) when the gear value policy read the
+-- item's disenchant value while the client had not loaded the facts of
+-- one of its materials: the value can't be known yet (Valuation.knownNow).
 --
 -- An item rule comes first. A realised rule (#75) takes the value the item
 -- would have without a rule, times its percent, rounded down, and keeps
@@ -234,6 +250,20 @@ function Valuation.itemValue(link, context)
     copper = math.floor(copper * percent / 100)
   end
   return copper, pricing, detail
+end
+
+-- Whether the item value Valuation.itemValue gave the item with this
+-- link in `context`, with this pricing and detail, can be known now:
+-- not when the item is unpriced because the client has not loaded its
+-- facts, as for an item not seen since login, nor when its disenchant
+-- value read a material whose facts have not loaded (`materialsUnknown`).
+-- Re-pricing and today's prices keep an item's value from before when
+-- its value now can't be known.
+function Valuation.knownNow(link, context, pricing, detail)
+  if detail and detail.materialsUnknown then
+    return false
+  end
+  return not (pricing == Valuation.UNPRICED and context.itemFacts.lookup(link) == nil)
 end
 
 ns.Valuation = Valuation

@@ -167,7 +167,6 @@ describe("the disenchant value", function()
     local tracker = trackerWith({ [link] = facts }, nil, {
       gearValue = "disenchant",
       prices = {},
-      materialFacts = {},
     })
 
     assert.are.same({ 75, "vendor", {} }, { tracker:itemValue(link) })
@@ -285,6 +284,51 @@ describe("the gear value policy", function()
       assert.is_string(reason)
     end
     assert.are.equal("ah", tracker:gearValue())
+  end)
+end)
+
+-- A material's facts load late, as any item's: until they do, a value
+-- that reads the disenchant value can't be known.
+describe("materials whose facts have not loaded", function()
+  -- Uncommon armor of item level 20, disenchant value 357, AH value 200,
+  -- looted and stopped with every material loaded; then a tracker on the
+  -- same saved state that knows the gear but no material yet.
+  local function stoppedThenReloaded()
+    local link, facts = gear({ itemLevel = 20 })
+    local savedState = {}
+    local tracker = trackerWith({ [link] = facts }, { [link] = 200 },
+      { gearValue = "disenchant", savedState = savedState })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. link)
+    local stopped = tracker:stop()
+    local later = trackerWith({ [link] = facts }, { [link] = 200 },
+      { gearValue = "disenchant", savedState = savedState, materialFacts = {} })
+    return later, stopped, link
+  end
+
+  it("say so in the price detail", function()
+    local later, _, link = stoppedThenReloaded()
+
+    local _, _, detail = later:itemValue(link)
+
+    assert.is_true(detail.materialsUnknown)
+  end)
+
+  it("leave a re-priced item at its value", function()
+    local later, stopped, link = stoppedThenReloaded()
+
+    local detail, left = later:reprice(stopped.key)
+
+    assert.are.equal(1, left)
+    assert.are.same({ quantity = 1, itemValue = 357, pricing = "disenchant" }, support.itemsByLink(detail)[link])
+  end)
+
+  it("leave the item at its value from stop at today's prices", function()
+    local later, stopped = stoppedThenReloaded()
+
+    local today = later:todayValues(stopped.key)
+
+    assert.are.same({ 357, 357, 1 }, { today.thenTotal, today.nowTotal, today.unknown })
   end)
 end)
 

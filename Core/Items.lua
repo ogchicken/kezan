@@ -46,12 +46,14 @@ local VALUE_FIELDS = {
 
 -- Gives one item its item value and price detail (see Valuation.itemValue
 -- for the context), each of VALUE_FIELDS.
+-- Returns the price detail.
 local function value(entry, link, context)
   local detail
   entry.itemValue, entry.pricing, detail = ns.Valuation.itemValue(link, context)
   entry.source, entry.ageDays, entry.rule = detail.source, detail.ageDays, detail.rule
   entry.slowSeller, entry.saleRate, entry.soldPerDay = detail.slowSeller, detail.saleRate, detail.soldPerDay
   entry.buyingPrice, entry.rulePercent = detail.buyingPrice, detail.rulePercent
+  return detail
 end
 
 -- The link `entries` hold the item under, or nil if they hold none.
@@ -123,10 +125,12 @@ function Items.quantity(entries, itemID)
 end
 
 -- Re-values every item of `entries` in `context`, but leaves an item
--- whose value can't be known now as it is, value, pricing and price
--- detail: one unpriced because the client has not loaded its facts, as
--- for an item not seen since login. An item never valued stays unpriced.
--- Returns how many it left. entries: nil holds nothing.
+-- whose value can't be known now (Valuation.knownNow) as it is, value,
+-- pricing and price detail: one unpriced because the client has not
+-- loaded its facts, as for an item not seen since login, or one whose
+-- disenchant value reads a material whose facts have not loaded. An item
+-- never valued stays unpriced. Returns how many it left. entries: nil
+-- holds nothing.
 function Items.refreshLoaded(entries, context)
   local left = 0
   for link, entry in pairs(entries or {}) do
@@ -134,8 +138,8 @@ function Items.refreshLoaded(entries, context)
     for _, field in ipairs(VALUE_FIELDS) do
       kept[field] = entry[field]
     end
-    value(entry, link, context)
-    if entry.pricing == ns.Valuation.UNPRICED and context.itemFacts.lookup(link) == nil then
+    local detail = value(entry, link, context)
+    if not ns.Valuation.knownNow(link, context, entry.pricing, detail) then
       for _, field in ipairs(VALUE_FIELDS) do
         entry[field] = kept[field]
       end

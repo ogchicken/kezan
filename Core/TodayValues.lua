@@ -26,9 +26,10 @@ local TodayValues = {}
 TodayValues.MIN_CHANGE = 0.01
 
 -- A function that gives an item's value per unit now, in `context` (see
--- Valuation.itemValue), or nil when it can't be known now: the item is
--- unpriced because its facts have not loaded, as for an item the client
--- has not seen since login. Each item is valued once, however many
+-- Valuation.itemValue), or nil when it can't be known now
+-- (Valuation.knownNow): the item is unpriced because its facts have not
+-- loaded, as for an item the client has not seen since login, or its
+-- disenchant value reads a material whose facts have not loaded. Each item is valued once, however many
 -- sessions and links hold it (ItemLinks.sameItemKey). Sale rates are
 -- asked only when the slow-seller rule needs them for the value.
 function TodayValues.valuer(context)
@@ -43,9 +44,8 @@ function TodayValues.valuer(context)
   return function(link)
     local key = ns.ItemLinks.sameItemKey(link)
     if known[key] == nil then
-      local copper, pricing = ns.Valuation.itemValue(link, valueContext)
-      local unknown = pricing == ns.Valuation.UNPRICED and valueContext.itemFacts.lookup(link) == nil
-      known[key] = not unknown and copper
+      local copper, pricing, detail = ns.Valuation.itemValue(link, valueContext)
+      known[key] = ns.Valuation.knownNow(link, valueContext, pricing, detail) and copper
     end
     return known[key] or nil
   end
