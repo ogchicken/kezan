@@ -8,14 +8,17 @@
 -- - the drop detail blocks, each only when it has something to show, in
 --   BLOCK_ORDER's order: the figures (a mob's kills, sessions, value per
 --   kill and loot value; a node's opened, sessions, nodes per hour, value
---   per node, time per node and loot value) and a grey note when a
---   chance was worked out from units;
+--   per node, time per node and loot value), a grey note when a chance
+--   was worked out from units, and a mob's drops over session time
+--   (OverTime.lua);
 -- - the drop table, one row per item, sorted by any column, most
 --   valuable per kill (or node) first until the player picks another:
 --   the item, its units per kill, its chance per kill ("1 in 38", "~1 in
 --   38" from units), its mark (Rough, Fair or Solid) and its value per
---   kill, in COLUMN_ORDER's order. Hovering a row shows the item and its
---   figures in full.
+--   kill, in COLUMN_ORDER's order, then a mob's Dry column (Watch.lua).
+--   Hovering a row shows the item and its figures in full; right-clicking
+--   a mob's row opens ns.openDropRowMenu(row, element, entry), when a
+--   file defines it: Watch.lua's watches the item from that mob.
 -- It reads nothing but what it is given.
 --
 -- Extension points, for files that add to the drill-down (call them at
@@ -38,8 +41,9 @@
 --     link, units, drops, estimated, unitsEach, valueEach, chance, mark,
 --     value }, itemID and link the same for an item however its sessions
 --     linked it. The built-in columns take 436 of the table's 536 pixels
---     beside the scroll bar: an added column fits in the rest, each
---     column taking ListView.COLUMN_GAP more.
+--     beside the scroll bar, and the Dry column 44 more with its gap: an
+--     added column fits in the rest, each column taking
+--     ListView.COLUMN_GAP more.
 --
 -- For the sections:
 --   ns.DropDetail.new(host, kind, onBack) builds a view of `kind` over
@@ -60,8 +64,8 @@ local BUTTON_WIDTH = 80
 local BUTTON_HEIGHT = 22
 local SECTION_GAP = 8
 
-local BLOCK_ORDER = { "figures", "estimated" }
-local COLUMN_ORDER = { "item", "units", "chance", "mark", "value" }
+local BLOCK_ORDER = { "figures", "estimated", "overTime" }
+local COLUMN_ORDER = { "item", "units", "chance", "mark", "value", "dry" }
 
 -- The colour of each mark: how far to trust a chance.
 local MARK_COLORS = {
@@ -262,6 +266,10 @@ function DropDetail:showRowTooltip(row)
     GameTooltip:AddLine("Some sessions are from before Kezan counted each one that gave it: their units"
       .. " stand in.", 0.6, 0.6, 0.6, true)
   end
+  if self.kind == "mob" and ns.openDropRowMenu then
+    GameTooltip:AddLine(ns.tracker:isWatched(shown.itemID) and "Right-click to stop watching it."
+      or "Right-click to watch it: count the kills since it last dropped.", 0.6, 0.6, 0.6, true)
+  end
   GameTooltip:Show()
 end
 
@@ -274,6 +282,12 @@ function DropDetail:initRow(row, element)
     end)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
+    end)
+    row:RegisterForClicks("RightButtonUp")
+    row:SetScript("OnClick", function(shownRow)
+      if self.kind == "mob" and ns.openDropRowMenu then
+        ns.openDropRowMenu(shownRow, shownRow.element, self.entry)
+      end
     end)
   end
   row.element = element

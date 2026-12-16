@@ -81,6 +81,8 @@ Zones.lua
 DropTable.lua
 Mobs.lua
 Nodes.lua
+OverTime.lua
+Watch.lua
 IncomeSources.lua
 RaidsSection.lua
 Gold.lua

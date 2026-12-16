@@ -299,6 +299,18 @@ describe("a mob over session time", function()
     assert.is_nil(tracker:mobOverTime(KOBOLD))
   end)
 
+  it("comes with the mob's drop table, over the same sessions", function()
+    local tracker = newTracker()
+    tracker:start()
+    killBandit(tracker, "A1")
+    killBandit(tracker, "A2")
+    local overTime = tracker:mobDropTable(BANDIT).overTime
+    assert.are.equal(2, overTime.bands[1].kills)
+    assert.are.equal(100, overTime.bands[1].per100)
+    assert.are.equal(SessionTime.TOO_FEW, overTime.verdict)
+    assert.is_nil(tracker:mobDropTable(BANDIT, "Nobody-Realm"))
+  end)
+
   it("compares with an earlier band when no later one has kills", function()
     local history = {
       stored("Farmer-Realm", {

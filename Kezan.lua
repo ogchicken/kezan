@@ -181,7 +181,7 @@ local commands = {}
 -- The session commands, then the windows', then the settings', with
 -- /kz tsm, for some players only, last.
 local HELP_ORDER = {
-  "start", "pause", "resume", "stop", "discard", "note", "raid", "last",
+  "start", "pause", "resume", "stop", "discard", "note", "raid", "last", "watch", "unwatch",
   "show", "hide", "open", "reset",
   "goal", "value", "alert", "real", "tsm",
 }

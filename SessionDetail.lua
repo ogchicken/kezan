@@ -14,7 +14,8 @@
 -- - a row of tab buttons, each as wide as its label, over a table in a
 --   ScrollBox that shows the tab chosen: every item looted, or the
 --   session's spending (each money category, then each consumable used,
---   most first), or a tab another file adds. Looted items are listed by
+--   most first), or a tab another file adds (Sources, Over time, the raid
+--   night's Bosses and Pulls, Mobs & nodes). Looted items are listed by
 --   value; the current session's can be listed newest looted first
 --   instead, as two buttons choose, and are until the player picks By
 --   value. The two buttons sit at the right of the tab row, or on a row of
@@ -214,7 +215,7 @@ local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
 local BLOCK_ORDER = { "kills", "reals", "unreadable", "hiddenLoot", "sold", "today", "haul", "note", "raidNight" }
-local TAB_ORDER = { "items", "spending", "sources", "bosses", "pulls", "mobs" }
+local TAB_ORDER = { "items", "spending", "sources", "overTime", "bosses", "pulls", "mobs" }
 
 -- The blocks and tabs, each list in its order once the first view is
 -- built.

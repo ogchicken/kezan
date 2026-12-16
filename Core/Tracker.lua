@@ -1075,10 +1075,16 @@ function Tracker:sessionsWithCurrent()
   end)
 end
 
--- The drop table of the mob with this NPC ID (DropTables.mob), nil when
--- no session killed it.
+-- The drop table of the mob with this NPC ID (DropTables.mob), with
+-- `overTime`, the mob over session time (SessionTime.mobBands; nil when
+-- no session kept it), nil when no session killed it.
 function Tracker:mobDropTable(npcID, character)
-  return ns.DropTables.mob(self:sessionsWithCurrent(), npcID, character)
+  local sessions = self:sessionsWithCurrent()
+  local entry = ns.DropTables.mob(sessions, npcID, character)
+  if entry then
+    entry.overTime = ns.SessionTime.mobBands(sessions, npcID, character)
+  end
+  return entry
 end
 
 -- One row per kind of node opened, most opened first (DropTables.nodeRows).
@@ -1162,6 +1168,11 @@ function Tracker:unwatch(itemID)
   return true
 end
 
+-- Whether any item is watched.
+function Tracker:hasWatched()
+  return self.saved.watched ~= nil and next(self.saved.watched) ~= nil
+end
+
 -- Whether the item with this item ID is watched.
 function Tracker:isWatched(itemID)
   return self.saved.watched ~= nil and self.saved.watched[itemID] ~= nil
@@ -1186,6 +1197,13 @@ function Tracker:watchedItems()
     return {}
   end
   return ns.Watch.list(self.saved.watched, self:sessionsWithCurrent())
+end
+
+-- The status of the item watched first (Watch.first), nil when none is:
+-- the GPH frame shows it.
+function Tracker:firstWatchStatus()
+  local itemID = ns.Watch.first(self.saved.watched)
+  return itemID and self:watchStatus(itemID)
 end
 
 -- A drop the running session counted, of the item with this link, at

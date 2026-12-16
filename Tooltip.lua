@@ -6,7 +6,8 @@
 -- it (tracker:priceHistory, #75), "Your values at stop (9 sessions): 18g
 -- to 14g (-22%)", and another how many the current session has looted,
 -- when it has. Shown while the "Show values in item tooltips" setting is
--- ticked, as it is by default.
+-- ticked, as it is by default. A watched item's dry streak (Watch.lua,
+-- ns.watchTooltipLine) shows whatever the setting.
 --
 -- An item in the bags or equipped that is already bound to the player,
 -- such as a bind-on-equip item once worn, can't be sold on the AH: it is
@@ -162,14 +163,8 @@ local function valueLine(link, count, bound)
   return "Kezan: " .. text, detail
 end
 
-TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
-  if not ns.tracker or not isValuedTooltip(tooltip) or not ns.areTooltipValuesShown() then
-    return
-  end
-  local link = shownLink(tooltip, data)
-  if not link then
-    return
-  end
+-- The lines on Kezan's item values, under the setting.
+local function addValueLines(tooltip, link)
   local line, detail = valueLine(link, stackCount(tooltip), isShownItemBound(tooltip))
   tooltip:AddLine(line)
   local sales = ns.salesText(detail)
@@ -184,5 +179,26 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
   local looted = ns.tracker:lootedQuantity(itemID)
   if looted > 0 then
     tooltip:AddLine(("This session: %d looted"):format(looted))
+  end
+end
+
+TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+  if not ns.tracker or not isValuedTooltip(tooltip) then
+    return
+  end
+  local valuesShown = ns.areTooltipValuesShown()
+  if not valuesShown and not ns.tracker:hasWatched() then
+    return
+  end
+  local link = shownLink(tooltip, data)
+  if not link then
+    return
+  end
+  if valuesShown then
+    addValueLines(tooltip, link)
+  end
+  local watched = ns.watchTooltipLine(ns.ItemLinks.itemID(link))
+  if watched then
+    tooltip:AddLine(watched)
   end
 end)

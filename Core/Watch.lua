@@ -312,6 +312,26 @@ function Watch.status(watched, itemID, sessions)
   }
 end
 
+-- Whether the item with item ID `a`, watched since `addedA`, was watched
+-- before the one with item ID `b`: by addedAt, then item ID.
+local function watchedBefore(a, addedA, b, addedB)
+  if (addedA or 0) ~= (addedB or 0) then
+    return (addedA or 0) < (addedB or 0)
+  end
+  return a < b
+end
+
+-- The item ID of the item watched first, nil when none is.
+function Watch.first(watched)
+  local first
+  for itemID, watch in pairs(watched or {}) do
+    if not first or watchedBefore(itemID, watch.addedAt, first, watched[first].addedAt) then
+      first = itemID
+    end
+  end
+  return first
+end
+
 -- Every watched item's status, the first watched first (by addedAt, then
 -- item ID).
 function Watch.list(watched, sessions)
@@ -320,10 +340,7 @@ function Watch.list(watched, sessions)
     table.insert(list, Watch.status(watched, itemID, sessions))
   end
   table.sort(list, function(a, b)
-    if (a.addedAt or 0) ~= (b.addedAt or 0) then
-      return (a.addedAt or 0) < (b.addedAt or 0)
-    end
-    return a.itemID < b.itemID
+    return watchedBefore(a.itemID, a.addedAt, b.itemID, b.addedAt)
   end)
   return list
 end
