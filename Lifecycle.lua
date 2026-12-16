@@ -21,12 +21,15 @@ ns.on("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
     return
   end
   local secret = isSecret(isInitialLogin) or isSecret(isReloadingUi)
-  if secret or isInitialLogin or not loaded then
+  local first = not loaded
+  -- Set first, so that an error in gameLoaded can't make every later
+  -- loading screen a load.
+  loaded = true
+  if secret or isInitialLogin or first then
     tracker:gameLoaded((not secret and not isInitialLogin and isReloadingUi) and "reload" or "login")
   elseif isReloadingUi then
     tracker:gameLoaded("reload")
   end
-  loaded = true
 end)
 
 -- The last event before the client writes the saved variables, on logout,
