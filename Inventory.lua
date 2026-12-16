@@ -24,8 +24,10 @@
 --
 -- A report values each item once, by its link and binding, and without
 -- its sales unless the slow-seller rule needs them (Tracker:itemValue).
--- An item the client has not loaded is asked for and counts as pending;
--- ns.netWorthWaitsFor(itemID) says whether the last report waited for it,
+-- An item the client has not loaded is asked for and counts as pending,
+-- as does gear valued at its disenchant value while one of its materials
+-- has not loaded; ns.netWorthWaitsFor(itemID) says whether the last
+-- report waited for that item, or for any while it waits for a material,
 -- so that the Net worth section rebuilds only for item info it needs.
 --
 -- Once a day per character the report's net worth is kept as a snapshot,
@@ -40,7 +42,8 @@
 --   ns.netWorthReport() builds the report (NetWorth:report), keeping
 --     today's snapshots; nil before the saved variables load.
 --   ns.netWorthWaitsFor(itemID) is true when the last report could not
---     value that item yet, its info not loaded.
+--     value that item yet, its info not loaded, and for every item while
+--     it waits for a disenchant material.
 --   ns.onInventoryChange(handler) calls handler() after Kezan or
 --     Syndicator sees an inventory change; ns.inventoryChanged() tells
 --     the handlers.

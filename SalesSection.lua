@@ -18,8 +18,8 @@
 -- its scroll position unless a choice changed.
 --
 -- Hovering a row with an item shows the item's tooltip. Right-clicking an
--- Items row whose item has sold at least 3 units with an estimate, below
--- it, offers a realised rule (#75): "Value at what it sells for (83%)",
+-- Items row whose item has sold at least 3 units with an estimate, on
+-- average below it, offers a realised rule (#75): "Value at what it sells for (83%)",
 -- the percent being what such a unit sold for over its estimate with no
 -- item rule (ItemRules.realisedPercent), set through ns.setItemRule
 -- (Values.lua).

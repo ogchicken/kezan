@@ -20,9 +20,13 @@
 -- - KezanDB.netWorth = { [character] = { [day] = <snapshot> } }: each
 --   character's net worth, once a day, the day as "YYYY-MM-DD", kept for
 --   KEEP_DAYS days. <snapshot> = { worth = <copper>, gold = <copper>,
---   items = { [itemID] = { count = <units>, value = <copper> } } }: its
---   net worth, its gold, and each item it held across its groups with
---   the value of all its units together. Items are dropped from a
+--   items = { [itemID] = { count = <units>, value = <copper>,
+--   bound = <units>, boundValue = <copper> } } }: its net worth, its gold,
+--   and each item it held across its groups with the value of all its
+--   units together, and of those bound to the character, which take their
+--   vendor value (bound and boundValue only when some are; a snapshot
+--   kept before they were has none, and reads as none bound). Items are
+--   dropped from a
 --   snapshot DETAIL_DAYS days on, so the saved size stays bounded. A
 --   snapshot kept before Kezan noted gold and items is a number, the net
 --   worth alone; both shapes are read.
@@ -537,13 +541,12 @@ end
 -- hasListings, pending }:
 -- - characters: each { character, faction, class, money, groups, worth,
 --   oldest, fromSyndicator, pending, items, change, split, loading }, the
---   richest
---   first:
+--   richest first:
 --   groups by group name as { value, seenAt, fromSyndicator }; worth its
 --   money plus every group's value; oldest as { group, seenAt }, the
 --   oldest data Kezan saw itself, nil when all of it is Syndicator's;
---   items every item it holds, each { itemID, link, count, value, group },
---   most valuable first; change by period, nil where unknown; split by
+--   items every item it holds, each { itemID, link, count, value, bound,
+--   boundValue, group } (see NetWorth.valueHolding), most valuable first; change by period, nil where unknown; split by
 --   period as NetWorth.splitChange's, nil where its snapshot from then
 --   has no items, or while some of its items are still loading; loading
 --   true by period where only the items still loading keep it from a

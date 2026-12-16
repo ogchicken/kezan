@@ -101,13 +101,13 @@ local function showRealsTooltip(frame)
   GameTooltip:AddLine("Reals gained while the session ran, less those spent. Their value is in the total.",
     1, 1, 1, true)
   GameTooltip:AddLine(" ")
-  GameTooltip:AddDoubleLine("Earned", tostring(detail.realsEarned), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Gained", tostring(detail.realsEarned), 1, 0.82, 0, 1, 1, 1)
   GameTooltip:AddDoubleLine("Spent", tostring(detail.realsEarned - detail.reals), 1, 0.82, 0, 1, 1, 1)
   if detail.realValue ~= nil then
     GameTooltip:AddDoubleLine("Each worth", GetMoneyString(detail.realValue), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddDoubleLine("Value", ns.signedMoneyText(detail.realsValue), 1, 0.82, 0, 1, 1, 1)
   else
-    GameTooltip:AddLine(("A Real has no value yet, so they count 0. Open a %s in a session, or set a value"
+    GameTooltip:AddLine(("A Real has no value yet, so Reals count 0. Open a %s in a session, or set a value"
       .. " with /kz real."):format(CRATE_NAME), 1, 0.82, 0, true)
   end
   if #detail.realsByBoss > 0 then

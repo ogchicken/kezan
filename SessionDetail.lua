@@ -316,8 +316,10 @@ local function initItemRow(row, item)
       GameTooltip:AddLine(" ")
       GameTooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
       if shown.fromPurchase and shown.fromPurchase > 0 then
-        GameTooltip:AddLine(("%d of the %d used were bought during the session. Their cost is in Vendor"
-          .. " purchases, so they count 0 here."):format(shown.fromPurchase, shown.quantity), 1, 1, 1, true)
+        GameTooltip:AddLine(("%d of the %d used %s bought during the session. Their cost is in Vendor"
+          .. " purchases, so %s 0 here."):format(shown.fromPurchase, shown.quantity,
+          shown.fromPurchase == 1 and "was" or "were", shown.fromPurchase == 1 and "it counts" or "they count"),
+          1, 1, 1, true)
       end
       if shown.sold then
         local looted = shown.soldOf or shown.quantity

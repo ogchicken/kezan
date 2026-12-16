@@ -311,7 +311,8 @@ local function addMobTooltipsShown(category)
     ns.areMobTooltipsShown, ns.setMobTooltipsShown)
   Settings.CreateCheckbox(category, setting,
     "A line on a mob's tooltip with what one kill of it has been worth over your sessions, and how many you"
-      .. " killed. Not shown inside instances, where the game hides which mob it is.")
+      .. " killed, and a line with the three items it gives that are worth most per kill. Not shown inside"
+      .. " instances, where the game hides which mob it is.")
 end
 
 -- The frame checkbox. /kz show and /kz hide also go through
@@ -399,7 +400,7 @@ local function addRaidAutoStart(category)
     Settings.VarType.Boolean, "Start a raid night when I enter a raid", Settings.Default.False,
     ns.isRaidAutoStartOn, ns.setRaidAutoStart)
   Settings.CreateCheckbox(category, setting,
-    "Starts a raid night when you enter a raid with no session running, pauses it when you leave the raid,"
+    "Starts a raid night when you enter a raid with no session, running or paused, pauses it when you leave the raid,"
       .. " and resumes it when you go back in within 12 hours.")
 end
 
