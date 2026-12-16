@@ -45,7 +45,7 @@ end
 -- it at once. Settings.lua hooks it, so that /kz tsm updates the panel.
 function ns.setTsmPriceString(priceString)
   ns.db.tsmPriceString = priceString
-  ns.tracker:refresh()
+  ns.refreshTracker(true)
 end
 
 -- Why TSM refuses a price string, or nil when it accepts it or can't say.

@@ -91,7 +91,7 @@ end
 
 function update()
   local tracker = ns.tracker
-  tracker:refresh()
+  ns.refreshTracker()
   local detail = tracker:currentDetail()
   local state = detail and detail.state or "none"
   stateText:SetText(STATE_TEXT[state])
