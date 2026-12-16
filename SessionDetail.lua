@@ -11,7 +11,8 @@
 --   hidden loot, Mobs.lua), the sold line (SalesSection.lua), the lines on
 --   today's prices and on the safe share (TodayPrices.lua), the note and
 --   when the session was re-priced, then the raid night box (Raid.lua);
--- - a row of tab buttons, each as wide as its label, over a table in a
+-- - a row of tab buttons, each as wide as its label, wrapping to a second
+--   row when they would pass the pane's width, over a table in a
 --   ScrollBox that shows the tab chosen: every item looted, or the
 --   session's spending (each money category, then each consumable used,
 --   most first), or a tab another file adds (Sources, Over time, the raid
@@ -688,6 +689,8 @@ function View:show(detail, keepScroll)
     end
   end
   self.tab = (chosen or tabs[1]).id
+  -- A tab that would pass the pane's right edge starts a new row; the
+  -- table starts below the last.
   local x = 0
   for _, tab in ipairs(tabs) do
     local button = self.tabButtons[tab.id]
@@ -695,6 +698,10 @@ function View:show(detail, keepScroll)
     button:SetShown(isShown)
     button:SetSelected(tab.id == self.tab)
     if isShown then
+      if x > 0 and x + button:GetWidth() > ns.MAIN_WINDOW_PANE_WIDTH then
+        x = 0
+        y = y - BUTTON_HEIGHT - SECTION_GAP / 2
+      end
       button:SetPoint("TOPLEFT", x, y)
       x = x + button:GetWidth() + SECTION_GAP / 2
     end

@@ -185,10 +185,10 @@ local KILL_COLUMNS = {
     text = function(e) return e.heading and "Loot value" or GetMoneyString(e.value) end,
   },
   {
-    heading = "Per kill", width = 100, justify = "RIGHT",
+    heading = "Value/kill", width = 100, justify = "RIGHT",
     text = function(e)
       if e.heading then
-        return "Per node"
+        return "Value/node"
       end
       return GetMoneyString(e.valuePerKill or e.valuePerNode or 0)
     end,
@@ -228,13 +228,15 @@ end
 local function initKillRow(row, element)
   if not row.cells then
     row.cells = ListView.cells(row, KILL_COLUMNS, "GameFontHighlightSmall")
-    ns.addRowHighlight(row)
+    row.highlight = ns.addRowHighlight(row)
     row:SetScript("OnEnter", showKillTooltip)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
     end)
   end
   row.element = element
+  -- The heading row does nothing under the mouse.
+  row.highlight:SetShown(not element.heading)
   for index, column in ipairs(KILL_COLUMNS) do
     local cell = row.cells[index]
     cell:SetText(column.text(element))
@@ -334,7 +336,7 @@ local COLUMNS = {
     sortValue = function(row) return row.sessions end,
   },
   {
-    heading = "Per kill", width = 70, justify = "RIGHT",
+    heading = "Value/kill", width = 70, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.valuePerKill) end,
     sortValue = function(row) return row.valuePerKill end,
   },

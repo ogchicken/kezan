@@ -38,11 +38,13 @@ function ns.styleWindow(window, backgroundAlpha, onMoved, isLocked)
   end)
 end
 
--- Lights `row`, a button, faintly while the mouse is over it.
+-- Lights `row`, a button, faintly while the mouse is over it. Returns
+-- the highlight texture, which a row that does nothing hides.
 function ns.addRowHighlight(row)
   local highlight = row:CreateTexture(nil, "HIGHLIGHT")
   highlight:SetAllPoints()
   highlight:SetColorTexture(1, 1, 1, 0.1)
+  return highlight
 end
 
 -- A flat button that is one of a set of choices, as the main window's
