@@ -516,8 +516,12 @@ describe("a session's mobs", function()
     tracker:stop()
 
     local stored = savedState.history[1]
-    assert.are.same({ [BANDIT] = { kills = 1, coin = 0, items = { [LINEN] = 1 }, drops = { [LINEN] = 1 } } },
-      stored.mobs)
+    assert.are.same({
+      [BANDIT] = {
+        kills = 1, coin = 0, items = { [LINEN] = 1 }, drops = { [LINEN] = 1 },
+        timeBuckets = { [1] = { kills = 1, drops = { [LINEN] = 1 }, corpses = 1 } },
+      },
+    }, stored.mobs)
     assert.are.same({ [VEIN] = { count = 1, coin = 0, items = { [COPPER_ORE] = 1 }, drops = { [COPPER_ORE] = 1 } } },
       stored.objects)
     assert.is_nil(stored.lootedGuids)
@@ -587,13 +591,13 @@ describe("the history by mob", function()
     farm(main, clock, "Elwynn Forest", KOBOLD, 1, 1)
 
     assert.are.same({
-      { npcID = BANDIT, kills = 6, sessions = 2, value = 120, valuePerKill = 20,
+      { npcID = BANDIT, kills = 6, sessions = 2, value = 120, valuePerKill = 20, netPerKill = 20,
         bestZone = "Elwynn Forest", bestValuePerKill = 40 },
-      { npcID = KOBOLD, kills = 4, sessions = 2, value = 40, valuePerKill = 10,
+      { npcID = KOBOLD, kills = 4, sessions = 2, value = 40, valuePerKill = 10, netPerKill = 10,
         bestZone = "Elwynn Forest", bestValuePerKill = 10 },
     }, main:mobStats())
     assert.are.same({
-      { npcID = KOBOLD, kills = 3, sessions = 1, value = 30, valuePerKill = 10,
+      { npcID = KOBOLD, kills = 3, sessions = 1, value = 30, valuePerKill = 10, netPerKill = 10,
         bestZone = "Elwynn Forest", bestValuePerKill = 10 },
     }, alt:mobStats("Fizzle-"))
     assert.are.equal(2, #main:mobStats("Grimble-"))
@@ -625,7 +629,7 @@ describe("the history by mob", function()
     main:lootSources(nil, { item(creature(BANDIT, "A2"), LINEN, 1) })
 
     assert.are.same({
-      { npcID = BANDIT, kills = 3, sessions = 3, value = 40, valuePerKill = 13,
+      { npcID = BANDIT, kills = 3, sessions = 3, value = 40, valuePerKill = 13, netPerKill = 13,
         bestZone = "Elwynn Forest", bestValuePerKill = 30 },
     }, main:mobStats())
     assert.are.equal(2, main:mobStats("Grimble-")[1].kills)

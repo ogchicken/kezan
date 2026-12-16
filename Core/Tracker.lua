@@ -705,11 +705,14 @@ end
 --
 -- A drop the session counts is reported, so that the in-game layer can
 -- alert the player to a valuable one: { link, quantity, value, pricing,
--- valuable }, value being quantity times the item value it was given now,
--- pricing how it was priced ("unpriced" while the item's info has not
--- loaded) and valuable whether the valuable-drop alert is on and the
--- value is at or above its threshold (see Tracker:isValuableDrop).
--- Nothing is reported for coin, or when the line doesn't count.
+-- valuable, watch }, value being quantity times the item value it was
+-- given now, pricing how it was priced ("unpriced" while the item's info
+-- has not loaded), valuable whether the valuable-drop alert is on and
+-- the value is at or above its threshold (see Tracker:isValuableDrop)
+-- and watch, for a watched item, the streak it ended (see
+-- Tracker:watchedDrop; nil otherwise). Nothing is reported for coin, or
+-- when the line doesn't count. Each counted line also goes in the
+-- session's quarter hours (Core/SessionTime.lua).
 function Tracker:chatLine(kind, text)
   local session = self:runningSession()
   if session and self.crateWindow then
@@ -718,13 +721,15 @@ function Tracker:chatLine(kind, text)
   if not session or self.windowFromOldStock then
     return nil
   end
-  local seconds = activeTime(session, self.ports.clock.now())
+  local now = self.ports.clock.now()
+  local seconds = activeTime(session, now)
   if kind == "coin" then
     local copper = self.lines:ownCoinCopper(text)
     if copper then
       session.rawGold = session.rawGold + copper
       ns.Timeline.addCoin(session, seconds, copper)
-      ns.Kills.creditCoin(session, self.pendingLoot, copper, self.ports.clock.now())
+      ns.SessionTime.addCoin(session, seconds, copper)
+      ns.Kills.creditCoin(session, self.pendingLoot, copper, now)
     end
   elseif kind == "loot" then
     local link, quantity = self.lines:ownDrop(text)
@@ -738,7 +743,14 @@ function Tracker:chatLine(kind, text)
       session.lootOrder = session.lootOrder or {}
       session.lootOrder[held] = session.lootCount
       ns.Timeline.addItem(session, seconds, held, quantity)
-      ns.Kills.creditDrop(session, self.pendingLoot, link, held, quantity, self.ports.clock.now())
+      ns.SessionTime.addItem(session, seconds, held, quantity)
+      local credits = ns.Kills.creditDrop(session, self.pendingLoot, link, held, quantity, now)
+      for _, credit in ipairs(credits) do
+        if credit.kind == "mob" and credit.source == "mobs" then
+          ns.SessionTime.addCorpseDrop(session, session.mobs[credit.id], seconds, held, credit.newDrop,
+            credit.newCorpse)
+        end
+      end
       local entry = session.items[held]
       local value = quantity * entry.itemValue
       return {
@@ -747,6 +759,7 @@ function Tracker:chatLine(kind, text)
         value = value,
         pricing = entry.pricing,
         valuable = self:isValuableDrop(value),
+        watch = self:watchedDrop(session, link, credits, now),
       }
     end
   end
@@ -790,12 +803,23 @@ end
 -- credited what it gave, and its income source. how: nil for a window
 -- the player looted, or how a cast opened it (Kills.PICK_POCKET,
 -- SKINNING, HERBALISM, MINING, FISHING or GATHERING). sources: { guid,
--- link, coin, quantity } per source of each slot. With no session
--- running it is ignored.
+-- link, coin, quantity } per source of each slot. Each kill also goes in
+-- the session's quarter hours (Core/SessionTime.lua) and the streaks of
+-- watched items (Core/Watch.lua). With no session running it is
+-- ignored.
 function Tracker:lootSources(how, sources)
   local session = self:runningSession()
-  if session then
-    ns.Kills.read(session, self.pendingLoot, how, sources, self.ports.clock.now())
+  if not session then
+    return
+  end
+  local now = self.ports.clock.now()
+  local seconds = activeTime(session, now)
+  for _, npcID in ipairs(ns.Kills.read(session, self.pendingLoot, how, sources, now)) do
+    ns.SessionTime.addKill(session, session.mobs[npcID], seconds)
+    ns.Watch.killed(self.saved.watched, npcID)
+    -- The last mob killed, for a watch that has no source yet; not kept
+    -- in the history.
+    session.lastMobKill = { npcID = npcID, at = now }
   end
 end
 
@@ -833,6 +857,7 @@ function Tracker:lootWindowOpened(itemID)
     self.windowFromOldStock = not removed and not ns.Currency.takeCrate(session, itemID)
     if removed then
       ns.Timeline.removeItem(session, link)
+      ns.SessionTime.removeItem(session, link)
       ns.Kills.removeItem(session, link)
     end
     self.crateWindow = ns.Currency.crateWindow(itemID)
@@ -1067,6 +1092,118 @@ function Tracker:nodeDropTable(objectID, character)
   return ns.DropTables.node(self:sessionsWithCurrent(), objectID, character)
 end
 
+-- The mob with this NPC ID over session time (SessionTime.mobBands): its
+-- kills and corpses with any drop per band of session time, and whether
+-- drops fall off late in sessions. Nil when no session kept it.
+function Tracker:mobOverTime(npcID, character)
+  return ns.SessionTime.mobBands(self:sessionsWithCurrent(), npcID, character)
+end
+
+-- Watched items (#74; see Core/Watch.lua), kept account-wide in
+-- KezanDB.watched, made on the first watch.
+
+-- Watches the item with this link. rate: a typed N of "1 in N", or nil
+-- for the player's own. npcID: the mob to count kills of, as from its
+-- drop table, or nil: then its sources are the mobs whose drop tables
+-- hold it over the history and the current sessions, else the last mob
+-- or boss the current session killed, else none until its first drop.
+-- An item already watched keeps its streak: a rate given replaces its
+-- rate, a mob given joins its sources. Returns { itemID, link, already,
+-- from, mobs, encounter }: already true when it was watched before, from
+-- where its sources came, "history", "lastKill", "mob" or nil (none
+-- yet), mobs the NPC IDs and encounter { encounterID, name } it starts
+-- with. Nil and a reason when the link holds no item.
+function Tracker:watch(link, rate, npcID)
+  local itemID = type(link) == "string" and ns.ItemLinks.itemID(link)
+  if not itemID then
+    return nil, "That is not an item link."
+  end
+  self.saved.watched = self.saved.watched or {}
+  local watch = self.saved.watched[itemID]
+  if watch then
+    watch.rate = rate or watch.rate
+    if npcID then
+      watch.sources = watch.sources or {}
+      watch.sources.mobs = watch.sources.mobs or {}
+      watch.sources.mobs[npcID] = true
+    end
+    return { itemID = itemID, link = watch.link, already = true }
+  end
+  local mobs, encounter, from
+  if npcID then
+    mobs, from = { npcID }, "mob"
+  else
+    mobs = ns.Watch.historySources(self:sessionsWithCurrent(), itemID)
+    from = #mobs > 0 and "history" or nil
+  end
+  local session = self:currentSession()
+  if not from and session then
+    local mob, boss = session.lastMobKill, session.lastBossKill
+    if boss and boss.encounterID == nil then
+      boss = nil
+    end
+    if boss and (not mob or boss.at >= mob.at) then
+      encounter, from = { encounterID = boss.encounterID, name = boss.name }, "lastKill"
+    elseif mob then
+      mobs, from = { mob.npcID }, "lastKill"
+    end
+  end
+  ns.Watch.add(self.saved.watched, itemID, link, self.ports.clock.now(), rate, mobs, encounter)
+  return { itemID = itemID, link = link, from = from, mobs = mobs, encounter = encounter }
+end
+
+-- Stops watching the item with this item ID. True, or nil and a reason
+-- when it was not watched.
+function Tracker:unwatch(itemID)
+  if not (self.saved.watched and self.saved.watched[itemID]) then
+    return nil, "That item is not watched."
+  end
+  self.saved.watched[itemID] = nil
+  return true
+end
+
+-- Whether the item with this item ID is watched.
+function Tracker:isWatched(itemID)
+  return self.saved.watched ~= nil and self.saved.watched[itemID] ~= nil
+end
+
+-- The kills since the watched item with this item ID last dropped, nil
+-- when it is not watched.
+function Tracker:dryKills(itemID)
+  local watch = self.saved.watched and self.saved.watched[itemID]
+  return watch and (watch.killsSince or 0)
+end
+
+-- The status of the watched item with this item ID (Watch.status), nil
+-- when it is not watched.
+function Tracker:watchStatus(itemID)
+  return ns.Watch.status(self.saved.watched, itemID, self:sessionsWithCurrent())
+end
+
+-- Every watched item's status, the first watched first (Watch.list).
+function Tracker:watchedItems()
+  if not self.saved.watched or next(self.saved.watched) == nil then
+    return {}
+  end
+  return ns.Watch.list(self.saved.watched, self:sessionsWithCurrent())
+end
+
+-- A drop the running session counted, of the item with this link, at
+-- `now`, credited as `credits` says (Kills.creditDrop): ends the streak
+-- of a watched item and adds its source (Watch.dropped). Returns the
+-- report, with the rate after the drop, `rate` and `typed`, for the chat
+-- line (Watch.dropText); nil when the item is not watched.
+function Tracker:watchedDrop(session, link, credits, now)
+  local itemID = ns.ItemLinks.itemID(link)
+  if not (itemID and self.saved.watched and self.saved.watched[itemID]) then
+    return nil
+  end
+  local source = ns.Watch.dropSource(credits, session.lastBossKill, now)
+  local report = ns.Watch.dropped(self.saved.watched, itemID, source, now)
+  report.rate, report.typed = ns.Watch.rate(self.saved.watched[itemID], itemID, self:sessionsWithCurrent())
+  return report
+end
+
 -- Raid nights (#49; see Core/Raid.lua). A running session records boss
 -- pulls and deaths; a raid night's detail shows them.
 
@@ -1084,7 +1221,8 @@ end
 
 -- The boss pull ended (ENCOUNTER_END): as encounterStarted, and success,
 -- true for a kill, false for a wipe, nil when unknown. It ends the pull
--- running even while the session is paused.
+-- running even while the session is paused. A kill while the session
+-- runs raises the streaks of the items watched from that boss.
 function Tracker:encounterEnded(encounterID, name, difficultyID, groupSize, success)
   local session = self:currentSession()
   if session then
@@ -1093,6 +1231,9 @@ function Tracker:encounterEnded(encounterID, name, difficultyID, groupSize, succ
     }, success)
     if success then
       ns.Currency.bossKilled(session, encounterID, name, self.ports.clock.now())
+      if session.state == RUNNING then
+        ns.Watch.bossKilled(self.saved.watched, encounterID)
+      end
     end
     self:readCurrencies()
   end

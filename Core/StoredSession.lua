@@ -22,9 +22,12 @@
 --     items' values at stop, kept from the first re-pricing on (see
 --     Core/Repricing.lua),
 --   kills = <n>, killsPerHour = <n>, valuePerKill = <copper or nil>,
+--   costsPerKill = <copper or nil>, netPerKill = <copper or nil>,
 --   nodes = <n>, hiddenLootWindows = <n>,
 --   mobs = { [npcID] = { kills, coin, items = { [itemLink] = <n> },
---     drops = { [itemLink] = <n> } } },
+--     drops = { [itemLink] = <n> }, timeBuckets } },
+--   timeBuckets = { [i] = { kills, coin, items, corpses } }: its quarter
+--     hours of active time (see Core/SessionTime.lua),
 --   objects = { [objectID] = { count, coin, items, drops } },
 --   sources = { [kind] = { coin, items = { [itemLink] = <n> } } }: income
 --     by source (see Core/Sources.lua),
@@ -56,7 +59,9 @@
 -- looted item value alone. Those stored before the corpse counter (#73)
 -- have no drops on their mobs and nodes: drop tables count their units
 -- instead (see Core/DropTables.lua); and no sources: their detail has
--- none.
+-- none. Those stored before #74 have no costsPerKill or netPerKill,
+-- which read as nil until the session is re-priced, and no timeBuckets,
+-- on the session or its mobs: their detail has no Over time rows.
 
 local _, ns = ...
 
@@ -169,6 +174,7 @@ function StoredSession.new(session, figures, character, now)
     spending = copySpending(session.spending),
   }
   ns.Kills.store(stored, session)
+  stored.timeBuckets = ns.SessionTime.copy(session.timeBuckets)
   stored.sources = ns.Sources.copy(session.sources)
   ns.Raid.copy(session, stored)
   ns.Currency.store(stored, session)
@@ -224,7 +230,8 @@ end
 -- stop (each nil when it has none), its kill figures, `mobs`, each mob killed by value,
 -- `objects`, each kind of gathering node by value (see Kills.mobList and
 -- Kills.nodeList), `sources`, its income by source (Sources.list; nil
--- when it has none), a raid night's `kind`, `deaths` and `raid` (see
+-- when it has none), `overTime`, its quarter hours (SessionTime.rows;
+-- nil when it has none), a raid night's `kind`, `deaths` and `raid` (see
 -- Raid.addToDetail), and its Reals figures and `realsByBoss` (see
 -- Currency.addToDetail). New tables throughout, so a caller can't change
 -- the history through it.
@@ -257,11 +264,14 @@ function StoredSession.detail(stored)
     kills = stored.kills,
     killsPerHour = stored.killsPerHour,
     valuePerKill = stored.valuePerKill,
+    costsPerKill = stored.costsPerKill,
+    netPerKill = stored.netPerKill,
     nodes = stored.nodes,
     hiddenLootWindows = stored.hiddenLootWindows,
     mobs = ns.Kills.mobList(stored),
     objects = ns.Kills.nodeList(stored),
     sources = ns.Sources.list(stored),
+    overTime = ns.SessionTime.rows(stored),
   }
   ns.Raid.addToDetail(detail, stored)
   ns.Currency.addToDetail(detail, stored)

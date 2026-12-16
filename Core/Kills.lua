@@ -54,6 +54,11 @@
 --   session.lastDropSource = { [link] = { kind, id, source } } -- the mob
 --     or node (kind and id nil when none) and the income source last
 --     credited each item; not kept in the history
+-- and each mob tally its kills and drops per quarter hour of active
+-- time, timeBuckets (Core/SessionTime.lua), which the tracker adds from
+-- what Kills.read and Kills.creditDrop return. lootedGuids[guid] turns
+-- from true to "gave" once the corpse gave its first item, so that a
+-- corpse with any drop is counted once.
 -- drops[link] is at most items[link], nil with it. A tally made before
 -- the corpse counter has no drops, and gets none: readers count its
 -- units instead (Core/DropTables.lua).
@@ -141,10 +146,10 @@ local function tallyOf(session, kind, id)
   return entryOf(session.objects, id, "count")
 end
 
--- Counts a GUID read in a window as a kill or a node, once per session.
--- Returns the kind of tally its loot goes to, "mob", "node" or nil when
--- none, and its income source.
-local function count(session, kind, id, guid, how)
+-- Counts a GUID read in a window as a kill or a node, once per session;
+-- a new kill's NPC ID goes on `killed`. Returns the kind of tally its
+-- loot goes to, "mob", "node" or nil when none, and its income source.
+local function count(session, kind, id, guid, how, killed)
   session.lootedGuids = session.lootedGuids or {}
   local seen = session.lootedGuids[guid]
   if kind == "mob" then
@@ -160,6 +165,7 @@ local function count(session, kind, id, guid, how)
     if kind == "mob" then
       tally.kills = tally.kills + 1
       session.kills = (session.kills or 0) + 1
+      table.insert(killed, id)
     else
       tally.count = tally.count + 1
       session.nodes = (session.nodes or 0) + 1
@@ -199,7 +205,7 @@ end
 -- Where a source read in a window gives its loot: the key of its records
 -- (its GUID), the kind and ID of its tally (kind nil when none) and its
 -- income source; nil when it gives none, as an opened item's.
-local function sortOut(session, how, source)
+local function sortOut(session, how, source, killed)
   if how == Kills.FISHING then
     return FISHING_KEY, nil, nil, "fishing"
   end
@@ -207,7 +213,7 @@ local function sortOut(session, how, source)
   if not kind then
     return nil
   end
-  local tallyKind, income = count(session, kind, id, source.guid, how)
+  local tallyKind, income = count(session, kind, id, source.guid, how, killed)
   return source.guid, tallyKind, tallyKind and id, income
 end
 
@@ -221,14 +227,16 @@ end
 -- when it is coin (coin true) or could not be read; quantity the units,
 -- or the copper, that source gave, nil when unknown. A window may hold
 -- several sources, each slot's credited to its own; a fishing window's
--- are one.
+-- are one. Returns the NPC IDs of the kills it counted, one per kill, in
+-- the order read.
 function Kills.read(session, pending, how, sources, now)
   prune(pending, session, now)
+  local killed = {}
   -- The quantities of this read, added up by source and item: a source
   -- may give one item in two slots.
   local read, order = {}, {}
   for _, source in ipairs(sources) do
-    local guid, kind, id, income = sortOut(session, how, source)
+    local guid, kind, id, income = sortOut(session, how, source, killed)
     if guid then
       local waitsFor = source.coin and COIN or (source.link and ns.ItemLinks.sameItemKey(source.link))
       if waitsFor then
@@ -257,6 +265,7 @@ function Kills.read(session, pending, how, sources, now)
       table.insert(pending, entry)
     end
   end
+  return killed
 end
 
 -- A loot window whose sources the game hid (secret GUIDs): its loot
@@ -287,9 +296,25 @@ end
 
 -- A drop the session counted: `quantity` units of the item with this
 -- link, held in session.items under `heldLink`. The first credit of a
--- record is one more corpse or node that gave the item.
+-- record is one more corpse or node that gave the item. Returns what it
+-- credited, a list, empty when no record waited for the item: { kind,
+-- id, source, newDrop, newCorpse } per record, kind and id its tally's
+-- (nil when none), source its income source, newDrop true on the
+-- record's first credit, newCorpse true when a corpse killed gave its
+-- first item (from its own loot, income source "mobs").
 function Kills.creditDrop(session, pending, link, heldLink, quantity, now)
+  local credits = {}
   credit(session, pending, ns.ItemLinks.sameItemKey(link), quantity, now, function(record, tally, taken)
+    local newCorpse = false
+    if record.kind == "mob" and record.source == "mobs" and session.lootedGuids
+      and session.lootedGuids[record.guid] == true then
+      session.lootedGuids[record.guid] = "gave"
+      newCorpse = true
+    end
+    table.insert(credits, {
+      kind = record.kind, id = record.id, source = record.source, newDrop = not record.credited,
+      newCorpse = newCorpse,
+    })
     if tally then
       tally.items[heldLink] = (tally.items[heldLink] or 0) + taken
       if tally.drops and not record.credited then
@@ -300,6 +325,7 @@ function Kills.creditDrop(session, pending, link, heldLink, quantity, now)
     session.lastDropSource = session.lastDropSource or {}
     session.lastDropSource[heldLink] = { kind = record.kind, id = record.id, source = record.source }
   end)
+  return credits
 end
 
 -- The tally of `list` that holds most units of the item held under
@@ -423,27 +449,59 @@ local function mobsValue(session)
   return total
 end
 
+-- The costs per kill and net per kill of figures holding kills,
+-- valuePerKill, spent and consumedValue: the session's costs (spending
+-- and consumables used) over its kills, in whole copper, and the value
+-- per kill less them. Both nil with no kills, or when the costs are
+-- unknown, as for a session stored before spending was counted.
+local function netFigures(figures)
+  if not figures.valuePerKill or (figures.spent == nil and figures.consumedValue == nil) then
+    return nil, nil
+  end
+  local costsPerKill = perKill((figures.spent or 0) + (figures.consumedValue or 0), figures.kills)
+  return costsPerKill, figures.valuePerKill - costsPerKill
+end
+
 -- Adds the kill figures of `session` over `seconds` of active time to
--- `figures`, and returns them: kills, killsPerHour, valuePerKill (the
--- loot value and coin of the mobs killed, per kill; nil with no kills),
--- nodes and hiddenLootWindows. A session from before kills were counted
--- counts from 0.
+-- `figures`, which hold its spent and consumedValue already, and returns
+-- them: kills, killsPerHour, valuePerKill (the loot value and coin of
+-- the mobs killed, per kill; nil with no kills), costsPerKill and
+-- netPerKill (see netFigures), nodes and hiddenLootWindows. A session
+-- from before kills were counted counts from 0.
 function Kills.addFigures(figures, session, seconds)
   local kills = session.kills or 0
   figures.kills = kills
   figures.killsPerHour = ns.Money.perHour(kills, seconds)
   figures.valuePerKill = perKill(mobsValue(session), kills)
+  figures.costsPerKill, figures.netPerKill = netFigures(figures)
   figures.nodes = session.nodes or 0
   figures.hiddenLootWindows = session.hiddenLootWindows or 0
   return figures
 end
 
--- Works out a stored session's value per kill again from its items, as
--- after re-pricing. A session stored before kills were counted has none.
+-- Works out a stored session's value per kill, costs per kill and net
+-- per kill again from its items and costs, as after re-pricing. A
+-- session stored before kills were counted has none; one stored before
+-- net per kill (#74) gains it here.
 function Kills.revalue(stored)
   if stored.kills ~= nil then
     stored.valuePerKill = perKill(mobsValue(stored), stored.kills)
+    stored.costsPerKill, stored.netPerKill = netFigures(stored)
   end
+end
+
+-- A kill figure line of a session detail: "34s per kill · 6s costs · 28s
+-- net", each amount through moneyText(copper); "34s per kill" when its
+-- costs are unknown; nil with no value per kill.
+function Kills.perKillText(detail, moneyText)
+  if not detail.valuePerKill then
+    return nil
+  end
+  local text = moneyText(detail.valuePerKill) .. " per kill"
+  if detail.costsPerKill == nil then
+    return text
+  end
+  return ("%s · %s costs · %s net"):format(text, moneyText(detail.costsPerKill), moneyText(detail.netPerKill))
 end
 
 local function copyCounts(counts)
@@ -462,15 +520,15 @@ local function copyTallies(tallies, countField)
   for id, tally in pairs(tallies or {}) do
     copy[id] = {
       [countField] = tally[countField], coin = tally.coin, items = copyCounts(tally.items),
-      drops = copyCounts(tally.drops),
+      drops = copyCounts(tally.drops), timeBuckets = ns.SessionTime.copy(tally.timeBuckets),
     }
   end
   return copy
 end
 
 -- What the history keeps of a session's mobs and nodes: copies of its
--- tallies, drops included (none for a tally made before them), its GUIDs
--- left out.
+-- tallies, drops and time buckets included (none for a tally made before
+-- them), its GUIDs left out.
 function Kills.store(stored, session)
   stored.mobs = copyTallies(session.mobs, "kills")
   stored.objects = copyTallies(session.objects, "count")
@@ -551,9 +609,11 @@ end
 
 -- The stored sessions of `history` followed by each current session of
 -- `currentSessions` ({ ["Name-Realm"] = session }, as saved state keeps
--- them), shaped as far as mobRows, mobTotal and Core/DropTables.lua read
--- them, in order of character, so that the Mobs and Nodes sections and
--- the mob tooltip count the kills and nodes of a session still going.
+-- them), shaped as far as mobRows, mobTotal, Core/DropTables.lua,
+-- Core/SessionTime.lua and Core/Watch.lua read them, in order of
+-- character, so that the Mobs and Nodes sections and the mob tooltip
+-- count the kills and nodes of a session still going: its kills, its
+-- spending and the value of its consumables used now among them.
 -- activeTimeOf(session), optional, gives a current session's active time
 -- now; without it, it has none.
 function Kills.withCurrent(history, currentSessions, activeTimeOf)
@@ -568,9 +628,14 @@ function Kills.withCurrent(history, currentSessions, activeTimeOf)
   table.sort(characters)
   for _, character in ipairs(characters) do
     local session = currentSessions[character]
+    local spent = 0
+    for _, copper in pairs(session.spending or {}) do
+      spent = spent + copper
+    end
     table.insert(list, {
       character = character, startZone = session.startZone, mobs = session.mobs, objects = session.objects,
       items = session.items, activeTime = activeTimeOf and activeTimeOf(session) or 0,
+      kills = session.kills, spent = spent, consumedValue = ns.Items.value(session.consumed),
     })
   end
   return list
@@ -596,12 +661,26 @@ local function bestZone(zones)
   return best
 end
 
+-- The share of a session's costs (spending and consumables used) a tally
+-- of `kills` carries: the costs times its kills over the session's kills.
+-- Not rounded, so that shares add up exactly. 0 when the session has no
+-- costs or no kills counted.
+local function costsShare(stored, kills)
+  local sessionKills = stored.kills
+  if not sessionKills or sessionKills <= 0 then
+    return 0
+  end
+  return ((stored.spent or 0) + (stored.consumedValue or 0)) * kills / sessionKills
+end
+
 -- One row per mob killed in the stored sessions of `history` that belong
 -- to `character`, or of every one when it is nil: { npcID, kills,
--- sessions, value, valuePerKill, bestZone, bestValuePerKill }, bestZone
--- being the start zone where its kills were worth most (nil when unknown).
--- Most kills first, then by NPC ID. Sessions stored before kills were
--- counted have no mobs.
+-- sessions, value, valuePerKill, netPerKill, bestZone, bestValuePerKill
+-- }, bestZone being the start zone where its kills were worth most (nil
+-- when unknown), netPerKill the value per kill less the costs per kill
+-- it carries: each session's costs shared out over its kills (see
+-- costsShare). Most kills first, then by NPC ID. Sessions stored before
+-- kills were counted have no mobs.
 function Kills.mobRows(history, character)
   local rows, byNpc = {}, {}
   for _, stored in ipairs(history) do
@@ -610,7 +689,7 @@ function Kills.mobRows(history, character)
         if tally.kills > 0 then
           local row = byNpc[npcID]
           if not row then
-            row = { npcID = npcID, kills = 0, sessions = 0, value = 0, zones = {} }
+            row = { npcID = npcID, kills = 0, sessions = 0, value = 0, costs = 0, zones = {} }
             byNpc[npcID] = row
             table.insert(rows, row)
           end
@@ -618,6 +697,7 @@ function Kills.mobRows(history, character)
           row.kills = row.kills + tally.kills
           row.sessions = row.sessions + 1
           row.value = row.value + value
+          row.costs = row.costs + costsShare(stored, tally.kills)
           local key = stored.startZone or UNKNOWN
           local zone = row.zones[key]
           if not zone then
@@ -632,6 +712,8 @@ function Kills.mobRows(history, character)
   end
   for _, row in ipairs(rows) do
     row.valuePerKill = perKill(row.value, row.kills)
+    row.netPerKill = row.valuePerKill - math.floor(row.costs / row.kills)
+    row.costs = nil
     local best = bestZone(row.zones)
     row.bestZone, row.bestValuePerKill = best.name, best.valuePerKill
     row.zones = nil
