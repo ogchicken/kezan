@@ -111,8 +111,8 @@ function ns.fillKezanTooltip(tooltip)
   local stateLabel = STATE_LABELS[figures.state]
   if stateLabel then
     tooltip:AddLine(stateLabel, 1, 1, 1)
-    tooltip:AddDoubleLine("Total", GetMoneyString(figures.total), nil, nil, nil, 1, 1, 1)
-    tooltip:AddDoubleLine("GPH", GetMoneyString(figures.gph), nil, nil, nil, 1, 1, 1)
+    tooltip:AddDoubleLine("Total", ns.signedMoneyText(figures.total), nil, nil, nil, 1, 1, 1)
+    tooltip:AddDoubleLine("GPH", ns.signedMoneyText(figures.gph), nil, nil, nil, 1, 1, 1)
     tooltip:AddDoubleLine("Net GPH", ns.signedMoneyText(figures.netGph), nil, nil, nil, 1, 1, 1)
   else
     tooltip:AddLine("No session", 1, 1, 1)

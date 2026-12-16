@@ -14,7 +14,10 @@
 --
 -- The table, and the drill-down when it is open, is rebuilt when its pane
 -- is shown and whenever the Zones table is (ns.refreshZones: a session
--- stopped or deleted). It reads nothing but the tracker's calls.
+-- stopped, discarded or deleted). Since it counts the current session,
+-- it is also rebuilt, with the Mobs section, a second after a loot window
+-- closes, once for a burst of windows. It reads nothing but the tracker's
+-- calls.
 
 local _, ns = ...
 
@@ -186,12 +189,30 @@ local function build()
   nodeTable = ns.SortableTable.new(listView, COLUMNS, -BUTTON_HEIGHT - SECTION_GAP, initRow, OPENED_COLUMN, true)
 end
 
--- Whenever the Zones table would be rebuilt, a session having stopped or
--- been deleted, so is this one if it is on screen.
-hooksecurefunc(ns, "refreshZones", function()
+local function refreshNodes()
   if pane and pane:IsVisible() then
     rebuild(true)
   end
+end
+
+-- Whenever the Zones table would be rebuilt, a session having stopped or
+-- been deleted, so is this one if it is on screen.
+hooksecurefunc(ns, "refreshZones", refreshNodes)
+
+-- The current session's kills and drops arrive with its loot windows: a
+-- second after one closes, the Mobs and Nodes sections on screen follow,
+-- once however many windows close meanwhile.
+local refreshPending = false
+ns.on("LOOT_CLOSED", function()
+  if refreshPending then
+    return
+  end
+  refreshPending = true
+  C_Timer.After(1, function()
+    refreshPending = false
+    ns.refreshMobs()
+    refreshNodes()
+  end)
 end)
 
 ns.addMainWindowSection("nodes", "Nodes", function(builtPane)

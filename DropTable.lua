@@ -253,8 +253,8 @@ function DropDetail:showRowTooltip(row)
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:SetHyperlink(shown.link)
   GameTooltip:AddLine(" ")
-  GameTooltip:AddLine(("%d looted from %d of %d %ss (%s per %s)"):format(shown.units, shown.drops, count, each,
-    ns.DropTables.unitsText(shown.unitsEach), each), 1, 1, 1)
+  GameTooltip:AddLine(("%d looted from %d of %s (%s per %s)"):format(shown.units, shown.drops,
+    ns.countText(count, each), ns.DropTables.unitsText(shown.unitsEach), each), 1, 1, 1)
   local chance = ns.DropTables.chanceText(shown)
   if chance then
     local color = MARK_COLORS[shown.mark]

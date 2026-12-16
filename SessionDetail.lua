@@ -199,11 +199,11 @@ local FIGURE_COLUMNS = {
     { label = "Active time", text = function(d) return ns.activeTimeText(d.activeTime) end },
     { label = "Raw gold", text = function(d) return GetMoneyString(d.rawGold) end },
     { label = "Looted item value", text = function(d) return GetMoneyString(d.lootedItemValue) end },
-    { label = "Total", text = function(d) return GetMoneyString(d.total) end },
+    { label = "Total", text = function(d) return ns.signedMoneyText(d.total) end },
   },
   {
-    { label = "GPH", text = function(d) return GetMoneyString(d.gph) end },
-    { label = "GPH w/o top drop", text = function(d) return GetMoneyString(d.gphWithoutTop) end },
+    { label = "GPH", text = function(d) return ns.signedMoneyText(d.gph) end },
+    { label = "GPH w/o top drop", text = function(d) return ns.signedMoneyText(d.gphWithoutTop) end },
     { label = "Spending", text = function(d) return ns.signedMoneyText(d.spent) end },
     { label = "Consumables used", text = function(d) return ns.signedMoneyText(d.consumedValue) end },
     { label = "Costs", text = function(d) return ns.signedMoneyText(costs(d)) end },
@@ -392,7 +392,8 @@ ns.addSessionDetailBlock({
     if detail.unreadableLines == 0 then
       return 0
     end
-    frame.text:SetText(("%d loot lines couldn't be read, so the totals may be low."):format(detail.unreadableLines))
+    frame.text:SetText(("%s couldn't be read, so the totals may be low."):format(
+      ns.countText(detail.unreadableLines, "loot line")))
     return FIGURE_HEIGHT
   end,
 })

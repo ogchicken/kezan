@@ -106,6 +106,12 @@ function ns.timestampText(seconds)
   return date("%Y-%m-%d %H:%M", seconds)
 end
 
+-- A count with its noun: "1 kill", "3 kills"; `plural` when the noun
+-- takes more than an s.
+function ns.countText(count, singular, plural)
+  return ("%d %s"):format(count, count == 1 and singular or (plural or singular .. "s"))
+end
+
 -- A moment for a table cell: "11-29 18:05" in the current year, the date
 -- alone, "2025-11-29", in an earlier one.
 function ns.shortTimestampText(seconds)

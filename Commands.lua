@@ -63,8 +63,8 @@ function ns.stopSessionAndShowDetail()
   local figures = {
     { "Raw gold", GetMoneyString(stopped.rawGold) },
     { "Looted item value", GetMoneyString(stopped.lootedItemValue) },
-    { "Total", GetMoneyString(stopped.total) },
-    { "GPH", GetMoneyString(stopped.gph) },
+    { "Total", ns.signedMoneyText(stopped.total) },
+    { "GPH", ns.signedMoneyText(stopped.gph) },
     { "Net GPH", ns.signedMoneyText(stopped.netGph) },
   }
   -- Reals (Reals.lua) are in the total, so they show before it.
@@ -89,6 +89,8 @@ StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
     local ok, reason = ns.tracker:discard()
     ns.print(ok and "Session discarded. It isn't in the history." or reason)
     ns.refreshSessionSection()
+    -- The Mobs and Nodes sections count the current session.
+    ns.refreshZones()
   end,
   timeout = 0,
   whileDead = true,

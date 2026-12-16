@@ -37,21 +37,29 @@ end
 -- the bags, else the data's hyperlink, else tooltip:GetItem(). Nil when
 -- none of them gives a readable item link.
 local function shownLink(tooltip, data)
+  -- Each read may come back secret, as for a loot window's item in an
+  -- instance: a secret link counts as none, before any comparison.
+  local function readable(value)
+    if ns.isSecret(value) or type(value) ~= "string" then
+      return nil
+    end
+    return value
+  end
   local link
   if type(data) == "table" then
     local guid = data.guid
     if not ns.isSecret(guid) and guid ~= nil then
-      link = C_Item.GetItemLinkByGUID(guid)
+      link = readable(C_Item.GetItemLinkByGUID(guid))
     end
     if link == nil then
-      link = data.hyperlink
+      link = readable(data.hyperlink)
     end
   end
   if link == nil and type(tooltip.GetItem) == "function" then
-    local _
-    _, link = tooltip:GetItem()
+    local _, itemLink = tooltip:GetItem()
+    link = readable(itemLink)
   end
-  if ns.isSecret(link) or type(link) ~= "string" or not ns.ItemLinks.itemID(link) then
+  if link == nil or not ns.ItemLinks.itemID(link) then
     return nil
   end
   return link
