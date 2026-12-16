@@ -280,6 +280,19 @@ describe("a session note", function()
     assert.are.equal("Harvest Golems, cloth", tracker:currentDetail().note)
   end)
 
+  it("is refused for a session no longer current, as when another started while it was typed", function()
+    local ports = {}
+    local tracker = farming(ports)
+    local startedAt = tracker:currentSession().startedAt
+    tracker:stop()
+    ports.clock.set(ports.clock.now() + 60)
+    tracker:start("Felwood")
+
+    assert.is_nil((tracker:setNote("Golems", startedAt)))
+    assert.is_nil(tracker:currentDetail().note)
+    assert.is_true((tracker:setNote("Felwood herbs", tracker:currentSession().startedAt)))
+  end)
+
   it("is cleared by empty text, white space alone or nil", function()
     local tracker = farming()
     for _, text in ipairs({ "", "   ", false }) do

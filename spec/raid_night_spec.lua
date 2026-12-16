@@ -682,6 +682,18 @@ describe("auto-start", function()
     assert.are.equal(200, tracker:frameFigures().activeTime)
   end)
 
+  it("does nothing where the instance can't be read, and pauses nothing after it", function()
+    local tracker = newTracker()
+    tracker:setRaidAutoStart(true)
+    enterRaid(tracker)
+
+    assert.is_nil(tracker:instanceEntered(nil, nil))
+    assert.are.equal("running", tracker:currentSession().state)
+    -- Where the player was is unknown, so leaving pauses nothing.
+    assert.is_nil(tracker:instanceEntered("none", "Burning Steppes"))
+    assert.are.equal("running", tracker:currentSession().state)
+  end)
+
   it("never resumes a raid night the player paused", function()
     local tracker = newTracker()
     tracker:setRaidAutoStart(true)

@@ -31,6 +31,25 @@ describe("a UI reload", function()
   end)
 end)
 
+describe("an unload before the game has loaded", function()
+  it("leaves the run ending at the last save from before, as when the client closes in the loading screen", function()
+    local tracker, ports = support.newTracker({ clock = support.fakeClock(0) })
+    tracker:start()
+    ports.clock.set(600)
+    tracker:gameUnloading()
+
+    -- Eight hours later the client loads, and closes before the game has.
+    ports.clock.set(30000)
+    local closed = support.newTracker({
+      clock = ports.clock, savedState = ports.savedState, character = ports.character,
+    })
+    closed:gameUnloading()
+
+    local later = unloadAndLoad(closed, ports, 40000, "login")
+    assert.are.equal(600, later:frameFigures().activeTime)
+  end)
+end)
+
 describe("an initial login", function()
   it("brings a running session back paused, its run ending at the last save", function()
     local tracker, ports = support.newTracker({ clock = support.fakeClock(0) })

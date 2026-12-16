@@ -421,7 +421,7 @@ local function saveNote(box)
   end
   local ok, note
   if detail.current then
-    ok, note = ns.tracker:setNote(text)
+    ok, note = ns.tracker:setNote(text, detail.startedAt)
   else
     ok, note = ns.tracker:setStoredNote(detail.key, text)
   end

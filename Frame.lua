@@ -155,7 +155,8 @@ local buttons = { full = {}, compact = {} }
 local fullRegions, compactRegions = {}, {}
 -- The compact layout's font strings.
 local compact = {}
--- True while the frame asks whether to stop.
+-- While the frame asks whether to stop: the startedAt of the session it
+-- asks about; false otherwise.
 local confirmingStop = false
 -- The figures last shown, for the compact layout's tooltip.
 local lastFigures
@@ -318,8 +319,11 @@ local function update()
   local figures = tracker:frameFigures()
   lastFigures = figures
   updatePricedBy()
-  if figures.state == "none" then
-    -- The session was stopped some other way, such as /kz stop.
+  local session = tracker:currentSession()
+  if not session or session.startedAt ~= confirmingStop then
+    -- The session asked about was stopped some other way, such as
+    -- /kz stop, maybe with another started since: the question is not
+    -- about that one.
     confirmingStop = false
   end
   for index, row in ipairs(ROWS) do
@@ -350,7 +354,8 @@ end
 
 local function onButton(name)
   if name == "stop" then
-    confirmingStop = true
+    local session = ns.tracker:currentSession()
+    confirmingStop = session and session.startedAt or false
   elseif name == "confirmStop" then
     confirmingStop = false
     ns.stopSessionAndShowDetail()

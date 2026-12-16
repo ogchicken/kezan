@@ -568,10 +568,12 @@ end
 -- Gives the current session a note (see Core/SessionNote.lua), or clears
 -- it when `text` leaves no note, such as "" or nil. The note goes with the
 -- session into the history at stop. True and the note as kept (nil when
--- cleared), or nil and a reason when there is no session.
-function Tracker:setNote(text)
+-- cleared), or nil and a reason when there is no session, or, with
+-- `startedAt`, when the current session is not the one started then, as
+-- when a note typed for one is kept after another started.
+function Tracker:setNote(text, startedAt)
   local session = self:currentSession()
-  if not session then
+  if not session or (startedAt ~= nil and session.startedAt ~= startedAt) then
     return nil, "There is no session to give a note."
   end
   session.note = ns.SessionNote.normalize(text)
@@ -705,7 +707,10 @@ end
 function Tracker:gameUnloading()
   self:readCurrencies(true)
   local session = self:currentSession()
-  if session then
+  -- Before the game has loaded, a session running from before still ends
+  -- its run at the last save from then: this unload, as when the client
+  -- closes in the loading screen, is no end of it.
+  if session and not self.awaitingLoad then
     session.lastSavedAt = self.ports.clock.now()
   end
 end
@@ -1387,6 +1392,12 @@ end
 -- nothing: whether the player was in a raid before is unknown.
 function Tracker:instanceEntered(instanceType, name, nextReset)
   local wasInRaid = self.inRaid
+  if instanceType == nil then
+    -- Where the player is can't be told: no entry or exit, and the next
+    -- notice knows nothing of where they were.
+    self.inRaid = nil
+    return nil
+  end
   self.inRaid = instanceType == ns.Raid.RAID_INSTANCE
   return ns.Raid.instanceEntered(self, instanceType, name, wasInRaid, self.ports.clock.now(), nextReset)
 end
