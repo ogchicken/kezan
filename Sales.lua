@@ -9,6 +9,9 @@
 --   the item from its bag slot before it leaves. AUCTION_HOUSE_AUCTION_CREATED,
 --   or the deposit falling from the player's money at the auction house
 --   (ns.onMoneyChange), confirms a post; AUCTION_HOUSE_POST_ERROR drops it.
+-- - Cancels: a read-only hook on C_AuctionHouse.CancelAuction names the
+--   auction cancelled, so that its cancelled mail goes back to the posting
+--   that held it.
 -- - Mail: read-only hooks on TakeInboxMoney, AutoLootMailItem and
 --   TakeInboxItem read the mail they take while it is still in the inbox:
 --   a seller's invoice (GetInboxInvoiceInfo) for a sale, whose money
@@ -169,6 +172,10 @@ hookAuctionHouse("PostCommodity", commodityPost, function(post) ns.sales:postSta
 hookAuctionHouse("PostItem", itemPost, function(post) ns.sales:postStarted(post) end)
 hookAuctionHouse("ConfirmPostCommodity", commodityPost, function(post) ns.sales:postConfirmed(post) end)
 hookAuctionHouse("ConfirmPostItem", itemPost, function(post) ns.sales:postConfirmed(post) end)
+-- A cancel names its auction, so that the cancelled mail that follows
+-- goes back to the posting that held it (Sales:auctionCancelled).
+hookAuctionHouse("CancelAuction", function(auctionID) return readable(auctionID) end,
+  function(auctionID) ns.sales:auctionCancelled(auctionID) end)
 
 ns.on("AUCTION_HOUSE_AUCTION_CREATED", function(auctionID)
   if ns.sales and ns.sales:auctionCreated(readable(auctionID)) then
