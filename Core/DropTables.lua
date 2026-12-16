@@ -9,7 +9,8 @@
 -- every one.
 --
 -- A drop table lists each item a mob (or a kind of node) gave, by item ID,
--- across those sessions: its units, how many corpses (or nodes) gave it
+-- across those sessions: its units looted (Kills.lootedUnits, opened
+-- since or not), how many corpses (or nodes) gave it
 -- at least once (the tallies' `drops`), its chance per kill as "1 in N",
 -- N being the kills over those corpses, and a mark of how far to trust
 -- that chance, by the corpses behind it: under 5 "Rough", under 20
@@ -18,7 +19,9 @@
 -- row is `estimated`, its chance read "~1 in N".
 --
 -- Values are each session's own item values, as the Mobs section's: the
--- current sessions' now, the stopped ones' from stop or re-pricing.
+-- current sessions' now, the stopped ones' from stop or re-pricing; and
+-- only of the units kept: a unit opened since, as a clam, is worth
+-- nothing here, its contents being loot of their own.
 
 local _, ns = ...
 
@@ -89,7 +92,7 @@ local function collect(sessions, field, countField, id, character)
       totals.coin = totals.coin + (tally.coin or 0)
       totals.value = totals.value + (tally.coin or 0)
       totals.activeTime = totals.activeTime + (session.activeTime or 0)
-      for link, units in pairs(tally.items or {}) do
+      for link, units in pairs(ns.Kills.lootedUnits(tally)) do
         local itemID = ns.ItemLinks.itemID(link)
         if itemID then
           local row = byItem[itemID]
@@ -101,7 +104,7 @@ local function collect(sessions, field, countField, id, character)
             table.insert(totals.drops, row)
           end
           local entry = ns.Kills.heldEntry(session.items or {}, link)
-          local value = entry and units * entry.itemValue or 0
+          local value = entry and (tally.items and tally.items[link] or 0) * entry.itemValue or 0
           row.units = row.units + units
           row.value = row.value + value
           totals.value = totals.value + value

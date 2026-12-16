@@ -55,8 +55,9 @@
 --     or node that gave each item, so that a corpse looted again after its
 --     record expired is no second drop
 --   session.mobs = { [npcID] = { kills, coin, items = { [link] = <n> },
---     drops = { [link] = <n> } } }
---   session.objects = { [objectID] = { count, coin, items, drops } } -- nodes
+--     drops = { [link] = <n> }, opened = { [link] = <n> } } }
+--   session.objects = { [objectID] = { count, coin, items, drops, opened } }
+--     -- nodes
 --   session.lastDropSource = { [link] = { kind, id, source } } -- the mob
 --     or node (kind and id nil when none) and the income source last
 --     credited each item; not kept in the history
@@ -70,15 +71,18 @@
 -- before they held a time (true or "gave") takes the time of the next
 -- read, so that a corpse looted just before the upgrade still counts
 -- once.
--- drops[link] is at most items[link], nil with it. A tally made before
--- the corpse counter has no drops, and gets none: readers count its
--- units instead (Core/DropTables.lua).
+-- A tally made before the corpse counter has no drops, and gets none:
+-- readers count its units instead (Core/DropTables.lua).
 -- items are keyed by the link session.items holds the item under, so a
 -- mob's loot is valued with the session's own item values: re-valued on
 -- refresh, frozen at stop, re-valued when the player re-prices. An item
 -- opened from the session's loot, as a clam or an item disenchanted,
--- leaves the mob or node that gave it too (Kills.removeItem), so that a
--- mob is never credited more units than the session still holds.
+-- leaves the units the mob or node that gave it holds, `items`, for its
+-- units opened, `opened` (Kills.removeItem), so that a mob's value never
+-- counts more units than the session still holds, while the units it
+-- gave (Kills.lootedUnits) and the corpses that gave them, `drops`, stay
+-- what was looted. A tally made before `opened` was kept has none: its
+-- units opened were lost.
 
 local _, ns = ...
 
@@ -412,14 +416,29 @@ local function creditedUnits(session, link)
   return units
 end
 
--- Takes one unit of the item held under `link` off a tally, its drops
--- kept at most its units.
+-- Moves one unit of the item held under `link` from a tally's units held
+-- to its units opened. The corpses that gave it, its drops, stay.
 local function takeUnit(tally, link)
   tally.items[link] = tally.items[link] > 1 and tally.items[link] - 1 or nil
-  local drops = tally.drops and tally.drops[link]
-  if drops and drops > (tally.items[link] or 0) then
-    tally.drops[link] = tally.items[link]
+  tally.opened = tally.opened or {}
+  tally.opened[link] = (tally.opened[link] or 0) + 1
+end
+
+-- The units of each item a mob's or node's tally gave, opened since or
+-- not: { [link] = <n> }, by the link the session holds it under, each
+-- item its corpses gave listed even when its units are unknown (0).
+function Kills.lootedUnits(tally)
+  local units = {}
+  for link, quantity in pairs(tally.items or {}) do
+    units[link] = quantity
   end
+  for link, quantity in pairs(tally.opened or {}) do
+    units[link] = (units[link] or 0) + quantity
+  end
+  for link in pairs(tally.drops or {}) do
+    units[link] = units[link] or 0
+  end
+  return units
 end
 
 -- A unit of the item the session held under `link` has left it, opened
@@ -627,15 +646,16 @@ local function copyTallies(tallies, countField)
   for id, tally in pairs(tallies or {}) do
     copy[id] = {
       [countField] = tally[countField], coin = tally.coin, items = copyCounts(tally.items),
-      drops = copyCounts(tally.drops), timeBuckets = ns.SessionTime.copy(tally.timeBuckets),
+      drops = copyCounts(tally.drops), opened = copyCounts(tally.opened),
+      timeBuckets = ns.SessionTime.copy(tally.timeBuckets),
     }
   end
   return copy
 end
 
 -- What the history keeps of a session's mobs and nodes: copies of its
--- tallies, drops and time buckets included (none for a tally made before
--- them), its GUIDs left out.
+-- tallies, drops, units opened and time buckets included (none for a
+-- tally made before them), its GUIDs left out.
 function Kills.store(stored, session)
   stored.mobs = copyTallies(session.mobs, "kills")
   stored.objects = copyTallies(session.objects, "count")

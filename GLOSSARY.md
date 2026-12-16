@@ -81,7 +81,7 @@ Where a session's loot came from, by what opened its loot window: mob loot (a co
 _Avoid_: price source, money category
 
 **drop table**:
-Of a mob, or a kind of node, over the history and the current sessions, for one character or all: each item it gave, by item ID, with its units per kill (or node), its chance per kill as "1 in N", N being its kills over the corpses that gave the item at least once, its mark and its value per kill. A session stored before Kezan counted corpses counts the item's units instead, at most its kills, and the chance reads "~1 in N".
+Of a mob, or a kind of node, over the history and the current sessions, for one character or all: each item it gave, by item ID, with its units per kill (or node), its chance per kill as "1 in N", N being its kills over the corpses that gave the item at least once, its mark and its value per kill. An item opened since, such as a clam, keeps its units and corpses but counts only the units kept in its value. A session stored before Kezan counted corpses counts the item's units instead, at most its kills, and the chance reads "~1 in N".
 _Avoid_: loot table (the game's own)
 
 **mark**:

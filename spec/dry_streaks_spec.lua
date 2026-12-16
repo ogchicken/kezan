@@ -422,6 +422,39 @@ describe("a watched item's rate", function()
     assert.are.equal(20, tracker:watchStatus(14468).rate)
   end)
 
+  it("keeps the corpses that gave it when it is opened since", function()
+    local tracker = newTracker()
+    tracker:start("Westfall")
+    tracker:watch(PATTERN, nil, BANDIT)
+    for spawn = 1, 4 do
+      killWithPattern(tracker, BANDIT, "O" .. spawn)
+    end
+    kill(tracker, BANDIT, 4, "D")
+    for _ = 1, 4 do
+      tracker:lootWindowOpened(14468)
+      tracker:lootWindowClosed()
+    end
+
+    assert.are.equal(2, tracker:watchStatus(14468).rate)
+    tracker:stop()
+    assert.are.equal(2, tracker:watchStatus(14468).rate)
+  end)
+
+  it("starts from the mob that gave it when every unit was opened since", function()
+    local tracker = newTracker()
+    tracker:start("Westfall")
+    killWithPattern(tracker, BANDIT, "O1")
+    kill(tracker, BANDIT, 3, "D")
+    tracker:lootWindowOpened(14468)
+    tracker:lootWindowClosed()
+    tracker:stop()
+
+    local watched = tracker:watch(PATTERN)
+
+    assert.are.same({ BANDIT }, watched.mobs)
+    assert.are.equal(4, tracker:watchStatus(14468).rate)
+  end)
+
   it("is unknown until it has dropped", function()
     local tracker = newTracker()
     tracker:start()

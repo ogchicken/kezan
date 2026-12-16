@@ -203,7 +203,7 @@ describe("the corpse counter", function()
     assert.are.equal(2, tally.drops[COPPER_ORE])
   end)
 
-  it("keeps drops at most units when an item is opened, and none with no units", function()
+  it("keeps the corpses that gave an item when it is opened: its units leave the value only", function()
     local savedState = {}
     local tracker = newTracker({ savedState = savedState })
     tracker:start()
@@ -214,11 +214,13 @@ describe("the corpse counter", function()
 
     tracker:lootWindowOpened(118)
     assert.are.equal(1, tally.items[POTION])
-    assert.are.equal(1, tally.drops[POTION])
+    assert.are.equal(1, tally.opened[POTION])
+    assert.are.equal(2, tally.drops[POTION])
 
     tracker:lootWindowOpened(118)
     assert.is_nil(tally.items[POTION])
-    assert.is_nil(tally.drops[POTION])
+    assert.are.equal(2, tally.opened[POTION])
+    assert.are.equal(2, tally.drops[POTION])
   end)
 
   it("adds no drops to a tally made before the corpse counter", function()
@@ -517,6 +519,53 @@ describe("a mob's drop table", function()
     assert.are.equal(PATTERN, mob.drops[1].link)
     assert.are.equal(3, mob.drops[1].chance)
   end)
+
+  it("still lists an item opened since, by the units looted and the corpses that gave it, at the value kept",
+    function()
+      local clock = support.fakeClock(0)
+      local tracker = newTracker({ clock = clock })
+      tracker:start("Westfall")
+      for spawn = 1, 4 do
+        tracker:lootSources(nil, { item(creature(BANDIT, "O" .. spawn), POTION, 1) })
+        loot(tracker, POTION)
+      end
+      tracker:lootSources(nil, { item(creature(BANDIT, "O5"), LINEN, 1) })
+      loot(tracker, LINEN)
+      for _ = 1, 3 do
+        tracker:lootWindowOpened(118)
+        tracker:lootWindowClosed()
+      end
+
+      local function potionRow()
+        local mob = tracker:mobDropTable(BANDIT)
+        for _, row in ipairs(mob.drops) do
+          if row.link == POTION then
+            return row, mob
+          end
+        end
+      end
+
+      local potion, mob = potionRow()
+      assert.are.equal(5, mob.kills)
+      assert.are.equal(4, potion.units)
+      assert.are.equal(4 / 5, potion.unitsEach)
+      assert.are.equal(4, potion.drops)
+      assert.are.equal(5 / 4, potion.chance)
+      assert.are.equal(20, potion.value)
+      assert.are.equal(4, potion.valueEach)
+      assert.are.equal(30, mob.value)
+
+      tracker:lootWindowOpened(118)
+      tracker:lootWindowClosed()
+      clock.set(3600)
+      tracker:stop()
+
+      potion = potionRow()
+      assert.are.equal(4, potion.units)
+      assert.are.equal(4, potion.drops)
+      assert.are.equal(5 / 4, potion.chance)
+      assert.are.equal(0, potion.value)
+    end)
 
   it("falls back to units, marked as estimated, for a session stored before the corpse counter", function()
     local stored = {

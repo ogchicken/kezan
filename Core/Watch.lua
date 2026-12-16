@@ -227,7 +227,7 @@ function Watch.historySources(sessions, itemID)
   for _, session in ipairs(sessions) do
     for npcID, tally in pairs(session.mobs or {}) do
       if not seen[npcID] and (tally.kills or 0) > 0 then
-        for link in pairs(tally.items or {}) do
+        for link in pairs(ns.Kills.lootedUnits(tally)) do
           if ns.ItemLinks.itemID(link) == itemID then
             seen[npcID] = true
             table.insert(list, npcID)
@@ -253,7 +253,7 @@ function Watch.ownRate(watch, itemID, sessions)
       local tally = session.mobs and session.mobs[npcID]
       if tally and (tally.kills or 0) > 0 then
         kills = kills + tally.kills
-        for link, units in pairs(tally.items or {}) do
+        for link, units in pairs(ns.Kills.lootedUnits(tally)) do
           if ns.ItemLinks.itemID(link) == itemID then
             drops = drops + (tally.drops and tally.drops[link] or math.min(units, tally.kills))
           end

@@ -27,11 +27,12 @@
 --   costsPerKill = <copper or nil>, netPerKill = <copper or nil>,
 --   nodes = <n>, hiddenLootWindows = <n>,
 --   mobs = { [npcID] = { kills, coin, items = { [itemLink] = <n> },
---     drops = { [itemLink] = <n> }, timeBuckets } },
+--     drops = { [itemLink] = <n> }, opened = { [itemLink] = <n> },
+--     timeBuckets } },
 --   timeBuckets = { [i] = { kills, coin, items, corpses } }: its quarter
 --     hours of active time, and timeBucketsSince = <s or nil>, the active
 --     time they began at when not 0 (see Core/SessionTime.lua),
---   objects = { [objectID] = { count, coin, items, drops } },
+--   objects = { [objectID] = { count, coin, items, drops, opened } },
 --   sources = { [kind] = { coin, items = { [itemLink] = <n> } } }: income
 --     by source (see Core/Sources.lua),
 --   kind, instance, deaths, pulls: a raid night's (see Core/Raid.lua),
