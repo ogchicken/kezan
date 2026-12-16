@@ -56,6 +56,24 @@ local function value(entry, link, context)
   return detail
 end
 
+-- Re-values an entry that held a value, but keeps the value, pricing and
+-- price detail it held when the new one can't be known now
+-- (Valuation.knownNow). Returns true when it kept them.
+local function revalueKnown(entry, link, context)
+  local kept = {}
+  for _, field in ipairs(VALUE_FIELDS) do
+    kept[field] = entry[field]
+  end
+  local detail = value(entry, link, context)
+  if ns.Valuation.knownNow(link, context, entry.pricing, detail) then
+    return false
+  end
+  for _, field in ipairs(VALUE_FIELDS) do
+    entry[field] = kept[field]
+  end
+  return true
+end
+
 -- The link `entries` hold the item under, or nil if they hold none.
 local function heldLink(entries, link)
   if entries[link] then
@@ -71,9 +89,10 @@ local function heldLink(entries, link)
 end
 
 -- Adds `quantity` units of the item to `entries`, and values the item in
--- `context`. fromPurchase: how many of those units were bought during the
--- session, for consumables used; 0 when nil. Returns the link `entries`
--- hold the item under.
+-- `context`; an item they held already keeps its value when the new one
+-- can't be known now, as Items.refreshLoaded does. fromPurchase: how many
+-- of those units were bought during the session, for consumables used; 0
+-- when nil. Returns the link `entries` hold the item under.
 function Items.add(entries, link, quantity, context, fromPurchase)
   link = heldLink(entries, link) or link
   local entry = entries[link]
@@ -85,7 +104,11 @@ function Items.add(entries, link, quantity, context, fromPurchase)
   if fromPurchase and fromPurchase > 0 then
     entry.fromPurchase = (entry.fromPurchase or 0) + fromPurchase
   end
-  value(entry, link, context)
+  if entry.itemValue ~= nil then
+    revalueKnown(entry, link, context)
+  else
+    value(entry, link, context)
+  end
   return link
 end
 
@@ -147,15 +170,7 @@ end
 function Items.refreshLoaded(entries, context)
   local left = 0
   for link, entry in pairs(entries or {}) do
-    local kept = {}
-    for _, field in ipairs(VALUE_FIELDS) do
-      kept[field] = entry[field]
-    end
-    local detail = value(entry, link, context)
-    if not ns.Valuation.knownNow(link, context, entry.pricing, detail) then
-      for _, field in ipairs(VALUE_FIELDS) do
-        entry[field] = kept[field]
-      end
+    if revalueKnown(entry, link, context) then
       left = left + 1
     end
   end

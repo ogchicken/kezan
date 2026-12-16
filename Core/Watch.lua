@@ -37,9 +37,11 @@
 -- A boss can be both: its NPC a source mob and its encounter a source,
 -- as when the item drops from its corpse once and from a hidden window
 -- once. Each of its kills is counted once, as its encounter's. The first
--- loot window the session opens within BOSS_SECONDS of a boss kill the
--- watches counted is taken as the boss's (session.bossCorpse = { at,
--- watches = { [itemID] = true } } until then; not kept in the history):
+-- corpse window holding a new kill, or hidden window, that the session
+-- opens within BOSS_SECONDS of a boss kill the watches counted is taken
+-- as the boss's; a chest, node, Pick Pocket, fishing or reopened corpse
+-- window is passed over (session.bossCorpse = { at, watches = {
+-- [itemID] = true } } until then; not kept in the history):
 -- when it is a corpse window holding a single kill, that kill raises no
 -- streak of those watches, and goes in their bossCorpses under its NPC
 -- ID, so that their rate counts it once too. A hidden window, or one with
@@ -193,8 +195,9 @@ function Watch.bossKilled(watched, session, encounterID, now)
 end
 
 -- A loot window the running session read at `now`, holding the kills
--- `kills` counted (NPC IDs; none for a hidden window): when it is the
--- first since a boss kill the watches counted, within BOSS_SECONDS, and
+-- `kills` counted (NPC IDs; none for a hidden window), called for a
+-- corpse window with a new kill or a hidden window: when it is the first
+-- such since a boss kill the watches counted, within BOSS_SECONDS, and
 -- holds a single kill, that kill is the boss's corpse. Returns the item
 -- IDs of the watches that counted the boss kill, for Watch.killed; nil
 -- when the window holds no boss's corpse.

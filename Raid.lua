@@ -174,21 +174,21 @@ end
 
 -- Marks the session of `detail` as a raid night, or not, and shows its
 -- detail again: the current session's in the Session section, a stopped
--- one's in the History section.
+-- one's in the History section. Returns true, or nil when it could not.
 local function markDetail(detail, isRaidNight)
   if detail.current then
-    markCurrent(isRaidNight)
-    return
+    return markCurrent(isRaidNight)
   end
   local ok, reason = ns.tracker:markStoredRaidNight(detail.key, isRaidNight)
   if not ok then
     ns.print(reason)
-    return
+    return nil
   end
   local marked = ns.tracker:sessionDetail(detail.key)
   if marked then
     ns.openSessionDetail(marked)
   end
+  return true
 end
 
 function ns.openRaidNightMenu(owner)
@@ -272,7 +272,10 @@ ns.addSessionDetailBlock({
     box:SetPoint("TOPLEFT", -3, 0)
     box.Text:SetText("Raid night")
     box:SetScript("OnClick", function(self)
-      markDetail(frame.detail, self:GetChecked() and true or false)
+      local isRaidNight = self:GetChecked() and true or false
+      if not markDetail(frame.detail, isRaidNight) then
+        self:SetChecked(not isRaidNight)
+      end
     end)
     box:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
