@@ -29,10 +29,10 @@
 -- so that the Net worth section rebuilds only for item info it needs.
 --
 -- Once a day per character the report's net worth is kept as a snapshot,
--- a little after login and at each report after that, so a character's
--- first report of the day sets it; a character whose items are still
--- loading waits for a later one: one more try after login, then the
--- next report.
+-- with its gold and items for the change split, a little after login and
+-- at each report after that, so a character's first report of the day
+-- sets it; a character whose items are still loading waits for a later
+-- one: one more try after login, then the next report.
 --
 -- For other modules:
 --   ns.netWorth, the session core's net worth, nil until the saved

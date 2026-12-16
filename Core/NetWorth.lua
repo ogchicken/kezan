@@ -1,7 +1,8 @@
 -- Session core (ADR 0003): net worth. What each character holds, valued at
 -- Kezan's item values: its gold, its bags, its bank and, where Kezan has
 -- them, its mail and its AH listings; and a daily snapshot of each
--- character's net worth, for its change over 7 and 30 days. Plain Lua 5.1
+-- character's net worth, for its change over 7 and 30 days, split into
+-- its gold, new goods and price moves. Plain Lua 5.1
 -- that reads no WoW global: Inventory.lua tells it what the bags and the
 -- bank hold, and the Net worth section asks it for a report.
 --
@@ -16,13 +17,20 @@
 --   count }, seenAt = <s> }: how many of each item the group held when it
 --   was last seen, how many of those were bound to the character, and
 --   when, in seconds since the epoch;
--- - KezanDB.netWorth = { [character] = { [day] = <copper> } }: each
+-- - KezanDB.netWorth = { [character] = { [day] = <snapshot> } }: each
 --   character's net worth, once a day, the day as "YYYY-MM-DD", kept for
---   KEEP_DAYS days.
+--   KEEP_DAYS days. <snapshot> = { worth = <copper>, gold = <copper>,
+--   items = { [itemID] = { count = <units>, value = <copper> } } }: its
+--   net worth, its gold, and each item it held across its groups with
+--   the value of all its units together. Items are dropped from a
+--   snapshot DETAIL_DAYS days on, so the saved size stays bounded. A
+--   snapshot kept before Kezan noted gold and items is a number, the net
+--   worth alone; both shapes are read.
 --
--- Values are never stored: an inventory is valued when a report is asked
--- for, at the item values of that moment, so that item rules, the price
--- source and the AH cut always apply.
+-- An inventory's values are never stored: it is valued when a report is
+-- asked for, at the item values of that moment, so that item rules, the
+-- price source and the AH cut always apply. Only a snapshot keeps the
+-- values of its day, to tell price moves from goods gained or lost.
 
 local _, ns = ...
 
@@ -41,6 +49,13 @@ local OWN_GROUPS = { bags = true, bank = true }
 -- change over.
 NetWorth.KEEP_DAYS = 90
 NetWorth.PERIODS = { 7, 30 }
+
+-- How many days a snapshot keeps its items: enough for the 30-day change
+-- to be split on a day the player logs in every day.
+NetWorth.DETAIL_DAYS = 31
+
+-- The parts a change splits into, as NetWorth.splitChange gives them.
+local SPLIT_PARTS = { "gold", "goods", "priceMoves", "newGoods" }
 
 -- ports: savedState, the table the in-game layer stores as KezanDB. A net
 -- worth built later on the same table carries on where this one left off.
@@ -199,10 +214,11 @@ local function dayNumber(day)
 end
 NetWorth.dayNumber = dayNumber
 
--- Keeps a character's net worth for `day`, "YYYY-MM-DD", unless one is
--- kept for that day already: the first of the day stands. Returns true
--- when it kept this one.
-function NetWorth:snapshot(character, day, copper)
+-- Keeps a character's snapshot for `day`, "YYYY-MM-DD", unless one is
+-- kept for that day already: the first of the day stands. `worth` and
+-- `gold` in copper; `items` as a snapshot keeps them, NetWorth.itemTotals
+-- of the report's items. Returns true when it kept this one.
+function NetWorth:snapshot(character, day, worth, gold, items)
   local saved = self.savedState.netWorth or {}
   self.savedState.netWorth = saved
   local days = saved[character] or {}
@@ -210,12 +226,75 @@ function NetWorth:snapshot(character, day, copper)
   if days[day] ~= nil then
     return false
   end
-  days[day] = copper
+  days[day] = { worth = worth, gold = gold, items = items }
   return true
 end
 
+-- A snapshot's net worth, in either shape; nil when it has none.
+local function snapshotWorth(snapshot)
+  if type(snapshot) == "table" then
+    return snapshot.worth
+  end
+  return snapshot
+end
+
+-- A character's items, as a snapshot keeps them: { [itemID] = { count,
+-- value } }, each item's units and value added up across its groups.
+-- `items` lists { itemID, count, value } each, as a report row's items.
+function NetWorth.itemTotals(items)
+  local totals = {}
+  for _, item in ipairs(items) do
+    local held = totals[item.itemID] or { count = 0, value = 0 }
+    totals[item.itemID] = held
+    held.count = held.count + item.count
+    held.value = held.value + item.value
+  end
+  return totals
+end
+
+-- Whole copper, the nearest.
+local function round(copper)
+  return math.floor(copper + 0.5)
+end
+
+-- The change from `base`, a snapshot in either shape, to `now`, { worth,
+-- gold, items } as a snapshot keeps them. Returns the change of net
+-- worth, nil when `base` has none, and its split, nil unless `base` has
+-- its gold and items: { gold, goods, priceMoves, newGoods }, in copper.
+-- - gold: gold now less gold then;
+-- - goods: the rest of the change, what the items held are worth now less
+--   what they were worth then;
+-- - priceMoves, of the goods: for each item held both then and now, its
+--   units then times the change of its value per unit;
+-- - newGoods: the goods less the price moves, what was gained or lost in
+--   goods themselves, items sold off included, at today's values.
+function NetWorth.splitChange(base, now)
+  local worthThen = snapshotWorth(base)
+  if type(worthThen) ~= "number" then
+    return nil, nil
+  end
+  local change = now.worth - worthThen
+  if type(base) ~= "table" or type(base.gold) ~= "number" or type(base.items) ~= "table" then
+    return change, nil
+  end
+  local split = { gold = now.gold - base.gold }
+  split.goods = change - split.gold
+  local priceMoves = 0
+  for itemID, held in pairs(base.items) do
+    local current = now.items[itemID]
+    if current and type(held.count) == "number" and held.count > 0 and type(held.value) == "number"
+      and current.count > 0 then
+      priceMoves = priceMoves + round(held.count * (current.value / current.count - held.value / held.count))
+    end
+  end
+  split.priceMoves = priceMoves
+  split.newGoods = split.goods - priceMoves
+  return change, split
+end
+
 -- Drops every snapshot more than KEEP_DAYS days before `today`, and the
--- characters left with none.
+-- characters left with none; and the items of every snapshot more than
+-- DETAIL_DAYS days before it.
 function NetWorth:prune(today)
   local saved = self.savedState.netWorth
   local todayNumber = dayNumber(today)
@@ -223,10 +302,12 @@ function NetWorth:prune(today)
     return
   end
   for character, days in pairs(saved) do
-    for day in pairs(days) do
+    for day, snapshot in pairs(days) do
       local number = dayNumber(day)
       if not number or todayNumber - number > NetWorth.KEEP_DAYS then
         days[day] = nil
+      elseif type(snapshot) == "table" and todayNumber - number > NetWorth.DETAIL_DAYS then
+        snapshot.items = nil
       end
     end
     if next(days) == nil then
@@ -235,12 +316,12 @@ function NetWorth:prune(today)
   end
 end
 
--- The change of a character's net worth over `days` days: `copper`, its
--- net worth now, less its snapshot of `days` days before `today`. A day
--- with no snapshot, as when the player didn't log in, takes the latest
--- snapshot before it, up to `days` days earlier still; so a 7-day change
--- reads from a snapshot 7 to 14 days old. Nil when there is none.
-function NetWorth:change(character, today, copper, days)
+-- A character's snapshot to read its change over `days` days from: its
+-- snapshot of `days` days before `today`. A day with no snapshot, as when
+-- the player didn't log in, takes the latest snapshot before it, up to
+-- `days` days earlier still; so a 7-day change reads from a snapshot 7 to
+-- 14 days old. Nil when there is none.
+function NetWorth:baseSnapshot(character, today, days)
   local saved = self.savedState.netWorth
   local snapshots = saved and saved[character]
   local todayNumber = dayNumber(today)
@@ -249,16 +330,65 @@ function NetWorth:change(character, today, copper, days)
   end
   local newest, oldest = todayNumber - days, todayNumber - 2 * days
   local baseNumber, base
-  for day, value in pairs(snapshots) do
+  for day, snapshot in pairs(snapshots) do
     local number = dayNumber(day)
-    if number and number <= newest and number >= oldest and (not baseNumber or number > baseNumber) then
-      baseNumber, base = number, value
+    if number and number <= newest and number >= oldest and snapshotWorth(snapshot) ~= nil
+      and (not baseNumber or number > baseNumber) then
+      baseNumber, base = number, snapshot
     end
   end
+  return base
+end
+
+-- The change of a character's net worth over `days` days: `copper`, its
+-- net worth now, less its net worth in NetWorth:baseSnapshot. Nil when
+-- there is no snapshot from then.
+function NetWorth:change(character, today, copper, days)
+  local base = self:baseSnapshot(character, today, days)
   if base == nil then
     return nil
   end
-  return copper - base
+  return copper - snapshotWorth(base)
+end
+
+-- Totals of the report, per faction or overall: change and split by
+-- period, as a row's; counted by period, how many characters the change
+-- adds up. `unsplit` marks a period some character could not split; it
+-- is dropped once the report is built.
+local function newTotals(totals)
+  totals.money, totals.worth, totals.characters = 0, 0, 0
+  totals.change, totals.split, totals.counted, totals.unsplit = {}, {}, {}, {}
+  return totals
+end
+
+-- Adds a character's change to totals, by period. The totals' split adds
+-- up the characters' splits, and is only given when every character with
+-- a change has one.
+local function addChange(totals, entry)
+  for _, days in ipairs(NetWorth.PERIODS) do
+    local change = entry.change[days]
+    if change ~= nil then
+      totals.change[days] = (totals.change[days] or 0) + change
+      totals.counted[days] = (totals.counted[days] or 0) + 1
+      local split = entry.split[days]
+      if not split then
+        totals.unsplit[days] = true
+      else
+        local sum = totals.split[days] or {}
+        totals.split[days] = sum
+        for _, part in ipairs(SPLIT_PARTS) do
+          sum[part] = (sum[part] or 0) + split[part]
+        end
+      end
+    end
+  end
+end
+
+local function finishTotals(totals)
+  for days in pairs(totals.unsplit) do
+    totals.split[days] = nil
+  end
+  totals.unsplit = nil
 end
 
 -- A character's row of the report, before its groups are valued.
@@ -361,16 +491,22 @@ end
 -- Returns { characters, factions, total, accountBank, hasMail,
 -- hasListings, pending }:
 -- - characters: each { character, faction, class, money, groups, worth,
---   oldest, fromSyndicator, pending, items, change }, the richest first:
+--   oldest, fromSyndicator, pending, items, change, split }, the richest
+--   first:
 --   groups by group name as { value, seenAt, fromSyndicator }; worth its
 --   money plus every group's value; oldest as { group, seenAt }, the
 --   oldest data Kezan saw itself, nil when all of it is Syndicator's;
 --   items every item it holds, each { itemID, link, count, value, group },
---   most valuable first; change by period, nil where unknown;
--- - factions: { faction, money, worth, characters } each, by faction tag;
---   a character whose faction is unknown is in none;
--- - total: { money, worth, characters } over every character, the account
---   bank's value in worth;
+--   most valuable first; change by period, nil where unknown; split by
+--   period as NetWorth.splitChange's, nil where its snapshot from then
+--   has no items, or while some of its items are still loading;
+-- - factions: { faction, money, worth, characters, change, split,
+--   counted } each, by faction tag; a character whose faction is unknown
+--   is in none. change and split by period add up the characters', of
+--   those with a change, `counted` by period; split is nil unless each of
+--   them has one;
+-- - total: the same as a faction's over every character, without the
+--   faction, the account bank's value in worth but in no change;
 -- - accountBank: { value, seenAt }, or nil when Kezan never saw one;
 -- - pending: how many items were not valued yet, across the report.
 function NetWorth:report(input)
@@ -411,7 +547,7 @@ function NetWorth:report(input)
   end
 
   local report = {
-    characters = {}, factions = {}, total = { money = 0, worth = 0, characters = 0 },
+    characters = {}, factions = {}, total = newTotals({}),
     hasMail = false, hasListings = input.listings ~= nil, pending = 0,
   }
   local byFaction = {}
@@ -436,10 +572,15 @@ function NetWorth:report(input)
     entry.worth = entry.worth + entry.money
     entry.oldest = oldestSeen(entry)
     table.sort(entry.items, byValue)
-    entry.change = {}
+    entry.change, entry.split = {}, {}
     if input.today then
+      local now = { worth = entry.worth, gold = entry.money, items = NetWorth.itemTotals(entry.items) }
       for _, days in ipairs(NetWorth.PERIODS) do
-        entry.change[days] = self:change(character, input.today, entry.worth, days)
+        local change, split = NetWorth.splitChange(self:baseSnapshot(character, input.today, days), now)
+        entry.change[days] = change
+        if entry.pending == 0 then
+          entry.split[days] = split
+        end
       end
     end
     entry.known, entry.syndicator, entry.moneySeenAt = nil, nil, nil
@@ -448,14 +589,15 @@ function NetWorth:report(input)
     report.total.money = report.total.money + entry.money
     report.total.worth = report.total.worth + entry.worth
     report.total.characters = report.total.characters + 1
+    addChange(report.total, entry)
     report.pending = report.pending + entry.pending
     if entry.faction then
-      local faction = byFaction[entry.faction]
-        or { faction = entry.faction, money = 0, worth = 0, characters = 0 }
+      local faction = byFaction[entry.faction] or newTotals({ faction = entry.faction })
       byFaction[entry.faction] = faction
       faction.money = faction.money + entry.money
       faction.worth = faction.worth + entry.worth
       faction.characters = faction.characters + 1
+      addChange(faction, entry)
     end
   end
 
@@ -472,7 +614,9 @@ function NetWorth:report(input)
     end
     return a.character < b.character
   end)
+  finishTotals(report.total)
   for _, faction in pairs(byFaction) do
+    finishTotals(faction)
     table.insert(report.factions, faction)
   end
   table.sort(report.factions, function(a, b)
@@ -482,13 +626,15 @@ function NetWorth:report(input)
 end
 
 -- Keeps today's snapshot of every character in a report whose items were
--- all valued, the first of the day standing, then prunes old ones. A
--- character with items still loading is left for a later report, so that
--- a snapshot never counts them at 0. Returns how many it kept.
+-- all valued, with its gold and items, the first of the day standing,
+-- then prunes old ones. A character with items still loading is left for
+-- a later report, so that a snapshot never counts them at 0. Returns how
+-- many it kept.
 function NetWorth:keepSnapshots(report, today)
   local kept = 0
   for _, entry in ipairs(report.characters) do
-    if entry.pending == 0 and self:snapshot(entry.character, today, entry.worth) then
+    if entry.pending == 0
+      and self:snapshot(entry.character, today, entry.worth, entry.money, NetWorth.itemTotals(entry.items)) then
       kept = kept + 1
     end
   end

@@ -13,8 +13,10 @@
 -- time, as the History section's:
 -- - the list view: the totals and the list. The Mail and Listings columns
 --   show only when some character has mail or listings. Hovering a row
---   shows each of the character's groups with when Kezan saw it, and the
---   oldest; clicking it opens
+--   shows each of the character's groups with when Kezan saw it, the
+--   oldest, and its change over 7 and 30 days split into gold, goods and
+--   price moves; hovering a faction's total, or every character's, shows
+--   the same split added up; clicking a row opens
 -- - the detail view: the character's figures, then every item it holds,
 --   the most valuable first, with where it is. Back returns to the list.
 --
@@ -96,6 +98,40 @@ local function changeText(copper, inFull)
     return "|cffe04040" .. text(copper) .. "|r"
   end
   return text(0)
+end
+
+-- How a change over `days` reads in a tooltip, from `figures`, a row or
+-- totals of the report: "Last 7 days +210g: gold +140g · goods +70g, of
+-- which price moves -30g", or the change alone when the snapshot from
+-- then has no items, or while some items are still loading (`loading`).
+-- `characters`, for totals: how many characters they add up, to say when
+-- the change leaves some out, having no snapshot from then.
+local function changeLine(figures, days, loading, characters)
+  local label = ("|cffffd100Last %d days|r"):format(days)
+  local change = figures.change[days]
+  if change == nil then
+    return ("%s  |cff999999no snapshot from then|r"):format(label)
+  end
+  local split = figures.split[days]
+  local text
+  if split then
+    text = ("%s %s: gold %s · goods %s, of which price moves %s"):format(label, changeText(change),
+      changeText(split.gold), changeText(split.goods), changeText(split.priceMoves))
+  else
+    text = ("%s %s  |cff999999(%s)|r"):format(label, changeText(change),
+      loading and "items still loading" or "no item detail from then")
+  end
+  local counted = figures.counted and figures.counted[days]
+  if characters and counted and counted < characters then
+    text = ("%s  |cff999999(%d of %d characters)|r"):format(text, counted, characters)
+  end
+  return text
+end
+
+local function addChangeLines(figures, loading, characters)
+  for _, days in ipairs(ns.NetWorth.PERIODS) do
+    GameTooltip:AddLine(changeLine(figures, days, loading, characters), 1, 1, 1)
+  end
 end
 
 -- A group's cell: its value, or "—" when the character has none of it.
@@ -185,6 +221,7 @@ local function showRowTooltip(row)
     end
   end
   GameTooltip:AddDoubleLine("Net worth", GetMoneyString(entry.worth), nil, nil, nil, 1, 1, 1)
+  addChangeLines(entry, entry.pending > 0)
   GameTooltip:AddLine(oldestText(entry), 0.6, 0.6, 0.6)
   GameTooltip:AddLine("Click for its most valuable items.", 0.6, 0.6, 0.6)
   GameTooltip:Show()
@@ -256,9 +293,28 @@ local function fontString(parent, template, width)
   return text
 end
 
+-- A total line's tooltip: its gold and net worth, and their change over
+-- 7 and 30 days split as a row's, for the line's totals.
+local function showTotalsTooltip(hover)
+  local totals = hover.totals
+  if not totals then
+    return
+  end
+  GameTooltip:SetOwner(hover, "ANCHOR_RIGHT")
+  GameTooltip:SetText(hover.label)
+  GameTooltip:AddDoubleLine("Gold", GetMoneyString(totals.money), nil, nil, nil, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Net worth", GetMoneyString(totals.worth), nil, nil, nil, 1, 1, 1)
+  addChangeLines(totals, report.pending > 0, totals.characters)
+  if not totals.faction and report.accountBank then
+    GameTooltip:AddLine("Changes leave out the account bank.", 0.6, 0.6, 0.6)
+  end
+  GameTooltip:Show()
+end
+
 -- The total line at `index`, made the first time it is wanted. Its value
 -- reaches the pane's right edge: money with coin icons and a count of
--- characters is wider than a column.
+-- characters is wider than a column. A frame over the line shows its
+-- tooltip, for a line of totals.
 local function totalLine(index)
   local line = totalLines[index]
   if not line then
@@ -266,14 +322,23 @@ local function totalLine(index)
     line = {
       label = fontString(listView, "GameFontNormalSmall", LABEL_WIDTH),
       value = fontString(listView, "GameFontHighlightSmall"),
+      hover = CreateFrame("Frame", nil, listView),
     }
     line.label:SetPoint("TOPLEFT", 0, y)
     line.value:SetPoint("TOPLEFT", LABEL_WIDTH, y)
     line.value:SetPoint("TOPRIGHT", 0, y)
+    line.hover:SetPoint("TOPLEFT", 0, y)
+    line.hover:SetPoint("TOPRIGHT", 0, y)
+    line.hover:SetHeight(FIGURE_HEIGHT)
+    line.hover:SetScript("OnEnter", showTotalsTooltip)
+    line.hover:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
     totalLines[index] = line
   end
   line.label:Show()
   line.value:Show()
+  line.hover:Show()
   return line
 end
 
@@ -287,6 +352,7 @@ end
 local function worthLine(label, totals)
   return {
     label = label,
+    totals = totals,
     value = ("%s  (%s gold, %s)"):format(
       GetMoneyString(totals.worth), GetMoneyString(totals.money), characterCount(totals.characters)),
   }
@@ -314,10 +380,13 @@ local function showTotals()
     local line = totalLine(index)
     line.label:SetText(text.label)
     line.value:SetText(text.value)
+    line.hover.label, line.hover.totals = text.label, text.totals
+    line.hover:EnableMouse(text.totals ~= nil)
   end
   for index = #lines + 1, #totalLines do
     totalLines[index].label:Hide()
     totalLines[index].value:Hide()
+    totalLines[index].hover:Hide()
   end
   return #lines * FIGURE_HEIGHT + SECTION_GAP
 end
