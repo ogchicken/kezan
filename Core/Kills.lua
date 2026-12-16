@@ -48,6 +48,9 @@
 --   session.hiddenLootWindows = <n>  -- windows whose source the game hid
 --   session.lootedGuids = { [guid] = true } -- each counted once; not kept
 --     in the history
+--   session.gaveItems = { [guid .. "\n" .. item key] = true } -- each
+--     source that gave each item, so that a corpse looted again after its
+--     record expired is no second drop; not kept in the history
 --   session.mobs = { [npcID] = { kills, coin, items = { [link] = <n> },
 --     drops = { [link] = <n> } } }
 --   session.objects = { [objectID] = { count, coin, items, drops } } -- nodes
@@ -296,7 +299,8 @@ end
 
 -- A drop the session counted: `quantity` units of the item with this
 -- link, held in session.items under `heldLink`. The first credit of a
--- record is one more corpse or node that gave the item. Returns what it
+-- record is one more corpse or node that gave the item, unless that
+-- source gave it before, its record since expired. Returns what it
 -- credited, a list, empty when no record waited for the item: { kind,
 -- id, source, newDrop, newCorpse } per record, kind and id its tally's
 -- (nil when none), source its income source, newDrop true on the
@@ -304,7 +308,15 @@ end
 -- first item (from its own loot, income source "mobs").
 function Kills.creditDrop(session, pending, link, heldLink, quantity, now)
   local credits = {}
-  credit(session, pending, ns.ItemLinks.sameItemKey(link), quantity, now, function(record, tally, taken)
+  local itemKey = ns.ItemLinks.sameItemKey(link)
+  credit(session, pending, itemKey, quantity, now, function(record, tally, taken)
+    local newDrop = not record.credited
+    if newDrop and record.guid then
+      local key = record.guid .. "\n" .. itemKey
+      session.gaveItems = session.gaveItems or {}
+      newDrop = not session.gaveItems[key]
+      session.gaveItems[key] = true
+    end
     local newCorpse = false
     if record.kind == "mob" and record.source == "mobs" and session.lootedGuids
       and session.lootedGuids[record.guid] == true then
@@ -312,12 +324,12 @@ function Kills.creditDrop(session, pending, link, heldLink, quantity, now)
       newCorpse = true
     end
     table.insert(credits, {
-      kind = record.kind, id = record.id, source = record.source, newDrop = not record.credited,
+      kind = record.kind, id = record.id, source = record.source, newDrop = newDrop,
       newCorpse = newCorpse,
     })
     if tally then
       tally.items[heldLink] = (tally.items[heldLink] or 0) + taken
-      if tally.drops and not record.credited then
+      if tally.drops and newDrop then
         tally.drops[heldLink] = (tally.drops[heldLink] or 0) + 1
       end
     end

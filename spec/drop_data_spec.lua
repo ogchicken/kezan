@@ -127,6 +127,29 @@ describe("the corpse counter", function()
     assert.are.equal(1, tally.drops[LINEN])
   end)
 
+  it("counts one drop for a corpse looted again after its record expired", function()
+    local savedState = {}
+    local clock = support.fakeClock(100)
+    local tracker = newTracker({ savedState = savedState, clock = clock })
+    tracker:start()
+    local corpse = creature(BANDIT, "A1")
+
+    -- One Linen of two arrives (bags full); the rest is looted later.
+    tracker:lootSources(nil, { item(corpse, LINEN, 2) })
+    clock.set(101)
+    loot(tracker, LINEN)
+    tracker:lootWindowClosed()
+    clock.set(131)
+    tracker:lootSources(nil, { item(corpse, LINEN, 1) })
+    loot(tracker, LINEN)
+
+    local tally = currentOf(savedState).mobs[BANDIT]
+    assert.are.equal(2, tally.items[LINEN])
+    assert.are.equal(1, tally.drops[LINEN])
+    assert.is_nil(tracker:stop().gaveItems)
+    assert.is_nil(savedState.history[1].gaveItems)
+  end)
+
   it("adds a skinning drop to the mob only for a counted kill", function()
     local savedState = {}
     local tracker = newTracker({ savedState = savedState })
