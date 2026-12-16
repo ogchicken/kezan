@@ -100,7 +100,7 @@ local function printWatched()
   end
 end
 
-ns.addCommand("watch", "count the kills since an item last dropped: /kz watch [item], optionally 1/400;"
+ns.addCommand("watch", "count the kills since an item last dropped: /kz watch <shift-clicked item>, optionally 1/400;"
   .. " alone, list them",
   function(rest)
     if rest == "" then
@@ -115,7 +115,7 @@ ns.addCommand("watch", "count the kills since an item last dropped: /kz watch [i
     watch(link, rate)
   end)
 
-ns.addCommand("unwatch", "stop watching an item: /kz unwatch [item]", function(rest)
+ns.addCommand("unwatch", "stop watching an item: /kz unwatch <shift-clicked item>", function(rest)
   local itemID, link = ns.Watch.parseCommand(rest:match("^%s*(|c[^|]*|H.-|h|r)") or rest)
   if not itemID then
     ns.print(link)

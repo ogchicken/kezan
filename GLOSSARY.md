@@ -13,7 +13,7 @@ World of Warcraft: Forever, Blizzard's level 60 Classic+ game launched on 4 Nove
 The smallest unit of money; 100 copper make a silver and 100 silver make a gold. All money in the code is whole copper.
 
 **ledger**:
-Every change of each character's money, whether or not a session runs, totalled per character, day and money category as income and spending, from the first day Kezan saw one; days more than 13 months back are folded into one total per month, so today, 7 days, 30 days and all time read the same. It is read for one character, for the characters of one faction (each faction has its own auction house), or for every character. It also keeps each character's money as last seen, with totals per faction kept apart.
+Every change of each character's money, whether or not a session runs, totalled per character, day and money category as income and spending, from the first day Kezan saw one; days more than 13 months back are folded into one total per month, which leaves today, 7 days, 30 days and all time unchanged. It is read for one character, for the characters of one faction (each faction has its own auction house), or for every character. It also keeps each character's money as last seen, with totals per faction kept apart.
 _Avoid_: history (the stopped sessions)
 
 **money category**:

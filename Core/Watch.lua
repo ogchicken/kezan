@@ -112,7 +112,7 @@ function Watch.parseCommand(text)
   local link, rest = text:match("^%s*(|c[^|]*|H.-|h|r)%s*(.-)%s*$")
   local itemID = link and ns.ItemLinks.itemID(link)
   if not itemID then
-    return nil, "Shift-click an item after the command, such as /kz watch [Pattern: Runecloth Bag] 1/400."
+    return nil, "Shift-click an item after the command, such as [Pattern: Runecloth Bag]."
   end
   if rest == "" then
     return itemID, link, nil

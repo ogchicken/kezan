@@ -120,7 +120,7 @@ Item tooltips show Kezan's value, how it was found, how fast the item sells, you
 Options > AddOns > Kezan, in five sections:
 
 - **Item values**: the price source (Automatic by default: the first price addon loaded), and TradeSkillMaster's price string when TSM is the source; the auction house cut taken off AH values; whether stale prices give way to the vendor value; what uncommon and rare gear is valued at (AH value, disenchant value or the higher); with TSM loaded, whether slow sellers take their vendor value and below what sale rate; and whether consumables used are valued at their buying or their selling price.
-- **GPH frame**: whether the frame is shown, its layout (Full or Compact), its Costs and Net GPH rows, its GPH w/o top drop, Last 10 min, XP per hour, Reals and Watched rows, and whether it is locked in place; and Reset positions, which puts the frame and the main window back in their default places.
+- **GPH frame**: whether the frame is shown, its layout (Full or Compact), its Costs and Net GPH rows, its GPH w/o top drop, Last 10 min, XP per hour, Reals and Watched rows, and whether it is locked in place; and Reset positions, which puts the frame and the main window back in their default places, and the main window back to its default height.
 - **Sessions**: whether the session pauses when you go AFK, and whether a raid night starts when you enter a raid (both off unless you turn them on).
 - **Alerts**: whether valuable drops alert you, and from what value.
 - **Display**: whether item tooltips show Kezan's lines (value, sales speed, your values at stop, this session's count), whether mob tooltips show value per kill, and whether the minimap button is shown.
