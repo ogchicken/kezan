@@ -1392,11 +1392,19 @@ end
 -- nothing: whether the player was in a raid before is unknown.
 function Tracker:instanceEntered(instanceType, name, nextReset)
   local wasInRaid = self.inRaid
+  local wasUnread = self.instanceUnread
   if instanceType == nil then
     -- Where the player is can't be told: no entry or exit, and the next
     -- notice knows nothing of where they were.
-    self.inRaid = nil
+    self.inRaid, self.instanceUnread = nil, true
     return nil
+  end
+  self.instanceUnread = nil
+  local session = self:currentSession()
+  if wasUnread and session and instanceType ~= ns.Raid.RAID_INSTANCE then
+    -- After a notice that couldn't be read the player may have left a
+    -- raid: a pull still open ends here, its end not seen.
+    ns.Raid.endOpenPull(session, self.ports.clock.now())
   end
   self.inRaid = instanceType == ns.Raid.RAID_INSTANCE
   return ns.Raid.instanceEntered(self, instanceType, name, wasInRaid, self.ports.clock.now(), nextReset)

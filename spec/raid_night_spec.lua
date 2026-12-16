@@ -700,6 +700,24 @@ describe("auto-start", function()
     assert.are.equal(300, tracker:currentSession().pulls[1].endedAt)
   end)
 
+  it("keeps a pull open through a reload outside a raid, its end still to come", function()
+    local tracker, ports, clock = newTracker()
+    tracker:start("Blackrock Depths", "raid")
+    clock.set(100)
+    tracker:encounterStarted(227, "High Interrogator Gerstahn", 1, 5)
+    clock.set(150)
+    tracker:gameUnloading()
+
+    local later = newTracker({ clock = clock, savedState = ports.savedState })
+    later:gameLoaded("reload")
+    later:instanceEntered("party", "Blackrock Depths")
+    clock.set(200)
+    later:encounterEnded(227, "High Interrogator Gerstahn", 1, 5, true)
+
+    local ended = later:currentSession().pulls[1]
+    assert.are.same({ 200, "kill" }, { ended.endedAt, ended.result })
+  end)
+
   it("never resumes a raid night the player paused", function()
     local tracker = newTracker()
     tracker:setRaidAutoStart(true)
