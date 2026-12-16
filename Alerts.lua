@@ -22,7 +22,7 @@ local _, ns = ...
 local MESSAGE_COLOR = { r = 1, g = 0.82, b = 0 }
 local MESSAGE_SECONDS = 6
 
--- How long a drop waits for its item info, in seconds.
+-- How long a drop waits for its value to be known, in seconds.
 local WAIT_SECONDS = 10
 
 local function announce(link, quantity, value)
