@@ -51,12 +51,17 @@ local SHORT_PRICING = {
 }
 
 -- How an item was priced, in short: "Auctionator, 2d", "Auctionator,
--- today", "TSM", "Vendor", "Slow seller", "Fixed", "Ignored", "Unpriced"
--- or "Disenchant". pricing: as the tracker gives it; item: a table with
--- the price detail's source, ageDays and slowSeller, such as a session
--- detail's item; sourceLabel(id): the label to show for a price source.
--- An item stored before price detail has no source and reads "AH".
+-- today", "TSM", "Vendor", "Slow seller", "Fixed", "Ignored", "Unpriced",
+-- "Disenchant", or "Rule 83%" for a realised rule, whatever it was priced
+-- at before the rule took its share. pricing: as the tracker gives it;
+-- item: a table with the price detail's source, ageDays, slowSeller, rule
+-- and rulePercent, such as a session detail's item; sourceLabel(id): the
+-- label to show for a price source. An item stored before price detail
+-- has no source and reads "AH".
 function SessionText.pricedText(pricing, item, sourceLabel)
+  if item.rule == "realised" and item.rulePercent then
+    return ("Rule %d%%"):format(item.rulePercent)
+  end
   if pricing == "vendor" and item.slowSeller then
     return "Slow seller"
   end

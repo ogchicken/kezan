@@ -169,18 +169,19 @@ function Tracker:itemValue(link, bound, valueOnly)
   return ns.Valuation.itemValue(link, context)
 end
 
--- The item rule of the item with this item ID, { kind, copper }, or nil
--- when it has none (see Core/ItemRules.lua). A copy.
+-- The item rule of the item with this item ID, { kind, copper, percent },
+-- or nil when it has none (see Core/ItemRules.lua). A copy.
 function Tracker:itemRule(itemID)
   local rule = self.saved.itemRules and self.saved.itemRules[itemID]
   return rule and ns.ItemRules.normalize(rule)
 end
 
--- Every item rule, as { itemID, kind, copper }, by item ID. Copies.
+-- Every item rule, as { itemID, kind, copper, percent }, by item ID.
+-- Copies.
 function Tracker:itemRules()
   local list = {}
   for itemID, rule in pairs(self.saved.itemRules or {}) do
-    table.insert(list, { itemID = itemID, kind = rule.kind, copper = rule.copper })
+    table.insert(list, { itemID = itemID, kind = rule.kind, copper = rule.copper, percent = rule.percent })
   end
   table.sort(list, function(a, b)
     return a.itemID < b.itemID
