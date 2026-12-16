@@ -396,4 +396,39 @@ describe("personal records", function()
       assert.are.equal(20 * GOLD, tracker:records(MAIN)[1].value)
     end)
   end)
+
+  describe("of a re-priced session", function()
+    it("take its figures as re-priced, top drop and GPH alike", function()
+      local clock = support.fakeClock(0)
+      local prices = support.fakePriceSource({ [LOTUS] = { copper = 100 * GOLD, ageDays = 0 } })
+      local itemFacts = support.fakeItemFacts({
+        [LOTUS] = { itemID = 13468, quality = 2, soulbound = false, vendorValue = 0 },
+      })
+      local tracker = support.newTracker({ clock = clock, character = MAIN, priceSource = prices,
+        itemFacts = itemFacts })
+      tracker:start("Felwood")
+      tracker:chatLine("loot", "You receive loot: " .. LOTUS)
+      clock.set(HOUR)
+      local key = tracker:stop().key
+      prices.set(LOTUS, 40 * GOLD, 0)
+
+      tracker:reprice(key)
+
+      local byID = {}
+      for _, record in ipairs(tracker:records(MAIN)) do
+        byID[record.id] = record
+      end
+      assert.are.equal(40 * GOLD, byID.gph.value)
+      assert.are.equal(40 * GOLD, byID.topDrop.value)
+    end)
+  end)
+
+  describe("as read", function()
+    it("say one kill in the singular", function()
+      local ns = support.loadCore()
+
+      assert.are.equal("1 kill", ns.Records.valueText({ kind = ns.Records.KILLS, value = 1 }, goldText))
+      assert.are.equal("212 kills", ns.Records.valueText({ kind = ns.Records.KILLS, value = 212 }, goldText))
+    end)
+  end)
 end)

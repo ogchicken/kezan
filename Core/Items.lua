@@ -1,9 +1,9 @@
 -- The items a session keeps: its looted items (session.items) and its
 -- consumables used (session.consumed), each one entry per distinct item,
 -- holding the quantity and the item value it was last given. Internal to
--- the session core; only the tracker and the history call it. Every
--- function takes the table of entries, so both kinds are kept the same
--- way.
+-- the session core: the tracker, the stored sessions (Core/StoredSession.lua)
+-- and re-pricing (Core/Repricing.lua) call it. Every function takes the
+-- table of entries, so both kinds are kept the same way.
 --
 -- An entry is keyed by the link the item was first seen with: a real
 -- link, which the session detail shows and the price source and item
@@ -38,8 +38,14 @@ local _, ns = ...
 
 local Items = {}
 
+-- The fields of an entry its valuation gives.
+local VALUE_FIELDS = {
+  "itemValue", "pricing", "source", "ageDays", "rule", "slowSeller", "saleRate", "soldPerDay", "buyingPrice",
+  "rulePercent",
+}
+
 -- Gives one item its item value and price detail (see Valuation.itemValue
--- for the context).
+-- for the context), each of VALUE_FIELDS.
 local function value(entry, link, context)
   local detail
   entry.itemValue, entry.pricing, detail = ns.Valuation.itemValue(link, context)
@@ -122,6 +128,29 @@ function Items.refresh(entries, context)
   for link, entry in pairs(entries or {}) do
     value(entry, link, context)
   end
+end
+
+-- Re-values every item of `entries` in `context`, as Items.refresh, but
+-- leaves an item whose value can't be known now as it is, value, pricing
+-- and price detail: one unpriced because the client has not loaded its
+-- facts, as for an item not seen since login. Returns how many it left.
+-- entries: nil holds nothing.
+function Items.refreshLoaded(entries, context)
+  local left = 0
+  for link, entry in pairs(entries or {}) do
+    local kept = {}
+    for _, field in ipairs(VALUE_FIELDS) do
+      kept[field] = entry[field]
+    end
+    value(entry, link, context)
+    if entry.pricing == ns.Valuation.UNPRICED and context.itemFacts.lookup(link) == nil then
+      for _, field in ipairs(VALUE_FIELDS) do
+        entry[field] = kept[field]
+      end
+      left = left + 1
+    end
+  end
+  return left
 end
 
 -- The sum over `entries` of quantity times item value: a session's looted

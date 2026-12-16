@@ -184,11 +184,11 @@ _Avoid_: delete (said of a stopped session)
 A short text of at most 60 characters the player gives a session, such as what was farmed. Set on the current session or a stopped one; it goes into the history with the session at stop, and the history list shows and searches it.
 
 **re-price**:
-To value a stopped session's items, consumables used and Reals again at today's item values, settings and value of a Real: the item rules and every Item values setting as they are now (the price source, the AH cut, what stale prices do, how gear is valued, slow sellers and the price consumables used are valued at). Its figures follow; raw gold, spending and quantities never change. The session detail says when it was re-priced. The first re-pricing keeps the item values from stop, which estimated versus sold, today's prices and price history go on comparing with.
+To value a stopped session's items, consumables used and Reals again at today's item values, settings and value of a Real: the item rules and every Item values setting as they are now (the price source, the AH cut, what stale prices do, how gear is valued, slow sellers and the price consumables used are valued at). Its figures follow; raw gold, spending and quantities never change. An item the client hasn't loaded keeps its item value, and Reals keep theirs while the value of a Real is unknown. The session detail says when it was re-priced. The first re-pricing keeps the item values from stop, which estimated versus sold, today's prices and price history go on comparing with; a session re-priced before they were kept (milestone 3) has none, so its values at stop are unknown and those leave it out.
 _Avoid_: refresh (said of the current session's values)
 
 **today's prices**:
-A stopped session's looted items valued at today's item values, beside their item values at stop, worked out whenever it is read and never saved. Raw gold counts the same then and now; an item whose facts haven't loaded keeps its value from stop. The biggest faller is the item whose fall in value lost the session most, the biggest riser the one whose rise gained it most. The session detail shows it once the session's total moved 1% or more, and the Zones section gives each start zone's GPH at today's prices. The current session has none: its values are today's.
+A stopped session's looted items valued at today's item values, beside their item values at stop, worked out whenever it is read and never saved. Raw gold counts the same then and now; an item whose facts haven't loaded keeps its value from stop. A session whose values at stop are unknown has none. The biggest faller is the item whose fall in value lost the session most, the biggest riser the one whose rise gained it most. The session detail shows it once the session's total moved 1% or more, and the Zones section gives each start zone's GPH at today's prices. The current session has none: its values are today's.
 _Avoid_: current value (said of the running session)
 
 **haul**:
@@ -199,7 +199,7 @@ Of a haul, what a merchant pays: raw gold and the items valued at their vendor v
 _Avoid_: guaranteed gold
 
 **personal record**:
-The best a character, or every character, has done, worked out from the history and never stored: best GPH and net GPH, overall and per start zone, most kills in a session, biggest top drop, longest session, best value per kill in a session of the 10 mobs killed most (over sessions with 20 kills of it or more), and each gold goal reached, with the time it took and the active time farmed meanwhile, raid nights left out. A session under 15 minutes of active time sets none; on a tie, the first session keeps it. Stopping a session that beats a record its character set before says so, at most three lines.
+The best a character, or every character, has done, worked out from the history and never stored: best GPH and net GPH, overall and per start zone, most kills in a session, biggest top drop, longest session, best value per kill in a session of the 10 mobs killed most (over sessions with 20 kills of it or more), and each gold goal reached, with the time it took and the active time farmed meanwhile, raid nights left out. A re-priced session counts with its figures as re-priced. A session under 15 minutes of active time sets none; on a tie, the first session keeps it. Stopping a session that beats a record its character set before says so, at most three lines.
 _Avoid_: best (said of a zone's best GPH alone)
 
 ### Goals
@@ -212,7 +212,7 @@ _Avoid_: savings goal, target (said of the sum alone)
 How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH once it has run 10 minutes of active time, else the net gold of the sessions stopped in the last 30 days over their active time. Raid nights are left out of both, as they are of the farming rate. There is none when that rate is zero or below, or when there are no such sessions.
 
 **goal plan**:
-What a gold goal not yet reached still takes, worked out from the history and never stored: the hours each of its scope's three start zones of the highest net GPH over the last 30 days would take to make what is left (zones farmed 30 minutes or more, raid nights left out), and the weeks it takes at what the scope netted a week over the last 28 days, less what its raid nights cost a week.
+What a gold goal not yet reached still takes, worked out from the history and never stored: the hours each of its scope's three start zones of the highest net GPH over the last 30 days would take to make what is left (zones farmed 30 minutes or more, raid nights left out), and the weeks it takes at what the scope netted a week over the last 28 days, less what its raid nights cost a week. A week's share is over the days since the oldest session counted, at least a week, so a new player's week isn't a quarter of their first sessions.
 _Avoid_: ETA (the recent net GPH's estimate)
 
 ### Windows

@@ -152,10 +152,15 @@ describe("gold goals", function()
       assert.are.equal("x" .. ("é"):rep(Goals.MAX_NAME_LENGTH - 1), name)
     end)
 
-    it("drops the escape character from names, so that they can't carry colour or link codes", function()
+    it("drops colour and link codes from names, a link reading as its name, as notes do", function()
       local goals = newGoals()
+      local link = "|cffa335ee|Hitem:19019::::::::60:::::::::|h[Thunderfury]|h|r"
 
-      assert.are.equal("cffff0000Red", goals:add({ name = "|cffff0000Red", target = GOLD }).name)
+      assert.are.equal("Red", goals:add({ name = "|cffff0000Red|r", target = GOLD }).name)
+      assert.are.equal("Buy [Thunderfury]", goals:add({ name = "Buy " .. link, target = GOLD }).name)
+      assert.are.equal("[Scouting Belt] farm",
+        goals:add({ name = "|cnIQ2:|Hitem:6726::::::::60:::::::::|h[Scouting Belt]|h|r farm", target = GOLD }).name)
+      assert.are.equal("Gold goal", goals:add({ name = "|TInterface\\Icons\\X:0|t", target = GOLD }).name)
     end)
 
     it("refuses invalid amounts with a message", function()
@@ -195,6 +200,16 @@ describe("gold goals", function()
       assert.are.equal(1000 * GOLD, Goals.parseTarget("1,000"))
       assert.are.equal(2.5 * GOLD, Goals.parseTarget("2.5"))
       assert.are.equal(250 * GOLD + 5000, Goals.parseTarget("250g 50s"))
+    end)
+
+    it("reads gold, silver and copper above the largest price, up to the largest goal", function()
+      local _, _, _, Goals = newGoals()
+
+      assert.are.equal(300000 * GOLD + 500, Goals.parseTarget("300000g 5s"))
+      assert.are.equal(10000000 * GOLD, Goals.parseTarget("10000000g"))
+      local copper, reason = Goals.parseTarget("10000000g 1c")
+      assert.is_nil(copper)
+      assert.are.equal("A goal is at most 10,000,000 gold.", reason)
     end)
 
     it("refuses what is no amount, less than 1 gold or more than 10,000,000 gold, saying why", function()

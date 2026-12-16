@@ -26,7 +26,9 @@
 -- Re-price asks for confirmation in a dialog, then asks the tracker to
 -- re-price the session at today's item values and settings (the Item
 -- values settings and item rules now) and shows its new detail, marked
--- with when it was re-priced; the list and the Zones table follow.
+-- with when it was re-priced; the list and the Zones table follow. Items
+-- the client has not loaded yet keep their values, and the chat says how
+-- many.
 --
 -- Copy opens the session detail view's copy box over the detail view.
 --
@@ -214,9 +216,9 @@ end
 -- Re-prices the stopped session with this key once the player confirms,
 -- and shows its new detail if it is still on screen.
 local function reprice(key)
-  local detail, reason = ns.tracker:reprice(key)
+  local detail, result = ns.tracker:reprice(key)
   if not detail then
-    ns.print(reason)
+    ns.print(result)
     return
   end
   ns.refreshHistory()
@@ -225,6 +227,10 @@ local function reprice(key)
     showDetail(detail)
   end
   ns.print("Session re-priced at today's item values and settings.")
+  if result > 0 then
+    ns.print(result == 1 and "1 item is still loading; its value was kept."
+      or ("%d items are still loading; their values were kept."):format(result))
+  end
 end
 
 StaticPopupDialogs.KEZAN_REPRICE_SESSION = {

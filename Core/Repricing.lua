@@ -10,11 +10,17 @@
 -- every figure that follows from them, and values its Reals at today's
 -- value of a Real (Core/Currency.lua). What was counted, not valued,
 -- never changes: raw gold, spending, quantities, Reals, active time,
--- kills. The value per kill follows the items (Core/Kills.lua). The session
--- keeps when it was re-priced, `repricedAt`, which its detail shows, and,
--- from the first re-pricing on, its looted items' values at stop,
--- `stopValues`, which estimated versus sold compares its sales with
--- (Sales.lootValues, ADR 0007).
+-- kills. The value per kill follows the items (Core/Kills.lua). An item
+-- whose value can't be known now, as one the client has not loaded since
+-- login, keeps the value it had (Items.refreshLoaded), and so do the
+-- Reals when today's value of a Real is unknown: re-pricing never writes
+-- a value of 0 for good because the client was slow. The session keeps
+-- when it was re-priced, `repricedAt`, which its detail shows, and, from
+-- the first re-pricing on, its looted items' values at stop, `stopValues`,
+-- which estimated versus sold compares its sales with (Sales.lootValues,
+-- ADR 0007). A session re-priced before `stopValues` were kept has item
+-- values from that re-pricing, not from stop, so it is given none: its
+-- values at stop stay unknown (StoredSession.stopValuesKnown).
 
 local _, ns = ...
 
@@ -39,11 +45,14 @@ end
 -- works them out for a running session (Core/Tracker.lua, figuresOf). A
 -- session stored before spending was counted has no spending, consumables
 -- used, net gold or net GPH, and still has none after: they can't be
--- known.
+-- known. Returns how many items, looted and consumables used, kept their
+-- values because they have not loaded, so that the player can be told.
 function Repricing.reprice(stored, context, now, consumedContext, realValue)
-  stored.stopValues = stored.stopValues or lootValues(stored.items)
-  ns.Items.refresh(stored.items, context)
-  ns.Items.refresh(stored.consumed, consumedContext or context)
+  if ns.StoredSession.stopValuesKnown(stored) then
+    stored.stopValues = stored.stopValues or lootValues(stored.items)
+  end
+  local left = ns.Items.refreshLoaded(stored.items, context)
+    + ns.Items.refreshLoaded(stored.consumed, consumedContext or context)
   ns.Currency.revalue(stored, realValue)
   local seconds = stored.activeTime
   stored.lootedItemValue = ns.Items.value(stored.items)
@@ -58,6 +67,7 @@ function Repricing.reprice(stored, context, now, consumedContext, realValue)
   end
   ns.Kills.revalue(stored)
   stored.repricedAt = now
+  return left
 end
 
 ns.Repricing = Repricing

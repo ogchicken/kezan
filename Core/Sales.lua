@@ -905,13 +905,16 @@ end
 -- postings tied to it and its item values at stop: character and startedAt
 -- name the session, items are its detail's items, and stopValues, nil
 -- unless it was re-priced, the values it had at stop (Sales.lootValues),
--- which then stand instead of its items' values. Returns { listed, sold,
--- expired, cancelled, open, received, estimate, items } or nil when no
--- posting is tied to it: received is what its units sold brought, net of
--- the AH cut; estimate what the session valued those units at; items the
--- same counts per item ID. Deposits are not in it: the ledger counts them
--- as auction house spending.
-function Sales:sessionFigures(character, startedAt, items, stopValues)
+-- which then stand instead of its items' values; repricedAt, its detail's,
+-- nil unless it was re-priced. Returns { listed, sold, expired, cancelled,
+-- open, received, estimate, items } or nil when no posting is tied to it:
+-- received is what its units sold brought, net of the AH cut; estimate
+-- what the session valued those units at, nil when its values at stop are
+-- unknown, as for a session re-priced before stopValues were kept
+-- (StoredSession.stopValuesKnown); items the same counts per item ID.
+-- Deposits are not in it: the ledger counts them as auction house
+-- spending.
+function Sales:sessionFigures(character, startedAt, items, stopValues, repricedAt)
   local saved = self:saved()
   local key = Sales.sessionKey(character, startedAt)
   local byItem = {}
@@ -931,18 +934,25 @@ function Sales:sessionFigures(character, startedAt, items, stopValues)
     return nil
   end
 
-  local values = stopValues or Sales.lootValues(items)
-  local figures = { listed = 0, sold = 0, expired = 0, cancelled = 0, received = 0, estimate = 0, items = {} }
+  local values
+  if ns.StoredSession.stopValuesKnown({ repricedAt = repricedAt, stopValues = stopValues }) then
+    values = stopValues or Sales.lootValues(items)
+  end
+  local figures = { listed = 0, sold = 0, expired = 0, cancelled = 0, received = 0, items = {} }
+  figures.estimate = values and 0 or nil
   for itemID, total in pairs(byItem) do
-    local loot = values[itemID]
-    local estimate = 0
-    if loot and loot.quantity > 0 then
-      estimate = math.floor(loot.value * total.sold / loot.quantity + 0.5)
+    if values then
+      local loot = values[itemID]
+      local estimate = 0
+      if loot and loot.quantity > 0 then
+        estimate = math.floor(loot.value * total.sold / loot.quantity + 0.5)
+      end
+      total.estimate = estimate
+      figures.estimate = figures.estimate + estimate
     end
-    total.estimate = estimate
     total.open = total.listed - total.sold - total.expired - total.cancelled
     figures.items[itemID] = total
-    for _, field in ipairs({ "listed", "sold", "expired", "cancelled", "received", "estimate" }) do
+    for _, field in ipairs({ "listed", "sold", "expired", "cancelled", "received" }) do
       figures[field] = figures[field] + total[field]
     end
   end

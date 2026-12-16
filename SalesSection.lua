@@ -27,10 +27,12 @@
 --   ns.addSalesToDetail(detail) adds estimated versus sold to a session
 --     detail as the tracker gives it, stopped or current: detail.sales
 --     (Sales:sessionFigures, at the values from stop when the session was
---     re-priced; nil when no posting is tied to the session) and, on each
+--     re-priced, with no estimate when those are unknown; nil when no
+--     posting is tied to the session) and, on each
 --     item that sold, item.sold.
 --   ns.soldLineText(detail) is the detail's "Sold 34 of 120 for 412g
---     (estimated 450g, -8%)" line, or nil when nothing was posted; this
+--     (estimated 450g, -8%)" line, the estimate left out when unknown, or
+--     nil when nothing was posted; this
 --     file adds it to the session detail as a block (SessionDetail.lua).
 
 local _, ns = ...
@@ -60,7 +62,8 @@ end
 
 function ns.addSalesToDetail(detail)
   detail.sales = ns.sales
-    and ns.sales:sessionFigures(detail.character, detail.startedAt, detail.items, detail.stopValues) or nil
+    and ns.sales:sessionFigures(detail.character, detail.startedAt, detail.items, detail.stopValues,
+      detail.repricedAt) or nil
   if not detail.sales then
     return
   end
@@ -91,7 +94,9 @@ function ns.soldLineText(detail)
     return nil
   end
   local text
-  if sales.sold > 0 then
+  if sales.sold > 0 and not sales.estimate then
+    text = ("Sold %d of %d for %s"):format(sales.sold, sales.listed, ns.shortMoneyText(sales.received))
+  elseif sales.sold > 0 then
     local difference = differenceText(sales.received, sales.estimate)
     text = ("Sold %d of %d for %s (estimated %s%s)"):format(sales.sold, sales.listed,
       ns.shortMoneyText(sales.received), ns.shortMoneyText(sales.estimate), difference and ", " .. difference or "")

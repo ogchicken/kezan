@@ -5,7 +5,8 @@
 --
 -- A session's value at stop is its `stopValues` entry once it was
 -- re-priced, else its stored item value, still the one from stop (see
--- Core/Repricing.lua).
+-- Core/Repricing.lua). A session re-priced before `stopValues` were kept
+-- has none to give and is left out (StoredSession.stopValuesKnown).
 
 local _, ns = ...
 
@@ -60,13 +61,15 @@ end
 -- by item ID: { [itemID] = { { stoppedAt, value, character, startZone,
 -- position }, ... } }, oldest stop first, value being the item's value per
 -- unit at stop (see unitValueAtStop) and position the session's in the
--- history. Every character's sessions are in it: item values are
+-- history, sessions whose values at stop are unknown left out. Every
+-- character's sessions are in it: item values are
 -- account-wide. Built in one pass, so that a tooltip can ask about any
 -- item at once.
 function PriceHistory.index(history)
   local byItem = {}
   for position, stored in ipairs(history) do
-    for itemID in pairs(itemIDs(stored)) do
+    local ids = ns.StoredSession.stopValuesKnown(stored) and itemIDs(stored) or {}
+    for itemID in pairs(ids) do
       local value = unitValueAtStop(stored, itemID)
       if value then
         byItem[itemID] = byItem[itemID] or {}
