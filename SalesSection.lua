@@ -17,7 +17,11 @@
 -- screen, after every posting, sale or return (ns.onSalesChange); it keeps
 -- its scroll position unless a choice changed.
 --
--- Hovering a row with an item shows the item's tooltip.
+-- Hovering a row with an item shows the item's tooltip. Right-clicking an
+-- Items row whose item has sold at least 3 units below Kezan's estimate
+-- offers a realised rule (#75): "Value at what it sells for (83%)", the
+-- percent being what a unit sold for over its estimate
+-- (ItemRules.realisedPercent), set through ns.setItemRule (Values.lua).
 --
 -- For other modules:
 --   ns.addSalesToDetail(detail) adds estimated versus sold to a session
@@ -303,13 +307,47 @@ local function rebuild(keepScroll)
   end
 end
 
+-- The realised rule an Items row offers, its item ID and percent, or nil
+-- when it offers none.
+local function offeredRule(row)
+  local percent = row.itemID and ns.ItemRules.realisedPercent(row)
+  if not percent then
+    return nil
+  end
+  return row.itemID, percent
+end
+
+-- The right-click menu of an Items row: the realised rule it offers, and
+-- Remove rule when the item has a rule.
+local function openItemMenu(row)
+  local itemID, percent = offeredRule(row.element)
+  if not itemID then
+    return
+  end
+  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
+    rootDescription:CreateTitle(row.element.name or ("item %d"):format(itemID))
+    rootDescription:CreateButton(("Value at what it sells for (%d%%)"):format(percent), function()
+      ns.setItemRule(itemID, { kind = "realised", percent = percent })
+    end)
+    if ns.tracker:itemRule(itemID) then
+      rootDescription:CreateButton("Remove rule", function()
+        ns.setItemRule(itemID, nil)
+      end)
+    end
+  end)
+end
+
 -- A table's row initializer for one view: cells on first use, the item's
--- tooltip on hover.
+-- tooltip on hover, and on an Items row the right-click menu.
 local function rowInitializer(entry)
   return function(row, element)
     if not row.cells then
       row.cells = ListView.cells(row, entry.columns, "GameFontHighlightSmall")
       ns.addRowHighlight(row)
+      if entry.id == "items" then
+        row:RegisterForClicks("RightButtonUp")
+        row:SetScript("OnClick", openItemMenu)
+      end
       row:SetScript("OnEnter", function(self)
         local shown = self.element
         if not shown.link then
@@ -321,6 +359,9 @@ local function rowInitializer(entry)
         if line then
           GameTooltip:AddLine(" ")
           GameTooltip:AddLine(line(shown), 0.6, 0.6, 0.6, true)
+        end
+        if entry.id == "items" and offeredRule(shown) then
+          GameTooltip:AddLine("Right-click to value it at what it sells for.", 0.6, 0.6, 0.6)
         end
         GameTooltip:Show()
       end)

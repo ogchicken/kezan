@@ -51,12 +51,17 @@ local SHORT_PRICING = {
 }
 
 -- How an item was priced, in short: "Auctionator, 2d", "Auctionator,
--- today", "TSM", "Vendor", "Slow seller", "Fixed", "Ignored", "Unpriced"
--- or "Disenchant". pricing: as the tracker gives it; item: a table with
--- the price detail's source, ageDays and slowSeller, such as a session
--- detail's item; sourceLabel(id): the label to show for a price source.
--- An item stored before price detail has no source and reads "AH".
+-- today", "TSM", "Vendor", "Slow seller", "Fixed", "Ignored", "Unpriced",
+-- "Disenchant", or "Rule 83%" for a realised rule, whatever it was priced
+-- at before the rule took its share. pricing: as the tracker gives it;
+-- item: a table with the price detail's source, ageDays, slowSeller, rule
+-- and rulePercent, such as a session detail's item; sourceLabel(id): the
+-- label to show for a price source. An item stored before price detail
+-- has no source and reads "AH".
 function SessionText.pricedText(pricing, item, sourceLabel)
+  if item.rule == "realised" and item.rulePercent then
+    return ("Rule %d%%"):format(item.rulePercent)
+  end
   if pricing == "vendor" and item.slowSeller then
     return "Slow seller"
   end
@@ -245,7 +250,8 @@ end
 -- character, its note when it has one, its start and active time, when
 -- it was re-priced if it was, its figures from raw gold to net GPH, its
 -- kills and nodes when it has any, a raid night's pulls and cost per
--- boss, its top 5 items with their value and how they were priced, and the
+-- boss, its top 5 items with their value and how they were priced, what
+-- of its haul is safe and what needs the AH (Core/Haul.lua), and the
 -- price settings now. detail: a session detail as the tracker gives it, of a
 -- stopped session or of the current one, which reads "in progress".
 -- settings: { priceSource (an id, or "none"), sourceLabel(id), ahCut,
@@ -291,6 +297,10 @@ function SessionText.of(detail, settings)
     for rank = 1, math.min(TOP_ITEMS, #detail.items) do
       table.insert(lines, itemLine(rank, detail.items[rank], settings.sourceLabel))
     end
+  end
+  local haulLine = ns.Haul.line(ns.Haul.of(detail), ns.Money.text)
+  if haulLine then
+    table.insert(lines, haulLine)
   end
   table.insert(lines, settingsLine(settings))
   return table.concat(lines, "\n")

@@ -19,6 +19,7 @@
 --   source = <id or nil>,    -- the price source an AH value came from
 --   ageDays = <n or nil>,    -- that AH value's age, nil when unknown
 --   rule = <kind or nil>,    -- the item rule applied, if any
+--   rulePercent = <n or nil>, -- a realised rule's percent
 --   slowSeller = <true or nil>, -- a slow seller valued at its vendor value
 --   buyingPrice = <true or nil>, -- an AH value taken at the buying price
 --   saleRate = <0..1 or nil>,   -- the share of its auctions that sell
@@ -44,7 +45,7 @@ local function value(entry, link, context)
   entry.itemValue, entry.pricing, detail = ns.Valuation.itemValue(link, context)
   entry.source, entry.ageDays, entry.rule = detail.source, detail.ageDays, detail.rule
   entry.slowSeller, entry.saleRate, entry.soldPerDay = detail.slowSeller, detail.saleRate, detail.soldPerDay
-  entry.buyingPrice = detail.buyingPrice
+  entry.buyingPrice, entry.rulePercent = detail.buyingPrice, detail.rulePercent
 end
 
 -- The link `entries` hold the item under, or nil if they hold none.

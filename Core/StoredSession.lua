@@ -14,7 +14,7 @@
 --   spent = <copper>, consumedValue = <copper>, net = <copper>,
 --   netGph = <copper>, topDropValue = <copper>, gphWithoutTop = <copper>,
 --   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule,
---     slowSeller, saleRate, soldPerDay, buyingPrice } },
+--     slowSeller, saleRate, soldPerDay, buyingPrice, rulePercent } },
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
 --   note = <text or nil>, repricedAt = <s or nil>,
@@ -43,7 +43,8 @@
 -- no mobs or nodes (see Core/Kills.lua). Sessions stored before raid nights
 -- (#49) have no kind, deaths or pulls: ordinary sessions, their deaths
 -- unknown; those stored before buying prices have no buyingPrice on
--- their consumables used.
+-- their consumables used. Those stored before realised rules (#75) have
+-- no rulePercent, which reads as nil, as for any other rule or none.
 
 local _, ns = ...
 
@@ -51,7 +52,8 @@ local StoredSession = {}
 
 -- The stored session's items as a list, most valuable first. Each is
 -- { link, quantity, itemValue, value, pricing, source, ageDays, rule,
--- fromPurchase, slowSeller, saleRate, soldPerDay }, value being quantity
+-- fromPurchase, slowSeller, saleRate, soldPerDay, buyingPrice,
+-- rulePercent }, value being quantity
 -- times item value, less the units bought during the session for a
 -- consumable used; the fields after pricing are nil when the item has
 -- none (see Core/Items.lua).
@@ -73,6 +75,7 @@ local function itemsByValue(items)
       saleRate = entry.saleRate,
       soldPerDay = entry.soldPerDay,
       buyingPrice = entry.buyingPrice,
+      rulePercent = entry.rulePercent,
     })
   end
   table.sort(list, function(a, b)
@@ -99,6 +102,7 @@ local function copyItems(items)
       saleRate = entry.saleRate,
       soldPerDay = entry.soldPerDay,
       buyingPrice = entry.buyingPrice,
+      rulePercent = entry.rulePercent,
     }
   end
   return copy

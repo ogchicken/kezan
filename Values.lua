@@ -6,7 +6,9 @@
 -- "Add a rule" row (an item box, a rule dropdown, a price box for fixed
 -- prices and an Add button), and every item rule in a ScrollBox list, one
 -- row each with the item, the rule and a Remove rule button, as the
--- session detail's right-click menu words it.
+-- session detail's right-click menu words it. A realised rule ("83% of
+-- its value") is listed too; it is set from the Sales section or with
+-- /kz value, not from the "Add a rule" row.
 --
 -- The item box takes an item ID typed in, or a link shift-clicked into it
 -- while it has focus: the client puts shift-clicked links through
@@ -248,10 +250,10 @@ end
 ns.on("GET_ITEM_INFO_RECEIVED", ns.refreshValues)
 
 -- /kz value alone lists the item rules; with an item and a rule word it
--- sets or removes one (see ItemRules.parseCommand): remove, or its alias
--- auto, removes it.
-ns.addCommand("value", "list item rules; /kz value <item link or ID> vendor, ignore or a price sets one,"
-  .. " remove removes it",
+-- sets or removes one (see ItemRules.parseCommand): a percent, such as
+-- 83%, sets a realised rule; remove, or its alias auto, removes it.
+ns.addCommand("value", "list item rules; /kz value <item link or ID> vendor, ignore, a price or a percent"
+  .. " such as 83% sets one, remove removes it",
   function(rest)
     if rest == "" then
       local rules = ns.tracker:itemRules()

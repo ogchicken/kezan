@@ -241,7 +241,7 @@ describe("the value command's arguments", function()
     local itemID, reason = ItemRules.parseCommand("4306 banana")
 
     assert.is_nil(itemID)
-    assert.are.equal('"banana" is not vendor, ignore, remove or a price.', reason)
+    assert.are.equal('"banana" is not vendor, ignore, remove, a percent or a price.', reason)
   end)
 
   it("read an item link, with spaces in its name, and a price", function()
