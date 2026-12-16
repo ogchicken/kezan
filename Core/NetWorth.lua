@@ -143,13 +143,15 @@ end
 -- not reached the client; `link` may be nil, and `bound` is true for the
 -- units bound to the character, which can't be sold on the AH. Returns {
 -- value, pending, items }: pending counts the items not valued yet (at 0
--- meanwhile), and items lists { itemID, link, count, value } each.
+-- meanwhile), and items lists { itemID, link, count, value, bound,
+-- boundValue } each, bound being how many of its units are bound and
+-- boundValue their part of its value.
 function NetWorth.valueHolding(holding, itemValue)
   local valued = { value = 0, pending = 0, items = {} }
   for itemID, count in pairs(holding.items) do
     local link = holding.links and holding.links[itemID]
     local bound = math.min(holding.bound and holding.bound[itemID] or 0, count)
-    local value, pending = 0, false
+    local value, boundValue, pending = 0, 0, false
     for _, part in ipairs({ { units = count - bound, bound = false }, { units = bound, bound = true } }) do
       if part.units > 0 then
         local unitValue = itemValue(itemID, link, part.bound)
@@ -157,6 +159,9 @@ function NetWorth.valueHolding(holding, itemValue)
           pending = true
         else
           value = value + unitValue * part.units
+          if part.bound then
+            boundValue = unitValue * part.units
+          end
         end
       end
     end
@@ -164,7 +169,9 @@ function NetWorth.valueHolding(holding, itemValue)
       valued.pending = valued.pending + 1
     end
     valued.value = valued.value + value
-    table.insert(valued.items, { itemID = itemID, link = link, count = count, value = value })
+    table.insert(valued.items, {
+      itemID = itemID, link = link, count = count, value = value, bound = bound, boundValue = boundValue,
+    })
   end
   return valued
 end
@@ -239,8 +246,10 @@ local function snapshotWorth(snapshot)
 end
 
 -- A character's items, as a snapshot keeps them: { [itemID] = { count,
--- value } }, each item's units and value added up across its groups.
--- `items` lists { itemID, count, value } each, as a report row's items.
+-- value, bound, boundValue } }, each item's units and value added up
+-- across its groups, bound and boundValue those of its bound units, which
+-- take their vendor value, nil when none is bound. `items` lists {
+-- itemID, count, value, bound, boundValue } each, as a report row's items.
 function NetWorth.itemTotals(items)
   local totals = {}
   for _, item in ipairs(items) do
@@ -248,6 +257,10 @@ function NetWorth.itemTotals(items)
     totals[item.itemID] = held
     held.count = held.count + item.count
     held.value = held.value + item.value
+    if (item.bound or 0) > 0 then
+      held.bound = (held.bound or 0) + item.bound
+      held.boundValue = (held.boundValue or 0) + (item.boundValue or 0)
+    end
   end
   return totals
 end
@@ -255,6 +268,24 @@ end
 -- Whole copper, the nearest.
 local function round(copper)
   return math.floor(copper + 0.5)
+end
+
+-- An item's units and value then and now, { countThen, valueThen,
+-- countNow, valueNow }, for the units not bound and then for the bound
+-- ones. A snapshot's item kept before bound units were kept apart counts
+-- them all as not bound.
+local function heldParts(held, current)
+  local function bound(item)
+    local units = type(item.bound) == "number" and item.bound or 0
+    local value = type(item.boundValue) == "number" and item.boundValue or 0
+    return units, value
+  end
+  local boundThen, boundValueThen = bound(held)
+  local boundNow, boundValueNow = bound(current)
+  return {
+    { held.count - boundThen, held.value - boundValueThen, current.count - boundNow, current.value - boundValueNow },
+    { boundThen, boundValueThen, boundNow, boundValueNow },
+  }
 end
 
 -- The change from `base`, a snapshot in either shape, to `now`, { worth,
@@ -265,7 +296,9 @@ end
 -- - goods: the rest of the change, what the items held are worth now less
 --   what they were worth then;
 -- - priceMoves, of the goods: for each item held both then and now, its
---   units then times the change of its value per unit;
+--   units then times the change of its value per unit, its bound units
+--   and the others apart, since the two are valued apart (a snapshot kept
+--   before bound units were kept apart has them all as the others);
 -- - newGoods: the goods less the price moves, what was gained or lost in
 --   goods themselves, items sold off included, at today's values.
 function NetWorth.splitChange(base, now)
@@ -282,9 +315,13 @@ function NetWorth.splitChange(base, now)
   local priceMoves = 0
   for itemID, held in pairs(base.items) do
     local current = now.items[itemID]
-    if current and type(held.count) == "number" and held.count > 0 and type(held.value) == "number"
-      and current.count > 0 then
-      priceMoves = priceMoves + round(held.count * (current.value / current.count - held.value / held.count))
+    if current and type(held) == "table" and type(held.count) == "number" and type(held.value) == "number" then
+      for _, part in ipairs(heldParts(held, current)) do
+        local thenCount, thenValue, nowCount, nowValue = part[1], part[2], part[3], part[4]
+        if thenCount > 0 and nowCount > 0 then
+          priceMoves = priceMoves + round(thenCount * (nowValue / nowCount - thenValue / thenCount))
+        end
+      end
     end
   end
   split.priceMoves = priceMoves
@@ -351,13 +388,15 @@ function NetWorth:change(character, today, copper, days)
   return copper - snapshotWorth(base)
 end
 
--- Totals of the report, per faction or overall: change and split by
--- period, as a row's; counted by period, how many characters the change
--- adds up. `unsplit` marks a period some character could not split; it
--- is dropped once the report is built.
+-- Totals of the report, per faction or overall: change, split and
+-- loading by period, as a row's; counted by period, how many characters
+-- the change adds up. `unsplit` marks a period some character could not
+-- split, `noDetail` one some character could not split for want of items
+-- from then; both are dropped once the report is built.
 local function newTotals(totals)
   totals.money, totals.worth, totals.characters = 0, 0, 0
-  totals.change, totals.split, totals.counted, totals.unsplit = {}, {}, {}, {}
+  totals.change, totals.split, totals.counted, totals.loading = {}, {}, {}, {}
+  totals.unsplit, totals.noDetail = {}, {}
   return totals
 end
 
@@ -373,6 +412,9 @@ local function addChange(totals, entry)
       local split = entry.split[days]
       if not split then
         totals.unsplit[days] = true
+        if not entry.loading[days] then
+          totals.noDetail[days] = true
+        end
       else
         local sum = totals.split[days] or {}
         totals.split[days] = sum
@@ -387,8 +429,9 @@ end
 local function finishTotals(totals)
   for days in pairs(totals.unsplit) do
     totals.split[days] = nil
+    totals.loading[days] = not totals.noDetail[days] or nil
   end
-  totals.unsplit = nil
+  totals.unsplit, totals.noDetail = nil, nil
 end
 
 -- A character's row of the report, before its groups are valued.
@@ -482,6 +525,8 @@ end
 -- - itemValue: the value port, as NetWorth.valueHolding's, asked once
 --   for each item, link and binding in a report;
 -- - today, optional: "YYYY-MM-DD", for the change over each of PERIODS.
+--   Old snapshots are pruned first (NetWorth:prune), so that every report
+--   of a day reads the same ones.
 --
 -- Syndicator's data wins over Kezan's own for a character it knows: its
 -- bags, bank and mail replace what Kezan last saw, group by group, where
@@ -491,7 +536,8 @@ end
 -- Returns { characters, factions, total, accountBank, hasMail,
 -- hasListings, pending }:
 -- - characters: each { character, faction, class, money, groups, worth,
---   oldest, fromSyndicator, pending, items, change, split }, the richest
+--   oldest, fromSyndicator, pending, items, change, split, loading }, the
+--   richest
 --   first:
 --   groups by group name as { value, seenAt, fromSyndicator }; worth its
 --   money plus every group's value; oldest as { group, seenAt }, the
@@ -499,17 +545,23 @@ end
 --   items every item it holds, each { itemID, link, count, value, group },
 --   most valuable first; change by period, nil where unknown; split by
 --   period as NetWorth.splitChange's, nil where its snapshot from then
---   has no items, or while some of its items are still loading;
+--   has no items, or while some of its items are still loading; loading
+--   true by period where only the items still loading keep it from a
+--   split;
 -- - factions: { faction, money, worth, characters, change, split,
---   counted } each, by faction tag; a character whose faction is unknown
---   is in none. change and split by period add up the characters', of
---   those with a change, `counted` by period; split is nil unless each of
---   them has one;
+--   counted, loading } each, by faction tag; a character whose faction is
+--   unknown is in none. change and split by period add up the
+--   characters', of those with a change, `counted` by period; split is nil
+--   unless each of them has one, and loading true where each of them
+--   without one has its items still loading;
 -- - total: the same as a faction's over every character, without the
 --   faction, the account bank's value in worth but in no change;
 -- - accountBank: { value, seenAt }, or nil when Kezan never saw one;
 -- - pending: how many items were not valued yet, across the report.
 function NetWorth:report(input)
+  if input.today then
+    self:prune(input.today)
+  end
   local itemValue = valuedOnce(input.itemValue)
   local inventory = self:inventory(false) or {}
   local ownGroups = inventory.characters or {}
@@ -573,14 +625,21 @@ function NetWorth:report(input)
     entry.worth = entry.worth + entry.money
     entry.oldest = oldestSeen(entry)
     table.sort(entry.items, byValue)
-    entry.change, entry.split = {}, {}
+    entry.change, entry.split, entry.loading = {}, {}, {}
     if input.today then
       local now = { worth = entry.worth, gold = entry.money, items = NetWorth.itemTotals(entry.items) }
+      -- A character Kezan has come to know since Syndicator alone did was
+      -- snapshotted under Syndicator's name for it until then.
+      local otherName = entry.syndicator and entry.syndicator.name ~= character and entry.syndicator.name
       for _, days in ipairs(NetWorth.PERIODS) do
-        local change, split = NetWorth.splitChange(self:baseSnapshot(character, input.today, days), now)
+        local base = self:baseSnapshot(character, input.today, days)
+          or otherName and self:baseSnapshot(otherName, input.today, days)
+        local change, split = NetWorth.splitChange(base, now)
         entry.change[days] = change
         if entry.pending == 0 then
           entry.split[days] = split
+        elseif split then
+          entry.loading[days] = true
         end
       end
     end

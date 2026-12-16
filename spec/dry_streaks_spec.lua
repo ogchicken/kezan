@@ -618,8 +618,8 @@ describe("a streak's luck", function()
     long.name = "Pattern: Runecloth Bag"
     assert.are.equal("Pattern: Runeclot…: dry 61 · 1 in 5", Watch.frameText(long))
     -- A name of letters of several bytes is cut by characters, not bytes.
-    long.name = "Muster: Runenstoffbeutel"
-    assert.are.equal("Muster: Runenstof…: dry 61 · 1 in 5", Watch.frameText(long))
+    long.name = "Patron : sac en étoffe runique"
+    assert.are.equal("Patron : sac en é…: dry 61 · 1 in 5", Watch.frameText(long))
     long.name = "Выкройка: сумка из рунической ткани"
     assert.are.equal("Выкройка: сумка и…: dry 61 · 1 in 5", Watch.frameText(long))
     long.name = "Выкройка: сумка"

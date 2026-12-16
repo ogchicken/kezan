@@ -63,7 +63,10 @@ local COLUMNS = {
   { heading = "Pulls", width = 34, justify = "RIGHT", text = function(row) return tostring(row.pulls) end },
   { heading = "Kills", width = 30, justify = "RIGHT", text = function(row) return tostring(row.bossKills) end },
   { heading = "Wipes", width = 34, justify = "RIGHT", text = function(row) return tostring(row.wipes) end },
-  { heading = "Deaths", width = 40, justify = "RIGHT", text = function(row) return tostring(row.deaths) end },
+  {
+    heading = "Deaths", width = 40, justify = "RIGHT",
+    text = function(row) return row.deaths and tostring(row.deaths) or "—" end,
+  },
   {
     heading = "Consumables", width = 68, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.consumedValue) end,
@@ -139,11 +142,13 @@ local function showTooltip(owner)
     GameTooltip:AddLine(("%s, %s"):format(ns.characterText(row.character), ns.timestampText(row.startedAt)), 1, 1, 1)
   end
   GameTooltip:AddLine(" ")
-  GameTooltip:AddDoubleLine("Consumables used", GetMoneyString(row.consumedValue), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Repairs", GetMoneyString(row.repairs), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Other spending", GetMoneyString(row.otherSpending), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Total cost", GetMoneyString(row.cost), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Deaths", tostring(row.deaths), 1, 0.82, 0, 1, 1, 1)
+  for _, line in ipairs({
+    { "Consumables used", row.consumedValue }, { "Repairs", row.repairs },
+    { "Other spending", row.otherSpending }, { "Total cost", row.cost },
+  }) do
+    GameTooltip:AddDoubleLine(line[1], line[2] and GetMoneyString(line[2]) or "unknown", 1, 0.82, 0, 1, 1, 1)
+  end
+  GameTooltip:AddDoubleLine("Deaths", row.deaths and tostring(row.deaths) or "unknown", 1, 0.82, 0, 1, 1, 1)
   if not row.nightList then
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Click for its bosses and pulls.", 0.6, 0.6, 0.6)

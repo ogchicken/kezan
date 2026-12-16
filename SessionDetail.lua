@@ -320,8 +320,11 @@ local function initItemRow(row, item)
           .. " purchases, so they count 0 here."):format(shown.fromPurchase, shown.quantity), 1, 1, 1, true)
       end
       if shown.sold then
-        GameTooltip:AddLine(("%d of the %d looted sold at the auction house."):format(shown.sold, shown.quantity),
-          1, 1, 1, true)
+        local looted = shown.soldOf or shown.quantity
+        GameTooltip:AddLine(looted > shown.quantity
+          and ("%d of the %d looted sold at the auction house, this item's other versions included."):format(
+            shown.sold, looted)
+          or ("%d of the %d looted sold at the auction house."):format(shown.sold, looted), 1, 1, 1, true)
       end
       GameTooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
       GameTooltip:Show()
@@ -662,6 +665,12 @@ end
 -- Lays out the view for `detail` from the figures down: the blocks that
 -- have something to show, then the tab buttons over the table.
 function View:show(detail, keepScroll)
+  -- The copy box holds the text of the session it was opened on: showing
+  -- another closes it.
+  local before = self.detail
+  if before and (before.key ~= detail.key or before.current ~= detail.current) then
+    self.copyBox:Hide()
+  end
   self.detail = detail
   for columnIndex, column in ipairs(FIGURE_COLUMNS) do
     for rowIndex, figure in ipairs(column) do

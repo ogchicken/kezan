@@ -874,8 +874,11 @@ describe("a session stored before raid nights", function()
     assert.is_true(tracker:markStoredRaidNight(key, true))
 
     local raid = tracker:sessionDetail(key).raid
-    assert.are.same({ 0, 0, 0, "Molten Core" }, { raid.pulls, raid.deaths, raid.betweenPulls.deaths,
-      tracker:raidWeeks(nil, 7 * DAY)[1].nightList[1].instance })
+    -- Its deaths were never counted: unknown, not 0.
+    assert.are.same({ 0, "Molten Core" }, { raid.pulls, tracker:raidWeeks(nil, 7 * DAY)[1].nightList[1].instance })
+    assert.is_nil(raid.deaths)
+    assert.is_nil(raid.betweenPulls.deaths)
+    assert.is_nil(tracker:raidWeeks(nil, 7 * DAY)[1].deaths)
     assert.are.same({ 1000, 1000, 20000, 21000 }, {
       raid.betweenPulls.spent, raid.betweenPulls.repairs, raid.betweenPulls.consumedValue, raid.cost,
     })
@@ -883,6 +886,30 @@ describe("a session stored before raid nights", function()
     assert.is_nil(tracker:markStoredRaidNight("nope", true))
     tracker:markStoredRaidNight(key, false)
     assert.is_nil(tracker:sessionDetail(key).raid)
+  end)
+
+  it("has its costs unknown when marked, if stored before spending was counted", function()
+    local savedState = oldHistory()
+    local stored = savedState.history[1]
+    stored.spent, stored.consumedValue, stored.net, stored.netGph, stored.spending = nil, nil, nil, nil, nil
+    stored.consumed = nil
+    local tracker = newTracker({ savedState = savedState })
+    local key = tracker:history()[1].key
+    tracker:markStoredRaidNight(key, true)
+
+    local raid = tracker:sessionDetail(key).raid
+    local week = tracker:raidWeeks(nil, 7 * DAY)[1]
+
+    assert.is_nil(raid.cost)
+    assert.is_nil(raid.betweenPulls.cost)
+    assert.are.same({ 1, 0 }, { week.nights, week.pulls })
+    assert.is_nil(week.cost)
+    assert.is_nil(week.nightList[1].repairs)
+    local text = support.loadCore().SessionText.of(tracker:sessionDetail(key), {
+      priceSource = "none", sourceLabel = tostring, ahCut = 0, stalePrices = "use", timestamp = tostring,
+    })
+    assert.truthy(text:find("deaths unknown\n", 1, true))
+    assert.truthy(text:find("Between pulls: cost unknown\n", 1, true))
   end)
 
   it("re-prices, its consumables used at the buying price", function()

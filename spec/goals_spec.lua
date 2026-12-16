@@ -202,6 +202,18 @@ describe("gold goals", function()
       assert.are.equal(250 * GOLD + 5000, Goals.parseTarget("250g 50s"))
     end)
 
+    it("reads /kz goal's amount, of one word or of several coins, and the name after it", function()
+      local _, _, _, Goals = newGoals()
+
+      assert.are.same({ 250 * GOLD + 5000, "Epic riding" }, { Goals.parseCommand("250g 50s Epic riding") })
+      assert.are.same({ 250 * GOLD + 5000, "" }, { Goals.parseCommand("250g50s") })
+      assert.are.same({ 1000 * GOLD, "Epic riding" }, { Goals.parseCommand("1000 Epic riding") })
+      -- A bare number of gold takes no coins after it: they are the name.
+      assert.are.same({ 1000 * GOLD, "2s of luck" }, { Goals.parseCommand("1000 2s of luck") })
+      assert.are.same({ 5 * GOLD + 20, "Tome" }, { Goals.parseCommand("5G 20C Tome") })
+      assert.is_nil((Goals.parseCommand("lots")))
+    end)
+
     it("reads gold, silver and copper above the largest price, up to the largest goal", function()
       local _, _, _, Goals = newGoals()
 

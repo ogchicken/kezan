@@ -545,10 +545,9 @@ ns.addCommand("goal", "list your gold goals; /kz goal <gold> [name] adds one for
     end
     return
   end
-  local amount, name = rest:match("^(%S+)%s*(.-)$")
-  local target, reason = Goals.parseTarget(amount)
+  local target, name = Goals.parseCommand(rest)
   if not target then
-    ns.print(reason)
+    ns.print(name)
     return
   end
   addGoal(name, target, false)

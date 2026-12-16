@@ -206,6 +206,11 @@ end
 
 local function showDetail(detail)
   ns.addSalesToDetail(detail)
+  -- A Re-price question asked of another session is dropped with it, so
+  -- that it never re-prices a session no longer on screen.
+  if not shownDetail or shownDetail.key ~= detail.key then
+    StaticPopup_Hide("KEZAN_REPRICE_SESSION")
+  end
   shownDetail = detail
   setConfirmingDelete(false)
   sessionDetail:show(detail)

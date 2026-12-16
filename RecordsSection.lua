@@ -225,8 +225,9 @@ local function initRow(row, entry)
     end)
   end
   row.entry = entry
-  -- A group heading does nothing under the mouse.
-  row.highlight:SetShown(not entry.heading)
+  -- Only a session's record opens anything: a heading or a goal's row
+  -- shows no highlight under the mouse.
+  row.highlight:SetShown(entry.key ~= nil)
   local recordWidth = COLUMNS[RECORD_COLUMN].width
   if entry.kind == Records.GOAL then
     recordWidth = recordWidth + COLUMN_GAP + COLUMNS[VALUE_COLUMN].width

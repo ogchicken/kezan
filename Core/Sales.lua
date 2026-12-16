@@ -1149,34 +1149,31 @@ local function addPostingTotals(totals, posting)
     totals.estimatedUnits = (totals.estimatedUnits or 0) + posting.sold
   end
   -- A posting kept before base estimates has only its estimate, which a
-  -- rule may have set.
+  -- rule may have set. One posted while the item had no value (0) has no
+  -- base estimate to measure a realised rule on.
   local base = posting.baseEstimate or posting.estimate
-  if base then
+  if base and base > 0 then
     totals.baseEstimated = (totals.baseEstimated or 0) + base * posting.sold
     totals.baseEstimatedUnits = (totals.baseEstimatedUnits or 0) + posting.sold
     totals.baseReceived = (totals.baseReceived or 0) + posting.received
   end
 end
 
--- An archived item's totals as itemTotals adds them. One archived before
--- baseReceived was kept has no way to tell what its units with a base
--- estimate brought unless all its units sold had one; otherwise its base
+-- An archived item's totals with what its units with a base estimate
+-- brought settled. One archived before baseReceived was kept can't tell
+-- that unless all its units sold had a base estimate; otherwise its base
 -- estimate is left out, so that a realised rule is measured only on units
--- that have both.
-local function archivedTotals(archived)
-  if archived.baseReceived ~= nil or archived.baseEstimatedUnits == nil then
-    return archived
+-- that have both. Changes `archived`, so that a posting archived into it
+-- later adds to settled totals.
+local function settleArchived(archived)
+  if archived.baseReceived == nil and archived.baseEstimatedUnits ~= nil then
+    if archived.baseEstimatedUnits == (archived.sold or 0) then
+      archived.baseReceived = archived.received or 0
+    else
+      archived.baseEstimated, archived.baseEstimatedUnits = nil, nil
+    end
   end
-  local copy = {}
-  for field, value in pairs(archived) do
-    copy[field] = value
-  end
-  if archived.baseEstimatedUnits == (archived.sold or 0) then
-    copy.baseReceived = archived.received or 0
-  else
-    copy.baseEstimated, copy.baseEstimatedUnits = nil, nil
-  end
-  return copy
+  return archived
 end
 
 -- Per item, by name, of the character or of every character when it is
@@ -1203,7 +1200,7 @@ function Sales:itemTotals(character)
     if character == nil or archivedCharacter == character then
       for name, archived in pairs(items) do
         local totals = totalsOf(name)
-        for field, value in pairs(archivedTotals(archived)) do
+        for field, value in pairs(settleArchived(archived)) do
           if type(value) == "number" and field ~= "itemID" then
             totals[field] = (totals[field] or 0) + value
           elseif totals[field] == nil then
@@ -1346,7 +1343,7 @@ local function archive(saved, posting)
   end)
   local items = saved.archive.items[posting.character] or {}
   saved.archive.items[posting.character] = items
-  items[posting.name] = items[posting.name] or {}
+  items[posting.name] = settleArchived(items[posting.name] or {})
   addPostingTotals(items[posting.name], posting)
 end
 

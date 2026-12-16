@@ -363,6 +363,10 @@ describe("materials whose facts have not loaded", function()
 
     assert.is_false(known)
     assert.are.equal(200, copper)
+    -- Net worth asks for the value only, and for bound units, which take
+    -- their vendor value and read no material.
+    assert.is_false(select(2, later:itemValueKnown(link, false, true)))
+    assert.is_true(select(2, later:itemValueKnown(link, true, true)))
   end)
 
   it("leave the item at its value from stop at today's prices", function()

@@ -199,7 +199,7 @@ Of a haul, what a merchant pays: raw gold and the items valued at their vendor v
 _Avoid_: guaranteed gold
 
 **personal record**:
-The best a character, or every character, has done, worked out from the history and never stored: best GPH and net GPH, overall and per start zone, most kills in a session, biggest top drop, longest session, best value per kill in a session of the 10 mobs killed most (over sessions with 20 kills of it or more), and each gold goal reached, with the time it took and the active time farmed meanwhile (raid nights left out of that time). A re-priced session counts with its figures as re-priced. A session under 15 minutes of active time sets none; on a tie, the first session keeps it. Stopping a session that beats a record its character set before says so, at most three lines.
+The best a character, or every character, has done, worked out from the history and never stored: best GPH and net GPH, overall and per start zone, most kills in a session, biggest top drop, longest session, best value per kill in a session of the 10 mobs killed most (over sessions with 20 kills of it or more), and each gold goal reached after its adding, with the time it took and the active time farmed meanwhile (raid nights left out of that time). A re-priced session counts with its figures as re-priced. A session under 15 minutes of active time sets none; on a tie, the first session keeps it. Stopping a session that beats a record its character set before says so, at most three lines.
 _Avoid_: best (said of a zone's best GPH alone)
 
 ### Goals
@@ -317,4 +317,4 @@ _Avoid_: profit, proceeds
 Of an item's units that left the auction house, the share that sold: units sold over units sold plus units expired. Cancelled units and units still listed are left out.
 
 **estimated versus sold**:
-A session's loot as its item values estimated it, beside what the units posted from it actually sold for: units posted, sold, expired, cancelled and still listed, the realised value of those sold and their estimate, worked out whenever it is read. The estimate is at the item values from stop, kept when the session is re-priced; for the running session, at its values now.
+A session's loot as its item values estimated it, beside what the units posted from it actually sold for: units posted, sold, expired, cancelled, still listed and lost track of, the realised value of those sold and their estimate, worked out whenever it is read. The estimate is at the item values from stop, kept when the session is re-priced; for the running session, at its values now.

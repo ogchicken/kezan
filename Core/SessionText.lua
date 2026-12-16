@@ -205,7 +205,7 @@ local function raidLines(detail)
   local lines = {
     ("Raid night: %s · %s: %s, %s · %s"):format(raid.instance or detail.startZone or "Unknown",
       counted(raid.pulls, "pull"), counted(raid.bossKills, "kill"), counted(raid.wipes, "wipe"),
-      counted(raid.deaths, "death")),
+      raid.deaths and counted(raid.deaths, "death") or "deaths unknown"),
   }
   if raid.costPerBoss then
     table.insert(lines, "Cost per boss: " .. ns.Money.text(raid.costPerBoss))
@@ -214,7 +214,8 @@ local function raidLines(detail)
     table.insert(lines, ("%s: %s (%s), %s"):format(encounter.name or "Unknown boss", counted(encounter.pulls, "pull"),
       counted(encounter.kills, "kill"), ns.Money.text(encounter.cost)))
   end
-  table.insert(lines, "Between pulls: " .. ns.Money.text(raid.betweenPulls.cost))
+  table.insert(lines, "Between pulls: " .. (raid.betweenPulls.cost and ns.Money.text(raid.betweenPulls.cost)
+    or "cost unknown"))
   return lines
 end
 

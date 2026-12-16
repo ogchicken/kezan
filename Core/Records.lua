@@ -7,7 +7,7 @@
 -- - per mob: best value per kill in one session, over sessions with at
 --   least MOB_MIN_KILLS kills of it, for the MOB_COUNT mobs killed most
 --   in the sessions that can set records;
--- - each gold goal reached: how long it took from its adding, and the
+-- - each gold goal reached after its adding: how long it took, and the
 --   active time of the sessions played meanwhile, raid nights left out
 --   (Raid.isRaidNight).
 -- A session under MIN_SECONDS of active time never sets a record: a few
@@ -179,12 +179,13 @@ local function farmedFor(history, goal)
 end
 
 -- The records of the goals reached, of `character` or of every character
--- when it is nil, in the order reached.
+-- when it is nil, in the order reached. A goal reached as it was added,
+-- its gold there already, took nothing and sets none.
 local function goalRecords(history, character, goals)
   local list = {}
   for _, goal in ipairs(goals or {}) do
     if type(goal) == "table" and isNumber(goal.reachedAt) and isNumber(goal.addedAt)
-        and (character == nil or goal.character == character) then
+        and goal.reachedAt > goal.addedAt and (character == nil or goal.character == character) then
       local seconds, sessions = farmedFor(history, goal)
       table.insert(list, {
         id = Records.GOAL .. "|" .. tostring(goal.id), group = "goals", kind = Records.GOAL,

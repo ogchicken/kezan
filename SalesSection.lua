@@ -18,18 +18,20 @@
 -- its scroll position unless a choice changed.
 --
 -- Hovering a row with an item shows the item's tooltip. Right-clicking an
--- Items row whose item has sold at least 3 units below Kezan's estimate
--- offers a realised rule (#75): "Value at what it sells for (83%)", the
--- percent being what a unit sold for over its estimate
--- (ItemRules.realisedPercent), set through ns.setItemRule (Values.lua).
+-- Items row whose item has sold at least 3 units with an estimate, below
+-- it, offers a realised rule (#75): "Value at what it sells for (83%)",
+-- the percent being what such a unit sold for over its estimate with no
+-- item rule (ItemRules.realisedPercent), set through ns.setItemRule
+-- (Values.lua).
 --
 -- For other modules:
 --   ns.addSalesToDetail(detail) adds estimated versus sold to a session
 --     detail as the tracker gives it, stopped or current: detail.sales
 --     (Sales:sessionFigures, at the values from stop when the session was
 --     re-priced, with no estimate when those are unknown; nil when no
---     posting is tied to the session) and, on each
---     item that sold, item.sold.
+--     posting is tied to the session) and, on the first item of each
+--     item ID that sold, item.sold and item.soldOf, the units sold and
+--     the units looted of that item ID under every link.
 --   ns.soldLineText(detail) is the detail's "Sold 34 of 120 for 412g
 --     (estimated 450g, -8%)" line, the estimate left out when unknown, or
 --     nil when nothing was posted; this
@@ -48,16 +50,18 @@ local SCOPE_BUTTON_WIDTH = 120
 -- The session detail.
 
 -- The first item of a detail with each item ID, so that an item looted
--- under several links shows its sold units once.
+-- under several links shows its sold units once; and the units looted of
+-- each item ID, under every link.
 local function firstOfEach(items)
-  local first = {}
+  local first, looted = {}, {}
   for _, item in ipairs(items) do
     local itemID = item.link and ns.ItemLinks.itemID(item.link)
-    if itemID and not first[itemID] then
-      first[itemID] = item
+    if itemID then
+      first[itemID] = first[itemID] or item
+      looted[itemID] = (looted[itemID] or 0) + (item.quantity or 0)
     end
   end
-  return first
+  return first, looted
 end
 
 function ns.addSalesToDetail(detail)
@@ -67,9 +71,11 @@ function ns.addSalesToDetail(detail)
   if not detail.sales then
     return
   end
-  for itemID, item in pairs(firstOfEach(detail.items)) do
+  local first, looted = firstOfEach(detail.items)
+  for itemID, item in pairs(first) do
     local sold = detail.sales.items[itemID]
     item.sold = sold and sold.sold > 0 and sold.sold or nil
+    item.soldOf = item.sold and looted[itemID]
   end
 end
 
@@ -107,6 +113,8 @@ function ns.soldLineText(detail)
     { count = sales.expired, label = "expired" },
     { count = sales.cancelled, label = "cancelled" },
     { count = sales.open, label = "still listed" },
+    -- Units still awaiting mail when their posting was archived.
+    { count = sales.lost or 0, label = "lost track of" },
   }) do
     if part.count > 0 then
       text = ("%s · %d %s"):format(text, part.count, part.label)

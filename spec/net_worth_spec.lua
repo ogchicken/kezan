@@ -368,11 +368,13 @@ describe("net worth", function()
       })
 
       assert.are.same({
-        { faction = "Alliance", money = 200, worth = 1200, characters = 1, change = {}, split = {}, counted = {} },
-        { faction = "Horde", money = 100, worth = 2100, characters = 1, change = {}, split = {}, counted = {} },
+        { faction = "Alliance", money = 200, worth = 1200, characters = 1, change = {}, split = {}, counted = {},
+          loading = {} },
+        { faction = "Horde", money = 100, worth = 2100, characters = 1, change = {}, split = {}, counted = {},
+          loading = {} },
       }, report.factions)
-      assert.are.same({ money = 600, worth = 3600, characters = 3, change = {}, split = {}, counted = {} },
-        report.total)
+      assert.are.same({ money = 600, worth = 3600, characters = 3, change = {}, split = {}, counted = {},
+        loading = {} }, report.total)
       assert.are.same({ MAIN, ALT, "Mystery-" }, {
         report.characters[1].character, report.characters[2].character, report.characters[3].character,
       })
@@ -446,7 +448,8 @@ describe("net worth", function()
       -- One dagger bound at its vendor value, the other at its AH value.
       assert.are.same({
         worth = 70 + 6 * 2000 + 400 + 50000, gold = 70,
-        items = { [SILK] = { count = 6, value = 6 * 2000 }, [DAGGER] = { count = 2, value = 400 + 50000 } },
+        items = { [SILK] = { count = 6, value = 6 * 2000 },
+          [DAGGER] = { count = 2, value = 400 + 50000, bound = 1, boundValue = 400 } },
       }, savedState.netWorth[MAIN][TODAY])
     end)
 
@@ -609,6 +612,27 @@ describe("net worth", function()
       assert.are.same({ gold = 0, goods = 150, priceMoves = 88, newGoods = 62 }, split)
     end)
 
+    it("counts no price move when bound and unbound units of an item mix but no value changed", function()
+      local _, _, _, NetWorth = newNetWorth()
+
+      -- One dagger unbound at 2500s then; now that one and a bound copy
+      -- at its vendor value of 4s.
+      local mixedNow = { count = 2, value = 25000400, bound = 1, boundValue = 400 }
+      local change, split = NetWorth.splitChange(
+        { worth = 25000000, gold = 0, items = { [DAGGER] = { count = 1, value = 25000000 } } },
+        { worth = 25000400, gold = 0, items = { [DAGGER] = mixedNow } })
+
+      assert.are.equal(400, change)
+      assert.are.same({ gold = 0, goods = 400, priceMoves = 0, newGoods = 400 }, split)
+
+      -- And the bound units' own value moves apart from the others'.
+      change, split = NetWorth.splitChange(
+        { worth = 25000400, gold = 0, items = { [DAGGER] = mixedNow } },
+        { worth = 20000500, gold = 0,
+          items = { [DAGGER] = { count = 2, value = 20000500, bound = 1, boundValue = 500 } } })
+      assert.are.same({ gold = 0, goods = change, priceMoves = change, newGoods = 0 }, split)
+    end)
+
     it("gives the change alone from a snapshot in the old shape", function()
       local savedState = { netWorth = { [MAIN] = { [WEEK_AGO] = 4000 } } }
       local netWorth, itemValue, _, NetWorth = newNetWorth(savedState)
@@ -633,6 +657,17 @@ describe("net worth", function()
       assert.are.same({ gold = 500, goods = 0, priceMoves = 0, newGoods = 0 }, main.split[7])
     end)
 
+    it("reads a snapshot whose items are past keeping as pruned in every report of the day", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      -- The only snapshot in reach of the 30-day change, 39 days old.
+      netWorth:snapshot(MAIN, "2026-11-01", 3000, 1000, { [SILK] = { count = 1, value = 2000 } })
+
+      local first = mainToday(netWorth, itemValue, NetWorth, 1500, { { SILK, 1 } })
+
+      assert.are.equal(500, first.change[30])
+      assert.is_nil(first.split[30])
+    end)
+
     it("doesn't split while some of the character's items are still loading", function()
       local netWorth, itemValue, _, NetWorth = newNetWorth()
       netWorth:snapshot(MAIN, WEEK_AGO, 1000, 1000, {})
@@ -641,6 +676,43 @@ describe("net worth", function()
 
       assert.are.equal(0, main.change[7])
       assert.is_nil(main.split[7])
+      assert.is_true(main.loading[7])
+    end)
+
+    it("says loading only where the items still loading alone keep a change from a split", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      -- ALT's snapshot has no items: no split, loading or not.
+      netWorth:snapshot(MAIN, WEEK_AGO, 1000, 1000, {})
+      netWorth:snapshot(ALT, WEEK_AGO, 3000)
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { 99999, 1 } }), NOW)
+      netWorth:seen(ALT, "bags", holding(NetWorth, { { 99999, 1 } }), NOW)
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 1000, faction = "Horde" }, { character = ALT, money = 3000,
+          faction = "Alliance" } },
+        itemValue = itemValue, today = TODAY,
+      })
+
+      local alliance, horde = report.factions[1], report.factions[2]
+      assert.is_true(horde.loading[7])
+      assert.is_nil(alliance.loading[7])
+      assert.is_nil(report.total.loading[7])
+      assert.is_nil(report.characters[1].loading[7])
+    end)
+
+    it("reads the change of a character Kezan came to know from its snapshots under Syndicator's name", function()
+      local netWorth, itemValue = newNetWorth()
+      -- Snapshotted while Syndicator alone knew the character.
+      netWorth:snapshot("Banky-PvP", WEEK_AGO, 4000, 4000, {})
+
+      local report = netWorth:report({
+        known = { { character = "Banky-", money = 5000 } },
+        syndicator = { { name = "Banky-PvP", money = 5000 } },
+        itemValue = itemValue, today = TODAY,
+      })
+
+      assert.are.equal("Banky-", report.characters[1].character)
+      assert.are.equal(1000, report.characters[1].change[7])
     end)
 
     it("adds up the changes per faction and overall, split only when every character's is", function()

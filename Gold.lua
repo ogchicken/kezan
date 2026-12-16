@@ -103,10 +103,10 @@ end
 -- How a change over `days` reads in a tooltip, from `figures`, a row or
 -- totals of the report: "Last 7 days +210g: gold +140g · goods +70g, of
 -- which price moves -30g", or the change alone when the snapshot from
--- then has no items, or while some items are still loading (`loading`).
--- `characters`, for totals: how many characters they add up, to say when
--- the change leaves some out, having no snapshot from then.
-local function changeLine(figures, days, loading, characters)
+-- then has no items, or while some items are still loading (figures'
+-- loading). `characters`, for totals: how many characters they add up,
+-- to say when the change leaves some out, having no snapshot from then.
+local function changeLine(figures, days, characters)
   local label = ("|cffffd100Last %d days|r"):format(days)
   local change = figures.change[days]
   if change == nil then
@@ -119,7 +119,7 @@ local function changeLine(figures, days, loading, characters)
       changeText(split.gold), changeText(split.goods), changeText(split.priceMoves))
   else
     text = ("%s %s  |cff999999(%s)|r"):format(label, changeText(change),
-      loading and "items still loading" or "no item detail from then")
+      figures.loading[days] and "items still loading" or "no item detail from then")
   end
   local counted = figures.counted and figures.counted[days]
   if characters and counted and counted < characters then
@@ -128,9 +128,9 @@ local function changeLine(figures, days, loading, characters)
   return text
 end
 
-local function addChangeLines(figures, loading, characters)
+local function addChangeLines(figures, characters)
   for _, days in ipairs(ns.NetWorth.PERIODS) do
-    GameTooltip:AddLine(changeLine(figures, days, loading, characters), 1, 1, 1, true)
+    GameTooltip:AddLine(changeLine(figures, days, characters), 1, 1, 1, true)
   end
 end
 
@@ -221,7 +221,7 @@ local function showRowTooltip(row)
     end
   end
   GameTooltip:AddDoubleLine("Net worth", GetMoneyString(entry.worth), nil, nil, nil, 1, 1, 1)
-  addChangeLines(entry, entry.pending > 0)
+  addChangeLines(entry)
   GameTooltip:AddLine(oldestText(entry), 0.6, 0.6, 0.6)
   GameTooltip:AddLine("Click for its most valuable items.", 0.6, 0.6, 0.6)
   GameTooltip:Show()
@@ -304,7 +304,7 @@ local function showTotalsTooltip(hover)
   GameTooltip:SetText(hover.label)
   GameTooltip:AddDoubleLine("Gold", GetMoneyString(totals.money), nil, nil, nil, 1, 1, 1)
   GameTooltip:AddDoubleLine("Net worth", GetMoneyString(totals.worth), nil, nil, nil, 1, 1, 1)
-  addChangeLines(totals, report.pending > 0, totals.characters)
+  addChangeLines(totals, totals.characters)
   if not totals.faction and report.accountBank then
     GameTooltip:AddLine("Changes leave out the account bank.", 0.6, 0.6, 0.6)
   end

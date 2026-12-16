@@ -234,7 +234,10 @@ end
 
 -- The value port: the item value the tracker gives, by the item's link,
 -- or nil while the client has not loaded the item (C_Item.GetItemInfo asks
--- the server for it, and GET_ITEM_INFO_RECEIVED follows).
+-- the server for it, and GET_ITEM_INFO_RECEIVED follows), or a disenchant
+-- material its value reads (Tracker:itemValueKnown). Which material is
+-- not said, so while one is loading any item's info that arrives is
+-- waited for.
 local function itemValue(itemID, link, bound)
   if not link then
     link = select(2, C_Item.GetItemInfo(itemID))
@@ -247,11 +250,16 @@ local function itemValue(itemID, link, bound)
     waitingFor[itemID] = true
     return nil
   end
-  return (ns.tracker:itemValue(link, bound, true))
+  local copper, known = ns.tracker:itemValueKnown(link, bound, true)
+  if not known then
+    waitingFor.material = true
+    return nil
+  end
+  return copper
 end
 
 function ns.netWorthWaitsFor(itemID)
-  return waitingFor[itemID] == true
+  return waitingFor[itemID] == true or waitingFor.material == true
 end
 
 function ns.netWorthReport()

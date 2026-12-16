@@ -163,21 +163,27 @@ end
 -- sold on the AH, so it is valued as soulbound. valueOnly: true when only
 -- the value is wanted, as for net worth; the item's sales are then looked
 -- up only when the slow-seller rule needs them for the value.
-function Tracker:itemValue(link, bound, valueOnly)
-  local context = self:valuationContext()
+local function itemValueContext(tracker, bound, valueOnly)
+  local context = tracker:valuationContext()
   context.bound = bound or nil
   if valueOnly and not context.slowSellersBelow then
     context.saleRates = nil
   end
-  return ns.Valuation.itemValue(link, context)
+  return context
+end
+
+function Tracker:itemValue(link, bound, valueOnly)
+  return ns.Valuation.itemValue(link, itemValueContext(self, bound, valueOnly))
 end
 
 -- The item value per unit of the item with this link, as itemValue gives
--- it, and whether it can be known now (Valuation.knownNow): not while the
--- client has not loaded the item, or a disenchant material it reads. For
--- the valuable-drop alert, which waits for a drop's value to be known.
-function Tracker:itemValueKnown(link)
-  local context = self:valuationContext()
+-- it with the same arguments, and whether it can be known now
+-- (Valuation.knownNow): not while the client has not loaded the item, or
+-- a disenchant material it reads. For the valuable-drop alert, which
+-- waits for a drop's value to be known, and net worth, which waits to
+-- keep a day's snapshot.
+function Tracker:itemValueKnown(link, bound, valueOnly)
+  local context = itemValueContext(self, bound, valueOnly)
   local copper, pricing, detail = ns.Valuation.itemValue(link, context)
   return copper, ns.Valuation.knownNow(link, context, pricing, detail)
 end
@@ -762,8 +768,9 @@ function Tracker:chatLine(kind, text)
   if kind == "coin" then
     local copper, share = self.lines:ownCoinCopper(text)
     -- A window from old stock holds none of the session's loot, but a
-    -- share of split coin comes from a groupmate's loot, never from an
-    -- item the player opened.
+    -- share of split coin comes from a groupmate's loot: an item the
+    -- player opened is expected never to split its coin (ADR 0004; to be
+    -- checked in game, #79).
     if copper and (share or not self.windowFromOldStock) then
       session.rawGold = session.rawGold + copper
       ns.Timeline.addCoin(session, seconds, copper)

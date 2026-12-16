@@ -223,6 +223,11 @@ local function counted(count, noun)
   return ("%d %s%s"):format(count, noun, count == 1 and "" or "s")
 end
 
+-- A count of deaths, "—" when unknown (see Raid.summary).
+local function deathsText(row)
+  return row.deaths and tostring(row.deaths) or "—"
+end
+
 -- A pull's or a boss's time, "2:35", or "1:02:03" from an hour.
 local function durationText(seconds)
   if seconds >= 3600 then
@@ -243,7 +248,7 @@ local function summaryText(detail)
   local parts = {
     raid.instance or ns.startZoneText(detail.startZone),
     ("%s: %s, %s"):format(counted(raid.pulls, "pull"), counted(raid.bossKills, "kill"), counted(raid.wipes, "wipe")),
-    counted(raid.deaths, "death"),
+    raid.deaths and counted(raid.deaths, "death") or "deaths unknown",
   }
   if raid.costPerBoss then
     table.insert(parts, ns.shortMoneyText(raid.costPerBoss) .. " per boss")
@@ -339,7 +344,7 @@ local function betweenRow(raid)
 end
 
 local function costText(row)
-  return GetMoneyString(row.cost)
+  return row.cost and GetMoneyString(row.cost) or "—"
 end
 
 local BOSS_COLUMNS = {
@@ -361,7 +366,7 @@ local BOSS_COLUMNS = {
   },
   {
     heading = "Deaths", width = 44, justify = "RIGHT",
-    text = function(row) return tostring(row.deaths) end,
+    text = deathsText,
   },
   {
     heading = "Time", width = 56, justify = "RIGHT",
@@ -393,7 +398,7 @@ local PULL_COLUMNS = {
   },
   {
     heading = "Deaths", width = 44, justify = "RIGHT",
-    text = function(row) return tostring(row.deaths) end,
+    text = deathsText,
   },
   { heading = "Cost", width = 92, justify = "RIGHT", text = costText },
 }
@@ -406,9 +411,13 @@ local function showCostTooltip(owner, row)
   if row.between then
     GameTooltip:AddLine("Costs outside every boss pull: before, between and after them.", 1, 1, 1, true)
   end
-  GameTooltip:AddDoubleLine("Consumables used", GetMoneyString(row.consumedValue), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Repairs", GetMoneyString(row.repairs), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Other spending", GetMoneyString(row.spent - row.repairs), 1, 0.82, 0, 1, 1, 1)
+  if row.cost == nil then
+    GameTooltip:AddLine("Its costs are unknown: the session was kept before Kezan counted them.", 1, 1, 1, true)
+  else
+    GameTooltip:AddDoubleLine("Consumables used", GetMoneyString(row.consumedValue), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Repairs", GetMoneyString(row.repairs), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Other spending", GetMoneyString(row.spent - row.repairs), 1, 0.82, 0, 1, 1, 1)
+  end
   if row.consumed and #row.consumed > 0 then
     GameTooltip:AddLine(" ")
     for _, item in ipairs(row.consumed) do
@@ -448,7 +457,7 @@ local function withBetween(raid, rows)
     table.insert(list, row)
   end
   local between = betweenRow(raid)
-  if between.cost ~= 0 or between.deaths > 0 then
+  if (between.cost or 0) ~= 0 or (between.deaths or 0) > 0 then
     table.insert(list, between)
   end
   return list

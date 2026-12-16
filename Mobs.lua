@@ -153,9 +153,10 @@ ns.addSessionDetailBlock({
     if hidden == 0 or detail.raid then
       return 0
     end
-    local windows = hidden == 1 and "1 loot window" or ("%d loot windows"):format(hidden)
-    frame.text:SetText(("The game didn't say which mob %s came from, as in instances, so those kills"
-      .. " aren't counted."):format(windows))
+    frame.text:SetText(hidden == 1
+      and "The game didn't say which mob 1 loot window came from, as in instances, so that kill isn't counted."
+      or ("The game didn't say which mob %d loot windows came from, as in instances, so those kills"
+        .. " aren't counted."):format(hidden))
     return FIGURE_HEIGHT
   end,
 })

@@ -144,6 +144,29 @@ function Goals.parseTarget(text)
   return copper
 end
 
+-- What follows /kz goal: an amount, as Goals.parseTarget reads it, then
+-- an optional name. Returns the amount in whole copper and the name, or
+-- nil and a reason the player can read. An amount typed in coins may
+-- take several words ("250g 50s Epic riding"): each word after the first
+-- that is a whole number with g, s or c is part of it, while the words
+-- before it end in one too.
+function Goals.parseCommand(text)
+  local words = {}
+  for word in tostring(text or ""):gmatch("%S+") do
+    table.insert(words, word)
+  end
+  local amount, used = words[1] or "", 1
+  while words[used + 1] and amount:lower():match("%d[gsc]$") and words[used + 1]:lower():match("^%d+[gsc]$") do
+    used = used + 1
+    amount = amount .. " " .. words[used]
+  end
+  local target, reason = Goals.parseTarget(amount)
+  if not target then
+    return nil, reason
+  end
+  return target, table.concat(words, " ", used + 1)
+end
+
 -- A name as kept: without the client's colour, link and texture codes, a
 -- shift-clicked link reading as its name (SessionNote.plainText),
 -- trimmed, at most MAX_NAME_LENGTH characters, and the default name when

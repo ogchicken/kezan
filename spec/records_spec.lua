@@ -251,6 +251,8 @@ describe("personal records", function()
         goal({ id = 2, reachedAt = 2 * HOUR, name = "Recipe" }),
         goal({ id = 3 }),
         goal({ id = 4, reachedAt = DAY, character = ALT }),
+        -- Reached as it was added: its gold was there already.
+        goal({ id = 5, addedAt = 3 * DAY, reachedAt = 3 * DAY }),
         "junk",
       })
 

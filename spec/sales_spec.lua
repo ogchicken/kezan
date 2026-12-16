@@ -1016,14 +1016,18 @@ describe("estimated versus sold", function()
       support.postNow(sales,
         support.post(MAIN, SILK_ID, "Silk Cloth", 3, 830, { estimate = 1000, baseEstimate = 1000 }))
       support.collect(sales, MAIN, support.saleMail("Silk Cloth", 3, 2490, { consignment = 0 }))
-      -- Posted with no estimate, as when the item had no value then, and
-      -- sold dear: no part of the percent.
+      -- Posted while the item had no value (an estimate of 0), and sold
+      -- cheap: no part of the percent.
+      support.postNow(sales,
+        support.post(MAIN, SILK_ID, "Silk Cloth", 3, 300, { estimate = 0, baseEstimate = 0 }))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 3, 900, { consignment = 0 }))
+      -- Posted with none at all: no part of it either.
       support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 3, 2000))
       support.collect(sales, MAIN, support.saleMail("Silk Cloth", 3, 6000, { consignment = 0 }))
 
       local item = sales:itemTotals(MAIN)[1]
 
-      assert.are.same({ 6, 3, 830, 1000 }, { item.sold, item.baseSold, item.baseRealisedUnit, item.baseEstimateUnit })
+      assert.are.same({ 9, 3, 830, 1000 }, { item.sold, item.baseSold, item.baseRealisedUnit, item.baseEstimateUnit })
       assert.are.equal(83, trackerSupport.loadCore().ItemRules.realisedPercent(item))
     end)
 
@@ -1165,6 +1169,23 @@ describe("estimated versus sold", function()
       local mixed = archived({ itemID = SILK_ID, posted = 6, sold = 6, expired = 0, cancelled = 0, received = 8490,
         baseEstimated = 3000, baseEstimatedUnits = 3 })
       assert.are.same({ 0 }, { mixed.baseSold, mixed.baseRealisedUnit, mixed.baseEstimateUnit })
+    end)
+
+    it("settles such archived totals before a later posting is archived into them", function()
+      local sales, _, ports = support.newSales({ savedState = { sales = {
+        nextId = 2, shareCounters = true, postings = {}, events = {},
+        archive = { sessions = {}, items = { [MAIN] = { ["Silk Cloth"] = { itemID = SILK_ID, posted = 3, sold = 3,
+          expired = 0, cancelled = 0, received = 2490, baseEstimated = 3000, baseEstimatedUnits = 3 } } } },
+      } } })
+      support.postNow(sales,
+        support.post(MAIN, SILK_ID, "Silk Cloth", 3, 830, { estimate = 1000, baseEstimate = 1000 }))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 3, 2490, { consignment = 0 }))
+
+      ports.clock.set(ports.clock.now() + 91 * DAY)
+      sales:prune()
+
+      local item = sales:itemTotals(MAIN)[1]
+      assert.are.same({ 6, 830, 1000 }, { item.baseSold, item.baseRealisedUnit, item.baseEstimateUnit })
     end)
   end)
 

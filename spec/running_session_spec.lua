@@ -426,6 +426,9 @@ describe("the history list's filter", function()
 
     assert.is_true(SessionNote.matches(row, "grim"))
     assert.is_false(SessionNote.matches(row, "golems"))
+    -- The list shows an unknown start zone as "Unknown".
+    assert.is_true(SessionNote.matches(row, "unknown"))
+    assert.is_false(SessionNote.matches(ROW, "unknown"))
   end)
 end)
 
