@@ -31,7 +31,15 @@
 -- quantity to the pending records of that item, oldest first, and so to
 -- the mob or node each came from; a coin line credits one read's coin
 -- records only, split in proportion when it is a group share
--- (Kills.creditCoin). Loot that never arrives, such as an item left on
+-- (Kills.creditCoin). In a group that share can't be tied to its corpse:
+-- the coin of a corpse a groupmate loots reaches the player as the same
+-- "Your share of the loot is ..." line (LOOT_MONEY_SPLIT) as the coin of
+-- the player's own, and the line names no corpse. So a groupmate's share
+-- that arrives while a read of the player's waits for coin is credited
+-- to that read's mobs or nodes, and the player's own share, coming after,
+-- to the next read waiting or to the session alone. The session's raw
+-- gold is right either way; only which mob or node has the coin can be
+-- off, in a group. Loot that never arrives, such as an item left on
 -- the corpse, is never credited, and a line no record matches, such as a
 -- won roll, is the session's alone: nothing is counted twice. A record
 -- is pending for PENDING_SECONDS; reading the same window again replaces
