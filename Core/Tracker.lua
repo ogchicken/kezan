@@ -52,6 +52,11 @@ function Tracker.new(ports)
   tracker.lines = ns.LootLines.new(ports.lootStrings)
   -- Loot read in windows, waiting for its chat lines (Core/Kills.lua).
   tracker.pendingLoot = {}
+  -- A session running from before this load keeps its last run until
+  -- the game has loaded (Tracker:gameLoaded): no currency read counts
+  -- meanwhile (Tracker:readCurrencies).
+  local current = tracker:currentSession()
+  tracker.awaitingLoad = current ~= nil and current.state == RUNNING or nil
   return tracker
 end
 
@@ -523,6 +528,8 @@ function Tracker:resume()
   session.runStartedAt = self.ports.clock.now()
   session.state = RUNNING
   session.autoPaused, session.autoPausedAt = nil, nil
+  -- A last save from before a pause is no end of this run.
+  session.lastSavedAt = nil
   self:readCurrencies()
   return true
 end
@@ -711,6 +718,7 @@ end
 -- counts. After a reload a new run starts now; after a login the session
 -- is paused. A paused session is left as it is.
 function Tracker:gameLoaded(kind)
+  self.awaitingLoad = nil
   local current = self:currentSession()
   if current and kind ~= "reload" then
     -- A pull can't outlast a logout; its end was not seen.
@@ -1428,11 +1436,15 @@ end
 -- it counts rises only (`risesOnly`): a quantity the game reads as it
 -- unloads may be wrong, and a fall there is left to the next run's
 -- baseline. With no session running, or no currencies port, it does
--- nothing.
+-- nothing; nor does it while a session running from before this load
+-- waits for the game to load (Tracker:gameLoaded): its run then is still
+-- the one before the reload or logout, and the client may not have its
+-- currencies yet, so a read would count against that run's last quantity.
+-- The read after loading sets the new run's baseline (Currency.read).
 function Tracker:readCurrencies(risesOnly)
   local session = self:runningSession()
   local port = self.ports.currencies
-  if not session or not port then
+  if not session or not port or self.awaitingLoad then
     return
   end
   local now = self.ports.clock.now()
