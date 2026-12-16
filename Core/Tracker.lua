@@ -1118,11 +1118,14 @@ end
 -- from, mobs, encounter }: already true when it was watched before, from
 -- where its sources came, "history", "lastKill", "mob" or nil (none
 -- yet), mobs the NPC IDs and encounter { encounterID, name } it starts
--- with. Nil and a reason when the link holds no item.
+-- with. Nil and a reason when the link holds no item or the rate is no
+-- number above 1.
 function Tracker:watch(link, rate, npcID)
   local itemID = type(link) == "string" and ns.ItemLinks.itemID(link)
   if not itemID then
     return nil, "That is not an item link."
+  elseif rate ~= nil and (type(rate) ~= "number" or rate ~= rate or rate <= 1 or rate == math.huge) then
+    return nil, "A rate of 1 in N needs N above 1."
   end
   self.saved.watched = self.saved.watched or {}
   local watch = self.saved.watched[itemID]

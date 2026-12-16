@@ -135,10 +135,10 @@ local ROW_GROUPS = {
 -- (the costs rows), hideWithoutTop, hideRecent, hideExperience,
 -- hideReals and hideWatched, true when those rows are hidden, locked,
 -- true when the frame can't be dragged, and layout, "compact" for the
--- compact layout }. An
--- optional table, filled with defaults on first use; no schema change. A
--- table saved before the row toggles, the lock or the layouts has none of
--- those keys, so every row shows, the frame moves and its layout is Full.
+-- compact layout }. An optional table, filled with defaults on first
+-- use; no schema change. A table saved before the row toggles, the lock
+-- or the layouts has none of those keys, so every row shows, the frame
+-- moves and its layout is Full.
 local function frameLayout()
   return ns.savedTable("frame", DEFAULT_LAYOUT)
 end
