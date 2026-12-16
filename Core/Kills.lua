@@ -51,7 +51,7 @@
 --   session.lootedGuids = { [guid] = true } -- each counted once; not kept
 --     in the history
 --   session.gaveItems = { [guid .. "\n" .. item key] = true } -- each
---     source that gave each item, so that a corpse looted again after its
+--     mob or node that gave each item, so that a corpse looted again after its
 --     record expired is no second drop; not kept in the history
 --   session.mobs = { [npcID] = { kills, coin, items = { [link] = <n> },
 --     drops = { [link] = <n> } } }
@@ -305,7 +305,8 @@ end
 -- A drop the session counted: `quantity` units of the item with this
 -- link, held in session.items under `heldLink`. The first credit of a
 -- record is one more corpse or node that gave the item, unless that
--- source gave it before, its record since expired. Returns what it
+-- source gave it before, its record since expired; only loot that goes to
+-- a mob's or node's tally counts here, so a Pick Pocket's never does. Returns what it
 -- credited, a list, empty when no record waited for the item: { kind,
 -- id, source, newDrop, newCorpse } per record, kind and id its tally's
 -- (nil when none), source its income source, newDrop true on the
@@ -316,7 +317,9 @@ function Kills.creditDrop(session, pending, link, heldLink, quantity, now)
   local itemKey = ns.ItemLinks.sameItemKey(link)
   credit(session, pending, itemKey, quantity, now, function(record, tally, taken)
     local newDrop = not record.credited
-    if newDrop and record.guid then
+    -- Only a record whose loot goes to a tally counts drops: a Pick
+    -- Pocket's item is no drop of the corpse looted later.
+    if newDrop and record.guid and record.kind then
       local key = record.guid .. "\n" .. itemKey
       session.gaveItems = session.gaveItems or {}
       newDrop = not session.gaveItems[key]

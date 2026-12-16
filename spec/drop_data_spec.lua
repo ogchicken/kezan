@@ -150,6 +150,25 @@ describe("the corpse counter", function()
     assert.is_nil(savedState.history[1].gaveItems)
   end)
 
+  it("counts a corpse's drop of an item its pockets gave before", function()
+    local savedState = {}
+    local tracker = newTracker({ savedState = savedState })
+    tracker:start()
+    local picked, other = creature(BANDIT, "A1"), creature(BANDIT, "A2")
+
+    tracker:lootSources("pickpocket", { item(picked, LINEN, 1) })
+    loot(tracker, LINEN)
+    tracker:lootSources(nil, { item(picked, LINEN, 1) })
+    loot(tracker, LINEN)
+    tracker:lootSources(nil, { item(other, LINEN, 1) })
+    loot(tracker, LINEN)
+
+    local tally = currentOf(savedState).mobs[BANDIT]
+    assert.are.equal(2, tally.kills)
+    assert.are.equal(2, tally.items[LINEN])
+    assert.are.equal(2, tally.drops[LINEN])
+  end)
+
   it("adds a skinning drop to the mob only for a counted kill", function()
     local savedState = {}
     local tracker = newTracker({ savedState = savedState })
