@@ -402,7 +402,8 @@ local function returnTaken(index, mail, slot)
   if not kind then
     return takes
   end
-  -- The units of each item the whole mail holds.
+  -- The units of each item the mail holds, less those of the takes before
+  -- each: what is still in the mail at the take.
   local mailUnits = {}
   for each = 1, MAX_ATTACHMENTS do
     local itemID, count = attachmentAt(index, each)
@@ -429,6 +430,7 @@ local function returnTaken(index, mail, slot)
         mailUnits = mailUnits[itemID],
         take = ("%d|%d|%d|%s"):format(index, inboxChanges, each, sig),
       })
+      mailUnits[itemID] = mailUnits[itemID] - count
     end
   end
   return takes

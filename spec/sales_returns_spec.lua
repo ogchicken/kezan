@@ -96,6 +96,53 @@ describe("returns taken out of order", function()
     assert.are.same({ 0, 10, 0 }, counts(expiring))
   end)
 
+  it("gives both attachments of a cancelled commodity's mail, taken whole, to its posting", function()
+    local sales, _, ports = support.newSales()
+    ports.clock.set(START)
+    local other = post(sales, 10, 50, 1, { 1 }, 3)
+    ports.clock.set(START + 60)
+    local commodity = post(sales, 300, 10, 1, { 2 }, 3)
+    ports.clock.set(START + 600)
+    sales:auctionCancelled(2)
+
+    -- The mail holds 200 and 100, both taken before the inbox changes;
+    -- each take says what was still in the mail.
+    for index, attachment in ipairs({ { units = 200, inMail = 300 }, { units = 100, inMail = 100 } }) do
+      sales:mailTaken(MAIN, {
+        kind = "cancelled", name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = attachment.units,
+        signature = "cancelled attachment " .. index, inInbox = 1, mailUnits = attachment.inMail,
+      })
+    end
+    sales:inboxChanged(function() return 0 end)
+
+    assert.are.same({ 0, 0, 300 }, counts(commodity))
+    assert.are.same({ 0, 0, 0 }, counts(other))
+  end)
+
+  it("moves a guess moved once before only to a posting made before its mail was taken", function()
+    local sales, _, ports = support.newSales()
+    ports.clock.set(START)
+    local first = post(sales, 5, 10, 1, { 1 }, 3)
+    ports.clock.set(START + 60)
+    local second = post(sales, 5, 20, 1, { 2 }, 3)
+
+    -- An expiry of a posting from before Kezan is guessed onto the oldest.
+    ports.clock.set(START + 600)
+    back(sales, "expired", 5, 5)
+    ports.clock.set(START + 1200)
+    local later = post(sales, 5, 30, 1, { 3 }, 3)
+    -- Both earlier postings sell: the guess moves to the second, and then
+    -- has nowhere to go that was up when its mail was taken.
+    ports.clock.set(START + 1800)
+    support.collect(sales, MAIN, support.saleMail("Silk Cloth", 5, 50))
+    ports.clock.set(START + 2400)
+    support.collect(sales, MAIN, support.saleMail("Silk Cloth", 5, 100))
+
+    assert.are.same({ 5, 0, 0 }, counts(first))
+    assert.are.same({ 0, 5, 0 }, counts(second))
+    assert.are.same({ 0, 0, 0 }, counts(later))
+  end)
+
   it("moves a guessed expiry only to a posting made before its mail was taken", function()
     local sales, _, ports = support.newSales()
     ports.clock.set(START)

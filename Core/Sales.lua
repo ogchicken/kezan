@@ -46,10 +46,12 @@
 --                                    saved with only cancelAskedAt, the time
 --                                    of a cancel, counts one auction's units
 --                                    while none of it has come back
---   guessedReturns = { { kind, units, shares = { <units>, ... } }, ... }
+--   guessedReturns = { { kind, units, shares = { <units>, ... }, at }, ... }
 --                                   or nil: returns given to it by a guess,
---                                    with what each share took, which a
---                                    later sale may move (see returnTargets)
+--                                    with what each share took and when
+--                                    their mail was taken (nil on guesses
+--                                    kept before it was), which a later
+--                                    sale may move (see returnTargets)
 -- }
 -- `shares` ties the posting to the sessions that looted its units, oldest
 -- session first; units in no share are unattributed (bought, crafted, or
@@ -457,7 +459,7 @@ local function cancelsPending(posting)
     return math.min(posting.cancelUnits, openUnits(posting))
   end
   if posting.cancelAskedAt and posting.cancelled == 0 then
-    return auctionUnits(posting)
+    return math.min(auctionUnits(posting), openUnits(posting))
   end
   return 0
 end
@@ -637,8 +639,9 @@ end
 -- units still in that mail after the take (`mailUnits`, the mail's units
 -- of the item at the take, when known): units sold before the cancel
 -- never come back. A guess (not sure) is kept in posting.guessedReturns,
--- with what each share took, so that a later sale can move it.
-local function creditReturn(posting, kind, units, now, target, mailUnits)
+-- with what each share took and when its mail was taken (`takenAt`, else
+-- now), so that a later sale can move it.
+local function creditReturn(posting, kind, units, now, target, mailUnits, takenAt)
   local sure = target ~= nil and target.sure
   if target and target.named then
     local left = cancelsPending(posting) - units
@@ -653,7 +656,7 @@ local function creditReturn(posting, kind, units, now, target, mailUnits)
   markSettled(posting, now)
   if not sure then
     posting.guessedReturns = posting.guessedReturns or {}
-    table.insert(posting.guessedReturns, { kind = kind, units = units, shares = byShare, at = now })
+    table.insert(posting.guessedReturns, { kind = kind, units = units, shares = byShare, at = takenAt or now })
   end
 end
 
@@ -746,7 +749,7 @@ local function moveGuessed(self, posting, wanted, now)
       local units = math.min(wanted - moved, guess.units, room(target))
       if units > 0 then
         local reopened = takeBack(posting, guess, units)
-        creditReturn(target.posting, guess.kind, units, now, nil)
+        creditReturn(target.posting, guess.kind, units, now, nil, nil, guess.at)
         for key in pairs(reopened) do
           trimShares(self, posting, key)
         end
