@@ -60,13 +60,18 @@ function ns.stopSessionAndShowDetail()
   ns.refreshHistory()
   ns.refreshZones()
   ns.print(("Session stopped after %s of active time."):format(ns.activeTimeText(stopped.activeTime)))
-  for _, figure in ipairs({
+  local figures = {
     { "Raw gold", GetMoneyString(stopped.rawGold) },
     { "Looted item value", GetMoneyString(stopped.lootedItemValue) },
     { "Total", GetMoneyString(stopped.total) },
     { "GPH", GetMoneyString(stopped.gph) },
     { "Net GPH", ns.signedMoneyText(stopped.netGph) },
-  }) do
+  }
+  -- Reals (Reals.lua) are in the total, so they show before it.
+  if ns.Currency.hasReals(stopped) then
+    table.insert(figures, 3, { "Reals", ns.realsText(stopped) })
+  end
+  for _, figure in ipairs(figures) do
     print(STOP_FIGURE:format(figure[1], figure[2]))
   end
   ns.printRecordsBeaten(stopped.key)

@@ -70,12 +70,20 @@ local BUTTON_LABELS = {
 -- The figures shown, one row each, top to bottom: label and how the
 -- frame figures read. A row with a `group` is shown only while that group
 -- is (see ns.setFrameRowsShown), and one with `available` only while
--- available() is true. The compact layout shows only rows with `compact`
--- set, under its two lines; its tooltip shows them all.
+-- available(figures) is true, given the figures last shown (nil before
+-- the first). Every row's text is read, shown or not. The compact layout
+-- shows only rows with `compact` set, under its two lines; its tooltip
+-- shows them all.
 local ROWS = {
   { label = "Active time", text = function(f) return ns.activeTimeText(f.activeTime) end },
   { label = "Raw gold", text = function(f) return GetMoneyString(f.rawGold) end },
   { label = "Looted item value", text = function(f) return GetMoneyString(f.lootedItemValue) end },
+  -- Reals (Reals.lua), in the total, only while the session has any.
+  {
+    label = "Reals", group = "reals",
+    available = function(f) return f ~= nil and ns.Currency.hasReals(f) end,
+    text = function(f) return ns.Currency.hasReals(f) and ns.realsText(f) or "" end,
+  },
   { label = "Total", text = function(f) return GetMoneyString(f.total) end },
   { label = "GPH", text = function(f) return GetMoneyString(f.gph) end },
   -- The recent rate: GPH over the last 10 minutes of active time.
@@ -112,15 +120,16 @@ local ROW_GROUPS = {
   withoutTop = "hideWithoutTop",
   recent = "hideRecent",
   xp = "hideExperience",
+  reals = "hideReals",
 }
 
 -- KezanDB.frame: { shown, point, relativePoint, x, y, and hideSpending
--- (the costs rows), hideWithoutTop, hideRecent and hideExperience, true
--- when those rows are hidden, locked, true when the frame can't be
--- dragged, and layout, "compact" for the compact layout }. An optional
--- table, filled with defaults on first use; no schema change. A table
--- saved before the row toggles, the lock or the layouts has none of those
--- keys, so every row shows, the frame moves and its layout is Full.
+-- (the costs rows), hideWithoutTop, hideRecent, hideExperience and
+-- hideReals, true when those rows are hidden, locked, true when the frame
+-- can't be dragged, and layout, "compact" for the compact layout }. An
+-- optional table, filled with defaults on first use; no schema change. A
+-- table saved before the row toggles, the lock or the layouts has none of
+-- those keys, so every row shows, the frame moves and its layout is Full.
 local function frameLayout()
   return ns.savedTable("frame", DEFAULT_LAYOUT)
 end
@@ -194,7 +203,7 @@ end
 -- Whether a row applies now, whatever the layout: its group is shown and
 -- it is available.
 local function isRowOn(row)
-  return isGroupShown(row.group) and (row.available == nil or row.available())
+  return isGroupShown(row.group) and (row.available == nil or row.available(lastFigures))
 end
 
 -- Whether a row is shown in the layout shown.

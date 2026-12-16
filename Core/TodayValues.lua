@@ -125,14 +125,17 @@ end
 -- A stored session (see Core/StoredSession.lua) at today's prices, valued
 -- with `valueNow` (see TodayValues.valuer): { thenTotal, nowTotal,
 -- thenGph, nowGph, change, faller, riser, unknown }. The totals are raw
--- gold and looted item value, then and now; the GPHs those over the
+-- gold, the value of its Reals (see Core/Currency.lua) and looted item
+-- value, then and now, raw gold and Reals counting the same in both, as
+-- the session's own total counts them; the GPHs those over the
 -- session's active time; change the share the total changed, nil when it
 -- was 0 then; faller and riser the items that lost and gained the session
 -- most (see fallerAndRiser); unknown how many items' values can't be known
 -- now, kept at their values from stop.
 function TodayValues.session(stored, valueNow)
   local items, unknown = itemsThenAndNow(stored, valueNow)
-  local thenTotal, nowTotal = stored.rawGold, stored.rawGold
+  local fixed = stored.rawGold + (stored.realsValue or 0)
+  local thenTotal, nowTotal = fixed, fixed
   for _, item in pairs(items) do
     thenTotal = thenTotal + item.thenValue
     nowTotal = nowTotal + item.nowValue
@@ -168,7 +171,7 @@ function TodayValues.zones(history, character, valueNow)
         byZone[key] = zone
       end
       local items = itemsThenAndNow(stored, valueNow)
-      zone.nowTotal = zone.nowTotal + stored.rawGold
+      zone.nowTotal = zone.nowTotal + stored.rawGold + (stored.realsValue or 0)
       zone.activeTime = zone.activeTime + stored.activeTime
       for itemID, item in pairs(items) do
         local total = zone.items[itemID]

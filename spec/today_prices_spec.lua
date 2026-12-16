@@ -216,6 +216,24 @@ describe("the zones at today's prices", function()
     assert.are.same({ link = ROSECAP, thenValue = 3000, nowValue = 6000, change = 1 }, zones.Winterspring.riser)
   end)
 
+  it("count a session's Reals the same then and now, as its total does", function()
+    local tracker, clock, prices = newTracker()
+    local key = farm(tracker, clock, "Scholomance", 100, { { CRYSTAL, 1 } })
+    -- Reals worth 3000 copper, kept with the session as at stop
+    -- (Core/Currency.lua).
+    local stored = tracker.saved.history[1]
+    stored.realsValue = 3000
+    stored.total = stored.total + 3000
+    prices.set(CRYSTAL, 5000, 0)
+
+    local today = tracker:todayValues(key)
+    local zones = tracker:zoneTodayValues()
+
+    assert.are.equal(13000, today.thenTotal)
+    assert.are.equal(8000, today.nowTotal)
+    assert.are.equal(8000, zones.Scholomance.nowTotal)
+  end)
+
   it("add up an item over the zone's sessions for its faller and riser", function()
     local tracker, clock, prices = newTracker()
     farm(tracker, clock, "Felwood", 100, { { SILK, 50 } })

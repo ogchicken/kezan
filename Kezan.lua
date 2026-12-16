@@ -161,6 +161,8 @@ ns.on("ADDON_LOADED", function(loadedName)
     -- Sale rates from TradeSkillMaster's region data (TsmPrices.lua),
     -- whatever the price source.
     saleRates = ns.tsmSaleRates,
+    -- The character's Reals (Reals.lua), for the session's value.
+    currencies = ns.currencies,
     lootStrings = lootStrings,
     savedState = KezanDB,
     character = characterKey(),
@@ -181,7 +183,7 @@ local commands = {}
 local HELP_ORDER = {
   "start", "pause", "resume", "stop", "discard", "note", "raid", "last",
   "show", "hide", "open", "reset",
-  "goal", "value", "alert", "tsm",
+  "goal", "value", "alert", "real", "tsm",
 }
 
 local helpPlaces = {}

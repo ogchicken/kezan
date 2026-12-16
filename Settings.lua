@@ -36,6 +36,7 @@ local FRAME_LOCKED_VARIABLE = "KEZAN_FRAME_LOCKED"
 local FRAME_LAYOUT_VARIABLE = "KEZAN_FRAME_LAYOUT"
 local FRAME_RECENT_VARIABLE = "KEZAN_FRAME_RECENT"
 local FRAME_EXPERIENCE_VARIABLE = "KEZAN_FRAME_EXPERIENCE"
+local FRAME_REALS_VARIABLE = "KEZAN_FRAME_REALS"
 local VALUABLE_DROPS_VARIABLE = "KEZAN_VALUABLE_DROPS"
 local VALUABLE_DROP_THRESHOLD_VARIABLE = "KEZAN_VALUABLE_DROP_THRESHOLD"
 local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
@@ -510,6 +511,9 @@ ns.on("ADDON_LOADED", function(loadedName)
   addFrameRows(category, frameShownInitializer, FRAME_EXPERIENCE_VARIABLE, "xp", "Show XP per hour",
     "XP per hour: the experience gained while the session runs, per hour of active time, and the time"
       .. " to your next level at that rate. Hidden at the level cap.")
+  addFrameRows(category, frameShownInitializer, FRAME_REALS_VARIABLE, "reals", "Show Reals",
+    "Reals: the Tarnished Undermine Reals the session gained, less those spent, and about what they are"
+      .. " worth. They count in the total. Shown only while the session has any.")
   addFrameLocked(category, frameShownInitializer)
   addResetPositions(layout)
 
