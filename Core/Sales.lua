@@ -29,6 +29,8 @@
 --   postedAt = <s>,
 --   deposit = <copper or nil>,      the fall in money the post caused
 --   estimate = <copper or nil>,     Kezan's item value per unit at posting
+--   baseEstimate = <copper or nil>, the same with no item rule; nil on
+--                                    postings kept before realised rules (#75)
 --   auctionIDs = { <id>, ... },     as the auction house gave them, if it did
 --   shares = { <share>, ... },
 --   sold, expired, cancelled = <units>,
@@ -308,6 +310,7 @@ local function keepPosting(self, post)
     duration = post.duration,
     postedAt = post.at,
     estimate = post.estimate,
+    baseEstimate = post.baseEstimate,
     sold = 0,
     expired = 0,
     cancelled = 0,
@@ -353,6 +356,7 @@ end
 -- make it: post = { character, itemID, link, name, quantity (units),
 -- unitPrice (copper per unit), duration, auctions (how many auctions it
 -- makes; 1 when left out), estimate (Kezan's item value per unit, or nil),
+-- baseEstimate (the same with no item rule, or nil),
 -- expectedDeposit (copper, or nil when unknown) }. It is kept as a posting
 -- only once the auction house confirms it: an auction created
 -- (Sales:auctionCreated) or its deposit paid (Sales:moneyChanged). True,
@@ -803,15 +807,23 @@ local function addPostingTotals(totals, posting)
     totals.estimated = (totals.estimated or 0) + posting.estimate * posting.sold
     totals.estimatedUnits = (totals.estimatedUnits or 0) + posting.sold
   end
+  -- A posting kept before base estimates has only its estimate, which a
+  -- rule may have set.
+  local base = posting.baseEstimate or posting.estimate
+  if base then
+    totals.baseEstimated = (totals.baseEstimated or 0) + base * posting.sold
+    totals.baseEstimatedUnits = (totals.baseEstimatedUnits or 0) + posting.sold
+  end
 end
 
 -- Per item, by name, of the character or of every character when it is
 -- nil: { name, itemID, link, posted, sold, expired, cancelled, open,
--- received, sellThrough, realisedUnit, estimateUnit } each. sellThrough
--- is sold over sold plus expired, from 0 to 1, nil before either;
--- realisedUnit what a unit sold brought, net of the AH cut; estimateUnit
--- Kezan's item value at posting, over the units sold; both whole copper,
--- nil with none sold. Most received first, then by name.
+-- received, sellThrough, realisedUnit, estimateUnit, baseEstimateUnit }
+-- each. sellThrough is sold over sold plus expired, from 0 to 1, nil
+-- before either; realisedUnit what a unit sold brought, net of the AH
+-- cut; estimateUnit Kezan's item value at posting, over the units sold,
+-- and baseEstimateUnit the same with no item rule; each whole copper, nil
+-- with none sold. Most received first, then by name.
 function Sales:itemTotals(character)
   local saved = self:saved()
   local byName = {}
@@ -857,6 +869,8 @@ function Sales:itemTotals(character)
       realisedUnit = sold > 0 and math.floor((totals.received or 0) / sold) or nil,
       estimateUnit = (totals.estimatedUnits or 0) > 0 and math.floor(totals.estimated / totals.estimatedUnits)
         or nil,
+      baseEstimateUnit = (totals.baseEstimatedUnits or 0) > 0
+        and math.floor(totals.baseEstimated / totals.baseEstimatedUnits) or nil,
     })
   end
   table.sort(list, function(a, b)

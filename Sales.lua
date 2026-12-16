@@ -132,6 +132,7 @@ local function postOf(location, duration, call, expectedDeposit)
     duration = readable(duration),
     auctions = auctions,
     estimate = ns.tracker and (ns.tracker:itemValue(link)) or nil,
+    baseEstimate = ns.tracker and (ns.tracker:baseItemValue(link)) or nil,
     expectedDeposit = expectedDeposit,
   }
 end

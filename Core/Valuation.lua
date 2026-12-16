@@ -209,7 +209,8 @@ end
 -- An item rule comes first. A realised rule (#75) takes the value the item
 -- would have without a rule, times its percent, rounded down, and keeps
 -- that value's pricing and detail, so that an AH value stays one; its
--- `rule` and `rulePercent` mark it. Without a rule, greys and soulbound
+-- `rule` and `rulePercent` mark it. It says what the item sells for, not
+-- what buying it costs, so at the buying price it doesn't apply. Without a rule, greys and soulbound
 -- items take their vendor value: noisy AH prices for vendor trash, and
 -- gear that can't be sold on the AH. Other items take their AH value, net
 -- of the AH cut, falling back to the vendor value; a slow seller may take
@@ -226,7 +227,7 @@ function Valuation.itemValue(link, context)
     return withSales(sales, ruled(rule, facts))
   end
   local copper, pricing, detail = unruledValue(link, facts, bound, sales, context)
-  if rule then
+  if rule and not context.buyingPrice then
     local percent = rule.percent or 100
     detail.rule, detail.rulePercent = rule.kind, percent
     copper = math.floor(copper * percent / 100)

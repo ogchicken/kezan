@@ -172,6 +172,15 @@ function Tracker:itemValue(link, bound, valueOnly)
   return ns.Valuation.itemValue(link, context)
 end
 
+-- The item value per unit of the item with this link as it would be with
+-- no item rule: what a realised rule's percent is taken of (see
+-- ItemRules.realisedPercent), so that a rule never measures itself.
+function Tracker:baseItemValue(link)
+  local context = self:valuationContext()
+  context.rules = nil
+  return ns.Valuation.itemValue(link, context)
+end
+
 -- The item rule of the item with this item ID, { kind, copper, percent },
 -- or nil when it has none (see Core/ItemRules.lua). A copy.
 function Tracker:itemRule(itemID)

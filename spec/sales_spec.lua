@@ -719,6 +719,23 @@ describe("estimated versus sold", function()
       assert.are.equal(0.75, item.sellThrough)
       assert.are.equal(60, item.realisedUnit)
       assert.are.equal(50, item.estimateUnit)
+      -- A posting with no base estimate, as one kept before them, takes
+      -- its estimate.
+      assert.are.equal(50, item.baseEstimateUnit)
+    end)
+
+    it("gives the estimate with no item rule beside the estimate, over the units sold", function()
+      local sales = newSales()
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 3, 60, { estimate = 100, baseEstimate = 100 }))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 3, 180, { consignment = 0 }))
+      -- A rule set since: the next posting's estimate is 83, its base 100.
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 3, 61, { estimate = 83, baseEstimate = 100 }))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 3, 183, { consignment = 0 }))
+
+      local item = sales:itemTotals(MAIN)[1]
+
+      assert.are.equal(91, item.estimateUnit)
+      assert.are.equal(100, item.baseEstimateUnit)
     end)
 
     it("gives no sell-through before anything sold or expired", function()

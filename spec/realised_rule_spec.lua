@@ -52,6 +52,16 @@ describe("a realised rule", function()
     assert.are.equal(50, items[BROKEN_FANG].rulePercent)
   end)
 
+  it("leaves the buying price alone: it says what the item sells for, not what it costs", function()
+    local tracker = silkTracker()
+    tracker:setItemRule(4306, { kind = "realised", percent = 50 })
+    local context = tracker:consumedContext()
+
+    assert.is_true(context.buyingPrice)
+    assert.are.equal(1000, (support.loadCore().Valuation.itemValue(SILK, context)))
+    assert.are.equal(500, (tracker:itemValue(SILK)))
+  end)
+
   it("follows the AH cut and other settings, as the value without a rule does", function()
     local tracker = silkTracker()
     tracker:setAhCut(5)
@@ -137,6 +147,20 @@ describe("a realised rule's percent", function()
     assert.is_nil(ItemRules.realisedPercent({ sold = 5, realisedUnit = 1200, estimateUnit = 1000 }))
     assert.is_nil(ItemRules.realisedPercent({ sold = 5, realisedUnit = 830 }))
     assert.is_nil(ItemRules.realisedPercent({ sold = 5, realisedUnit = 1, estimateUnit = 1000 }))
+  end)
+
+  it("is taken of the estimate with no item rule, so a rule set since doesn't skew it", function()
+    assert.are.equal(83, ItemRules.realisedPercent({
+      sold = 6, realisedUnit = 830, estimateUnit = 915, baseEstimateUnit = 1000,
+    }))
+  end)
+
+  it("gives the value with no item rule as the base estimate a posting keeps", function()
+    local tracker = silkTracker()
+    tracker:setItemRule(4306, { kind = "realised", percent = 83 })
+
+    assert.are.equal(830, (tracker:itemValue(SILK)))
+    assert.are.equal(1000, (tracker:baseItemValue(SILK)))
   end)
 end)
 
