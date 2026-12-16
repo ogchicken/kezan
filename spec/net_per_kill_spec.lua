@@ -136,6 +136,31 @@ describe("the Mobs section's net per kill", function()
     assert.are.equal(0, tracker:mobStats()[1].netPerKill)
   end)
 
+  it("is unknown for a mob none of whose sessions kept its costs", function()
+    local stored = {
+      character = "Farmer-Realm", startedAt = 0, stoppedAt = 3600, activeTime = 3600, items = {},
+      kills = 2, mobs = { [BANDIT] = { kills = 2, coin = 20, items = {} } },
+    }
+    local tracker = newTracker({ savedState = { history = { stored } } })
+    local row = tracker:mobStats()[1]
+    assert.are.equal(10, row.valuePerKill)
+    assert.is_nil(row.netPerKill)
+  end)
+
+  it("shares the costs over the kills of the sessions that kept them only", function()
+    local old = {
+      character = "Farmer-Realm", startedAt = 0, stoppedAt = 3600, activeTime = 3600, items = {},
+      kills = 3, mobs = { [BANDIT] = { kills = 3, coin = 30, items = {} } },
+    }
+    local newer = {
+      character = "Farmer-Realm", startedAt = 0, stoppedAt = 3600, activeTime = 3600, items = {},
+      kills = 2, spent = 8, consumedValue = 0, mobs = { [BANDIT] = { kills = 2, coin = 20, items = {} } },
+    }
+    local tracker = newTracker({ savedState = { history = { old, newer } } })
+    -- 10 per kill over 5 kills, less 8 of costs over the 2 kills that carry them.
+    assert.are.equal(6, tracker:mobStats()[1].netPerKill)
+  end)
+
   it("takes no costs from a session stored before kills were counted", function()
     local stored = {
       character = "Farmer-Realm", startedAt = 0, stoppedAt = 3600, activeTime = 3600, items = {},

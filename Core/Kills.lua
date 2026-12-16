@@ -762,8 +762,12 @@ end
 -- The share of a session's costs (spending and consumables used) a tally
 -- of `kills` carries: the costs times its kills over the session's kills.
 -- Not rounded, so that shares add up exactly. 0 when the session has no
--- costs or no kills counted.
+-- costs or no kills counted; nil when its costs are unknown, as for a
+-- session stored before spending was counted.
 local function costsShare(stored, kills)
+  if stored.spent == nil and stored.consumedValue == nil then
+    return nil
+  end
   local sessionKills = stored.kills
   if not sessionKills or sessionKills <= 0 then
     return 0
@@ -777,8 +781,9 @@ end
 -- }, bestZone being the start zone where its kills were worth most (nil
 -- when unknown), netPerKill the value per kill less the costs per kill
 -- it carries: each session's costs shared out over its kills (see
--- costsShare). Most kills first, then by NPC ID. Sessions stored before
--- kills were counted have no mobs.
+-- costsShare), over the kills of the sessions whose costs are known; nil
+-- when none of its sessions' are, as netFigures. Most kills first, then
+-- by NPC ID. Sessions stored before kills were counted have no mobs.
 function Kills.mobRows(history, character)
   local rows, byNpc = {}, {}
   for _, stored in ipairs(history) do
@@ -787,7 +792,7 @@ function Kills.mobRows(history, character)
         if tally.kills > 0 then
           local row = byNpc[npcID]
           if not row then
-            row = { npcID = npcID, kills = 0, sessions = 0, value = 0, costs = 0, zones = {} }
+            row = { npcID = npcID, kills = 0, sessions = 0, value = 0, costs = 0, costedKills = 0, zones = {} }
             byNpc[npcID] = row
             table.insert(rows, row)
           end
@@ -795,7 +800,11 @@ function Kills.mobRows(history, character)
           row.kills = row.kills + tally.kills
           row.sessions = row.sessions + 1
           row.value = row.value + value
-          row.costs = row.costs + costsShare(stored, tally.kills)
+          local share = costsShare(stored, tally.kills)
+          if share then
+            row.costs = row.costs + share
+            row.costedKills = row.costedKills + tally.kills
+          end
           local key = stored.startZone or UNKNOWN
           local zone = row.zones[key]
           if not zone then
@@ -810,8 +819,10 @@ function Kills.mobRows(history, character)
   end
   for _, row in ipairs(rows) do
     row.valuePerKill = perKill(row.value, row.kills)
-    row.netPerKill = row.valuePerKill - math.floor(row.costs / row.kills)
-    row.costs = nil
+    if row.costedKills > 0 then
+      row.netPerKill = row.valuePerKill - math.floor(row.costs / row.costedKills)
+    end
+    row.costs, row.costedKills = nil, nil
     local best = bestZone(row.zones)
     row.bestZone, row.bestValuePerKill = best.name, best.valuePerKill
     row.zones = nil
