@@ -1,9 +1,12 @@
 -- In-game layer: Kezan's line on item tooltips (#38). It gives the item
 -- value a session would give the item now, and how it was found, in the
 -- words of the session detail's Priced column; a line under it says how
--- fast the item sells, when TradeSkillMaster knows (#52), and another how
--- many the current session has looted, when it has. Shown while the "Show
--- values in item tooltips" setting is ticked, as it is by default.
+-- fast the item sells, when TradeSkillMaster knows (#52), another the
+-- player's own values for it at stop, when 2 stopped sessions or more hold
+-- it (tracker:priceHistory, #75), "Your values at stop (9 sessions): 18g
+-- to 14g (-22%)", and another how many the current session has looted,
+-- when it has. Shown while the "Show values in item tooltips" setting is
+-- ticked, as it is by default.
 --
 -- An item in the bags or equipped that is already bound to the player,
 -- such as a bind-on-equip item once worn, can't be sold on the AH: it is
@@ -173,7 +176,12 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tool
   if sales then
     tooltip:AddLine(sales)
   end
-  local looted = ns.tracker:lootedQuantity(ns.ItemLinks.itemID(link))
+  local itemID = ns.ItemLinks.itemID(link)
+  local history = ns.PriceHistory.line(ns.tracker:priceHistory(itemID), ns.shortMoneyText)
+  if history then
+    tooltip:AddLine(history)
+  end
+  local looted = ns.tracker:lootedQuantity(itemID)
   if looted > 0 then
     tooltip:AddLine(("This session: %d looted"):format(looted))
   end

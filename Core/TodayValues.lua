@@ -211,12 +211,14 @@ local function itemName(link)
 end
 
 -- An item's change as a line reads it: "Arcane Crystal -53%", the name
--- alone when it was worth nothing then.
-function TodayValues.itemText(item)
+-- alone when it was worth nothing then. nameOf(link): the item as the
+-- line names it, its name from its link when nil.
+function TodayValues.itemText(item, nameOf)
+  local name = (nameOf or itemName)(item.link)
   if item.change == nil then
-    return itemName(item.link)
+    return name
   end
-  return ("%s %s"):format(itemName(item.link), TodayValues.percentText(item.change))
+  return ("%s %s"):format(name, TodayValues.percentText(item.change))
 end
 
 -- The session detail's line on today's prices: "At today's prices: 38g/h

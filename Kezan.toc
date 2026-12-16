@@ -76,4 +76,5 @@ Gold.lua
 Goals.lua
 Ledger.lua
 SalesSection.lua
+TodayPrices.lua
 DataBroker.lua

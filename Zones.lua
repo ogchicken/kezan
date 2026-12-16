@@ -11,7 +11,11 @@
 -- the section opens on all characters, by GPH, after a reload. Money cells
 -- drop their smaller coins (ns.shortMoneyText).
 --
--- Hovering a row shows when the zone was last played.
+-- The Today column is the GPH of the zone's sessions at today's item
+-- values (tracker:zoneTodayValues, #75), worked out when the pane is shown
+-- and kept while the player sorts or changes scope. Hovering a row shows
+-- when the zone was last played and, beside Today, the items that fell
+-- and rose most in value since those sessions stopped.
 --
 -- The table is rebuilt whenever the pane is shown (the section selected or
 -- the window opened) and, through ns.refreshZones, whenever a session stops
@@ -38,7 +42,7 @@ local SORT_ARROW = "auctionhouse-ui-sortarrow"
 -- lowest first on its first click; the others sort highest first.
 local COLUMNS = {
   {
-    heading = "Zone", width = 160, justify = "LEFT", ascendingFirst = true,
+    heading = "Zone", width = 130, justify = "LEFT", ascendingFirst = true,
     text = function(row) return ns.startZoneText(row.zone) end,
     sortValue = function(row) return ns.startZoneText(row.zone) end,
   },
@@ -53,19 +57,24 @@ local COLUMNS = {
     sortValue = function(row) return row.activeTime end,
   },
   {
-    heading = "Total", width = 80, justify = "RIGHT",
+    heading = "Total", width = 70, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.total) end,
     sortValue = function(row) return row.total end,
   },
   {
-    heading = "GPH", width = 80, justify = "RIGHT",
+    heading = "GPH", width = 70, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.gph) end,
     sortValue = function(row) return row.gph end,
   },
   {
-    heading = "Best GPH", width = 80, justify = "RIGHT",
+    heading = "Best GPH", width = 70, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.bestGph) end,
     sortValue = function(row) return row.bestGph end,
+  },
+  {
+    heading = "Today", width = 60, justify = "RIGHT",
+    text = function(row) return ns.shortMoneyText(row.todayGph) end,
+    sortValue = function(row) return row.todayGph or -1 end,
   },
 }
 local GPH_COLUMN = 5
@@ -93,6 +102,11 @@ local arrows = {} -- each column's sort arrow, by column index
 -- The choices on screen: the sorted column, its direction and the scope.
 local sortColumn, descending = GPH_COLUMN, true
 local scope = "all"
+
+-- Each scope's zones at today's values, by scope id, until the pane is
+-- shown again or a session stops: valuing the whole history is the
+-- slowest part of a rebuild.
+local todayByScope = {}
 
 local function chosenScope()
   for _, entry in ipairs(SCOPES) do
@@ -138,7 +152,14 @@ end
 -- refresh of the same view; a new order or scope starts at the top.
 local function rebuild(retainScroll)
   local chosen = chosenScope()
-  local rows = sorted(ns.tracker:zoneStats(chosen.character()))
+  todayByScope[scope] = todayByScope[scope] or ns.tracker:zoneTodayValues(chosen.character())
+  local rows = ns.tracker:zoneStats(chosen.character())
+  for _, row in ipairs(rows) do
+    local today = todayByScope[scope][row.zone or false]
+    row.todayGph = today and today.todayGph
+    row.faller, row.riser = today and today.faller, today and today.riser
+  end
+  rows = sorted(rows)
   scrollBox:SetDataProvider(CreateDataProvider(rows), retainScroll and ScrollBoxConstants.RetainScrollPosition)
   noSessions:SetText(chosen.empty)
   noSessions:SetShown(#rows == 0)
@@ -160,6 +181,11 @@ local function sortBy(index)
   rebuild()
 end
 
+-- An item as the tooltip names it: its link.
+local function linkText(link)
+  return link
+end
+
 -- Fills a table row from a zone row. The ScrollBox recycles row frames, so
 -- a frame gets its cells and tooltip the first time it is used.
 local function initRow(row, entry)
@@ -170,6 +196,17 @@ local function initRow(row, entry)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(ns.startZoneText(self.zone))
       GameTooltip:AddLine("Last played " .. ns.timestampText(self.lastPlayedAt), 1, 1, 1)
+      if self.faller or self.riser then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Today: the GPH of these sessions at today's item values.", 1, 1, 1, true)
+        for _, change in ipairs({ { label = "Biggest faller", item = self.faller },
+          { label = "Biggest riser", item = self.riser } }) do
+          if change.item then
+            GameTooltip:AddDoubleLine(change.label, ns.TodayValues.itemText(change.item, linkText),
+              1, 0.82, 0, 1, 1, 1)
+          end
+        end
+      end
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function()
@@ -177,6 +214,7 @@ local function initRow(row, entry)
     end)
   end
   row.zone, row.lastPlayedAt = entry.zone, entry.lastPlayedAt
+  row.faller, row.riser = entry.faller, entry.riser
   for index, column in ipairs(COLUMNS) do
     row.cells[index]:SetText(column.text(entry))
   end
@@ -228,6 +266,7 @@ local function build()
 end
 
 function ns.refreshZones()
+  todayByScope = {}
   if pane and pane:IsVisible() then
     rebuild(true)
   end
@@ -237,6 +276,7 @@ ns.addMainWindowSection("zones", "Zones", function(builtPane)
   pane = builtPane
   build()
   pane:SetScript("OnShow", function()
+    todayByScope = {}
     rebuild()
   end)
 end)
