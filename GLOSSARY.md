@@ -21,8 +21,12 @@ Where a change of money came from or went: loot, merchant (vendor sales and purc
 _Avoid_: source (said of price sources)
 
 **net worth**:
-What a character is worth: its gold plus the item value now of everything it holds in its bags, its bank and, where Kezan has them, its mail (from Syndicator) and its AH listings still up (postings awaiting mail are left out: what they became is in the mail). The Net worth section shows it per character, totalled per faction and overall; an account bank, where the game has one, counts in the overall total only. Once a day Kezan keeps each character's net worth, for 90 days, to show its change over 7 and 30 days.
+What a character is worth: its gold plus the item value now of everything it holds in its bags, its bank and, where Kezan has them, its mail (from Syndicator) and its AH listings still up (postings awaiting mail are left out: what they became is in the mail). The Net worth section shows it per character, totalled per faction and overall; an account bank, where the game has one, counts in the overall total only. Once a day Kezan keeps a snapshot of each character's net worth and gold, for 90 days, and of the items it holds with their values, for 31 days, to show its change over 7 and 30 days. A change splits into gold (gold now less gold then) and goods (the rest: what the items held are worth now against then), and of the goods, price moves; the rest of the goods are new goods, items sold off included. A change read from a snapshot without its items, one older than 31 days or kept before items were, is not split. A faction's total, or the overall one, splits only when every character in it with a change can.
 _Avoid_: wealth, total gold
+
+**price moves**:
+Of a change of net worth, the part of the goods that came from item values moving rather than from goods gained or lost: for each item a character held both then and now, its units then times how its value per unit changed.
+_Avoid_: market change, inflation
 
 **inventory snapshot**:
 What one of a character's groups, its bags or its bank, held when Kezan last saw it: each item ID with its count and how many are bound, and when it was seen. Kezan reads the bags at every change but the bank only while it is open, so a bank snapshot can be days old. Item values are not kept with it; for a character Syndicator knows, Syndicator's data takes its place.
@@ -67,10 +71,25 @@ A mob whose corpse the player loots while a session runs, counted once per corps
 _Avoid_: death (a mob can die without being a kill)
 
 **node**:
-A gathering node the player loots while a session runs, such as a herb, a vein or a chest, counted once per node however often it is opened. A node is never a kill, and fishing is neither.
+A gathering node the player loots while a session runs, such as a herb, a vein or a chest, counted once per node however often it is opened. A node is never a kill, and a fishing window is neither: its loot is the fishing income source. Kinds of node are told apart by object ID and named by the item each gave most units of.
 
 **value per kill**:
-What a session's kills were worth each: the item value of the loot and the coin that came from the corpses killed, their skinning included, divided by the kills. Loot that came from no kill, such as a Pick Pocket's or a node's, is not in it. Unknown with no kills. Kept per mob too: the Mobs section totals each mob over the history and the current sessions, with the start zone where its value per kill was highest, and a mob's tooltip shows it.
+What a session's kills were worth each: the item value of the loot and the coin that came from the corpses killed, their skinning included, divided by the kills. Loot that came from no kill, such as a Pick Pocket's or a node's, is not in it. Unknown with no kills. Kept per mob too: the Mobs section totals each mob over the history and the current sessions, with the start zone where its value per kill was highest, and a mob's tooltip shows it, with the three items of its drop table worth most per kill.
+
+**income source**:
+Where a session's loot came from, by what opened its loot window: mob loot (a corpse counted as a kill), skinning, Pick Pocket, herbalism and mining (a node opened with Herb Gathering or Mining), other nodes (chests and other objects opened with no gathering cast) or fishing. What no source can be told for, such as won rolls, opened items' contents and windows whose source the game hid, is other. A source is valued with the session's own item values, and its share is of the session's raw gold and looted item value, Reals left out. Sessions stored before sources were kept have none.
+_Avoid_: price source, money category
+
+**drop table**:
+Of a mob, or a kind of node, over the history and the current sessions, for one character or all: each item it gave, by item ID, with its units per kill (or node), its chance per kill as "1 in N", N being its kills over the corpses that gave the item at least once, its mark and its value per kill. A session stored before Kezan counted corpses counts the item's units instead, at most its kills, and the chance reads "~1 in N".
+_Avoid_: loot table (the game's own)
+
+**mark**:
+How far to trust a drop table's chance, by the corpses or nodes that gave the item: Rough under 5, Fair under 20, Solid from 20.
+_Avoid_: confidence
+
+**node yield**:
+What a kind of node gives over the history and the current sessions, for one character or all: how many were opened, in how many sessions, value per node, and time per node and nodes per hour over the active time of the sessions that opened one, with its drop table per node.
 
 **raw gold**:
 Coin received as loot during a session: coin the player loots, and the player's share of coin split in a group.
@@ -78,14 +97,21 @@ Coin received as loot during a session: coin the player loots, and the player's 
 **looted item value**:
 The sum over a session's drops of quantity times item value.
 
+**Reals**:
+Tarnished Undermine Reals, Forever currency 3469, looted from dungeon bosses. The game gives no loot line for them, so a session counts the change of the character's Reals while it runs, those spent taken off; their value, net Reals times the value of a Real, is in its total. A Real gained within 120 seconds of a boss kill is that boss's. A crate bought with the session's Reals and opened in it counts its contents as loot.
+_Avoid_: currency (said of every currency), tokens
+
+**crate rate**:
+What a Real is worth unless the player sets a value with `/kz real`: what the Damaged Undermine Supply Crates opened in sessions gave, item value and coin, over the 5 Reals each cost. With neither a crate rate nor a value set, a Real's value is unknown and Reals count 0.
+
 **gold per hour (GPH)**:
-(Raw gold + looted item value) divided by the session's active time in hours. Gross: repairs, reagents and other spending are not subtracted; net GPH subtracts them.
+(Raw gold + looted item value + the value of its Reals), the session's total, divided by its active time in hours. Gross: repairs, reagents and other spending are not subtracted; net GPH subtracts them.
 
 **consumables used**:
 Consumables and ammunition (items of the Consumable or Projectile class) used up from the bags while a session runs, such as potions drunk or arrows shot. Valued at their buying price or, as the player chooses, at their item value (the selling price), item rules first either way, kept per item like the session's drops, and frozen at stop. Units bought from a merchant during the session are used first and valued at 0, since their cost is already the session's spending; they are still listed, with how many were bought. Items sold, mailed, traded, posted, banked, handed in, opened or deleted are not used.
 
 **net gold**:
-A session's raw gold and looted item value, less its spending and the value of its consumables used. A consumable bought and used in the same session counts once, as spending. Can be below zero.
+A session's raw gold, looted item value and the value of its Reals, less its spending and the value of its consumables used. A consumable bought and used in the same session counts once, as spending. Can be below zero.
 _Avoid_: profit
 
 **costs**:
@@ -144,8 +170,23 @@ _Avoid_: delete (said of a stopped session)
 A short text of at most 60 characters the player gives a session, such as what was farmed. Set on the current session or a stopped one; it goes into the history with the session at stop, and the history list shows and searches it.
 
 **re-price**:
-To value a stopped session's items and consumables used again at today's item values and settings: the item rules and every Item values setting as they are now (the price source, the AH cut, what stale prices do, how gear is valued, slow sellers and the price consumables used are valued at). Its figures follow; raw gold, spending and quantities never change. The session detail says when it was re-priced. The first re-pricing keeps the item values from stop, which estimated versus sold goes on comparing with.
+To value a stopped session's items, consumables used and Reals again at today's item values, settings and value of a Real: the item rules and every Item values setting as they are now (the price source, the AH cut, what stale prices do, how gear is valued, slow sellers and the price consumables used are valued at). Its figures follow; raw gold, spending and quantities never change. The session detail says when it was re-priced. The first re-pricing keeps the item values from stop, which estimated versus sold, today's prices and price history go on comparing with.
 _Avoid_: refresh (said of the current session's values)
+
+**today's prices**:
+A stopped session's looted items valued at today's item values, beside their item values at stop, worked out whenever it is read and never saved. Raw gold counts the same then and now; an item whose facts haven't loaded keeps its value from stop. The biggest faller is the item whose fall in value lost the session most, the biggest riser the one whose rise gained it most. The session detail shows it once the session's total moved 1% or more, and the Zones section gives each start zone's GPH at today's prices. The current session has none: its values are today's.
+_Avoid_: current value (said of the running session)
+
+**haul**:
+A session's raw gold and looted item value, Reals left out, split into its safe share and the part that needs the AH.
+
+**safe share**:
+Of a haul, what a merchant pays: raw gold and the items valued at their vendor value. The rest needs the AH: AH and stale values, fixed prices and disenchant values; ignored and unpriced items count in neither. With TradeSkillMaster's sales per day, the days to sell are the units of the slowest item that needs the AH over its sales per day, disenchant values left out.
+_Avoid_: guaranteed gold
+
+**personal record**:
+The best a character, or every character, has done, worked out from the history and never stored: best GPH and net GPH, overall and per start zone, most kills in a session, biggest top drop, longest session, best value per kill in a session of the 10 mobs killed most (over sessions with 20 kills of it or more), and each gold goal reached, with the time it took and the active time farmed meanwhile. A session under 15 minutes of active time sets none; on a tie, the first session keeps it. Stopping a session that beats a record its character set before says so, at most three lines.
+_Avoid_: best (said of a zone's best GPH alone)
 
 ### Goals
 
@@ -156,14 +197,18 @@ _Avoid_: savings goal, target (said of the sum alone)
 **ETA**:
 How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH once it has run 10 minutes of active time, else the net gold of the sessions stopped in the last 30 days over their active time. Raid nights are left out of both, as they are of the farming rate. There is none when that rate is zero or below, or when there are no such sessions.
 
+**goal plan**:
+What a gold goal not yet reached still takes, worked out from the history and never stored: the hours each of its scope's three start zones of the highest net GPH over the last 30 days would take to make what is left (zones farmed 30 minutes or more, raid nights left out), and the weeks it takes at what the scope netted a week over the last 28 days, less what its raid nights cost a week.
+_Avoid_: ETA (the recent net GPH's estimate)
+
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections, top to bottom: Session (the current session, live), History (the history and each session detail), Zones (the history by start zone), Mobs (the history by mob), Raids (the raid nights by raid week), Sales (the AH postings and what they sold for), Ledger (income and spending by money category), Net worth (each character's net worth), Goals (the gold goals) and Item rules (the item rules).
+Kezan's own window, opened from its minimap button, the addon compartment or `/kz open`. A sidebar picks its sections, top to bottom: Session (the current session, live), History (the history and each session detail), Zones (the history by start zone), Mobs (the history by mob, and each mob's drop table), Nodes (node yields), Raids (the raid nights by raid week), Sales (the AH postings and what they sold for), Ledger (income and spending by money category), Net worth (each character's net worth), Goals (the gold goals and their plans), Records (the personal records) and Item rules (the item rules).
 _Avoid_: menu
 
 **GPH frame**:
-Kezan's small movable window with the current session's figures and its Start, Pause, Resume and Stop buttons, shown or hidden with `/kz show` and `/kz hide`. Its rows are active time, raw gold, looted item value, total and GPH, then, each behind a setting, the recent rate (Last 10 min), GPH w/o top drop, costs and net GPH, and XP per hour; under its title a line says how its number is priced, and at its foot the pinned gold goal shows. Its layout is Full, every row and the buttons, or Compact, two lines (the state and active time with small buttons, and the total and GPH, or net GPH while costs are shown) with every row in its tooltip. Right-clicking it marks the current session as a raid night.
+Kezan's small movable window with the current session's figures and its Start, Pause, Resume and Stop buttons, shown or hidden with `/kz show` and `/kz hide`. Its rows are active time, raw gold, looted item value, Reals (behind a setting, while the session has any), total and GPH, then, each behind a setting, the recent rate (Last 10 min), GPH w/o top drop, costs and net GPH, and XP per hour; under its title a line says how its number is priced, and at its foot the pinned gold goal shows. Its layout is Full, every row and the buttons, or Compact, two lines (the state and active time with small buttons, and the total and GPH, or net GPH while costs are shown) with every row in its tooltip. Right-clicking it marks the current session as a raid night.
 _Avoid_: tracker window, HUD
 
 ### Items and prices
@@ -189,11 +234,19 @@ An item's auction house price from a price source. Missing when the item has not
 The price a merchant pays for one unit of an item. Zero for items that cannot be sold. Not the price a merchant charges for it.
 
 **item value**:
-The per-unit worth Kezan gives an item. Its item rule comes first. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing. A slow seller may take its vendor value instead. Tradable uncommon and rare armor and weapons may take their disenchant value instead, as the player chooses. Consumables used take their buying price unless the player chooses their item value.
+The per-unit worth Kezan gives an item. Its item rule comes first; a realised rule takes its percent of the value the item would have without it. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing. A slow seller may take its vendor value instead. Tradable uncommon and rare armor and weapons may take their disenchant value instead, as the player chooses. Consumables used take their buying price unless the player chooses their item value.
 
 **item rule**:
-The player's overrule of how one item, by item ID, is valued: at its vendor value, at a fixed price the player gives, or ignored (worth zero but still listed). It changes item values from the moment it is set; stopped sessions keep theirs.
+The player's overrule of how one item, by item ID, is valued: at its vendor value, at a fixed price the player gives, at a percent of its value (a realised rule), or ignored (worth zero but still listed). It changes item values from the moment it is set; stopped sessions keep theirs.
 _Avoid_: override, filter
+
+**realised rule**:
+An item rule that values an item at a percent, from 1 to 100, of the value it would have without a rule, such as 83%: the share of Kezan's estimate it really sells for. The Sales section offers it once 3 units have sold below their estimate, at what a unit sold for over its estimate; `/kz value` sets any percent. Its item reads "Rule 83%".
+_Avoid_: discount
+
+**price history**:
+An item's own values per unit at stop, from the latest 10 stopped sessions of any character that looted it, oldest first. Item tooltips show its first and last value and the change between them, once 2 sessions hold the item. Worked out when read, never saved.
+_Avoid_: price trend (said of a price addon's data)
 
 **AH cut**:
 The share of a sale the auction house keeps: none, 5% at a faction auction house or 15% at Blackwater, as the player chooses. AH values are taken net of it, except at the buying price; vendor values and fixed prices are not.
