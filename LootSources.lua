@@ -9,9 +9,10 @@
 -- reads the same window again without counting anything twice. How the
 -- window was opened is settled at its first read and kept until it
 -- closes:
--- - fishing loot, "fishing": by IsFishingLoot where the client has it,
---   else by the player's Fishing cast within FISHING_WINDOW_SECONDS, the
---   bobber's life, when no mob is among the window's sources. It counts
+-- - fishing loot, "fishing": by IsFishingLoot where the client has it and
+--   its answer is not secret, else by the player's Fishing cast within
+--   FISHING_WINDOW_SECONDS, the bobber's life, when no mob is among the
+--   window's sources. It counts
 --   no node and no kill, the bobber being neither, and goes to the
 --   session's fishing income;
 -- - within a moment of the player's Pick Pocket cast, "pickpocket": its
