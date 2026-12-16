@@ -23,6 +23,9 @@ Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
 Core\ZoneStats.lua
+Core\TodayValues.lua
+Core\Haul.lua
+Core\PriceHistory.lua
 Core\Raid.lua
 Core\SessionText.lua
 Core\Tracker.lua

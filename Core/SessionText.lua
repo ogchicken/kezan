@@ -250,7 +250,8 @@ end
 -- character, its note when it has one, its start and active time, when
 -- it was re-priced if it was, its figures from raw gold to net GPH, its
 -- kills and nodes when it has any, a raid night's pulls and cost per
--- boss, its top 5 items with their value and how they were priced, and the
+-- boss, its top 5 items with their value and how they were priced, what
+-- of its haul is safe and what needs the AH (Core/Haul.lua), and the
 -- price settings now. detail: a session detail as the tracker gives it, of a
 -- stopped session or of the current one, which reads "in progress".
 -- settings: { priceSource (an id, or "none"), sourceLabel(id), ahCut,
@@ -296,6 +297,10 @@ function SessionText.of(detail, settings)
     for rank = 1, math.min(TOP_ITEMS, #detail.items) do
       table.insert(lines, itemLine(rank, detail.items[rank], settings.sourceLabel))
     end
+  end
+  local haulLine = ns.Haul.line(ns.Haul.of(detail), ns.Money.text)
+  if haulLine then
+    table.insert(lines, haulLine)
   end
   table.insert(lines, settingsLine(settings))
   return table.concat(lines, "\n")

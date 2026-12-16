@@ -975,6 +975,41 @@ function Tracker:mobTotal(npcID)
   return ns.Kills.mobTotal(ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions), npcID)
 end
 
+-- Today's prices and the player's own price history (#75): read from the
+-- history whenever asked, never saved.
+
+-- The stopped session with this key at today's item values (see
+-- TodayValues.session): its total and GPH at its values from stop and
+-- now, the change, and the items that fell and rose most. Nil and a
+-- reason when no session has that key.
+function Tracker:todayValues(key)
+  local stored = findStored(self.saved.history, key)
+  if not stored then
+    return nil, "That session is not in the history."
+  end
+  return ns.TodayValues.session(stored, ns.TodayValues.valuer(self:valuationContext()))
+end
+
+-- The history at today's item values by start zone, for `character`
+-- ("Name-Realm") or for every character when it is nil (see
+-- TodayValues.zones): { [zone] = { nowTotal, todayGph, faller, riser } },
+-- an unknown start zone under false.
+function Tracker:zoneTodayValues(character)
+  return ns.TodayValues.zones(self.saved.history, character, ns.TodayValues.valuer(self:valuationContext()))
+end
+
+-- The item with this item ID's value per unit at stop in each stopped
+-- session that holds it, of every character, oldest first, the latest 10
+-- (see PriceHistory.of). The index behind it is kept until the history
+-- changes, as item tooltips ask on every hover.
+function Tracker:priceHistory(itemID)
+  local key = ns.PriceHistory.indexKey(self.saved.history)
+  if not self.priceIndex or self.priceIndex.key ~= key then
+    self.priceIndex = { key = key, index = ns.PriceHistory.index(self.saved.history) }
+  end
+  return ns.PriceHistory.of(self.priceIndex.index, itemID)
+end
+
 -- Raid nights (#49; see Core/Raid.lua). A running session records boss
 -- pulls and deaths; a raid night's detail shows them.
 
