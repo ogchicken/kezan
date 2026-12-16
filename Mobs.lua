@@ -41,7 +41,6 @@
 local _, ns = ...
 
 local ListView = ns.ListView
-local HEADING_HEIGHT = ListView.HEADING_HEIGHT
 local FIGURE_HEIGHT = 16
 -- The session detail's figure columns (SessionDetail.lua), so that the
 -- kill figures line up under them.
@@ -51,12 +50,8 @@ local SCOPE_BUTTON_WIDTH = 120
 local BUTTON_HEIGHT = 22
 local BUTTON_GAP = 4
 local SECTION_GAP = 8
-local ARROW_GAP = 2
 -- How many of a mob's drops its row tooltip lists.
 local TOOLTIP_DROPS = 5
-
--- The sort arrow, as the Zones section's.
-local SORT_ARROW = "auctionhouse-ui-sortarrow"
 
 -- Whether unit tooltips show value per kill: KezanDB.mobTooltips, on
 -- until the player unticks it.
@@ -371,11 +366,9 @@ local SCOPES = {
 local pane -- the section's pane, built with the main window
 local listView, dropDetail -- the list, and the drill-down of one mob
 local shownMob -- { npcID, character, scopeLabel } while the drill-down is open
-local scrollBox, noKills
+local mobTable -- the SortableTable of mobs, which keeps the sort order
 local scopeButtons = {}
-local arrows = {}
 
-local sortColumn, descending = KILLS_COLUMN, true
 local scope = "all"
 
 local function chosenScope()
@@ -383,40 +376,6 @@ local function chosenScope()
     if entry.id == scope then
       return entry
     end
-  end
-end
-
--- `rows` in the chosen column's order; rows the column holds equal keep
--- the tracker's order, and a row it holds nothing for (nil, as a net per
--- kill whose costs are unknown) goes last either way.
-local function sorted(rows)
-  local sortValue = COLUMNS[sortColumn].sortValue
-  local position = {}
-  for index, row in ipairs(rows) do
-    position[row] = index
-  end
-  table.sort(rows, function(a, b)
-    local valueA, valueB = sortValue(a), sortValue(b)
-    if valueA == valueB then
-      return position[a] < position[b]
-    elseif valueA == nil or valueB == nil then
-      return valueB == nil
-    elseif descending then
-      return valueA > valueB
-    end
-    return valueA < valueB
-  end)
-  return rows
-end
-
-local function showSortArrow()
-  for index, arrow in ipairs(arrows) do
-    arrow:SetShown(index == sortColumn)
-  end
-  if descending then
-    arrows[sortColumn]:SetTexCoord(0, 1, 0, 1)
-  else
-    arrows[sortColumn]:SetTexCoord(0, 1, 1, 0)
   end
 end
 
@@ -450,24 +409,13 @@ local function rebuild(retainScroll)
     fillDrillDown(retainScroll)
   end
   local chosen = chosenScope()
-  local rows = sorted(ns.tracker:mobStats(chosen.character()))
-  scrollBox:SetDataProvider(CreateDataProvider(rows), retainScroll and ScrollBoxConstants.RetainScrollPosition)
-  noKills:SetText(chosen.empty)
-  noKills:SetShown(#rows == 0)
+  local rows = ns.tracker:mobStats(chosen.character())
+  mobTable:setRows(rows, retainScroll)
+  mobTable.emptyText:SetText(chosen.empty)
+  mobTable.emptyText:SetShown(#rows == 0)
   for id, button in pairs(scopeButtons) do
     button:SetSelected(id == scope)
   end
-  showSortArrow()
-end
-
-local function sortBy(index)
-  if index == sortColumn then
-    descending = not descending
-  else
-    sortColumn = index
-    descending = not COLUMNS[index].ascendingFirst
-  end
-  rebuild()
 end
 
 -- Hovering a row shows the mob's loot value in all and its best zone.
@@ -507,31 +455,6 @@ local function initRow(row, entry)
   end
 end
 
-local function buildHeadings(y)
-  local row, cells = ListView.headings(listView, COLUMNS, y)
-  for index, cell in ipairs(cells) do
-    local button = CreateFrame("Button", nil, row)
-    button:SetPoint("TOP")
-    button:SetPoint("BOTTOM")
-    button:SetPoint("LEFT", cell, "LEFT")
-    button:SetPoint("RIGHT", cell, "RIGHT")
-    ns.addRowHighlight(button)
-    button:SetScript("OnClick", function()
-      sortBy(index)
-    end)
-
-    local arrow = row:CreateTexture(nil, "OVERLAY")
-    arrow:SetAtlas(SORT_ARROW, true)
-    local textWidth = cell:GetStringWidth()
-    if COLUMNS[index].justify == "LEFT" then
-      arrow:SetPoint("LEFT", cell, "LEFT", textWidth + ARROW_GAP, 0)
-    else
-      arrow:SetPoint("RIGHT", cell, "RIGHT", -textWidth - ARROW_GAP, 0)
-    end
-    arrows[index] = arrow
-  end
-end
-
 local function build()
   listView = CreateFrame("Frame", nil, pane)
   listView:SetAllPoints()
@@ -546,11 +469,7 @@ local function build()
     scopeButtons[entry.id] = button
   end
 
-  local y = -BUTTON_HEIGHT - SECTION_GAP
-  buildHeadings(y)
-  scrollBox = ListView.scrollList(listView, y - HEADING_HEIGHT, initRow)
-  noKills = ListView.emptyText(listView, "")
-  noKills:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
+  mobTable = ns.SortableTable.new(listView, COLUMNS, -BUTTON_HEIGHT - SECTION_GAP, initRow, KILLS_COLUMN, true)
 end
 
 function ns.refreshMobs()

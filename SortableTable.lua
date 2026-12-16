@@ -1,14 +1,15 @@
--- In-game layer: a table whose headings sort it, as the Zones and Mobs
--- sections' do: a row of column headings over a ScrollBox list view
+-- In-game layer: a table whose headings sort it: a row of column headings over a ScrollBox list view
 -- (ListView.lua), each heading a button that sorts by its column, a
 -- second click turning the order round, an arrow showing which column and
--- which way. The drop tables and the Nodes section use it.
+-- which way. The Zones, Mobs and Nodes sections and the drop tables use
+-- it.
 --
 -- For other modules, ns.SortableTable.new(parent, columns, y, initRow,
 -- sortColumn, descending) builds one across `parent`, from `y` below its
 -- top to its foot. columns: as ListView.lua's, { heading, width, justify,
 -- text }, with sortValue(row): what the column sorts a row by, a number
--- or a string, never nil (a column without it doesn't sort); and
+-- or a string, or nil for a row it holds nothing for, which sorts last
+-- either way (a column without sortValue doesn't sort); and
 -- ascendingFirst: true for a column whose first click sorts A to Z, as
 -- names. initRow(row, element) fills a recycled row button. sortColumn
 -- and descending: the order it opens in. It returns the table:
@@ -40,6 +41,8 @@ function SortableTable:sorted(rows)
     local valueA, valueB = sortValue(a), sortValue(b)
     if valueA == valueB then
       return position[a] < position[b]
+    elseif valueA == nil or valueB == nil then
+      return valueB == nil
     elseif descending then
       return valueA > valueB
     end

@@ -1,6 +1,7 @@
 -- In-game layer: the Zones section of the main window. It compares farms
 -- by place: tracker:zoneStats(), the history grouped by start zone, one row
--- per zone in a ScrollBox list view. It reads nothing but the tracker.
+-- per zone in a table its headings sort (SortableTable.lua). It reads
+-- nothing but the tracker.
 --
 -- Clicking a column heading sorts the rows by that column, and clicking it
 -- again reverses the order; an arrow beside the heading shows which column
@@ -32,17 +33,10 @@
 
 local _, ns = ...
 
-local HEADING_HEIGHT = ns.ListView.HEADING_HEIGHT
 local SCOPE_BUTTON_WIDTH = 120
 local BUTTON_HEIGHT = 22
 local BUTTON_GAP = 4
 local SECTION_GAP = 8
-local ARROW_GAP = 2
-
--- The sort arrow is the auction house's (Blizzard_AuctionHouseUI), which
--- flips it vertically for an ascending sort.
-local SORT_ARROW = "auctionhouse-ui-sortarrow"
-
 -- The table's columns, left to right, as ListView.lua's, with sortValue:
 -- what the column sorts a zone row by. A column with ascendingFirst sorts
 -- lowest first on its first click; the others sort highest first.
@@ -114,12 +108,10 @@ local SCOPES = {
 }
 
 local pane -- the section's pane, built with the main window
-local scrollBox, noSessions
+local zoneTable -- the SortableTable of zones, which keeps the sort order
 local scopeButtons = {} -- each scope's button, by scope id
-local arrows = {} -- each column's sort arrow, by column index
 
--- The choices on screen: the sorted column, its direction and the scope.
-local sortColumn, descending = GPH_COLUMN, true
+-- The scope on screen.
 local scope = "all"
 
 -- Each scope's zones at today's values, by scope id, until the pane is
@@ -135,38 +127,6 @@ local function chosenScope()
   end
 end
 
--- `rows` in the chosen column's order. Rows the column holds equal keep
--- the tracker's order, so that ties never shuffle between rebuilds.
-local function sorted(rows)
-  local sortValue = COLUMNS[sortColumn].sortValue
-  local position = {}
-  for index, row in ipairs(rows) do
-    position[row] = index
-  end
-  table.sort(rows, function(a, b)
-    local valueA, valueB = sortValue(a), sortValue(b)
-    if valueA == valueB then
-      return position[a] < position[b]
-    elseif descending then
-      return valueA > valueB
-    end
-    return valueA < valueB
-  end)
-  return rows
-end
-
--- Shows the arrow of the sorted column alone, pointing its way.
-local function showSortArrow()
-  for index, arrow in ipairs(arrows) do
-    arrow:SetShown(index == sortColumn)
-  end
-  if descending then
-    arrows[sortColumn]:SetTexCoord(0, 1, 0, 1)
-  else
-    arrows[sortColumn]:SetTexCoord(0, 1, 1, 0)
-  end
-end
-
 -- Rebuilds the table. `retainScroll` keeps the scroll position, for a
 -- refresh of the same view; a new order or scope starts at the top.
 local function rebuild(retainScroll)
@@ -178,26 +138,12 @@ local function rebuild(retainScroll)
     row.todayGph = today and today.todayGph
     row.faller, row.riser = today and today.faller, today and today.riser
   end
-  rows = sorted(rows)
-  scrollBox:SetDataProvider(CreateDataProvider(rows), retainScroll and ScrollBoxConstants.RetainScrollPosition)
-  noSessions:SetText(chosen.empty)
-  noSessions:SetShown(#rows == 0)
+  zoneTable:setRows(rows, retainScroll)
+  zoneTable.emptyText:SetText(chosen.empty)
+  zoneTable.emptyText:SetShown(#rows == 0)
   for id, button in pairs(scopeButtons) do
     button:SetSelected(id == scope)
   end
-  showSortArrow()
-end
-
--- Sorts by the column at `index`, or reverses the order when it is the
--- column sorted already.
-local function sortBy(index)
-  if index == sortColumn then
-    descending = not descending
-  else
-    sortColumn = index
-    descending = not COLUMNS[index].ascendingFirst
-  end
-  rebuild()
 end
 
 -- An item as the tooltip names it: its link.
@@ -243,34 +189,6 @@ local function initRow(row, entry)
   end
 end
 
--- The headings, each a button that sorts by its column, with the sort
--- arrow just beyond the heading's text: right of it in a left-justified
--- column, left of it in a right-justified one.
-local function buildHeadings(y)
-  local row, cells = ns.ListView.headings(pane, COLUMNS, y)
-  for index, cell in ipairs(cells) do
-    local button = CreateFrame("Button", nil, row)
-    button:SetPoint("TOP")
-    button:SetPoint("BOTTOM")
-    button:SetPoint("LEFT", cell, "LEFT")
-    button:SetPoint("RIGHT", cell, "RIGHT")
-    ns.addRowHighlight(button)
-    button:SetScript("OnClick", function()
-      sortBy(index)
-    end)
-
-    local arrow = row:CreateTexture(nil, "OVERLAY")
-    arrow:SetAtlas(SORT_ARROW, true)
-    local textWidth = cell:GetStringWidth()
-    if COLUMNS[index].justify == "LEFT" then
-      arrow:SetPoint("LEFT", cell, "LEFT", textWidth + ARROW_GAP, 0)
-    else
-      arrow:SetPoint("RIGHT", cell, "RIGHT", -textWidth - ARROW_GAP, 0)
-    end
-    arrows[index] = arrow
-  end
-end
-
 local function build()
   for index, entry in ipairs(SCOPES) do
     local button = ns.choiceButton(pane, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
@@ -281,11 +199,7 @@ local function build()
     scopeButtons[entry.id] = button
   end
 
-  local y = -BUTTON_HEIGHT - SECTION_GAP
-  buildHeadings(y)
-  scrollBox = ns.ListView.scrollList(pane, y - HEADING_HEIGHT, initRow)
-  noSessions = ns.ListView.emptyText(pane, "")
-  noSessions:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
+  zoneTable = ns.SortableTable.new(pane, COLUMNS, -BUTTON_HEIGHT - SECTION_GAP, initRow, GPH_COLUMN, true)
 end
 
 function ns.refreshZones()

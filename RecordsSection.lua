@@ -85,7 +85,9 @@ local COLUMNS = {
       if row.heading then
         return ""
       end
-      return ns.dayText(row.kind == Records.GOAL and row.reachedAt or row.startedAt)
+      -- As the History list's Started column, so that a record's session
+      -- is easy to find there.
+      return ns.shortTimestampText(row.kind == Records.GOAL and row.reachedAt or row.startedAt)
     end,
   },
   {

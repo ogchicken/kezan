@@ -254,7 +254,7 @@ MinimapButton.lua        in-game layer: minimap button and addon compartment ent
 Settings.lua             in-game layer: the Settings panel
 MainWindow.lua           in-game layer: the main window and its sidebar
 ListView.lua             in-game layer: the tables the main window's sections share
-SortableTable.lua        in-game layer: a table its headings sort, for drop tables and the Nodes section
+SortableTable.lua        in-game layer: a table its headings sort, for the Zones, Mobs and Nodes sections and drop tables
 SessionDetail.lua        in-game layer: the session detail view the Session and History sections share
 Raid.lua                 in-game layer: raid nights, auto-start, /kz raid and the detail's raid tabs
 Reals.lua                in-game layer: reading Reals, the detail's Reals block and /kz real
