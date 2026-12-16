@@ -88,6 +88,17 @@ _Avoid_: loot table (the game's own)
 How far to trust a drop table's chance, by the corpses or nodes that gave the item: Rough under 5, Fair under 20, Solid from 20.
 _Avoid_: confidence
 
+**watched item**:
+An item the player asked Kezan to watch with `/kz watch`, shared by all the player's characters. Kezan counts its dry streak while a session runs and says how lucky it is, at the player's own rate of the item or a rate the player typed, such as 1 in 400. Its kills are those of its sources: the mobs whose drop tables hold it, and the dungeon bosses it dropped from (a drop no mob was credited with, within three minutes of a boss kill).
+_Avoid_: tracked item
+
+**dry streak**:
+The kills of a watched item's sources since it last dropped. Its luck is how often a streak that long happens at its rate: about 1 streak in K, K being 1 over the chance of that many kills in a row without it. Under the average streak, the rate's N, it is said to be under the average instead.
+_Avoid_: bad luck protection (the game's own)
+
+**quarter hour**:
+Fifteen minutes of a session's active time, counted from its start: 0–15 min, 15–30 min and on. A session keeps each quarter hour's active time, kills, corpses that gave an item and loot value. A mob's drop table groups them into the bands 0–15, 15–30, 30–60 and 60+ minutes, to tell whether drops fall off late in sessions; it counts corpses, not value.
+
 **node yield**:
 What a kind of node gives over the history and the current sessions, for one character or all: how many were opened, in how many sessions, value per node, and time per node and nodes per hour over the active time of the sessions that opened one, with its drop table per node.
 
@@ -119,7 +130,10 @@ A session's spending and the value of its consumables used, together: Total less
 _Avoid_: spent (said of spending alone)
 
 **net GPH**:
-Net gold divided by the session's active time in hours.
+Net gold divided by the session's active time in hours. Of a start zone, the net gold of its sessions over their active time, sessions stored before spending was counted left out.
+
+**net per kill**:
+Value per kill less the session's costs shared over its kills; on a session detail, "34s per kill · 6s costs · 28s net". Of a mob in the Mobs section, its value per kill less each session's costs per kill, over the sessions that killed it.
 
 **top drop**:
 A session's single most valuable item: of its drops added up per item, the one with the highest quantity times item value.
@@ -208,7 +222,7 @@ Kezan's own window, opened from its minimap button, the addon compartment or `/k
 _Avoid_: menu
 
 **GPH frame**:
-Kezan's small movable window with the current session's figures and its Start, Pause, Resume and Stop buttons, shown or hidden with `/kz show` and `/kz hide`. Its rows are active time, raw gold, looted item value, Reals (behind a setting, while the session has any), total and GPH, then, each behind a setting, the recent rate (Last 10 min), GPH w/o top drop, costs and net GPH, and XP per hour; under its title a line says how its number is priced, and at its foot the pinned gold goal shows. Its layout is Full, every row and the buttons, or Compact, two lines (the state and active time with small buttons, and the total and GPH, or net GPH while costs are shown) with every row in its tooltip. Right-clicking it marks the current session as a raid night.
+Kezan's small movable window with the current session's figures and its Start, Pause, Resume and Stop buttons, shown or hidden with `/kz show` and `/kz hide`. Its rows are active time, raw gold, looted item value, Reals (behind a setting, while the session has any), total and GPH, then, each behind a setting, the recent rate (Last 10 min), GPH w/o top drop, costs and net GPH, XP per hour, and the first watched item's dry streak (Watched); under its title a line says how its number is priced, and at its foot the pinned gold goal shows. Its layout is Full, every row and the buttons, or Compact, two lines (the state and active time with small buttons, and the total and GPH, or net GPH while costs are shown) with every row in its tooltip. Right-clicking it marks the current session as a raid night.
 _Avoid_: tracker window, HUD
 
 ### Items and prices
