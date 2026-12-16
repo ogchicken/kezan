@@ -16,8 +16,9 @@
 --   table:setRows(rows, retainScroll) shows `rows`, sorted; rows the
 --     column holds equal keep the order given. retainScroll keeps the
 --     scroll position, for a refresh of the same rows; such a refresh
---     whose cells would read the same leaves the rows alone, so that a
---     row's tooltip stays up under the mouse.
+--     whose cells would read the same keeps the rows where they are and
+--     only gives each its new row, so that a row's tooltip stays up
+--     under the mouse, and shows the new row's figures.
 --   table.emptyText: a greyed line under the headings, hidden; set its
 --     text and show it when there are no rows.
 
@@ -88,11 +89,37 @@ function SortableTable:setRows(rows, retainScroll)
   list = self:sorted(list)
   local text = self:cellsText(list)
   if retainScroll and text == self.shownText then
+    self:rebind(list)
     return
   end
   self.shownText = text
-  self.scrollBox:SetDataProvider(CreateDataProvider(list), retainScroll and RETAIN_SCROLL or nil)
+  -- The list view holds slots, not rows, so that a refresh that leaves the
+  -- rows where they are can give each slot its new row (rebind).
+  local slots = {}
+  for index, row in ipairs(list) do
+    slots[index] = { row = row }
+  end
+  self.slots = slots
+  self.scrollBox:SetDataProvider(CreateDataProvider(slots), retainScroll and RETAIN_SCROLL or nil)
   self:showSortArrow()
+end
+
+-- Gives each slot its row from `list`, which reads the same as the rows
+-- shown, and fills the rows on screen again from them; a row whose
+-- tooltip is up shows it again, with the new row's figures.
+function SortableTable:rebind(list)
+  for index, slot in ipairs(self.slots or {}) do
+    slot.row = list[index]
+  end
+  for frame in pairs(self.frames) do
+    if frame:IsShown() and frame.sortableSlot then
+      self.initRow(frame, frame.sortableSlot.row)
+      local onEnter = frame:GetScript("OnEnter")
+      if onEnter and GameTooltip:IsOwned(frame) then
+        onEnter(frame)
+      end
+    end
+  end
 end
 
 function SortableTable:sortBy(index)
@@ -136,9 +163,14 @@ end
 function SortableTable.new(parent, columns, y, initRow, sortColumn, descending)
   local sortable = setmetatable({
     columns = columns, arrows = {}, sortColumn = sortColumn, descending = descending,
+    initRow = initRow, frames = {},
   }, SortableTable)
   sortable:buildHeadings(parent, y)
-  sortable.scrollBox = ListView.scrollList(parent, y - ListView.HEADING_HEIGHT, initRow)
+  sortable.scrollBox = ListView.scrollList(parent, y - ListView.HEADING_HEIGHT, function(frame, slot)
+    sortable.frames[frame] = true
+    frame.sortableSlot = slot
+    initRow(frame, slot.row)
+  end)
   sortable.emptyText = ListView.emptyText(parent, "")
   sortable.emptyText:SetPoint("TOPLEFT", 0, y - ListView.HEADING_HEIGHT - 4)
   sortable:showSortArrow()

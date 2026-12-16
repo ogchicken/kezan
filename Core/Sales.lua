@@ -38,8 +38,10 @@
 --   settledAt = <s or nil>,         when its last unit was sold or came back
 --   seenListedAt = <s or nil>,      when the owned auctions last showed it
 --   endsAt = <s or nil>,            when they said its auction ends
---   cancelAskedAt = <s or nil>,     when the player asked to cancel one of
---                                    its auctions (Sales:auctionCancelled)
+--   cancelsAsked = <n or nil>,      how many of its auctions the player asked
+--                                    to cancel whose mail has not come back
+--                                    (Sales:auctionCancelled); a posting
+--                                    saved with only cancelAskedAt counts 1
 --   guessedReturns = { { kind, units, shares = { <units>, ... } }, ... }
 --                                   or nil: returns given to it by a guess,
 --                                    with what each share took, which a
@@ -434,10 +436,18 @@ function Sales:auctionCreated(auctionID)
   return nil
 end
 
+-- How many of a posting's cancelled auctions have not yet sent their
+-- mail back. A posting saved when only the time of a cancel was kept
+-- counts that cancel once.
+local function cancelsPending(posting)
+  return posting.cancelsAsked or (posting.cancelAskedAt and 1) or 0
+end
+
 -- The player asked the auction house to cancel the auction with this ID
--- (C_AuctionHouse.CancelAuction): the open posting that holds it is
--- marked, so that the next cancelled mail of its item goes back to it
--- first, and for sure (see returnTargets). Returns that posting, or nil.
+-- (C_AuctionHouse.CancelAuction): the open posting that holds it counts
+-- the cancel, so that the next cancelled mail of its item goes back to it
+-- first, and for sure (see returnTargets); each such mail uses one cancel
+-- up (creditReturn). Returns that posting, or nil.
 function Sales:auctionCancelled(auctionID)
   if auctionID == nil then
     return nil
@@ -446,7 +456,8 @@ function Sales:auctionCancelled(auctionID)
     if openUnits(posting) > 0 then
       for _, id in ipairs(posting.auctionIDs or {}) do
         if id == auctionID then
-          posting.cancelAskedAt = self.ports.clock.now()
+          posting.cancelsAsked = math.min(cancelsPending(posting) + 1, #posting.auctionIDs)
+          posting.cancelAskedAt = nil
           return posting
         end
       end
@@ -533,15 +544,15 @@ end
 -- each as { posting, sure }. sameItem(posting) says whether a posting is
 -- of the mail's item. An expiry goes first to the postings whose auction
 -- has ended, the one that ended last first; a cancellation first to the
--- postings the player cancelled an auction of (Sales:auctionCancelled),
--- oldest first; then either goes to the other open postings, oldest
--- first. Only a cancellation the player named is sure: any other is a
+-- postings with a cancel the player asked for whose mail has not come
+-- back (Sales:auctionCancelled), oldest first; then either goes to the
+-- other open postings, oldest first. Only a cancellation the player named is sure: any other is a
 -- guess, which a later sale may move (see moveGuessed).
 local function returnTargets(postings, character, sameItem, kind, now)
   local first, rest = {}, {}
   for _, posting in ipairs(postings) do
     if posting.character == character and sameItem(posting) and openUnits(posting) > 0 then
-      if (kind == EXPIRED and endOf(posting) <= now) or (kind == CANCELLED and posting.cancelAskedAt) then
+      if (kind == EXPIRED and endOf(posting) <= now) or (kind == CANCELLED and cancelsPending(posting) > 0) then
         table.insert(first, posting)
       else
         table.insert(rest, posting)
@@ -566,13 +577,19 @@ local function returnTargets(postings, character, sameItem, kind, now)
   return targets
 end
 
--- Gives `units` of a posting back, expired or cancelled (`kind`). A guess
+-- Gives `units` of a posting back, expired or cancelled (`kind`). A sure
+-- cancellation uses up one of the posting's cancels asked. A guess
 -- (`sure` false) is kept in posting.guessedReturns, with what each share
 -- took, so that a later sale can move it.
 local function creditReturn(posting, kind, units, sure, now)
   local byShare = addToShares(posting, kind, units, nil)
   posting[kind] = posting[kind] + units
   markSettled(posting, now)
+  if sure and kind == CANCELLED then
+    local left = cancelsPending(posting) - 1
+    posting.cancelsAsked = left > 0 and left or nil
+    posting.cancelAskedAt = nil
+  end
   if not sure then
     posting.guessedReturns = posting.guessedReturns or {}
     table.insert(posting.guessedReturns, { kind = kind, units = units, shares = byShare })
@@ -581,8 +598,9 @@ end
 
 -- Takes `units` of a guessed return off the posting, undoing it the
 -- other way round from creditReturn: the unattributed units first, then
--- the newest share's.
+-- the newest share's. Returns the set of sessions given units back.
 local function takeBack(posting, guess, units)
+  local reopened = {}
   local attributed = 0
   for _, taken in ipairs(guess.shares) do
     attributed = attributed + taken
@@ -594,11 +612,59 @@ local function takeBack(posting, guess, units)
       posting.shares[index][guess.kind] = posting.shares[index][guess.kind] - taken
       guess.shares[index] = guess.shares[index] - taken
       left = left - taken
+      reopened[posting.shares[index].session] = true
     end
   end
   guess.units = guess.units - units
   posting[guess.kind] = posting[guess.kind] - units
   posting.settledAt = nil
+  return reopened
+end
+
+-- How many units of the item the session (by key) looted, or nil when the
+-- character's sessions no longer hold it.
+local function looted(self, character, itemID, key)
+  for _, session in ipairs(self.ports.sessions(character, itemID) or {}) do
+    if Sales.sessionKey(character, session.startedAt) == key then
+      return session.quantity or 0
+    end
+  end
+  return nil
+end
+
+-- A guess taken back gives a session its units again, which a posting
+-- made since may already hold: what the session's postings now hold
+-- beyond what it looted comes off the open units of its newest postings,
+-- other than `keep`, then of `keep`, and goes to their unattributed
+-- units. So a session is never tied to more units than it looted.
+local function trimShares(self, keep, key)
+  local quantity = looted(self, keep.character, keep.itemID, key)
+  if not quantity then
+    return
+  end
+  local saved = self:saved()
+  local excess = unitsTaken(saved, key, keep.itemID) - quantity
+  local order = {}
+  for index = #saved.postings, 1, -1 do
+    if saved.postings[index] ~= keep then
+      table.insert(order, saved.postings[index])
+    end
+  end
+  table.insert(order, keep)
+  for _, posting in ipairs(order) do
+    if excess <= 0 then
+      return
+    end
+    if posting.itemID == keep.itemID and posting.character == keep.character then
+      for _, share in ipairs(posting.shares or {}) do
+        if share.session == key then
+          local cut = math.min(excess, shareOpen(share))
+          share.units = share.units - cut
+          excess = excess - cut
+        end
+      end
+    end
+  end
 end
 
 -- A sale found no open posting at its price, but this posting fits it
@@ -616,8 +682,11 @@ local function moveGuessed(self, posting, wanted, now)
     for _, target in ipairs(targets) do
       local units = math.min(wanted - moved, guess.units, openUnits(target.posting))
       if units > 0 then
-        takeBack(posting, guess, units)
+        local reopened = takeBack(posting, guess, units)
         creditReturn(target.posting, guess.kind, units, target.sure, now)
+        for key in pairs(reopened) do
+          trimShares(self, posting, key)
+        end
         moved = moved + units
       end
     end

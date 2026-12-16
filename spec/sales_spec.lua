@@ -552,6 +552,75 @@ describe("estimated versus sold", function()
       assert.are.same({ 0, 20 }, { a.sold, a.cancelled })
       assert.are.same({ 0, 0 }, { b.sold, b.cancelled })
     end)
+
+    it("uses a named cancel up with its mail, so a later cancel of another posting goes to it", function()
+      local sales, _, ports, a, b, postedAt = twoPostings()
+      -- A was two auctions of 10; the player cancels one of them, then B.
+      a.auctionIDs, b.auctionIDs = { 7001, 7002 }, { 7003 }
+      ports.clock.set(postedAt + 3 * HOUR)
+      sales:auctionCancelled(7001)
+      sales:mailTaken(MAIN, {
+        kind = "cancelled", name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = 10,
+        signature = "cancelled silk 10", inInbox = 1,
+      })
+      sales:inboxChanged(function() return 0 end)
+      assert.are.equal(10, a.cancelled)
+      assert.is_nil(a.cancelsAsked)
+
+      sales:auctionCancelled(7003)
+      returnedSilk(sales, "cancelled")
+      assert.are.same({ 10, 20 }, { a.cancelled, b.cancelled })
+
+      -- A's other auction sells at its own price.
+      local sale = support.collect(sales, MAIN, support.saleMail("Silk Cloth", 10, 600))
+      assert.are.equal(10, sale.matched)
+      assert.are.same({}, sales:openListings(MAIN))
+      assert.are.same({}, sales:awaitingMail(MAIN))
+    end)
+
+    it("counts a cancel saved with only its time once", function()
+      local sales, _, ports, a, b, postedAt = twoPostings()
+      b.cancelAskedAt = postedAt + 2 * HOUR
+      ports.clock.set(postedAt + 3 * HOUR)
+
+      returnedSilk(sales, "cancelled")
+
+      assert.are.same({ 0, 20 }, { a.cancelled, b.cancelled })
+      assert.is_nil(b.cancelAskedAt)
+      assert.is_nil(b.cancelsAsked)
+    end)
+
+    it("never ties a session to more units than it looted when a guess moves after a repost", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      local postedAt = 1000000
+      ports.clock.set(postedAt)
+      -- A: the session's 20 silk for 24 hours; B: 20 bought silk for 12.
+      local a = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 2 }))
+      ports.clock.set(postedAt + HOUR)
+      local b = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 55, { duration = 1 }))
+      assert.are.same({}, b.shares)
+
+      -- Both have ended; B's expiry is taken first and guessed onto A,
+      -- which ended last, and the 20 are posted again as C.
+      ports.clock.set(postedAt + 25 * HOUR)
+      returnedSilk(sales, "expired")
+      assert.are.equal(20, a.expired)
+      local c = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 50, { duration = 1 }))
+      assert.are.equal(20, c.shares[1].units)
+
+      -- A's sale money arrives: the expiry was B's, and the session's 20
+      -- are A's again, so C's 20 are no longer the session's.
+      local sale = support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
+      assert.are.equal(20, sale.matched)
+      assert.are.same({ 20, 0 }, { a.sold, a.expired })
+      assert.are.equal(20, b.expired)
+      assert.are.equal(0, c.shares[1].units)
+
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1000))
+      local figures = figuresOf(sales, built, 1000)
+      assert.are.same({ 20, 20, 0, 0 }, { figures.listed, figures.sold, figures.expired, figures.open })
+    end)
   end)
 
   describe("session figures", function()
