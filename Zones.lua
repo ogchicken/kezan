@@ -20,7 +20,9 @@
 --
 -- The Today column is the GPH of the zone's sessions at today's item
 -- values (tracker:zoneTodayValues, #75), worked out when the pane is shown
--- and kept while the player sorts or changes scope. Hovering a row shows
+-- and kept while the player sorts or changes scope, and worked out again
+-- when an item rule, an Item values setting or the value of a Real
+-- changes while the section is on screen. Hovering a row shows
 -- when the zone was last played and, beside Today, the items that fell
 -- and rose most in value since those sessions stopped.
 --
@@ -161,7 +163,7 @@ local function initRow(row, entry)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(ns.startZoneText(self.zone))
       GameTooltip:AddLine("Last played " .. ns.timestampText(self.lastPlayedAt), 1, 1, 1)
-      GameTooltip:AddDoubleLine("GPH", GetMoneyString(self.entry.gph), 1, 0.82, 0, 1, 1, 1)
+      GameTooltip:AddDoubleLine("GPH", ns.signedMoneyText(self.entry.gph), 1, 0.82, 0, 1, 1, 1)
       GameTooltip:AddDoubleLine("Net GPH", ns.signedMoneyText(self.entry.netGph), 1, 0.82, 0, 1, 1, 1)
       GameTooltip:AddLine("Net GPH: net gold, after spending and consumables used, per hour. Deaths leave"
         .. " out raid nights.", 0.6, 0.6, 0.6, true)
@@ -189,7 +191,18 @@ local function initRow(row, entry)
   end
 end
 
+-- The tracker's calls that change item values now, and so Today.
+local VALUE_SETTERS = {
+  "setItemRule", "setPriceSource", "setAhCut", "setStalePrices", "setGearValue", "setSlowSellers",
+  "setRealPrice",
+}
+
 local function build()
+  for _, name in ipairs(VALUE_SETTERS) do
+    hooksecurefunc(ns.tracker, name, function()
+      ns.refreshZones()
+    end)
+  end
   for index, entry in ipairs(SCOPES) do
     local button = ns.choiceButton(pane, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
       scope = entry.id

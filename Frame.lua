@@ -84,16 +84,16 @@ local ROWS = {
     available = function(f) return f ~= nil and ns.Currency.hasReals(f) end,
     text = function(f) return ns.Currency.hasReals(f) and ns.realsText(f) or "" end,
   },
-  { label = "Total", text = function(f) return GetMoneyString(f.total) end },
-  { label = "GPH", text = function(f) return GetMoneyString(f.gph) end },
+  { label = "Total", text = function(f) return ns.signedMoneyText(f.total) end },
+  { label = "GPH", text = function(f) return ns.signedMoneyText(f.gph) end },
   -- The recent rate: GPH over the last 10 minutes of active time.
   {
     label = "Last 10 min", group = "recent",
-    text = function(f) return GetMoneyString(f.recentGph) end,
+    text = function(f) return ns.signedMoneyText(f.recentGph) end,
   },
   {
     label = "GPH w/o top drop", group = "withoutTop",
-    text = function(f) return GetMoneyString(f.gphWithoutTop) end,
+    text = function(f) return ns.signedMoneyText(f.gphWithoutTop) end,
   },
   -- Costs: spending and consumables used, so that Total less Costs is
   -- net gold.
@@ -512,7 +512,7 @@ local function build()
   warning:EnableMouse(true)
   warning:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(("%d loot lines couldn't be read."):format(self.unreadableLines or 0))
+    GameTooltip:SetText(("%s couldn't be read."):format(ns.countText(self.unreadableLines or 0, "loot line")))
     GameTooltip:AddLine("The totals may be low.", 1, 1, 1, true)
     GameTooltip:Show()
   end)

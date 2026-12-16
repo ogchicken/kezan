@@ -28,9 +28,9 @@
 --   A mob whose GUID is secret, as inside instances, gets no line.
 -- Mobs are named by ns.mobName (LootSources.lua); a node by the item it
 -- gave most of. The Mobs table, and the drill-down when it is open, is
--- rebuilt when its pane is shown and whenever the Zones table is
--- (ns.refreshZones: a session stopped or deleted), and through
--- ns.refreshMobs.
+-- rebuilt when its pane is shown, whenever the Zones table is
+-- (ns.refreshZones: a session stopped, discarded or deleted), a second
+-- after a loot window closes (Nodes.lua), and through ns.refreshMobs.
 --
 -- For other modules:
 --   ns.areMobTooltipsShown() and ns.setMobTooltipsShown(shown), for the
