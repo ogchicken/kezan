@@ -97,7 +97,8 @@ ns.on("UPDATE_MOUSEOVER_UNIT", function()
   learnName("mouseover")
 end)
 
--- A spell's name, or nil when the client has no such spell.
+-- A spell's name, or nil when the client has no such spell or it came
+-- back secret.
 local function spellName(spellID)
   local name = C_Spell.GetSpellName(spellID)
   if isSecret(name) then
@@ -106,23 +107,40 @@ local function spellName(spellID)
   return name
 end
 
+-- How a cast of each marking spell's name marks the next window:
+-- { [name] = how }. A name is kept once the client gives it, since it can
+-- load late; until then the spell is told by its ID alone.
+local kindByName = {}
+
+local function learnMarkingNames()
+  for _, spell in ipairs(MARKING_SPELLS) do
+    if not spell.name then
+      spell.name = spellName(spell.id)
+      if spell.name then
+        kindByName[spell.name] = spell.how
+      end
+    end
+  end
+end
+
 -- How a cast of this spell marks the next window (MARKING_SPELLS), or
 -- nil. By name, so that a later rank counts, and by ID when the client
 -- has no name for it.
 local function castKind(spellID)
-  local name = spellName(spellID)
+  learnMarkingNames()
   for _, spell in ipairs(MARKING_SPELLS) do
-    if spellID == spell.id or (name ~= nil and name == spellName(spell.id)) then
+    if spellID == spell.id then
       return spell.how
     end
   end
-  return nil
+  local name = spellName(spellID)
+  return name and kindByName[name]
 end
 
 local lastCast -- { how, at }, the last cast that marks a window
 
-ns.on("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
-  if isSecret(unit) or isSecret(spellID) or unit ~= "player" then
+ns.onPlayerSpellcast(function(_, spellID)
+  if isSecret(spellID) then
     return
   end
   local how = castKind(spellID)
