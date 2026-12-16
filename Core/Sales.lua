@@ -117,6 +117,9 @@ function Sales.new(ports)
   sales.ports = ports
   sales.posts = {} -- posts waiting for, or just given, the auction house's confirmation
   sales.takes = {} -- takes of mails waiting for their money or their mail to go
+  -- Units of a returned mail already recorded, by the loot that took them
+  -- (mail.mailTake): { units, at }.
+  sales.mailLoots = {}
   return sales
 end
 
@@ -525,6 +528,23 @@ local function lapseTakes(self, now)
       table.remove(self.takes, index)
     end
   end
+  for loot, recorded in pairs(self.mailLoots) do
+    if now - recorded.at > 2 * TAKE_WINDOW then
+      self.mailLoots[loot] = nil
+    end
+  end
+end
+
+-- The units of the item a returned mail still holds as this take of it
+-- is recorded: mail.mailUnits, less what takes of the same loot
+-- (mail.mailTake) recorded before it, whichever of its stacks left first;
+-- nil when unknown.
+local function stillInMail(self, mail)
+  if not mail.mailUnits then
+    return nil
+  end
+  local recorded = mail.mailTake ~= nil and self.mailLoots[mail.mailTake]
+  return mail.mailUnits - (recorded and recorded.units or 0)
 end
 
 local function addEvent(self, event)
@@ -821,10 +841,16 @@ end
 -- back to the character's open postings of the item, in the order
 -- returnTargets gives, each taking no more than it has room for. A
 -- posting of one auction comes back in one mail, so a cancelled mail
--- holding more of the item than such a posting has pending (mailUnits)
+-- holding more of the item than such a posting has pending (stillInMail)
 -- is not its cancel.
 local function recordReturn(self, take, now)
   local mail = take.mail
+  local inMail = stillInMail(self, mail)
+  if mail.mailTake ~= nil then
+    local recorded = self.mailLoots[mail.mailTake] or { units = 0 }
+    recorded.units, recorded.at = recorded.units + mail.quantity, now
+    self.mailLoots[mail.mailTake] = recorded
+  end
   local event = {
     kind = mail.kind, character = take.character, name = mail.name, itemID = mail.itemID,
     link = mail.link, quantity = mail.quantity, at = now, matched = 0,
@@ -833,16 +859,16 @@ local function recordReturn(self, take, now)
   local targets = returnTargets(self:saved().postings, take.character, function(posting)
     return (mail.itemID ~= nil and posting.itemID == mail.itemID)
       or (mail.itemID == nil and posting.name == mail.name)
-  end, mail.kind, now, mail.mailUnits)
+  end, mail.kind, now, inMail)
   for _, target in ipairs(targets) do
     local posting = target.posting
     local units = math.min(left, room(target))
-    if target.named and mail.mailUnits and auctionUnits(posting) >= posting.quantity
-      and mail.mailUnits > cancelsPending(posting) then
+    if target.named and inMail and auctionUnits(posting) >= posting.quantity
+      and inMail > cancelsPending(posting) then
       units = 0
     end
     if units > 0 then
-      creditReturn(posting, mail.kind, units, now, target, mail.mailUnits)
+      creditReturn(posting, mail.kind, units, now, target, inMail)
       event.matched = event.matched + units
       event.link = event.link or posting.link
       event.name = event.name or posting.name
@@ -898,18 +924,22 @@ local function validMail(mail)
   return (mail.kind == EXPIRED or mail.kind == CANCELLED)
     and (type(mail.name) == "string" or isCount(mail.itemID)) and type(mail.signature) == "string"
     and type(mail.inInbox) == "number" and (mail.mailUnits == nil or isCount(mail.mailUnits))
+    and (mail.mailTake == nil or type(mail.mailTake) == "string")
 end
 
 -- The player took a mail's money or items. mail is one of:
 -- - a sale: { kind = "sold", name, quantity, bid, buyout, deposit,
 --   consignment, money (the header's, or nil) }, as its invoice says;
 -- - an auction that came back: { kind = "expired" | "cancelled", name,
---   itemID, link, quantity, signature, inInbox, mailUnits }: signature is
+--   itemID, link, quantity, signature, inInbox, mailUnits, mailTake }:
+--   signature is
 --   how the in-game layer knows the mail, or the attachment taken,
 --   without an ID; inInbox how many with that signature the inbox held at
---   the take; mailUnits, optional, the units of the item still in the
---   mail at the take, this one's included (taken whole, less those of the
---   attachments taken before it).
+--   the take; mailUnits, optional, the units of the item the mail held at
+--   the take, this one's included; mailTake, optional, names one loot of
+--   the mail: its takes, one for each stack, share the name and the
+--   mail's units, and each is read as holding what the loot's takes
+--   recorded before it left (stillInMail), whichever stack left first.
 -- mail.take, optional, names the take: a take with the same name as one
 -- still waiting is the same take again, as when an addon asks twice
 -- before the server answers, and is ignored.

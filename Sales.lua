@@ -402,9 +402,12 @@ local function returnTaken(index, mail, slot)
   if not kind then
     return takes
   end
-  -- The units of each item the mail holds, less those of the takes before
-  -- each: what is still in the mail at the take.
+  -- The units of each item the mail holds: every take of this loot says
+  -- them, and names the loot (mailTake), so that the sales record reads
+  -- what is left in the mail by what it recorded, whichever stack leaves
+  -- first, as when the bags fill.
   local mailUnits = {}
+  local loot = ("%d|%d|%s"):format(index, inboxChanges, signature(mail))
   for each = 1, MAX_ATTACHMENTS do
     local itemID, count = attachmentAt(index, each)
     if itemID then
@@ -428,9 +431,9 @@ local function returnTaken(index, mail, slot)
         signature = sig,
         inInbox = countOf(sig),
         mailUnits = mailUnits[itemID],
+        mailTake = loot,
         take = ("%d|%d|%d|%s"):format(index, inboxChanges, each, sig),
       })
-      mailUnits[itemID] = mailUnits[itemID] - count
     end
   end
   return takes

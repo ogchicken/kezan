@@ -63,7 +63,8 @@ local function takeCancelled(sales, mail, number)
     sales:mailTaken(MAIN, {
       kind = "cancelled", name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = units,
       signature = ("mail %d attachment %d"):format(number, index), inInbox = 1,
-      mailUnits = remaining,
+      mailUnits = auto and mail.units or remaining,
+      mailTake = auto and ("loot %d"):format(number) or nil,
     })
     if not auto then
       sales:inboxChanged(function() return 0 end)

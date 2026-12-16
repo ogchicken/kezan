@@ -105,14 +105,40 @@ describe("returns taken out of order", function()
     ports.clock.set(START + 600)
     sales:auctionCancelled(2)
 
-    -- The mail holds 200 and 100, both taken before the inbox changes;
-    -- each take says what was still in the mail.
-    for index, attachment in ipairs({ { units = 200, inMail = 300 }, { units = 100, inMail = 100 } }) do
+    -- The mail holds 200 and 100, both taken in one loot before the inbox
+    -- changes; each take says the whole mail and the loot.
+    for index, units in ipairs({ 200, 100 }) do
       sales:mailTaken(MAIN, {
-        kind = "cancelled", name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = attachment.units,
-        signature = "cancelled attachment " .. index, inInbox = 1, mailUnits = attachment.inMail,
+        kind = "cancelled", name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = units,
+        signature = "cancelled attachment " .. index, inInbox = 1, mailUnits = 300, mailTake = "loot 1",
       })
     end
+    sales:inboxChanged(function() return 0 end)
+
+    assert.are.same({ 0, 0, 300 }, counts(commodity))
+    assert.are.same({ 0, 0, 0 }, counts(other))
+  end)
+
+  it("gives a cancelled commodity's mail to its posting whichever of its stacks leaves first", function()
+    local sales, _, ports = support.newSales()
+    ports.clock.set(START)
+    local other = post(sales, 10, 50, 1, { 1 }, 3)
+    ports.clock.set(START + 60)
+    local commodity = post(sales, 300, 10, 1, { 2 }, 3)
+    ports.clock.set(START + 600)
+    sales:auctionCancelled(2)
+
+    -- The mail of 200 and 100 is looted whole: each take says the whole
+    -- mail and which loot it was. With the bags nearly full, the 100 leave
+    -- first and the 200 only later.
+    local stacks = { { units = 200, signature = "stack 200" }, { units = 100, signature = "stack 100" } }
+    for _, attachment in ipairs(stacks) do
+      sales:mailTaken(MAIN, {
+        kind = "cancelled", name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = attachment.units,
+        signature = attachment.signature, inInbox = 1, mailUnits = 300, mailTake = "loot 1",
+      })
+    end
+    sales:inboxChanged(function(signature) return signature == "stack 200" and 1 or 0 end)
     sales:inboxChanged(function() return 0 end)
 
     assert.are.same({ 0, 0, 300 }, counts(commodity))
