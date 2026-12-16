@@ -556,7 +556,7 @@ describe("estimated versus sold", function()
     it("uses a named cancel up with its mail, so a later cancel of another posting goes to it", function()
       local sales, _, ports, a, b, postedAt = twoPostings()
       -- A was two auctions of 10; the player cancels one of them, then B.
-      a.auctionIDs, b.auctionIDs = { 7001, 7002 }, { 7003 }
+      a.auctions, a.auctionIDs, b.auctionIDs = 2, { 7001, 7002 }, { 7003 }
       ports.clock.set(postedAt + 3 * HOUR)
       sales:auctionCancelled(7001)
       sales:mailTaken(MAIN, {
@@ -565,7 +565,7 @@ describe("estimated versus sold", function()
       })
       sales:inboxChanged(function() return 0 end)
       assert.are.equal(10, a.cancelled)
-      assert.is_nil(a.cancelsAsked)
+      assert.is_nil(a.cancelUnits)
 
       sales:auctionCancelled(7003)
       returnedSilk(sales, "cancelled")
@@ -587,7 +587,40 @@ describe("estimated versus sold", function()
 
       assert.are.same({ 0, 20 }, { a.cancelled, b.cancelled })
       assert.is_nil(b.cancelAskedAt)
-      assert.is_nil(b.cancelsAsked)
+      assert.is_nil(b.cancelUnits)
+    end)
+
+    it("names a cancel saved with only its time no more once some of the posting came back", function()
+      local sales, _, ports, a, b, postedAt = twoPostings()
+      -- A's cancel was saved as a time, and 5 of A came back cancelled
+      -- since; then the player cancels B.
+      a.cancelled, a.cancelAskedAt = 5, postedAt + HOUR
+      b.auctionIDs = { 7002 }
+      ports.clock.set(postedAt + 3 * HOUR)
+      sales:auctionCancelled(7002)
+      returnedSilk(sales, "cancelled")
+
+      assert.are.same({ 5, 20 }, { a.cancelled, b.cancelled })
+    end)
+
+    it("gives every take of a cancelled auction's units to its posting", function()
+      local sales, _, ports, a, b, postedAt = twoPostings()
+      b.auctionIDs = { 7002 }
+      ports.clock.set(postedAt + 3 * HOUR)
+      sales:auctionCancelled(7002)
+
+      -- B's 20 come back as two stacks of 10, taken one at a time.
+      for take = 1, 2 do
+        sales:mailTaken(MAIN, {
+          kind = "cancelled", name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = 10,
+          signature = "cancelled silk stack " .. take, inInbox = 1,
+        })
+        sales:inboxChanged(function() return 0 end)
+      end
+
+      assert.are.same({ 0, 20 }, { a.cancelled, b.cancelled })
+      assert.is_nil(b.cancelUnits)
+      assert.is_nil(b.guessedReturns)
     end)
 
     it("never ties a session to more units than it looted when a guess moves after a repost", function()

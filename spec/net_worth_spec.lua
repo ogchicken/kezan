@@ -316,6 +316,20 @@ describe("net worth", function()
       assert.is_nil(report.characters[1].groups.listings)
     end)
 
+    it("has no listings when no character has one up", function()
+      local netWorth, itemValue = newNetWorth()
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 0 } },
+        listings = function()
+          return nil
+        end,
+        itemValue = itemValue,
+      })
+
+      assert.is_false(report.hasListings)
+    end)
+
     it("adds each character's open listings from the sales store", function()
       local netWorth, itemValue, _, NetWorth = newNetWorth()
 

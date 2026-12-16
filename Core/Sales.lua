@@ -38,10 +38,14 @@
 --   settledAt = <s or nil>,         when its last unit was sold or came back
 --   seenListedAt = <s or nil>,      when the owned auctions last showed it
 --   endsAt = <s or nil>,            when they said its auction ends
---   cancelsAsked = <n or nil>,      how many of its auctions the player asked
---                                    to cancel whose mail has not come back
+--   auctions = <n or nil>,          how many auctions the post made; nil on
+--                                    postings kept before it was
+--   cancelUnits = <units or nil>,   units of the auctions the player asked to
+--                                    cancel that have not come back
 --                                    (Sales:auctionCancelled); a posting
---                                    saved with only cancelAskedAt counts 1
+--                                    saved with only cancelAskedAt, the time
+--                                    of a cancel, counts one auction's units
+--                                    while none of it has come back
 --   guessedReturns = { { kind, units, shares = { <units>, ... } }, ... }
 --                                   or nil: returns given to it by a guess,
 --                                    with what each share took, which a
@@ -333,6 +337,7 @@ local function keepPosting(self, post)
     postedAt = post.at,
     estimate = post.estimate,
     baseEstimate = post.baseEstimate,
+    auctions = post.auctions,
     sold = 0,
     expired = 0,
     cancelled = 0,
@@ -394,7 +399,8 @@ function Sales:postStarted(post)
     waiting[field] = value
   end
   waiting.at = now
-  waiting.auctionsLeft = isCount(post.auctions) and post.auctions or 1
+  waiting.auctions = isCount(post.auctions) and post.auctions or 1
+  waiting.auctionsLeft = waiting.auctions
   table.insert(self.posts, waiting)
   return true
 end
@@ -436,18 +442,31 @@ function Sales:auctionCreated(auctionID)
   return nil
 end
 
--- How many of a posting's cancelled auctions have not yet sent their
--- mail back. A posting saved when only the time of a cancel was kept
--- counts that cancel once.
+-- Units in each of a posting's auctions: a commodity's post makes one
+-- auction of every unit, an item's post one auction for each stack.
+local function auctionUnits(posting)
+  local auctions = posting.auctions or math.max(#(posting.auctionIDs or {}), 1)
+  return math.ceil(posting.quantity / auctions)
+end
+
+-- Units of a posting's cancelled auctions that have not come back. A
+-- posting saved when only the time of a cancel was kept counts that
+-- cancel's auction while none of the posting has come back cancelled.
 local function cancelsPending(posting)
-  return posting.cancelsAsked or (posting.cancelAskedAt and 1) or 0
+  if posting.cancelUnits then
+    return math.min(posting.cancelUnits, openUnits(posting))
+  end
+  if posting.cancelAskedAt and posting.cancelled == 0 then
+    return auctionUnits(posting)
+  end
+  return 0
 end
 
 -- The player asked the auction house to cancel the auction with this ID
 -- (C_AuctionHouse.CancelAuction): the open posting that holds it counts
--- the cancel, so that the next cancelled mail of its item goes back to it
--- first, and for sure (see returnTargets); each such mail uses one cancel
--- up (creditReturn). Returns that posting, or nil.
+-- the auction's units, so that cancelled mail of its item goes back to it
+-- first, and for sure (see returnTargets), until that many units have
+-- come back (creditReturn). Returns that posting, or nil.
 function Sales:auctionCancelled(auctionID)
   if auctionID == nil then
     return nil
@@ -456,7 +475,7 @@ function Sales:auctionCancelled(auctionID)
     if openUnits(posting) > 0 then
       for _, id in ipairs(posting.auctionIDs or {}) do
         if id == auctionID then
-          posting.cancelsAsked = math.min(cancelsPending(posting) + 1, #posting.auctionIDs)
+          posting.cancelUnits = math.min(cancelsPending(posting) + auctionUnits(posting), openUnits(posting))
           posting.cancelAskedAt = nil
           return posting
         end
@@ -578,18 +597,18 @@ local function returnTargets(postings, character, sameItem, kind, now)
 end
 
 -- Gives `units` of a posting back, expired or cancelled (`kind`). A sure
--- cancellation uses up one of the posting's cancels asked. A guess
+-- cancellation uses up as many of the posting's cancelled units. A guess
 -- (`sure` false) is kept in posting.guessedReturns, with what each share
 -- took, so that a later sale can move it.
 local function creditReturn(posting, kind, units, sure, now)
+  if sure and kind == CANCELLED then
+    local left = cancelsPending(posting) - units
+    posting.cancelUnits = left > 0 and left or nil
+    posting.cancelAskedAt = nil
+  end
   local byShare = addToShares(posting, kind, units, nil)
   posting[kind] = posting[kind] + units
   markSettled(posting, now)
-  if sure and kind == CANCELLED then
-    local left = cancelsPending(posting) - 1
-    posting.cancelsAsked = left > 0 and left or nil
-    posting.cancelAskedAt = nil
-  end
   if not sure then
     posting.guessedReturns = posting.guessedReturns or {}
     table.insert(posting.guessedReturns, { kind = kind, units = units, shares = byShare })

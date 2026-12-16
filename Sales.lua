@@ -28,7 +28,11 @@
 -- A mail has no ID. Kezan knows one by its signature: its subject, money,
 -- attachments and first item, never its days left, which stand still
 -- while the mailbox is open, nor whether it was read. A take of the same
--- mail before the inbox changed is the same take.
+-- mail before the inbox changed is the same take. The items of an auction
+-- that came back are taken one attachment at a time, each known by its
+-- subject, item and count, and each counts once that attachment has left
+-- the inbox: so a take that leaves part of the mail behind, as when the
+-- bags are full, counts only what left.
 --
 -- For other modules:
 --   ns.sales, the sales record, nil until the saved variables load.
@@ -273,13 +277,44 @@ local function signature(mail)
   }, "\031")
 end
 
+-- How Kezan knows one attachment of an auction that came back: the
+-- mail's subject, the item and its count.
+local ATTACHMENT = "attachment"
+local function attachmentSignature(subject, itemID, count)
+  return table.concat({ ATTACHMENT, subject, tostring(itemID), tostring(count) }, "\031")
+end
+
+-- The item ID and count in one attachment slot of the mail at `index`,
+-- or nil when the slot is empty or can't be read.
+local function attachmentAt(index, slot)
+  if type(GetInboxItem) ~= "function" then
+    return nil
+  end
+  local _, itemID, _, count = GetInboxItem(index, slot)
+  itemID, count = readable(itemID), readable(count)
+  if type(itemID) ~= "number" then
+    return nil
+  end
+  return itemID, type(count) == "number" and count or 1
+end
+
+-- How many of the inbox's mails have the signature `wanted`; for an
+-- attachment's signature, how many of its attachments have it.
 local function countOf(wanted)
   local count = 0
   local numItems = try(GetInboxNumItems) or 0
+  local isAttachment = wanted:sub(1, #ATTACHMENT + 1) == ATTACHMENT .. "\031"
   for index = 1, numItems do
     local mail = header(index)
-    if mail and signature(mail) == wanted then
+    if mail and not isAttachment and signature(mail) == wanted then
       count = count + 1
+    elseif mail and isAttachment and type(mail.itemCount) == "number" and mail.itemCount > 0 then
+      for slot = 1, MAX_ATTACHMENTS do
+        local itemID, itemCount = attachmentAt(index, slot)
+        if itemID and attachmentSignature(mail.subject, itemID, itemCount) == wanted then
+          count = count + 1
+        end
+      end
     end
   end
   return count
@@ -330,8 +365,9 @@ local function saleTaken(index, mail)
   }
 end
 
--- An auction that came back in the mail at `index`, taking the item in
--- `slot`, or every item when slot is nil.
+-- An auction that came back in the mail at `index`: one take for each
+-- attachment taken, the one in `slot`, or every one when slot is nil.
+-- Returns the list of takes, empty when the mail isn't such an auction.
 local function returnTaken(index, mail, slot)
   local kind, name
   for _, returned in ipairs(RETURNED) do
@@ -341,41 +377,42 @@ local function returnTaken(index, mail, slot)
       break
     end
   end
-  if not kind or type(GetInboxItem) ~= "function" then
-    return nil
+  local takes = {}
+  if not kind then
+    return takes
   end
-  local itemID, quantity = nil, 0
   for each = slot or 1, slot or MAX_ATTACHMENTS do
-    local _, slotItemID, _, count = GetInboxItem(index, each)
-    slotItemID, count = readable(slotItemID), readable(count)
-    if type(slotItemID) == "number" and (itemID == nil or itemID == slotItemID) then
-      itemID = slotItemID
-      quantity = quantity + (type(count) == "number" and count or 1)
+    local itemID, count = attachmentAt(index, each)
+    if itemID then
+      local link = try(GetInboxItemLink, index, each)
+      if type(link) ~= "string" and each == 1 then
+        link = mail.firstLink
+      end
+      local sig = attachmentSignature(mail.subject, itemID, count)
+      table.insert(takes, {
+        kind = kind,
+        name = name,
+        itemID = itemID,
+        link = link,
+        quantity = count,
+        signature = sig,
+        inInbox = countOf(sig),
+        take = ("%d|%d|%d|%s"):format(index, inboxChanges, each, sig),
+      })
     end
   end
-  if quantity == 0 then
-    return nil
-  end
-  local link = try(GetInboxItemLink, index, slot or 1)
-  if type(link) ~= "string" and (slot or 1) == 1 then
-    link = mail.firstLink
-  end
-  local sig = signature(mail)
-  return {
-    kind = kind,
-    name = name,
-    itemID = itemID,
-    link = link,
-    quantity = quantity,
-    signature = sig,
-    inInbox = countOf(sig),
-    take = ("%d|%d|%s|%s"):format(index, inboxChanges, tostring(slot), sig),
-  }
+  return takes
 end
 
 local function taken(mail)
   if mail and ns.sales then
     ns.sales:mailTaken(ns.characterKey(), mail)
+  end
+end
+
+local function eachTaken(takes)
+  for _, take in ipairs(takes) do
+    taken(take)
   end
 end
 
@@ -398,14 +435,19 @@ end)
 hookAfter("AutoLootMailItem", function(index)
   local mail = header(index)
   if mail then
-    taken(saleTaken(index, mail) or returnTaken(index, mail, nil))
+    local sale = saleTaken(index, mail)
+    if sale then
+      taken(sale)
+    else
+      eachTaken(returnTaken(index, mail, nil))
+    end
   end
 end)
 
 hookAfter("TakeInboxItem", function(index, slot)
   local mail = header(index)
   if mail then
-    taken(returnTaken(index, mail, slot or 1))
+    eachTaken(returnTaken(index, mail, slot or 1))
   end
 end)
 

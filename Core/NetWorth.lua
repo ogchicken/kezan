@@ -548,7 +548,7 @@ function NetWorth:report(input)
 
   local report = {
     characters = {}, factions = {}, total = newTotals({}),
-    hasMail = false, hasListings = input.listings ~= nil, pending = 0,
+    hasMail = false, hasListings = false, pending = 0,
   }
   local byFaction = {}
   for _, character in ipairs(order) do
@@ -566,6 +566,7 @@ function NetWorth:report(input)
         local listings = input.listings(character)
         if listings then
           addGroup(entry, group, listings, nil, false, itemValue)
+          report.hasListings = true
         end
       end
     end
