@@ -33,10 +33,11 @@
 -- records only, split in proportion when it is a group share
 -- (Kills.creditCoin). Loot that never arrives, such as an item left on
 -- the corpse, is never credited, and a line no record matches, such as a
--- won roll, is the session's alone: nothing is counted twice. A record is pending for PENDING_SECONDS; reading the same window
--- again replaces its records rather than adding to them. A record all of
--- whose loot arrived stays until then, empty, so that a corpse opened
--- again finds it.
+-- won roll, is the session's alone: nothing is counted twice. A record
+-- is pending for PENDING_SECONDS; reading the same window again replaces
+-- its records rather than adding to them. A record all of whose loot
+-- arrived stays until then, empty, so that a corpse opened again finds
+-- it.
 --
 -- The corpse counter: a record is one source and one item, so the first
 -- credit of a record is one more corpse, or node, that gave the item at
