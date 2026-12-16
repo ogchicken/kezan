@@ -13,8 +13,8 @@
 -- weeks it takes at what its scope farms a week less what raids cost.
 -- Hovering a row says its progress, ETA and plan in full. The list is
 -- rebuilt when its pane is shown, after every change of money and, while
--- it is on screen, every few seconds, since a running session moves the
--- ETA.
+-- it is on screen, every few seconds when what it shows has changed, since
+-- a running session moves the ETA.
 --
 -- A goal reached for the first time prints a message and plays a sound,
 -- once: checked after every change of money, at login and when a goal is
@@ -112,11 +112,24 @@ local COLUMNS = {
 }
 local PROGRESS_COLUMN = 3
 
-local function rebuild()
+-- The plan lines and listText are defined further down.
+local planLines, listText
+-- The list's text when it was last rebuilt (listText).
+local shownText
+
+-- Rebuilds the list. A timed rebuild (unlessSame) that would show the
+-- same text leaves the rows as they are, so that a row's tooltip and a
+-- click on its buttons are not lost.
+local function rebuild(unlessSame)
   if not ns.goals then
     return
   end
   local goals = ns.goals:list()
+  local text = listText(goals)
+  if unlessSame and text == shownText then
+    return
+  end
+  shownText = text
   scrollBox:SetDataProvider(CreateDataProvider(goals), ScrollBoxConstants.RetainScrollPosition)
   noGoals:SetShown(#goals == 0)
 end
@@ -152,12 +165,30 @@ end
 -- A goal's plan as two lines, "Farms: 6h in Felwood or 9h in
 -- Winterspring" and "Weeks: raids cost you 180g a week · about 3 weeks",
 -- or nil for a goal with none, as a reached one.
-local function planLines(entry)
+function planLines(entry)
   local farms = Goals.farmsText(entry)
   if not farms then
     return nil
   end
   return "Farms: " .. farms, "Weeks: " .. Goals.weeksText(entry, ns.shortMoneyText)
+end
+
+-- Everything the list's rows and their tooltips read, goal by goal, as
+-- one string: what is on screen.
+function listText(goals)
+  local texts = {}
+  for _, entry in ipairs(goals) do
+    for _, column in ipairs(COLUMNS) do
+      table.insert(texts, column.text(entry))
+    end
+    local farms, weeks = planLines(entry)
+    table.insert(texts, table.concat({
+      tostring(entry.percent), tostring(entry.progress), tostring(entry.target), tostring(entry.pinned),
+      tostring(entry.rateFrom),
+      farms or "", weeks or "", Goals.etaText(entry, ns.shortMoneyText),
+    }, "|"))
+  end
+  return table.concat(texts, "\n")
 end
 
 -- A goal's progress and ETA as one line of chat, for /kz goal.
@@ -422,7 +453,9 @@ ns.addMainWindowSection("goals", "Goals", function(builtPane)
     .. " sessions of the last %d days. Pin a goal to show it on the frame."):format(Goals.RECENT_DAYS))
   buildAddRow(-INTRO_HEIGHT - SECTION_GAP)
   buildList(-INTRO_HEIGHT - SECTION_GAP - HEADING_HEIGHT - INPUT_HEIGHT - 2 * SECTION_GAP)
-  pane:SetScript("OnShow", rebuild)
+  pane:SetScript("OnShow", function()
+    rebuild()
+  end)
   -- Leaving the section drops the question it asked.
   pane:SetScript("OnHide", function()
     StaticPopup_Hide("KEZAN_REMOVE_GOAL")
@@ -433,7 +466,7 @@ ns.addMainWindowSection("goals", "Goals", function(builtPane)
     sinceRebuild = sinceRebuild + elapsed
     if sinceRebuild >= REBUILD_SECONDS then
       sinceRebuild = 0
-      rebuild()
+      rebuild(true)
     end
   end)
 end)

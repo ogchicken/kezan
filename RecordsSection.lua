@@ -211,7 +211,7 @@ end
 local function initRow(row, entry)
   if not row.cells then
     row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
-    ns.addRowHighlight(row)
+    row.highlight = ns.addRowHighlight(row)
     row:SetScript("OnEnter", showTooltip)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
@@ -223,6 +223,8 @@ local function initRow(row, entry)
     end)
   end
   row.entry = entry
+  -- A group heading does nothing under the mouse.
+  row.highlight:SetShown(not entry.heading)
   local recordWidth = COLUMNS[RECORD_COLUMN].width
   if entry.kind == Records.GOAL then
     recordWidth = recordWidth + COLUMN_GAP + COLUMNS[VALUE_COLUMN].width

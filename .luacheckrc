@@ -48,6 +48,7 @@ stds.wow = {
     "Enum",
     "GameTooltip",
     "GetCursorInfo",
+    "geterrorhandler",
     "GetCursorPosition",
     "GetInstanceInfo",
     "GetInboxHeaderInfo",

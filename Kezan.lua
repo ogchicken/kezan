@@ -1,8 +1,10 @@
 -- In-game layer: the entry point. It builds the tracker from the game's
 -- ports, and the ledger, once the saved variables are loaded, and gives
--- the other in-game files three registries, ns.on for events,
--- ns.addCommand for /kz and ns.registerPriceSource for price addons, and
--- ns.savedTable for the tables they keep in KezanDB.
+-- the other in-game files four registries, ns.on for events,
+-- ns.onPlayerSpellcast for the player's own casts, ns.addCommand for /kz
+-- and ns.registerPriceSource for price addons, as well as ns.savedTable
+-- for the tables they keep in KezanDB and ns.refreshTracker for the
+-- displays' periodic refreshes.
 
 local addonName, ns = ...
 
@@ -36,11 +38,51 @@ function ns.on(event, handler)
   table.insert(handlers[event], handler)
 end
 
-eventFrame:SetScript("OnEvent", function(_, event, ...)
-  for _, handler in ipairs(handlers[event]) do
-    handler(...)
+-- Calls each handler in `list` with the payload. A handler that raises an
+-- error has it reported by the game's error handler, and the rest still run.
+local function callEach(list, ...)
+  for _, handler in ipairs(list) do
+    xpcall(handler, geterrorhandler(), ...)
   end
+end
+
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+  callEach(handlers[event], ...)
 end)
+
+-- The player's own casts. ns.onPlayerSpellcast(handler) calls
+-- handler(castGUID, spellID) when one of the player's spellcasts succeeds.
+-- A frame of its own registers UNIT_SPELLCAST_SUCCEEDED for the player
+-- alone, so that a raid's casts don't run the handlers.
+local spellcastFrame = CreateFrame("Frame")
+local spellcastHandlers = {}
+
+function ns.onPlayerSpellcast(handler)
+  if #spellcastHandlers == 0 then
+    spellcastFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  end
+  table.insert(spellcastHandlers, handler)
+end
+
+spellcastFrame:SetScript("OnEvent", function(_, _, _, castGUID, spellID)
+  callEach(spellcastHandlers, castGUID, spellID)
+end)
+
+-- Refreshes the tracker's values, unless a refresh ran within the last
+-- REFRESH_SECONDS: the frame, the Session section, the broker feed and the
+-- minimap tooltip each refresh on their own timers, and one refresh a
+-- second serves them all. `force` refreshes whatever the time, for a
+-- change of prices. Call it after ADDON_LOADED.
+local REFRESH_SECONDS = 1
+local lastRefreshAt
+
+function ns.refreshTracker(force)
+  local now = GetTime()
+  if force or not lastRefreshAt or now - lastRefreshAt >= REFRESH_SECONDS then
+    lastRefreshAt = now
+    ns.tracker:refresh()
+  end
+end
 
 -- Ports for the session core (ADR 0003).
 local clock = {

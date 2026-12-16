@@ -120,7 +120,11 @@ end
 -- names no item of the player's.
 local function isShownItemBound(tooltip)
   local shown = shownLocation(tooltip)
-  if not shown or not C_Item.DoesItemExist(shown) then
+  if not shown then
+    return false
+  end
+  local exists = C_Item.DoesItemExist(shown)
+  if ns.isSecret(exists) or not exists then
     return false
   end
   local bound = C_Item.IsBound(shown)

@@ -52,7 +52,7 @@ local COLUMNS = {
     sortValue = function(row) return row.sessions end,
   },
   {
-    heading = "Per node", width = 70, justify = "RIGHT",
+    heading = "Value/node", width = 70, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.valuePerNode) end,
     sortValue = function(row) return row.valuePerNode end,
   },

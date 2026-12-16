@@ -90,6 +90,10 @@ ns.auctionatorPrices = {
       return copper, nil, true
     end
     -- nil: never seen, or older than Auctionator's price history (stale).
+    -- Anything but a number counts as nil, since the core compares ages.
+    if type(ageDays) ~= "number" then
+      ageDays = nil
+    end
     return copper, ageDays
   end,
 }

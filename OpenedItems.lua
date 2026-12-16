@@ -39,11 +39,18 @@ local itemIDByGUID = {}
 -- per slot on every bag update.
 local location = ItemLocation:CreateEmpty()
 
+-- A bag whose slot count, or a slot whose existence, comes back secret is
+-- skipped: the map keeps what it knew.
 local function scanBags()
   for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) do
+    local count = C_Container.GetContainerNumSlots(bag)
+    if isSecret(count) then
+      count = 0
+    end
+    for slot = 1, count or 0 do
       location:SetBagAndSlot(bag, slot)
-      if C_Item.DoesItemExist(location) then
+      local exists = C_Item.DoesItemExist(location)
+      if not isSecret(exists) and exists then
         local guid = C_Item.GetItemGUID(location)
         local itemID = C_Container.GetContainerItemID(bag, slot)
         if not isSecret(guid) and not isSecret(itemID) and guid and itemID then
@@ -92,8 +99,8 @@ end)
 
 -- The player's Disenchant succeeded: the item picked just before is the
 -- one whose window opens next. The cast alone can't tell which item it was.
-ns.on("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
-  if isSecret(unit) or isSecret(spellID) or unit ~= "player" or spellID ~= DISENCHANT_SPELL_ID then
+ns.onPlayerSpellcast(function(_, spellID)
+  if isSecret(spellID) or spellID ~= DISENCHANT_SPELL_ID then
     return
   end
   local target = lastTarget

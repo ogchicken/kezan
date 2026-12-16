@@ -106,7 +106,7 @@ end
 function ns.fillKezanTooltip(tooltip)
   tooltip:SetText("Kezan")
   local tracker = ns.tracker
-  tracker:refresh()
+  ns.refreshTracker()
   local figures = tracker:frameFigures()
   local stateLabel = STATE_LABELS[figures.state]
   if stateLabel then

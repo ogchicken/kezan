@@ -169,7 +169,7 @@ end
 local function initRow(row, entry)
   if not row.cells then
     row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
-    ns.addRowHighlight(row)
+    row.highlight = ns.addRowHighlight(row)
     row:SetScript("OnEnter", showTooltip)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
@@ -181,6 +181,8 @@ local function initRow(row, entry)
     end)
   end
   row.entry = entry
+  -- A week row has a tooltip but opens nothing: only a night lights up.
+  row.highlight:SetShown(not entry.nightList)
   for index, column in ipairs(COLUMNS) do
     local cell = row.cells[index]
     cell:SetText(column.text(entry))

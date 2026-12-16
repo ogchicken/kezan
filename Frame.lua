@@ -314,7 +314,7 @@ local layOutRows
 
 local function update()
   local tracker = ns.tracker
-  tracker:refresh()
+  ns.refreshTracker()
   local figures = tracker:frameFigures()
   lastFigures = figures
   updatePricedBy()
@@ -640,8 +640,9 @@ function ns.isFrameShown()
 end
 
 -- Shows or hides a group of the frame's optional rows, for the settings:
--- "costs" (Costs and Net GPH) or "withoutTop" (GPH w/o top drop). The
--- choice is saved. Call it after ADDON_LOADED.
+-- "costs" (Costs and Net GPH), "withoutTop" (GPH w/o top drop), "recent"
+-- (Last 10 min), "xp" (XP per hour), "reals" (Reals) or "watched"
+-- (Watched). The choice is saved. Call it after ADDON_LOADED.
 function ns.setFrameRowsShown(group, shown)
   frameLayout()[ROW_GROUPS[group]] = not shown or nil
   if frame then
