@@ -74,16 +74,18 @@ local function addPriceSource(category)
 
   local function options()
     local container = Settings.CreateControlTextContainer()
-    local current, reason = ns.tracker:priceSource()
+    local _, reason = ns.tracker:priceSource()
+    local loaded = ns.tracker:loadedPriceSources()
+    -- Automatic names what it would pick, not the player's choice.
     local automatic = "Automatic"
-    if current ~= "none" then
-      automatic = ("Automatic (%s)"):format(ns.priceSourceLabel(current))
+    if loaded[1] then
+      automatic = ("Automatic (%s)"):format(ns.priceSourceLabel(loaded[1]))
     end
     container:Add(AUTOMATIC, automatic)
     if reason then
       container:Add("none", ("None. %s"):format(reason))
     else
-      for _, id in ipairs(ns.tracker:loadedPriceSources()) do
+      for _, id in ipairs(loaded) do
         container:Add(id, ns.priceSourceLabel(id))
       end
       container:Add("none", "None")

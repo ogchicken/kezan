@@ -257,6 +257,10 @@ describe("the value command's arguments", function()
     assert.are.same({ 6587, { kind = "fixed", copper = 15000 } }, { ItemRules.parseCommand(link .. " 1.5") })
   end)
 
+  it("refuse item ID 0, saying an item ID is above 0", function()
+    assert.are.same({ nil, "An item ID is a whole number above 0." }, { ItemRules.parseCommand("0 vendor") })
+  end)
+
   it("refuse a line without an item or without a rule, giving a reason", function()
     for _, text in ipairs({ "vendor", "4306", "4306 cheap", SILK, "Silk Cloth 2g" }) do
       local itemID, reason = ItemRules.parseCommand(text)

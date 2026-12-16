@@ -228,7 +228,7 @@ end
 -- or nil and a reason.
 function Tracker:setItemRule(itemID, rule)
   if not ns.ItemRules.isItemID(itemID) then
-    return nil, "An item ID is a whole number."
+    return nil, "An item ID is a whole number above 0."
   end
   local kept, reason
   if rule ~= nil then

@@ -90,6 +90,8 @@ function ItemRules.parseCommand(text)
   local itemID, rest = leadingItem(text:match("^%s*(.-)%s*$"))
   if not itemID then
     return nil, "Give an item link or item ID first."
+  elseif not ItemRules.isItemID(itemID) then
+    return nil, "An item ID is a whole number above 0."
   end
   local word = rest:lower()
   if word == "" then
