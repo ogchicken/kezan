@@ -1,0 +1,369 @@
+-- Session core (ADR 0003): personal records (#78). The best a character,
+-- or every character, has done, worked out from the history whenever it
+-- is read and never stored:
+-- - overall: best GPH, best net GPH, most kills in a session, biggest top
+--   drop and longest session;
+-- - per start zone: best GPH and best net GPH;
+-- - per mob: best value per kill in one session, over sessions with at
+--   least MOB_MIN_KILLS kills of it, for the MOB_COUNT mobs killed most;
+-- - each gold goal reached: how long it took from its adding, and the
+--   active time of the sessions played meanwhile.
+-- A session under MIN_SECONDS of active time never sets a record: a few
+-- lucky minutes would hold it for good. Of sessions that reach the same
+-- value, the first keeps the record; a later one has to beat it.
+--
+-- Stopping a session that beats a record of its character, one that was
+-- set before (not the first of its kind), says so, at most MAX_BEATEN
+-- lines (Records.beaten).
+--
+-- Sessions stored before a figure was counted have none of it: before
+-- spending (#37) no net GPH, before kills (#48) no kills or mobs. They
+-- set the records they can.
+--
+-- A record is { id, group, kind, value, ... }:
+-- - id names what the record is of, the same across reads: its kind, with
+--   the zone, the NPC ID or the goal's id;
+-- - group: "overall", "zones", "mobs" or "goals", the order they are
+--   listed in;
+-- - a session's record has key (StoredSession.key), character, startZone,
+--   startedAt and stoppedAt of the session that set it; a zone's has
+--   zone; a mob's has npcID, kills (in that session) and totalKills (over
+--   the scope's sessions); the top drop has link;
+-- - a goal's has goalID, name, target, character (nil for all
+--   characters), addedAt, reachedAt, farmedSeconds and sessions, value
+--   being the seconds from adding to reaching.
+
+local _, ns = ...
+
+local Records = {}
+
+-- The active time a session needs to set a record.
+Records.MIN_SECONDS = 15 * 60
+
+-- A mob's record counts only sessions with this many kills of it, and
+-- only the mobs most killed are listed.
+Records.MOB_MIN_KILLS = 20
+Records.MOB_COUNT = 10
+
+-- The most records one stop says it beat.
+Records.MAX_BEATEN = 3
+
+-- The kinds of record.
+Records.GPH = "gph"
+Records.NET_GPH = "netGph"
+Records.KILLS = "kills"
+Records.TOP_DROP = "topDrop"
+Records.LONGEST = "longest"
+Records.ZONE_GPH = "zoneGph"
+Records.ZONE_NET_GPH = "zoneNetGph"
+Records.MOB = "mob"
+Records.GOAL = "goal"
+
+-- The overall kinds, in the order listed; then each zone's, in its order.
+local OVERALL = { Records.GPH, Records.NET_GPH, Records.KILLS, Records.TOP_DROP, Records.LONGEST }
+local PER_ZONE = { Records.ZONE_GPH, Records.ZONE_NET_GPH }
+
+local SECONDS_PER_DAY = 86400
+
+local function isNumber(value)
+  return type(value) == "number" and value == value
+end
+
+-- Whether a stored session can set a record: one long enough, with the
+-- figures every session has. One edited into nonsense can't.
+local function isEligible(stored)
+  return type(stored) == "table" and isNumber(stored.activeTime) and stored.activeTime >= Records.MIN_SECONDS
+end
+
+local function inScope(stored, character)
+  return character == nil or stored.character == character
+end
+
+-- A stored session's top drop: the link and value of its most valuable
+-- item (quantity times item value), equal values by link; nil when it
+-- looted no item of value.
+local function topDrop(items)
+  local link, value
+  for itemLink, entry in pairs(items or {}) do
+    local itemValue = isNumber(entry.quantity) and isNumber(entry.itemValue) and entry.quantity * entry.itemValue
+    if itemValue and itemValue > 0 and (not value or itemValue > value or (itemValue == value and itemLink < link)) then
+      link, value = itemLink, itemValue
+    end
+  end
+  return link, value
+end
+
+-- The records one stored session would set alone, each { id, group, kind,
+-- value, zone, npcID, kills, link }: every figure it has.
+local function candidates(stored)
+  local list = {}
+  local function add(candidate)
+    table.insert(list, candidate)
+  end
+  if isNumber(stored.gph) then
+    add({ id = Records.GPH, group = "overall", kind = Records.GPH, value = stored.gph })
+  end
+  if isNumber(stored.netGph) then
+    add({ id = Records.NET_GPH, group = "overall", kind = Records.NET_GPH, value = stored.netGph })
+  end
+  if isNumber(stored.kills) and stored.kills > 0 then
+    add({ id = Records.KILLS, group = "overall", kind = Records.KILLS, value = stored.kills })
+  end
+  local link, value = topDrop(stored.items)
+  if link then
+    add({ id = Records.TOP_DROP, group = "overall", kind = Records.TOP_DROP, value = value, link = link })
+  end
+  add({ id = Records.LONGEST, group = "overall", kind = Records.LONGEST, value = stored.activeTime })
+  if type(stored.startZone) == "string" then
+    if isNumber(stored.gph) then
+      add({ id = Records.ZONE_GPH .. "|" .. stored.startZone, group = "zones", kind = Records.ZONE_GPH,
+        value = stored.gph, zone = stored.startZone })
+    end
+    if isNumber(stored.netGph) then
+      add({ id = Records.ZONE_NET_GPH .. "|" .. stored.startZone, group = "zones", kind = Records.ZONE_NET_GPH,
+        value = stored.netGph, zone = stored.startZone })
+    end
+  end
+  if type(stored.mobs) == "table" then
+    for _, mob in ipairs(ns.Kills.mobList(stored)) do
+      if mob.kills >= Records.MOB_MIN_KILLS and mob.valuePerKill then
+        add({ id = Records.MOB .. "|" .. mob.npcID, group = "mobs", kind = Records.MOB, value = mob.valuePerKill,
+          npcID = mob.npcID, kills = mob.kills })
+      end
+    end
+  end
+  return list
+end
+
+-- A candidate made the record of the session that set it.
+local function recordOf(candidate, stored)
+  candidate.key = ns.StoredSession.key(stored)
+  candidate.character = stored.character
+  candidate.startZone = stored.startZone
+  candidate.startedAt = stored.startedAt
+  candidate.stoppedAt = stored.stoppedAt
+  return candidate
+end
+
+-- Each kill of every mob over the sessions that can set records, by NPC
+-- ID, so that the mobs most killed are listed.
+local function addKills(totals, stored)
+  for npcID, tally in pairs(type(stored.mobs) == "table" and stored.mobs or {}) do
+    if type(tally) == "table" and isNumber(tally.kills) then
+      totals[npcID] = (totals[npcID] or 0) + tally.kills
+    end
+  end
+end
+
+-- The active time and number of the sessions, not raid nights, of a
+-- goal's scope started from its adding to its reaching.
+local function farmedFor(history, goal)
+  local seconds, sessions = 0, 0
+  for _, stored in ipairs(history) do
+    if type(stored) == "table" and inScope(stored, goal.character) and not ns.Raid.isRaidNight(stored)
+        and isNumber(stored.startedAt) and isNumber(stored.activeTime)
+        and stored.startedAt >= goal.addedAt and stored.startedAt <= goal.reachedAt then
+      seconds = seconds + stored.activeTime
+      sessions = sessions + 1
+    end
+  end
+  return seconds, sessions
+end
+
+-- The records of the goals reached, of `character` or of every character
+-- when it is nil, in the order reached.
+local function goalRecords(history, character, goals)
+  local list = {}
+  for _, goal in ipairs(goals or {}) do
+    if type(goal) == "table" and isNumber(goal.reachedAt) and isNumber(goal.addedAt)
+        and (character == nil or goal.character == character) then
+      local seconds, sessions = farmedFor(history, goal)
+      table.insert(list, {
+        id = Records.GOAL .. "|" .. tostring(goal.id), group = "goals", kind = Records.GOAL,
+        value = math.max(0, goal.reachedAt - goal.addedAt),
+        goalID = goal.id, name = goal.name, target = goal.target, character = goal.character,
+        addedAt = goal.addedAt, reachedAt = goal.reachedAt, farmedSeconds = seconds, sessions = sessions,
+      })
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.reachedAt ~= b.reachedAt then
+      return a.reachedAt < b.reachedAt
+    end
+    return a.id < b.id
+  end)
+  return list
+end
+
+-- The records of the stored sessions in `history` (KezanDB's history,
+-- see Core/StoredSession.lua) that belong to `character`, or of every one
+-- when it is nil, then of its goals reached, `goals` being the saved
+-- goals' list (Core/Goals.lua), nil for none. In order: the overall
+-- records, each zone's (zones A to Z), each mob's (most kills first, then
+-- by NPC ID, at most MOB_COUNT), each goal's (in the order reached).
+function Records.list(history, character, goals)
+  local best, totals = {}, {}
+  for _, stored in ipairs(history) do
+    if isEligible(stored) and inScope(stored, character) then
+      addKills(totals, stored)
+      for _, candidate in ipairs(candidates(stored)) do
+        local held = best[candidate.id]
+        if not held or candidate.value > held.value then
+          best[candidate.id] = recordOf(candidate, stored)
+        end
+      end
+    end
+  end
+
+  local list = {}
+  for _, kind in ipairs(OVERALL) do
+    if best[kind] then
+      table.insert(list, best[kind])
+    end
+  end
+
+  local zones, zoneSeen, mobs = {}, {}, {}
+  for _, record in pairs(best) do
+    if record.zone and not zoneSeen[record.zone] then
+      zoneSeen[record.zone] = true
+      table.insert(zones, record.zone)
+    elseif record.kind == Records.MOB then
+      record.totalKills = totals[record.npcID] or 0
+      table.insert(mobs, record)
+    end
+  end
+  table.sort(zones)
+  for _, zone in ipairs(zones) do
+    for _, kind in ipairs(PER_ZONE) do
+      local record = best[kind .. "|" .. zone]
+      if record then
+        table.insert(list, record)
+      end
+    end
+  end
+
+  table.sort(mobs, function(a, b)
+    if a.totalKills ~= b.totalKills then
+      return a.totalKills > b.totalKills
+    end
+    return a.npcID < b.npcID
+  end)
+  for index = 1, math.min(#mobs, Records.MOB_COUNT) do
+    table.insert(list, mobs[index])
+  end
+
+  for _, record in ipairs(goalRecords(history, character, goals)) do
+    table.insert(list, record)
+  end
+  return list
+end
+
+-- The records the stored session with this key beat when it stopped: of
+-- its character's records over the sessions stopped before it, those it
+-- set a higher value of, each with `previous`, the value it beat, in the
+-- order Records.list gives, at most MAX_BEATEN. A record set for the
+-- first time, such as a zone's first session, is not beaten; nor is one
+-- the session only equals. An empty list when no session has that key.
+function Records.beaten(history, key)
+  local stored, index
+  for position, candidate in ipairs(history) do
+    if type(candidate) == "table" and ns.StoredSession.key(candidate) == key then
+      stored, index = candidate, position
+    end
+  end
+  if not stored then
+    return {}
+  end
+  local before = {}
+  for position = 1, index - 1 do
+    table.insert(before, history[position])
+  end
+  local held = {}
+  for _, record in ipairs(Records.list(before, stored.character)) do
+    held[record.id] = record
+  end
+  local beaten = {}
+  for _, record in ipairs(Records.list({ stored }, stored.character)) do
+    local previous = held[record.id]
+    if previous and record.value > previous.value then
+      record.previous = previous.value
+      table.insert(beaten, record)
+      if #beaten == Records.MAX_BEATEN then
+        break
+      end
+    end
+  end
+  return beaten
+end
+
+-- What a record is of, as listed: "Best GPH", "Best net GPH in Felwood",
+-- "Most kills in a session", "Best value per kill: Ghoul", "Epic riding
+-- reached". mobName(npcID) names a mob, as the in-game layer knows it.
+function Records.label(record, mobName)
+  local kind = record.kind
+  if kind == Records.GPH then
+    return "Best GPH"
+  elseif kind == Records.NET_GPH then
+    return "Best net GPH"
+  elseif kind == Records.KILLS then
+    return "Most kills in a session"
+  elseif kind == Records.TOP_DROP then
+    return "Biggest top drop"
+  elseif kind == Records.LONGEST then
+    return "Longest session"
+  elseif kind == Records.ZONE_GPH then
+    return "Best GPH in " .. record.zone
+  elseif kind == Records.ZONE_NET_GPH then
+    return "Best net GPH in " .. record.zone
+  elseif kind == Records.MOB then
+    return "Best value per kill: " .. mobName(record.npcID)
+  end
+  return (record.name or "Gold goal") .. " reached"
+end
+
+-- How long a goal took, as read: "11 days", "1 day", or under a day its
+-- duration, "5h 20m".
+local function daysText(seconds)
+  local days = math.floor(seconds / SECONDS_PER_DAY)
+  if days >= 1 then
+    return ("%d day%s"):format(days, days == 1 and "" or "s")
+  end
+  return ns.SessionText.duration(seconds)
+end
+
+-- A record's value, as listed: "74g/h", "212 kills", "6h 20m", "85g", and
+-- for a goal "11 days". moneyText(copper) formats money, as the in-game
+-- layer shows it; `value` is the value to read, the record's own when nil,
+-- as for the value it beat.
+function Records.valueText(record, moneyText, value)
+  value = value or record.value
+  local kind = record.kind
+  if kind == Records.GPH or kind == Records.NET_GPH or kind == Records.ZONE_GPH or kind == Records.ZONE_NET_GPH then
+    return moneyText(value) .. "/h"
+  elseif kind == Records.KILLS then
+    return ("%d kills"):format(value)
+  elseif kind == Records.LONGEST then
+    return ns.SessionText.duration(value)
+  elseif kind == Records.GOAL then
+    return daysText(value)
+  end
+  return moneyText(value)
+end
+
+-- A goal's record as a sentence: "Epic riding reached in 11 days, 23h
+-- farmed", or "..., nothing farmed" when no session was played meanwhile.
+function Records.goalText(record)
+  local farmed = record.farmedSeconds > 0 and ns.SessionText.duration(record.farmedSeconds) .. " farmed"
+    or "nothing farmed"
+  return ("%s in %s, %s"):format(Records.label(record), daysText(record.value), farmed)
+end
+
+-- A record beaten, as the line said at stop: "New record: best net GPH in
+-- Felwood, 74g/h (was 61g/h)".
+function Records.beatenText(record, moneyText, mobName)
+  local label = Records.label(record, mobName)
+  return ("New record: %s%s, %s (was %s)"):format(label:sub(1, 1):lower(), label:sub(2),
+    Records.valueText(record, moneyText), Records.valueText(record, moneyText, record.previous))
+end
+
+ns.Records = Records

@@ -8,9 +8,13 @@
 -- and an Add button), and every goal in a ScrollBox list, one row each
 -- with its name, its scope, a progress bar with its percentage, what is
 -- left and its ETA, then a Pin and a Remove button; Remove asks first, in
--- a dialog. Hovering a row says its progress and ETA in full. The list is rebuilt when its pane is
--- shown, after every change of money and, while it is on screen, every
--- few seconds, since a running session moves the ETA.
+-- a dialog. Under a goal not yet reached, two grey lines give its plan
+-- (#78): the hours its best farms take to make what is left, and the
+-- weeks it takes at what its scope farms a week less what raids cost.
+-- Hovering a row says its progress, ETA and plan in full. The list is
+-- rebuilt when its pane is shown, after every change of money and, while
+-- it is on screen, every few seconds, since a running session moves the
+-- ETA.
 --
 -- A goal reached for the first time prints a message and plays a sound,
 -- once: checked after every change of money, at login and when a goal is
@@ -30,6 +34,11 @@ local ListView = ns.ListView
 local HEADING_HEIGHT = ListView.HEADING_HEIGHT
 -- Taller than ListView's rows, to fit the Pin and Remove buttons.
 local ROW_HEIGHT = 20
+-- A goal not yet reached: its row, then its plan's two lines under it.
+local PLAN_LINE_HEIGHT = 12
+local PLAN_ROW_HEIGHT = ROW_HEIGHT + 2 * PLAN_LINE_HEIGHT + 2
+-- The plan's lines start under the Goal column's text.
+local PLAN_X = 8
 local INPUT_HEIGHT = 20
 local BUTTON_HEIGHT = 22
 local SECTION_GAP = 8
@@ -138,6 +147,17 @@ local function announceReached()
     end
     ns.refreshGoals()
   end
+end
+
+-- A goal's plan as two lines, "Farms: 6h in Felwood or 9h in
+-- Winterspring" and "Weeks: raids cost you 180g a week · about 3 weeks",
+-- or nil for a goal with none, as a reached one.
+local function planLines(entry)
+  local farms = Goals.farmsText(entry)
+  if not farms then
+    return nil
+  end
+  return "Farms: " .. farms, "Weeks: " .. Goals.weeksText(entry, ns.shortMoneyText)
 end
 
 -- A goal's progress and ETA as one line of chat, for /kz goal.
@@ -285,6 +305,16 @@ local function showRowTooltip(row)
       GameTooltip:AddLine(("At the net GPH of the sessions of the last %d days."):format(Goals.RECENT_DAYS),
         0.6, 0.6, 0.6, true)
     end
+    local farms, weeks = planLines(entry)
+    if farms then
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine(farms .. ".", 1, 1, 1, true)
+      GameTooltip:AddLine(("At the net GPH of each start zone farmed %d minutes or more in the last %d days,"
+        .. " raid nights left out."):format(Goals.FARM_MIN_SECONDS / 60, Goals.FARM_DAYS), 0.6, 0.6, 0.6, true)
+      GameTooltip:AddLine(weeks .. ".", 1, 1, 1, true)
+      GameTooltip:AddLine(("At what your sessions netted a week over the last %d days, less what raid nights"
+        .. " cost a week."):format(Goals.WEEK_DAYS), 0.6, 0.6, 0.6, true)
+    end
   end
   GameTooltip:Show()
 end
@@ -314,18 +344,38 @@ local function rowButton(row, width, onClick)
   return button
 end
 
+-- One grey line of a goal's plan, under `anchor`: the goal's own row or
+-- the line before.
+local function planLine(row, anchor)
+  local line = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  line:SetHeight(PLAN_LINE_HEIGHT)
+  line:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", anchor == row.band and PLAN_X or 0, 0)
+  line:SetPoint("RIGHT")
+  line:SetJustifyH("LEFT")
+  line:SetWordWrap(false)
+  return line
+end
+
 -- Fills a list row from one of ns.goals:list(). The ScrollBox recycles
 -- row frames, so a frame gets its widgets the first time it is used.
 local function initRow(row, entry)
   if not row.cells then
     ns.addRowHighlight(row)
-    row.cells = ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    -- The goal's own row, at the top whatever the row's height: its plan
+    -- goes under it.
+    row.band = CreateFrame("Frame", nil, row)
+    row.band:SetPoint("TOPLEFT")
+    row.band:SetPoint("TOPRIGHT")
+    row.band:SetHeight(ROW_HEIGHT)
+    row.cells = ListView.cells(row.band, COLUMNS, "GameFontHighlightSmall")
     row.bar = progressBar(row)
     row.remove = rowButton(row, REMOVE_WIDTH, confirmRemoveGoal)
-    row.remove:SetPoint("RIGHT")
+    row.remove:SetPoint("RIGHT", row.band, "RIGHT")
     row.remove:SetText("Remove")
     row.pin = rowButton(row, PIN_WIDTH, togglePin)
     row.pin:SetPoint("RIGHT", row.remove, "LEFT", -ListView.COLUMN_GAP, 0)
+    row.farms = planLine(row, row.band)
+    row.weeks = planLine(row, row.farms)
     row:SetScript("OnEnter", showRowTooltip)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
@@ -340,12 +390,22 @@ local function initRow(row, entry)
   row.bar:SetValue(entry.percent)
   row.bar.text:SetText(("%d%%"):format(entry.percent))
   row.pin:SetText(entry.pinned and "Unpin" or "Pin")
+  local farms, weeks = planLines(entry)
+  row.farms:SetText(farms or "")
+  row.weeks:SetText(weeks or "")
+  row.farms:SetShown(farms ~= nil)
+  row.weeks:SetShown(farms ~= nil)
+end
+
+-- A goal not yet reached has its plan under it.
+local function rowHeight(entry)
+  return entry.farms and PLAN_ROW_HEIGHT or ROW_HEIGHT
 end
 
 local function buildList(y)
   ListView.headings(pane, COLUMNS, y)
   y = y - HEADING_HEIGHT
-  scrollBox = ListView.scrollList(pane, y, initRow, ROW_HEIGHT)
+  scrollBox = ListView.scrollList(pane, y, initRow, rowHeight)
   noGoals = ListView.emptyText(pane, "No goals yet.")
   noGoals:SetPoint("TOPLEFT", 0, y - 4)
 end
@@ -444,6 +504,11 @@ ns.addCommand("goal", "list your gold goals; /kz goal <gold> [name] adds one for
     ns.print("Gold goals:")
     for _, entry in ipairs(goals) do
       print("  " .. goalLine(entry))
+      local farms, weeks = planLines(entry)
+      if farms then
+        print("    " .. farms .. ".")
+        print("    " .. weeks .. ".")
+      end
     end
     return
   end
