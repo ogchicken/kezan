@@ -258,7 +258,10 @@ describe("net worth", function()
       assert.are.equal("WARRIOR", banky.class)
       assert.are.equal(7000, banky.worth)
       assert.is_nil(banky.oldest)
-      assert.are.same({ { faction = "Horde", money = 5100, worth = 7100, characters = 2 } }, report.factions)
+      assert.are.same({ "Horde", 5100, 7100, 2 }, {
+        report.factions[1].faction, report.factions[1].money, report.factions[1].worth, report.factions[1].characters,
+      })
+      assert.are.equal(1, #report.factions)
     end)
 
     it("covers the characters Syndicator doesn't know with what Kezan last saw", function()
@@ -351,10 +354,11 @@ describe("net worth", function()
       })
 
       assert.are.same({
-        { faction = "Alliance", money = 200, worth = 1200, characters = 1 },
-        { faction = "Horde", money = 100, worth = 2100, characters = 1 },
+        { faction = "Alliance", money = 200, worth = 1200, characters = 1, change = {}, split = {}, counted = {} },
+        { faction = "Horde", money = 100, worth = 2100, characters = 1, change = {}, split = {}, counted = {} },
       }, report.factions)
-      assert.are.same({ money = 600, worth = 3600, characters = 3 }, report.total)
+      assert.are.same({ money = 600, worth = 3600, characters = 3, change = {}, split = {}, counted = {} },
+        report.total)
       assert.are.same({ MAIN, ALT, "Mystery-" }, {
         report.characters[1].character, report.characters[2].character, report.characters[3].character,
       })
@@ -375,11 +379,23 @@ describe("net worth", function()
       local savedState = {}
       local netWorth = newNetWorth(savedState)
 
-      assert.is_true(netWorth:snapshot(MAIN, TODAY, 1000))
-      assert.is_false(netWorth:snapshot(MAIN, TODAY, 5000))
-      assert.is_true(netWorth:snapshot(ALT, TODAY, 70))
+      assert.is_true(netWorth:snapshot(MAIN, TODAY, 1000, 400, {}))
+      assert.is_false(netWorth:snapshot(MAIN, TODAY, 5000, 5000, {}))
+      assert.is_true(netWorth:snapshot(ALT, TODAY, 70, 70, {}))
 
-      assert.are.same({ [MAIN] = { [TODAY] = 1000 }, [ALT] = { [TODAY] = 70 } }, savedState.netWorth)
+      assert.are.same({
+        [MAIN] = { [TODAY] = { worth = 1000, gold = 400, items = {} } },
+        [ALT] = { [TODAY] = { worth = 70, gold = 70, items = {} } },
+      }, savedState.netWorth)
+    end)
+
+    it("keeps a day's snapshot over one in the old shape", function()
+      local savedState = { netWorth = { [MAIN] = { [TODAY] = 1000 } } }
+      local netWorth = newNetWorth(savedState)
+
+      assert.is_false(netWorth:snapshot(MAIN, TODAY, 5000, 5000, {}))
+
+      assert.are.equal(1000, savedState.netWorth[MAIN][TODAY])
     end)
 
     it("keeps a report's snapshots, leaving out a character whose items are still loading", function()
@@ -395,15 +411,37 @@ describe("net worth", function()
       assert.are.equal(1, netWorth:keepSnapshots(report, TODAY))
       assert.are.equal(0, netWorth:keepSnapshots(report, TODAY))
 
-      assert.are.same({ [MAIN] = { [TODAY] = 2005 } }, savedState.netWorth)
+      assert.are.same({
+        [MAIN] = { [TODAY] = { worth = 2005, gold = 5, items = { [SILK] = { count = 1, value = 2000 } } } },
+      }, savedState.netWorth)
+    end)
+
+    it("keeps each item of a snapshot once, its units and value added up across its groups", function()
+      local savedState = {}
+      local netWorth, itemValue, _, NetWorth = newNetWorth(savedState)
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { SILK, 2 }, { DAGGER, 1, true } }), NOW)
+      netWorth:seen(MAIN, "bank", holding(NetWorth, { { SILK, 3 }, { DAGGER, 1 } }), NOW)
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 70 } },
+        listings = function() return holding(NetWorth, { { SILK, 1 } }) end,
+        itemValue = itemValue,
+      })
+
+      netWorth:keepSnapshots(report, TODAY)
+
+      -- One dagger bound at its vendor value, the other at its AH value.
+      assert.are.same({
+        worth = 70 + 6 * 2000 + 400 + 50000, gold = 70,
+        items = { [SILK] = { count = 6, value = 6 * 2000 }, [DAGGER] = { count = 2, value = 400 + 50000 } },
+      }, savedState.netWorth[MAIN][TODAY])
     end)
 
     it("gives the change over 7 and 30 days from the latest snapshot on or before each, over missing days", function()
       local netWorth = newNetWorth()
-      netWorth:snapshot(MAIN, "2026-11-05", 1000) -- 35 days ago
-      netWorth:snapshot(MAIN, "2026-11-25", 4000) -- 15 days ago, too old for 7 days
-      netWorth:snapshot(MAIN, "2026-12-01", 6000) -- 9 days ago
-      netWorth:snapshot(MAIN, "2026-12-08", 9000) -- 2 days ago
+      netWorth:snapshot(MAIN, "2026-11-05", 1000, 0, {}) -- 35 days ago
+      netWorth:snapshot(MAIN, "2026-11-25", 4000, 0, {}) -- 15 days ago, too old for 7 days
+      netWorth:snapshot(MAIN, "2026-12-01", 6000, 0, {}) -- 9 days ago
+      netWorth:snapshot(MAIN, "2026-12-08", 9000, 0, {}) -- 2 days ago
 
       assert.are.equal(10000 - 6000, netWorth:change(MAIN, TODAY, 10000, 7))
       assert.are.equal(10000 - 1000, netWorth:change(MAIN, TODAY, 10000, 30))
@@ -411,8 +449,8 @@ describe("net worth", function()
 
     it("gives no change when no snapshot is old enough, or the only one is too old", function()
       local netWorth = newNetWorth()
-      netWorth:snapshot(MAIN, "2026-12-08", 9000)
-      netWorth:snapshot(ALT, "2026-11-20", 9000) -- 20 days ago: more than twice 7
+      netWorth:snapshot(MAIN, "2026-12-08", 9000, 0, {})
+      netWorth:snapshot(ALT, "2026-11-20", 9000, 0, {}) -- 20 days ago: more than twice 7
 
       assert.is_nil(netWorth:change(MAIN, TODAY, 10000, 7))
       assert.is_nil(netWorth:change(ALT, TODAY, 10000, 7))
@@ -422,7 +460,7 @@ describe("net worth", function()
 
     it("puts each character's change in the report", function()
       local netWorth, itemValue = newNetWorth()
-      netWorth:snapshot(MAIN, "2026-12-03", 400)
+      netWorth:snapshot(MAIN, "2026-12-03", 400, 400, {})
 
       local report = netWorth:report({
         known = { { character = MAIN, money = 1000 } }, itemValue = itemValue, today = TODAY,
@@ -435,24 +473,208 @@ describe("net worth", function()
     it("drops snapshots more than 90 days old", function()
       local savedState = {}
       local netWorth = newNetWorth(savedState)
-      netWorth:snapshot(MAIN, "2026-09-10", 1) -- 91 days before
-      netWorth:snapshot(MAIN, "2026-09-11", 2) -- 90 days before
-      netWorth:snapshot(ALT, "2026-01-01", 3)
+      netWorth:snapshot(MAIN, "2026-09-10", 1, 1, {}) -- 91 days before
+      netWorth:snapshot(MAIN, "2026-09-11", 2, 2) -- 90 days before
+      netWorth:snapshot(ALT, "2026-01-01", 3, 3, {})
 
       netWorth:prune(TODAY)
 
-      assert.are.same({ [MAIN] = { ["2026-09-11"] = 2 } }, savedState.netWorth)
+      assert.are.same({ [MAIN] = { ["2026-09-11"] = { worth = 2, gold = 2 } } }, savedState.netWorth)
+    end)
+
+    it("drops the items of snapshots more than 31 days old, keeping their net worth and gold", function()
+      local savedState = {}
+      local netWorth = newNetWorth(savedState)
+      local items = { [SILK] = { count = 1, value = 2000 } }
+      netWorth:snapshot(MAIN, "2026-11-08", 2100, 100, items) -- 32 days before
+      netWorth:snapshot(MAIN, "2026-11-09", 2200, 200, items) -- 31 days before
+
+      netWorth:prune(TODAY)
+
+      assert.are.same({
+        ["2026-11-08"] = { worth = 2100, gold = 100 },
+        ["2026-11-09"] = { worth = 2200, gold = 200, items = { [SILK] = { count = 1, value = 2000 } } },
+      }, savedState.netWorth[MAIN])
+    end)
+
+    it("prunes snapshots in the old shape by age alone", function()
+      local savedState = { netWorth = { [MAIN] = { ["2026-09-10"] = 1, ["2026-11-01"] = 2 } } }
+      local netWorth = newNetWorth(savedState)
+
+      netWorth:prune(TODAY)
+
+      assert.are.same({ [MAIN] = { ["2026-11-01"] = 2 } }, savedState.netWorth)
     end)
 
     it("prunes when it keeps a report's snapshots", function()
       local savedState = {}
       local netWorth, itemValue = newNetWorth(savedState)
-      netWorth:snapshot(ALT, "2026-01-01", 3)
+      netWorth:snapshot(ALT, "2026-01-01", 3, 3, {})
       local report = netWorth:report({ known = { { character = MAIN, money = 5 } }, itemValue = itemValue })
 
       netWorth:keepSnapshots(report, TODAY)
 
-      assert.are.same({ [MAIN] = { [TODAY] = 5 } }, savedState.netWorth)
+      assert.are.same({ [MAIN] = { [TODAY] = { worth = 5, gold = 5, items = {} } } }, savedState.netWorth)
+    end)
+  end)
+
+  describe("the change split", function()
+    local WEEK_AGO = "2026-12-03"
+
+    -- The report's row of MAIN today, with `money` and its bags as
+    -- `stacks`, as holding() takes them.
+    local function mainToday(netWorth, itemValue, NetWorth, money, stacks)
+      netWorth:seen(MAIN, "bags", holding(NetWorth, stacks), NOW)
+      return netWorth:report({
+        known = { { character = MAIN, money = money } }, itemValue = itemValue, today = TODAY,
+      }).characters[1]
+    end
+
+    it("puts the whole change in gold when only the gold changed", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:snapshot(MAIN, WEEK_AGO, 1000 + 2000, 1000, { [SILK] = { count = 1, value = 2000 } })
+
+      local main = mainToday(netWorth, itemValue, NetWorth, 15000, { { SILK, 1 } })
+
+      assert.are.equal(14000, main.change[7])
+      assert.are.same({ gold = 14000, goods = 0, priceMoves = 0, newGoods = 0 }, main.split[7])
+    end)
+
+    it("counts goods bought as new goods, the gold paid as gold", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:snapshot(MAIN, WEEK_AGO, 60000, 60000, {})
+
+      local main = mainToday(netWorth, itemValue, NetWorth, 5000, { { DAGGER, 1 } })
+
+      assert.are.equal(-5000, main.change[7])
+      assert.are.same({ gold = -55000, goods = 50000, priceMoves = 0, newGoods = 50000 }, main.split[7])
+    end)
+
+    it("counts a change of an item's value as a price move", function()
+      local netWorth, itemValue, tracker, NetWorth = newNetWorth()
+      netWorth:snapshot(MAIN, WEEK_AGO, 500 + 20 * 100, 500, { [PEACEBLOOM] = { count = 20, value = 20 * 100 } })
+      tracker:setItemRule(PEACEBLOOM, { kind = "fixed", copper = 70 })
+
+      local main = mainToday(netWorth, itemValue, NetWorth, 500, { { PEACEBLOOM, 20 } })
+
+      assert.are.equal(-600, main.change[7])
+      assert.are.same({ gold = 0, goods = -600, priceMoves = -600, newGoods = 0 }, main.split[7])
+    end)
+
+    it("counts items sold off as goods lost, their price as gold", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:snapshot(MAIN, WEEK_AGO, 100 + 3 * 2000, 100, { [SILK] = { count = 3, value = 3 * 2000 } })
+
+      local main = mainToday(netWorth, itemValue, NetWorth, 100 + 5700, {})
+
+      assert.are.equal(-300, main.change[7])
+      assert.are.same({ gold = 5700, goods = -6000, priceMoves = 0, newGoods = -6000 }, main.split[7])
+    end)
+
+    it("takes the price move on the units held then, the rest of the goods as new", function()
+      local netWorth, itemValue, tracker, NetWorth = newNetWorth()
+      -- 20 Peacebloom at 100 then; 5 left now, at 70.
+      netWorth:snapshot(MAIN, WEEK_AGO, 20 * 100, 0, { [PEACEBLOOM] = { count = 20, value = 20 * 100 } })
+      tracker:setItemRule(PEACEBLOOM, { kind = "fixed", copper = 70 })
+
+      local main = mainToday(netWorth, itemValue, NetWorth, 1000, { { PEACEBLOOM, 5 } })
+
+      assert.are.same({ gold = 1000, goods = 350 - 2000, priceMoves = 20 * (70 - 100), newGoods = (5 - 20) * 70 },
+        main.split[7])
+    end)
+
+    it("rounds a price move to whole copper, from each item's value per unit", function()
+      local _, _, _, NetWorth = newNetWorth()
+
+      local change, split = NetWorth.splitChange(
+        { worth = 100, gold = 0, items = { [SILK] = { count = 3, value = 100 } } },
+        { worth = 250, gold = 0, items = { [SILK] = { count = 2, value = 125 } } })
+
+      -- 3 units then, from 33.3c to 62.5c each.
+      assert.are.equal(150, change)
+      assert.are.same({ gold = 0, goods = 150, priceMoves = 88, newGoods = 62 }, split)
+    end)
+
+    it("gives the change alone from a snapshot in the old shape", function()
+      local savedState = { netWorth = { [MAIN] = { [WEEK_AGO] = 4000 } } }
+      local netWorth, itemValue, _, NetWorth = newNetWorth(savedState)
+
+      local main = mainToday(netWorth, itemValue, NetWorth, 5000, { { PEACEBLOOM, 10 } })
+
+      assert.are.equal(2000, main.change[7])
+      assert.is_nil(main.split[7])
+      assert.are.equal(2000, netWorth:change(MAIN, TODAY, 6000, 7))
+    end)
+
+    it("gives the change alone from a snapshot whose items were pruned", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:snapshot(MAIN, "2026-11-08", 3000, 1000, { [SILK] = { count = 1, value = 2000 } }) -- 32 days ago
+      netWorth:snapshot(MAIN, WEEK_AGO, 3000, 1000, { [SILK] = { count = 1, value = 2000 } })
+      netWorth:prune(TODAY)
+
+      local main = mainToday(netWorth, itemValue, NetWorth, 1500, { { SILK, 1 } })
+
+      assert.are.equal(500, main.change[30])
+      assert.is_nil(main.split[30])
+      assert.are.same({ gold = 500, goods = 0, priceMoves = 0, newGoods = 0 }, main.split[7])
+    end)
+
+    it("doesn't split while some of the character's items are still loading", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:snapshot(MAIN, WEEK_AGO, 1000, 1000, {})
+
+      local main = mainToday(netWorth, itemValue, NetWorth, 1000, { { 99999, 1 } })
+
+      assert.are.equal(0, main.change[7])
+      assert.is_nil(main.split[7])
+    end)
+
+    it("adds up the changes per faction and overall, split only when every character's is", function()
+      local savedState = { netWorth = { ["Oldie-"] = { [WEEK_AGO] = 100 } } }
+      local netWorth, itemValue, _, NetWorth = newNetWorth(savedState)
+      netWorth:snapshot(MAIN, WEEK_AGO, 1000, 1000, {})
+      netWorth:snapshot(ALT, WEEK_AGO, 3000, 1000, { [SILK] = { count = 1, value = 2000 } })
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { PEACEBLOOM, 5 } }), NOW)
+
+      local report = netWorth:report({
+        known = {
+          { character = MAIN, money = 1500, faction = "Horde" },
+          { character = ALT, money = 3000, faction = "Horde" },
+          { character = "Oldie-", money = 400, faction = "Alliance" },
+          { character = "Newbie-", money = 9999, faction = "Alliance" },
+        },
+        itemValue = itemValue, today = TODAY,
+      })
+
+      local alliance, horde = report.factions[1], report.factions[2]
+      -- MAIN: +500 gold, +500 new goods; ALT sold its silk for 2000.
+      assert.are.equal(1000, horde.change[7])
+      assert.are.same({ gold = 2500, goods = -1500, priceMoves = 0, newGoods = -1500 }, horde.split[7])
+      assert.are.equal(2, horde.counted[7])
+      -- Oldie's snapshot has no items; Newbie has none at all.
+      assert.are.equal(300, alliance.change[7])
+      assert.is_nil(alliance.split[7])
+      assert.are.equal(1, alliance.counted[7])
+      assert.are.equal(1300, report.total.change[7])
+      assert.is_nil(report.total.split[7])
+      assert.are.equal(3, report.total.counted[7])
+      assert.is_nil(report.total.change[30])
+      assert.is_nil(report.total.counted[30])
+    end)
+
+    it("splits the overall change when every character with a change has a split", function()
+      local netWorth, itemValue = newNetWorth()
+      netWorth:snapshot(MAIN, WEEK_AGO, 1000, 1000, {})
+      netWorth:snapshot(ALT, WEEK_AGO, 500, 500, {})
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 1200 }, { character = ALT, money = 400 } },
+        itemValue = itemValue, today = TODAY,
+      })
+
+      assert.are.equal(100, report.total.change[7])
+      assert.are.same({ gold = 100, goods = 0, priceMoves = 0, newGoods = 0 }, report.total.split[7])
+      assert.are.same({}, report.factions)
     end)
   end)
 end)
