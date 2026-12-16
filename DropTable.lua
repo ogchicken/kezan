@@ -40,7 +40,7 @@
 --     sortValue(row, entry, kind) read a row of entry.drops, { itemID,
 --     link, units, drops, estimated, unitsEach, valueEach, chance, mark,
 --     value }, itemID and link the same for an item however its sessions
---     linked it. The built-in columns take 436 of the table's 536 pixels
+--     linked it. The built-in columns take 444 of the table's 536 pixels
 --     beside the scroll bar, and the Dry column 44 more with its gap: an
 --     added column fits in the rest, each column taking
 --     ListView.COLUMN_GAP more.
@@ -222,7 +222,7 @@ ns.addDropDetailColumn({
   sortValue = function(row) return row.link:match("|h%[(.-)%]|h") or row.link end,
 })
 ns.addDropDetailColumn({
-  id = "units", heading = { mob = "Per kill", node = "Per node" }, width = 56, justify = "RIGHT",
+  id = "units", heading = { mob = "Units/kill", node = "Units/node" }, width = 64, justify = "RIGHT",
   text = function(row) return ns.DropTables.unitsText(row.unitsEach) end,
   sortValue = function(row) return row.unitsEach end,
 })

@@ -281,9 +281,12 @@ local cached -- { npcID, at, total, dropsText }
 local function mobTotal(npcID)
   local now = GetTime()
   if not cached or cached.npcID ~= npcID or now - cached.at > CACHE_SECONDS then
-    local dropTable = ns.tracker:mobDropTable(npcID)
+    local total = ns.tracker:mobTotal(npcID)
+    -- Most units hovered were never killed: their drop table, a second
+    -- pass over the history, is read only for a mob killed.
+    local dropTable = total.kills > 0 and ns.tracker:mobDropTable(npcID) or nil
     cached = {
-      npcID = npcID, at = now, total = ns.tracker:mobTotal(npcID),
+      npcID = npcID, at = now, total = total,
       dropsText = dropTable and ns.DropTables.tooltipText(dropTable),
     }
   end
@@ -306,7 +309,7 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tool
   if total.kills > 0 then
     tooltip:AddLine(("Kezan: %s per kill (%s)"):format(GetMoneyString(total.valuePerKill), killsText(total.kills)))
     if dropsText then
-      tooltip:AddLine(dropsText, 1, 1, 1)
+      tooltip:AddLine(dropsText, 1, 1, 1, true)
     end
   end
 end)
