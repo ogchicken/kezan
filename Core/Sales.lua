@@ -597,12 +597,19 @@ local function returnTargets(postings, character, sameItem, kind, now)
 end
 
 -- Gives `units` of a posting back, expired or cancelled (`kind`). A sure
--- cancellation uses up as many of the posting's cancelled units. A guess
--- (`sure` false) is kept in posting.guessedReturns, with what each share
--- took, so that a later sale can move it.
-local function creditReturn(posting, kind, units, sure, now)
+-- cancellation uses up as many of the posting's cancelled units; for a
+-- posting of one auction, whose cancel comes back in one mail, no more
+-- are pending than the units still in that mail after the take
+-- (`mailUnits`, the mail's units of the item at the take, when known):
+-- units sold before the cancel never come back. A guess (`sure` false)
+-- is kept in posting.guessedReturns, with what each share took, so that
+-- a later sale can move it.
+local function creditReturn(posting, kind, units, sure, now, mailUnits)
   if sure and kind == CANCELLED then
     local left = cancelsPending(posting) - units
+    if mailUnits and auctionUnits(posting) >= posting.quantity then
+      left = math.min(left, mailUnits - units)
+    end
     posting.cancelUnits = left > 0 and left or nil
     posting.cancelAskedAt = nil
   end
@@ -779,7 +786,7 @@ local function recordReturn(self, take, now)
     local posting = target.posting
     local units = math.min(left, openUnits(posting))
     if units > 0 then
-      creditReturn(posting, mail.kind, units, target.sure, now)
+      creditReturn(posting, mail.kind, units, target.sure, now, mail.mailUnits)
       event.matched = event.matched + units
       event.link = event.link or posting.link
       event.name = event.name or posting.name
@@ -834,16 +841,18 @@ local function validMail(mail)
   end
   return (mail.kind == EXPIRED or mail.kind == CANCELLED)
     and (type(mail.name) == "string" or isCount(mail.itemID)) and type(mail.signature) == "string"
-    and type(mail.inInbox) == "number"
+    and type(mail.inInbox) == "number" and (mail.mailUnits == nil or isCount(mail.mailUnits))
 end
 
 -- The player took a mail's money or items. mail is one of:
 -- - a sale: { kind = "sold", name, quantity, bid, buyout, deposit,
 --   consignment, money (the header's, or nil) }, as its invoice says;
 -- - an auction that came back: { kind = "expired" | "cancelled", name,
---   itemID, link, quantity, signature, inInbox }: signature is how the
---   in-game layer knows the mail without an ID, inInbox how many mails
---   with that signature the inbox held at the take.
+--   itemID, link, quantity, signature, inInbox, mailUnits }: signature is
+--   how the in-game layer knows the mail, or the attachment taken,
+--   without an ID; inInbox how many with that signature the inbox held at
+--   the take; mailUnits, optional, the units of the item the whole mail
+--   held at the take.
 -- mail.take, optional, names the take: a take with the same name as one
 -- still waiting is the same take again, as when an addon asks twice
 -- before the server answers, and is ignored.

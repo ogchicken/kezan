@@ -603,6 +603,31 @@ describe("estimated versus sold", function()
       assert.are.same({ 5, 20 }, { a.cancelled, b.cancelled })
     end)
 
+    it("names no more of a cancelled commodity than came back in its mail", function()
+      local sales, _, ports, a, b, postedAt = twoPostings()
+      a.auctionIDs, b.auctionIDs = { 7001 }, { 7002 }
+      ports.clock.set(postedAt + 3 * HOUR)
+      -- 5 of A sold, its mail not yet taken; the player cancels A, then B.
+      sales:auctionCancelled(7001)
+      sales:auctionCancelled(7002)
+
+      -- Open All takes the newest mails first: A's 15 back, B's 20 back,
+      -- then A's sale of 5.
+      for _, back in ipairs({ { 15, "A" }, { 20, "B" } }) do
+        sales:mailTaken(MAIN, {
+          kind = "cancelled", name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = back[1],
+          signature = "cancelled " .. back[2], inInbox = 1, mailUnits = back[1],
+        })
+        sales:inboxChanged(function() return 0 end)
+      end
+      local sale = support.collect(sales, MAIN, support.saleMail("Silk Cloth", 5, 300))
+
+      assert.are.same({ 5, 15 }, { a.sold, a.cancelled })
+      assert.are.equal(20, b.cancelled)
+      assert.are.equal(5, sale.matched)
+      assert.is_nil(a.cancelUnits)
+    end)
+
     it("gives every take of a cancelled auction's units to its posting", function()
       local sales, _, ports, a, b, postedAt = twoPostings()
       b.auctionIDs = { 7002 }
@@ -613,7 +638,7 @@ describe("estimated versus sold", function()
       for take = 1, 2 do
         sales:mailTaken(MAIN, {
           kind = "cancelled", name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = 10,
-          signature = "cancelled silk stack " .. take, inInbox = 1,
+          signature = "cancelled silk stack " .. take, inInbox = 1, mailUnits = 30 - 10 * take,
         })
         sales:inboxChanged(function() return 0 end)
       end

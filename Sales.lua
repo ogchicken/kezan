@@ -298,31 +298,52 @@ local function attachmentAt(index, slot)
   return itemID, type(count) == "number" and count or 1
 end
 
+-- How many times the inbox changed: a take of the same mail with nothing
+-- changed in between is the same take.
+local inboxChanges = 0
+
+-- How many of the inbox's attachments have each attachment signature,
+-- read in one pass over the mails that hold items, and kept until the
+-- inbox changes.
+local attachmentCounts, attachmentCountsAt
+local function countAttachments()
+  if attachmentCountsAt == inboxChanges then
+    return attachmentCounts
+  end
+  attachmentCounts, attachmentCountsAt = {}, inboxChanges
+  local numItems = try(GetInboxNumItems) or 0
+  for index = 1, numItems do
+    local mail = header(index)
+    if mail and type(mail.itemCount) == "number" and mail.itemCount > 0 then
+      for slot = 1, MAX_ATTACHMENTS do
+        local itemID, itemCount = attachmentAt(index, slot)
+        if itemID then
+          local sig = attachmentSignature(mail.subject, itemID, itemCount)
+          attachmentCounts[sig] = (attachmentCounts[sig] or 0) + 1
+        end
+      end
+    end
+  end
+  return attachmentCounts
+end
+
 -- How many of the inbox's mails have the signature `wanted`; for an
 -- attachment's signature, how many of its attachments have it.
 local function countOf(wanted)
+  if wanted:sub(1, #ATTACHMENT + 1) == ATTACHMENT .. "\031" then
+    return countAttachments()[wanted] or 0
+  end
   local count = 0
   local numItems = try(GetInboxNumItems) or 0
-  local isAttachment = wanted:sub(1, #ATTACHMENT + 1) == ATTACHMENT .. "\031"
   for index = 1, numItems do
     local mail = header(index)
-    if mail and not isAttachment and signature(mail) == wanted then
+    if mail and signature(mail) == wanted then
       count = count + 1
-    elseif mail and isAttachment and type(mail.itemCount) == "number" and mail.itemCount > 0 then
-      for slot = 1, MAX_ATTACHMENTS do
-        local itemID, itemCount = attachmentAt(index, slot)
-        if itemID and attachmentSignature(mail.subject, itemID, itemCount) == wanted then
-          count = count + 1
-        end
-      end
     end
   end
   return count
 end
 
--- How many times the inbox changed: a take of the same mail with nothing
--- changed in between is the same take.
-local inboxChanges = 0
 -- Seller's invoices read while the mailbox is open, by signature, for a
 -- take whose invoice the client won't give at that moment.
 local invoices = {}
@@ -381,6 +402,14 @@ local function returnTaken(index, mail, slot)
   if not kind then
     return takes
   end
+  -- The units of each item the whole mail holds.
+  local mailUnits = {}
+  for each = 1, MAX_ATTACHMENTS do
+    local itemID, count = attachmentAt(index, each)
+    if itemID then
+      mailUnits[itemID] = (mailUnits[itemID] or 0) + count
+    end
+  end
   for each = slot or 1, slot or MAX_ATTACHMENTS do
     local itemID, count = attachmentAt(index, each)
     if itemID then
@@ -397,6 +426,7 @@ local function returnTaken(index, mail, slot)
         quantity = count,
         signature = sig,
         inInbox = countOf(sig),
+        mailUnits = mailUnits[itemID],
         take = ("%d|%d|%d|%s"):format(index, inboxChanges, each, sig),
       })
     end
