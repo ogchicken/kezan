@@ -468,6 +468,7 @@ function Tracker:start(zone, kind, instance)
     sources = {},
   })
   ns.Timeline.ensure(self:currentSession())
+  ns.SessionTime.ensure(self:currentSession())
   if kind == ns.Raid.RAID then
     ns.Raid.mark(self:currentSession(), instance)
   end
@@ -709,9 +710,11 @@ function Tracker:gameLoaded(kind)
     end
   end
   if current then
-    -- A session from before the recent rate begins its timeline here, at
-    -- its active time now that its last run is added.
+    -- A session from before the recent rate, or before its quarter hours
+    -- were kept, begins its timeline or its quarter hours here, at its
+    -- active time now that its last run is added.
     ns.Timeline.ensure(current)
+    ns.SessionTime.ensure(current)
   end
 end
 

@@ -10,6 +10,10 @@
 -- in no bucket; a reload carries on in the bucket it left. Each session
 -- and tally makes its buckets as needed, so a session from before has
 -- none, and is kept in the history with them:
+--   session.timeBucketsSince = <s>  -- the active time the buckets began
+--     at: 0 for a session started with them, else its active time when
+--     the game loaded with it (SessionTime.ensure); nil, read as 0, for a
+--     session that has buckets from before it was kept
 --   session.timeBuckets = { [i] = {
 --     kills = <n>, coin = <copper>,
 --     items = { [itemLink] = <n> },  -- units, by the link session.items
@@ -62,6 +66,26 @@ local VERDICT_TEXT = {
   [SessionTime.FEWER_LATE] = "fewer drops late in sessions",
   [SessionTime.MORE_LATE] = "more drops late in sessions",
 }
+
+-- Marks where a session's buckets begin, as Timeline.ensure does: at
+-- its active time now, for a session that has no buckets and no mark,
+-- such as one started before they were kept; 0 for a new session. The
+-- tracker calls it at start and when the game loads.
+function SessionTime.ensure(session)
+  if session.timeBuckets == nil and session.timeBucketsSince == nil then
+    session.timeBucketsSince = session.accumulatedSeconds or 0
+  end
+end
+
+-- The active time a session's buckets began at, for the history: nil
+-- when 0.
+function SessionTime.since(session)
+  local since = session.timeBucketsSince
+  if since and since > 0 then
+    return since
+  end
+  return nil
+end
 
 -- The bucket active time `seconds` falls in, at most `cap`.
 function SessionTime.index(seconds, cap)
@@ -198,33 +222,39 @@ end
 
 -- A stored session's quarter hours, or the current session's as the
 -- history would keep it (StoredSession.new), for its Over time tab: one
--- row per bucket from the first to the one its active time ends in,
--- empty ones included, each { index, label, activeTime, kills, coin,
--- value, gph, corpses, corpsesPer100 }: activeTime the bucket's seconds
--- (900, less for the last), value its coin and its items at the
--- session's item values (an item opened since counts 0), gph that over
--- the bucket's active time, corpsesPer100 its corpses with any drop per
--- 100 kills (nil with no kills). Nil for a session with no buckets, as
--- one from before them.
+-- row per bucket from the one its buckets began in (timeBucketsSince) to
+-- the one its active time ends in, empty ones included, each { index,
+-- label, activeTime, kills, coin, value, gph, corpses, corpsesPer100 }:
+-- activeTime the seconds of the bucket the buckets cover, 900 for a whole
+-- quarter hour, less for the first when they began part way through it,
+-- and for the last what the session's active time holds of it: less
+-- than 900, or, for the last bucket a session keeps (MAX_BUCKETS), every
+-- second from 705 minutes on, which can be far more. value is its coin
+-- and its items at the session's item values (an item opened since
+-- counts 0), gph that over the bucket's active time, corpsesPer100 its
+-- corpses with any drop per 100 kills (nil with no kills). Nil for a
+-- session with no buckets, as one from before them.
 function SessionTime.rows(stored)
   local buckets = stored.timeBuckets
   if not buckets then
     return nil
   end
   local activeTime = stored.activeTime or 0
+  local since = math.min(stored.timeBucketsSince or 0, activeTime)
+  local first = SessionTime.index(since, SessionTime.MAX_BUCKETS)
   local last = SessionTime.index(activeTime, SessionTime.MAX_BUCKETS)
   for index in pairs(buckets) do
-    last = math.max(last, index)
+    first, last = math.min(first, index), math.max(last, index)
   end
   local rows = {}
-  for index = 1, last do
+  for index = first, last do
     local bucket = buckets[index] or { kills = 0, coin = 0, items = {}, corpses = 0 }
-    local start = (index - 1) * SessionTime.BUCKET_SECONDS
+    local start = math.max((index - 1) * SessionTime.BUCKET_SECONDS, since)
     local seconds
     if index == last then
       seconds = math.max(0, activeTime - start)
     else
-      seconds = SessionTime.BUCKET_SECONDS
+      seconds = math.max(0, index * SessionTime.BUCKET_SECONDS - start)
     end
     local value = bucket.coin or 0
     for link, quantity in pairs(bucket.items or {}) do
@@ -234,7 +264,7 @@ function SessionTime.rows(stored)
     local empty = (bucket.kills or 0) == 0 and value == 0 and next(bucket.items or {}) == nil
     -- A last bucket with no time in it, as when the session stopped on
     -- the quarter hour, is no row.
-    if not (index == last and seconds == 0 and empty and index > 1) then
+    if not (index == last and seconds == 0 and empty and index > first) then
       table.insert(rows, {
         index = index,
         label = SessionTime.label(index),

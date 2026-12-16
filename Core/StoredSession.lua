@@ -27,7 +27,8 @@
 --   mobs = { [npcID] = { kills, coin, items = { [itemLink] = <n> },
 --     drops = { [itemLink] = <n> }, timeBuckets } },
 --   timeBuckets = { [i] = { kills, coin, items, corpses } }: its quarter
---     hours of active time (see Core/SessionTime.lua),
+--     hours of active time, and timeBucketsSince = <s or nil>, the active
+--     time they began at when not 0 (see Core/SessionTime.lua),
 --   objects = { [objectID] = { count, coin, items, drops } },
 --   sources = { [kind] = { coin, items = { [itemLink] = <n> } } }: income
 --     by source (see Core/Sources.lua),
@@ -175,6 +176,7 @@ function StoredSession.new(session, figures, character, now)
   }
   ns.Kills.store(stored, session)
   stored.timeBuckets = ns.SessionTime.copy(session.timeBuckets)
+  stored.timeBucketsSince = ns.SessionTime.since(session)
   stored.sources = ns.Sources.copy(session.sources)
   ns.Raid.copy(session, stored)
   ns.Currency.store(stored, session)

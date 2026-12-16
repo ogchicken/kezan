@@ -209,6 +209,49 @@ describe("a session's quarter hours", function()
     assert.are.equal(60, rows[1].gph)
   end)
 
+  it("starts the rows of a session running before quarter hours were kept where they began", function()
+    local savedState, clock = {}, support.fakeClock(10000)
+    -- Paused at 40 minutes of active time, saved before quarter hours.
+    savedState.currentSessions = { ["Farmer-Realm"] = {
+      state = "paused", startedAt = 0, runStartedAt = 0, accumulatedSeconds = 2400,
+      rawGold = 0, unreadableLines = 0, items = {}, spending = {}, consumed = {},
+    } }
+    local tracker = newTracker({ savedState = savedState, clock = clock })
+    tracker:gameLoaded("login")
+    tracker:resume()
+    clock.set(10100)
+    killBandit(tracker, "A1")
+    clock.set(10600)
+    tracker:stop()
+
+    local rows = tracker:latestDetail().overTime
+    assert.are.equal(2, #rows)
+    assert.are.equal("30–45 min", rows[1].label)
+    assert.are.equal(300, rows[1].activeTime)
+    assert.are.equal(1, rows[1].kills)
+    assert.are.equal(120, rows[1].gph)
+    assert.are.equal("45–60 min", rows[2].label)
+    assert.are.equal(300, rows[2].activeTime)
+  end)
+
+  it("keeps all of a session's rows from the start when it began with them", function()
+    local savedState, clock = {}, support.fakeClock(0)
+    local tracker = newTracker({ savedState = savedState, clock = clock })
+    tracker:start()
+    clock.set(2400)
+    tracker:gameUnloading()
+    local later = newTracker({ savedState = savedState, clock = clock })
+    later:gameLoaded("reload")
+    clock.set(2500)
+    killBandit(later, "A1")
+    later:stop()
+
+    local rows = later:latestDetail().overTime
+    assert.are.equal(3, #rows)
+    assert.are.equal("0–15 min", rows[1].label)
+    assert.are.equal(900, rows[1].activeTime)
+  end)
+
   it("values an item opened since at 0", function()
     local ns = support.loadCore()
     local rows = ns.SessionTime.rows({
