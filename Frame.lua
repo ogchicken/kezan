@@ -357,8 +357,14 @@ local function onButton(name)
     local session = ns.tracker:currentSession()
     confirmingStop = session and session.startedAt or false
   elseif name == "confirmStop" then
+    -- Only the session asked about, should another have started since
+    -- the frame last updated.
+    local session = ns.tracker:currentSession()
+    local asked = session ~= nil and session.startedAt == confirmingStop
     confirmingStop = false
-    ns.stopSessionAndShowDetail()
+    if asked then
+      ns.stopSessionAndShowDetail()
+    end
   elseif name == "cancelStop" then
     confirmingStop = false
   else

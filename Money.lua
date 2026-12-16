@@ -91,8 +91,8 @@ local function record(category, delta)
   end
 end
 
--- Changes waiting for their late check, each { delta }, so that a reload
--- or logout within it still records them.
+-- Changes waiting for their late check, each { delta, recorded }, so
+-- that a reload or logout within it still records them, once.
 local lateChanges = {}
 
 local function recordLate(change)

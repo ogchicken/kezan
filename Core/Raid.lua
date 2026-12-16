@@ -512,8 +512,10 @@ end
 function Raid.instanceEntered(tracker, instanceType, name, wasInRaid, now, nextReset)
   local session = tracker:currentSession()
   local inRaid = instanceType == Raid.RAID_INSTANCE
-  if session and wasInRaid and not inRaid then
-    -- Its end was not seen, so its result stays unknown.
+  if session and wasInRaid ~= false and not inRaid then
+    -- Its end was not seen, so its result stays unknown. Where the player
+    -- was may be unknown, as after a notice that couldn't be read: a pull
+    -- still open ends all the same.
     Raid.endOpenPull(session, now)
   end
   if inRaid and session and Raid.isRaidNight(session) and not session.instance then
