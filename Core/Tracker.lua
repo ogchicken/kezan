@@ -862,7 +862,8 @@ end
 -- A notice that a loot window opened from an item (ADR 0004, opened
 -- items): a clam, a lockbox or an item being disenchanted. itemID is that
 -- item's item ID, or nil when the in-game layer could not tell which item
--- it was.
+-- it was; link, optional, its own link, which tells apart two items of
+-- one ID, such as two random suffixes (Items.remove).
 --
 -- If the session holds a unit of the item, that unit leaves the session
 -- and the window's contents count. If it holds none, the item was in the
@@ -874,18 +875,18 @@ end
 -- (Currency.learnCrate).
 --
 -- The window is not saved: a reload or logout closes it.
-function Tracker:lootWindowOpened(itemID)
+function Tracker:lootWindowOpened(itemID, link)
   self:lootWindowClosed()
   local session = self:runningSession()
   if session and itemID then
     -- A crate bought just now lowers the net Reals before it is taken.
     self:readCurrencies()
-    local removed, link = ns.Items.remove(session.items, itemID)
+    local removed, held = ns.Items.remove(session.items, itemID, link)
     self.windowFromOldStock = not removed and not ns.Currency.takeCrate(session, itemID)
     if removed then
-      ns.Timeline.removeItem(session, link)
-      ns.SessionTime.removeItem(session, link)
-      ns.Kills.removeItem(session, link)
+      ns.Timeline.removeItem(session, held)
+      ns.SessionTime.removeItem(session, held)
+      ns.Kills.removeItem(session, held)
     end
     self.crateWindow = ns.Currency.crateWindow(itemID)
   end

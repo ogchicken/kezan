@@ -96,20 +96,33 @@ function Items.valuedQuantity(entry)
 end
 
 -- Takes one unit of the item with this item ID out of `entries`, for an
--- opened item. An item whose quantity reaches 0 leaves them. Returns true
--- and the link they held it under if they held a unit, else false.
--- entries: nil holds nothing.
-function Items.remove(entries, itemID)
-  for link, entry in pairs(entries or {}) do
-    if ns.ItemLinks.itemID(link) == itemID and entry.quantity > 0 then
-      entry.quantity = entry.quantity - 1
-      if entry.quantity == 0 then
-        entries[link] = nil
+-- opened item. link, optional, is the opened item's own link: the unit
+-- comes from the entry of that item (ItemLinks.sameItemKey), so that
+-- opening "X of the Bear" never takes "X of the Eagle"; when they hold
+-- none of it, or link is nil, from any entry of the item ID. An item whose
+-- quantity reaches 0 leaves them. Returns true and the link they held it
+-- under if they held a unit, else false. entries: nil holds nothing.
+function Items.remove(entries, itemID, link)
+  entries = entries or {}
+  local held = link and heldLink(entries, link)
+  if not (held and ns.ItemLinks.itemID(held) == itemID and entries[held].quantity > 0) then
+    held = nil
+    for each, entry in pairs(entries) do
+      if ns.ItemLinks.itemID(each) == itemID and entry.quantity > 0 then
+        held = each
+        break
       end
-      return true, link
     end
   end
-  return false
+  if not held then
+    return false
+  end
+  local entry = entries[held]
+  entry.quantity = entry.quantity - 1
+  if entry.quantity == 0 then
+    entries[held] = nil
+  end
+  return true, held
 end
 
 -- The quantity of the item with this item ID in `entries`, every link of
