@@ -145,7 +145,11 @@ end
 local function countConsumables()
   local counts = {}
   for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) do
+    local slots = C_Container.GetContainerNumSlots(bag)
+    if isSecret(slots) then
+      return nil
+    end
+    for slot = 1, slots or 0 do
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info then
         if isSecret(info.itemID) or isSecret(info.stackCount) or isSecret(info.hasLoot)
