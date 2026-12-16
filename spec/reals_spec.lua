@@ -139,6 +139,23 @@ describe("counting Reals", function()
     assert.are.equal(3, later:frameFigures().reals)
   end)
 
+  it("counts a rise read as the game unloads, but no fall, which it may read wrongly", function()
+    local savedState = {}
+    local tracker, ports = newTracker(10, { savedState = savedState })
+    tracker:start()
+    readAt(tracker, ports, 60, 12)
+    ports.currencies.set(0)
+    tracker:gameUnloading()
+    assert.are.equal(2, tracker:frameFigures().reals)
+
+    local other, otherPorts = newTracker(10)
+    other:start()
+    readAt(other, otherPorts, 60, 12)
+    otherPorts.currencies.set(15)
+    other:gameUnloading()
+    assert.are.equal(5, other:frameFigures().reals)
+  end)
+
   it("goes on counting after a reload", function()
     local savedState = {}
     local tracker, ports = newTracker(10, { savedState = savedState })

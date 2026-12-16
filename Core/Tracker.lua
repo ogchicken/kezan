@@ -678,7 +678,7 @@ end
 -- and counts the Reals gained since the last read: the next run reads a
 -- new baseline.
 function Tracker:gameUnloading()
-  self:readCurrencies()
+  self:readCurrencies(true)
   local session = self:currentSession()
   if session then
     session.lastSavedAt = self.ports.clock.now()
@@ -1389,9 +1389,12 @@ end
 -- through the currencies port, and counts the change into the running
 -- session. The in-game layer calls it on loot windows closing, bag
 -- updates and loading screens; the tracker itself at start, pause, resume,
--- stop, refresh, boss kills, opened items and the game unloading. With no session running, or no
--- currencies port, it does nothing.
-function Tracker:readCurrencies()
+-- stop, refresh, boss kills, opened items and the game unloading, where
+-- it counts rises only (`risesOnly`): a quantity the game reads as it
+-- unloads may be wrong, and a fall there is left to the next run's
+-- baseline. With no session running, or no currencies port, it does
+-- nothing.
+function Tracker:readCurrencies(risesOnly)
   local session = self:runningSession()
   local port = self.ports.currencies
   if not session or not port then
@@ -1399,7 +1402,7 @@ function Tracker:readCurrencies()
   end
   local now = self.ports.clock.now()
   for _, currencyID in ipairs(ns.Currency.WATCHED) do
-    ns.Currency.read(session, currencyID, port.quantity(currencyID), now)
+    ns.Currency.read(session, currencyID, port.quantity(currencyID), now, risesOnly)
   end
 end
 

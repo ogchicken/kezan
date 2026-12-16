@@ -262,6 +262,15 @@ describe("the goal planner", function()
       assert.are.equal(300 * GOLD, twoWeeks.weekly.farmedPerWeek)
     end)
 
+    it("takes a player back from a break over the whole four weeks", function()
+      local entry = planOf({
+        farmed(MAIN, "Felwood", 900 * GOLD, 2 * HOUR, 60),
+        farmed(MAIN, "Felwood", 400 * GOLD, 2 * HOUR, 8),
+      })
+
+      assert.are.equal(100 * GOLD, entry.weekly.farmedPerWeek)
+    end)
+
     it("has no raid part when the raid nights cost nothing", function()
       local entry, Goals = planOf({
         farmed(MAIN, "Felwood", 1200 * GOLD, 10 * HOUR, 28),

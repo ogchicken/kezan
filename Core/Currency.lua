@@ -105,7 +105,9 @@ end
 -- change since the last into net, and a rise into earned and, after a boss
 -- kill, into that boss's. A quantity that is not a whole number, as when
 -- the game could not tell it, is ignored and keeps the last one read.
-function Currency.read(session, currencyID, quantity, now)
+-- With `risesOnly`, a fall is ignored too, for a read the game may answer
+-- wrongly, as while it unloads.
+function Currency.read(session, currencyID, quantity, now, risesOnly)
   if not isWholeNumber(quantity) then
     return
   end
@@ -115,10 +117,10 @@ function Currency.read(session, currencyID, quantity, now)
     return
   end
   local change = quantity - entry.seen
-  entry.seen = quantity
-  if change == 0 then
+  if change == 0 or (risesOnly and change < 0) then
     return
   end
+  entry.seen = quantity
   entry.net = entry.net + change
   if change > 0 then
     entry.earned = entry.earned + change

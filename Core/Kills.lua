@@ -51,7 +51,7 @@
 --   session.lootedGuids = { [guid] = { at, gave } } -- each counted once;
 --     at the time it was last read, gave true once a corpse gave its first
 --     item, so that a corpse with any drop is counted once
---   session.gaveItems = { [guid .. "\n" .. itemID] = <time> } -- each mob
+--   session.gaveItems = { [guid .. "\n" .. item key] = <time> } -- each mob
 --     or node that gave each item, so that a corpse looted again after its
 --     record expired is no second drop
 --   session.mobs = { [npcID] = { kills, coin, items = { [link] = <n> },
@@ -66,9 +66,10 @@
 -- lootedGuids and gaveItems are kept only for LOOTABLE_SECONDS after
 -- the time they hold, as long as a corpse or node can still be looted,
 -- and forgotten when a window is read, so that a long session's saved
--- state stays small; neither is kept in the history. Saved before they
--- held a time (true or "gave", and gaveItems keyed by item link), they
--- are forgotten at the next read.
+-- state stays small; neither is kept in the history. An entry saved
+-- before they held a time (true or "gave") takes the time of the next
+-- read, so that a corpse looted just before the upgrade still counts
+-- once.
 -- drops[link] is at most items[link], nil with it. A tally made before
 -- the corpse counter has no drops, and gets none: readers count its
 -- units instead (Core/DropTables.lua).
@@ -161,14 +162,23 @@ local function tallyOf(session, kind, id)
 end
 
 -- Forgets the GUIDs looted, and the items each gave, longer than
--- LOOTABLE_SECONDS before `now`, and those saved before they held a time.
+-- LOOTABLE_SECONDS before `now`. An entry saved before they held a time
+-- is given `now`.
 local function forgetOld(session, now)
-  for _, list in ipairs({ session.lootedGuids or {}, session.gaveItems or {} }) do
-    for key, entry in pairs(list) do
-      local at = type(entry) == "table" and entry.at or entry
-      if type(at) ~= "number" or now - at > Kills.LOOTABLE_SECONDS then
-        list[key] = nil
-      end
+  local looted = session.lootedGuids or {}
+  for guid, entry in pairs(looted) do
+    if type(entry) ~= "table" then
+      looted[guid] = { at = now, gave = entry == "gave" or nil }
+    elseif type(entry.at) ~= "number" or now - entry.at > Kills.LOOTABLE_SECONDS then
+      looted[guid] = nil
+    end
+  end
+  local gave = session.gaveItems or {}
+  for key, at in pairs(gave) do
+    if type(at) ~= "number" then
+      gave[key] = now
+    elseif now - at > Kills.LOOTABLE_SECONDS then
+      gave[key] = nil
     end
   end
 end
@@ -344,13 +354,12 @@ end
 function Kills.creditDrop(session, pending, link, heldLink, quantity, now)
   local credits = {}
   local itemKey = ns.ItemLinks.sameItemKey(link)
-  local itemID = ns.ItemLinks.itemID(link) or itemKey
   credit(session, pending, itemKey, quantity, now, function(record, tally, taken)
     local newDrop = not record.credited
     -- Only a record whose loot goes to a tally counts drops: a Pick
     -- Pocket's item is no drop of the corpse looted later.
     if newDrop and record.guid and record.kind then
-      local key = record.guid .. "\n" .. itemID
+      local key = record.guid .. "\n" .. itemKey
       session.gaveItems = session.gaveItems or {}
       newDrop = not session.gaveItems[key]
       session.gaveItems[key] = now

@@ -117,11 +117,15 @@ describe("a milestone 4 saved state with a session running at logout", function(
     assert.is_nil(tally.drops)
   end)
 
-  it("forgets the GUIDs milestone 4 saved at the first read", function()
+  it("times the GUIDs milestone 4 saved at the first read, and forgets them once no longer lootable", function()
     farm()
     local looted = savedState.currentSessions[CHARACTER].lootedGuids
-    assert.is_nil(looted[creature(BANDIT, "A1")])
+    assert.are.equal(5300, looted[creature(BANDIT, "A1")].at)
     assert.is_not_nil(looted[creature(BANDIT, "B1")])
+
+    clock.set(5300 + 30 * 60 + 1)
+    tracker:lootSources(nil, { { guid = creature(BANDIT, "C1"), link = LINEN, quantity = 1 } })
+    assert.is_nil(looted[creature(BANDIT, "A1")])
   end)
 
   it("counts the Reals gained since it resumed, not those already held", function()

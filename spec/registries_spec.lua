@@ -16,7 +16,8 @@ end
 local function luaFiles(directory, prefix)
   local files = {}
   for name in lfs.dir(directory) do
-    if name:match("%.lua$") then
+    -- Files only: CI installs Lua into a .lua directory in the root.
+    if name:match("^[^%.].*%.lua$") and lfs.attributes(directory .. "/" .. name, "mode") == "file" then
       table.insert(files, prefix .. name)
     end
   end

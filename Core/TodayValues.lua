@@ -177,12 +177,15 @@ end
 -- the zone's name, or by false for sessions whose start zone is unknown.
 -- todayGph is the zone's total now over its active time; faller and
 -- riser the items that lost and gained the zone's sessions most together
--- (see fallerAndRiser). Sessions whose values at stop are unknown are left
--- out (StoredSession.stopValuesKnown).
+-- (see fallerAndRiser). A session whose values at stop are unknown
+-- (StoredSession.stopValuesKnown) counts in the total now and the active
+-- time, so that Today covers the sessions GPH does, but not in the
+-- faller and the riser.
 function TodayValues.zones(history, character, valueNow)
   local byZone = {}
   for _, stored in ipairs(history) do
-    if (character == nil or stored.character == character) and ns.StoredSession.stopValuesKnown(stored) then
+    if character == nil or stored.character == character then
+      local stopKnown = ns.StoredSession.stopValuesKnown(stored)
       local key = stored.startZone or false
       local zone = byZone[key]
       if not zone then
@@ -193,13 +196,15 @@ function TodayValues.zones(history, character, valueNow)
       zone.nowTotal = zone.nowTotal + stored.rawGold + (stored.realsValue or 0)
       zone.activeTime = zone.activeTime + stored.activeTime
       for itemID, item in pairs(items) do
-        local total = zone.items[itemID]
-        if not total then
-          total = { link = item.link, thenValue = 0, nowValue = 0 }
-          zone.items[itemID] = total
+        if stopKnown then
+          local total = zone.items[itemID]
+          if not total then
+            total = { link = item.link, thenValue = 0, nowValue = 0 }
+            zone.items[itemID] = total
+          end
+          total.thenValue = total.thenValue + item.thenValue
+          total.nowValue = total.nowValue + item.nowValue
         end
-        total.thenValue = total.thenValue + item.thenValue
-        total.nowValue = total.nowValue + item.nowValue
         zone.nowTotal = zone.nowTotal + item.nowValue
       end
     end

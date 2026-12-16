@@ -325,9 +325,10 @@ end
 -- the net gold of its sessions that are not raid nights over those days,
 -- a week's share; raidCostPerWeek the costs (spending and consumables
 -- used) of its raid nights, likewise, nil when they cost nothing or there
--- were none. A week's share is over the days since the oldest session
--- counted stopped, at most WEEK_DAYS and at least a week, so that a player
--- new to Kezan isn't read as farming a quarter of what they do. weeks is
+-- were none. A week's share is over the days since the scope's first
+-- session stopped, at most WEEK_DAYS and at least a week, so that a player
+-- new to Kezan isn't read as farming a quarter of what they do, while one
+-- back from a break is read over the whole WEEK_DAYS. weeks is
 -- nil when nothing is left over a week. Amounts in whole copper, rounded
 -- down.
 local function weeklyOf(goals, character, remaining)
@@ -336,8 +337,10 @@ local function weeklyOf(goals, character, remaining)
   local farmed, raidCost, raidNights = 0, 0, 0
   local oldest = now
   for _, stored in ipairs(goals.ports.history() or {}) do
-    if inScope(stored, character) and stoppedSince(stored, since) then
+    if inScope(stored, character) and type(stored.stoppedAt) == "number" then
       oldest = math.min(oldest, stored.stoppedAt)
+    end
+    if inScope(stored, character) and stoppedSince(stored, since) then
       if ns.Raid.isRaidNight(stored) then
         raidNights = raidNights + 1
         raidCost = raidCost + (tonumber(stored.spent) or 0) + (tonumber(stored.consumedValue) or 0)

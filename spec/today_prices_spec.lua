@@ -592,7 +592,7 @@ describe("a session re-priced before values at stop were kept", function()
     assert.is_nil(support.loadCore().TodayValues.line(today, tostring))
   end)
 
-  it("is left out of the zones at today's prices", function()
+  it("counts in a zone's Today, so that it covers the sessions GPH does, but names no faller or riser", function()
     local tracker, clock, prices = newTracker()
     repricedWithoutStopValues(tracker, clock, "Felwood", 100, { { CRYSTAL, 2 } })
     farm(tracker, clock, "Felwood", 10000, { { SILK, 10 } })
@@ -601,10 +601,14 @@ describe("a session re-priced before values at stop were kept", function()
 
     local zones = tracker:zoneTodayValues()
 
-    assert.are.equal(1000, zones.Felwood.nowTotal)
-    assert.are.equal(1000, zones.Felwood.todayGph)
+    -- The Crystals at 5000 each now, and the Silk's 1000, over two hours.
+    assert.are.equal(11000, zones.Felwood.nowTotal)
+    assert.are.equal(5500, zones.Felwood.todayGph)
     assert.is_nil(zones.Felwood.faller)
-    assert.is_nil(zones.Winterspring)
+    assert.is_nil(zones.Felwood.riser)
+    assert.is_not_nil(zones.Winterspring)
+    assert.is_nil(zones.Winterspring.faller)
+    assert.is_nil(zones.Winterspring.riser)
   end)
 
   it("is left out of the price history", function()

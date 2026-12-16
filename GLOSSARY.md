@@ -188,7 +188,7 @@ To value a stopped session's items, consumables used and Reals again at today's 
 _Avoid_: refresh (said of the current session's values)
 
 **today's prices**:
-A stopped session's looted items valued at today's item values, beside their item values at stop, worked out whenever it is read and never saved. Raw gold counts the same then and now; an item whose facts haven't loaded keeps its value from stop. A session whose values at stop are unknown has none. The biggest faller is the item whose fall in value lost the session most, the biggest riser the one whose rise gained it most. The session detail shows it once the session's total moved 1% or more, and the Zones section gives each start zone's GPH at today's prices. The current session has none: its values are today's.
+A stopped session's looted items valued at today's item values, beside their item values at stop, worked out whenever it is read and never saved. Raw gold counts the same then and now; an item whose facts haven't loaded keeps its value from stop. A session whose values at stop are unknown has none of its own, and counts in its zone's GPH at today's prices but not in the zone's faller and riser. The biggest faller is the item whose fall in value lost the session most, the biggest riser the one whose rise gained it most. The session detail shows it once the session's total moved 1% or more, and the Zones section gives each start zone's GPH at today's prices. The current session has none: its values are today's.
 _Avoid_: current value (said of the running session)
 
 **haul**:
@@ -212,7 +212,7 @@ _Avoid_: savings goal, target (said of the sum alone)
 How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH once it has run 10 minutes of active time, else the net gold of the sessions stopped in the last 30 days over their active time. Raid nights are left out of both, as they are of the farming rate. There is none when that rate is zero or below, or when there are no such sessions.
 
 **goal plan**:
-What a gold goal not yet reached still takes, worked out from the history and never stored: the hours each of its scope's three start zones of the highest net GPH over the last 30 days would take to make what is left (zones farmed 30 minutes or more, raid nights left out), and the weeks it takes at what the scope netted a week over the last 28 days, less what its raid nights cost a week. A week's share is over the days since the oldest session counted, at least a week, so a new player's week isn't a quarter of their first sessions.
+What a gold goal not yet reached still takes, worked out from the history and never stored: the hours each of its scope's three start zones of the highest net GPH over the last 30 days would take to make what is left (zones farmed 30 minutes or more, raid nights left out), and the weeks it takes at what the scope netted a week over the last 28 days, less what its raid nights cost a week. A week's share is over the 28 days, or the days since the scope's first session when that is sooner, and at least a week, so a new player's week isn't a quarter of their first sessions.
 _Avoid_: ETA (the recent net GPH's estimate)
 
 ### Windows
