@@ -1075,11 +1075,18 @@ end
 
 -- Drop data (#73; see Core/DropTables.lua): drop tables per mob and node
 -- yields over the history and the current sessions, each current session
--- as one session more, with its active time now. character: "Name-Realm",
--- or nil for every character.
+-- as one session more, with its active time now. Another character's
+-- session left running when it logged out is not running now: its run
+-- ends at its last save (as Tracker:gameLoaded will end it), or, with
+-- none on record, where it started. character: "Name-Realm", or nil for
+-- every character.
 function Tracker:sessionsWithCurrent()
   local now = self.ports.clock.now()
+  local own = self:currentSession()
   return ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions, function(session)
+    if session ~= own and session.state == RUNNING then
+      return activeTime(session, math.max(session.runStartedAt, session.lastSavedAt or session.runStartedAt))
+    end
     return activeTime(session, now)
   end)
 end
