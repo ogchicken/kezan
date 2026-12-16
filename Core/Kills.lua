@@ -29,10 +29,11 @@
 -- kills and nodes and leaves one pending record per source and item (or
 -- coin). Each loot or coin line the session counts then credits its
 -- quantity to the pending records of that item, oldest first, and so to
--- the mob or node each came from. Loot that never arrives, such as an
--- item left on the corpse, is never credited, and a line no record
--- matches, such as a won roll, is the session's alone: nothing is counted
--- twice. A record is pending for PENDING_SECONDS; reading the same window
+-- the mob or node each came from; a coin line credits one read's coin
+-- records only, split in proportion when it is a group share
+-- (Kills.creditCoin). Loot that never arrives, such as an item left on
+-- the corpse, is never credited, and a line no record matches, such as a
+-- won roll, is the session's alone: nothing is counted twice. A record is pending for PENDING_SECONDS; reading the same window
 -- again replaces its records rather than adding to them. A record all of
 -- whose loot arrived stays until then, empty, so that a corpse opened
 -- again finds it.
@@ -238,6 +239,9 @@ function Kills.read(session, pending, how, sources, now)
   -- The quantities of this read, added up by source and item: a source
   -- may give one item in two slots.
   local read, order = {}, {}
+  -- Which read each record was last left by, for the coin line that
+  -- credits the read's coin as one (Kills.creditCoin).
+  local token = {}
   for _, source in ipairs(sources) do
     local guid, kind, id, income = sortOut(session, how, source, killed)
     if guid then
@@ -262,9 +266,9 @@ function Kills.read(session, pending, how, sources, now)
     -- The window as it is now replaces what an earlier read of it left.
     local record = findRecord(pending, entry.guid, entry.waitsFor, entry.source)
     if record then
-      record.quantity, record.at = entry.quantity, now
+      record.quantity, record.at, record.read = entry.quantity, now, token
     else
-      entry.session, entry.at = session, now
+      entry.session, entry.at, entry.read = session, now, token
       table.insert(pending, entry)
     end
   end
@@ -403,14 +407,62 @@ function Kills.removeItem(session, link)
   ns.Sources.removeItem(session, link, quantity, last and last.source)
 end
 
--- Coin the session counted as raw gold.
-function Kills.creditCoin(session, pending, copper, now)
-  credit(session, pending, COIN, copper, now, function(record, tally, taken)
-    if tally then
-      tally.coin = tally.coin + taken
+-- The coin records of the oldest read still waiting for coin, the
+-- copper they wait for added up, and whether any waits for an unknown
+-- amount.
+local function oldestCoinRead(pending)
+  local records, total, unknown = {}, 0, false
+  local read
+  for _, record in ipairs(pending) do
+    if record.waitsFor == COIN and record.quantity ~= 0 then
+      read = read or record.read
+      if record.read == read then
+        table.insert(records, record)
+        if record.quantity == nil then
+          unknown = true
+        else
+          total = total + record.quantity
+        end
+      end
     end
-    ns.Sources.addCoin(session, record.source, taken)
-  end)
+  end
+  return records, total, unknown
+end
+
+-- Coin the session counted as raw gold. A window's coin comes in one
+-- line, its corpses' together, so the line credits the coin records of
+-- the oldest read still waiting for coin and empties them all: in a
+-- group the line is only the player's share, and the rest never comes.
+-- A share smaller than the read's coin is split between its records in
+-- proportion, in whole copper that adds up to the line; otherwise each
+-- record takes its own, oldest first, one of unknown amount all that is
+-- left. Copper left over, as from a line no read waited for, is the
+-- session's alone.
+function Kills.creditCoin(session, pending, copper, now)
+  prune(pending, session, now)
+  local records, total, unknown = oldestCoinRead(pending)
+  local proportional = not unknown and copper < total
+  local left, before = copper, 0
+  for _, record in ipairs(records) do
+    local taken
+    if proportional then
+      local upTo = before + record.quantity
+      taken = math.floor(copper * upTo / total) - math.floor(copper * before / total)
+      before = upTo
+    else
+      taken = record.quantity and math.min(record.quantity, left) or left
+      left = left - taken
+    end
+    if taken > 0 then
+      if record.kind then
+        local tally = tallyOf(session, record.kind, record.id)
+        tally.coin = tally.coin + taken
+      end
+      ns.Sources.addCoin(session, record.source, taken)
+    end
+    record.credited = true
+    record.quantity = 0
+  end
 end
 
 -- The entry `items` (a session's looted items, see Core/Items.lua) hold

@@ -238,6 +238,38 @@ describe("kills counted from loot windows", function()
     assert.are.equal(30, detail.valuePerKill)
   end)
 
+  it("credits a share to its own corpse only, not the next mob's coin to the first", function()
+    local tracker = newTracker()
+    tracker:start()
+
+    tracker:lootSources(nil, { coin(creature(BANDIT, "A1"), 90) })
+    tracker:chatLine("coin", "Your share of the loot is 30 Copper.")
+    tracker:lootSources(nil, { coin(creature(KOBOLD, "K1"), 90) })
+    tracker:chatLine("coin", "Your share of the loot is 30 Copper.")
+
+    assert.are.same({
+      [BANDIT] = { kills = 1, value = 30 },
+      [KOBOLD] = { kills = 1, value = 30 },
+    }, mobsOf(tracker:currentDetail()))
+  end)
+
+  it("splits a share of one window's coin between its corpses in proportion", function()
+    local tracker = newTracker()
+    tracker:start()
+
+    tracker:lootSources(nil, { coin(creature(BANDIT, "A1"), 60), coin(creature(KOBOLD, "K1"), 30) })
+    tracker:chatLine("coin", "Your share of the loot is 31 Copper.")
+    tracker:lootSources(nil, { coin(creature(KOBOLD, "K2"), 9) })
+    tracker:chatLine("coin", "You loot 9 Copper")
+
+    local detail = tracker:currentDetail()
+    assert.are.same({
+      [BANDIT] = { kills = 1, value = 20 },
+      [KOBOLD] = { kills = 2, value = 11 + 9 },
+    }, mobsOf(detail))
+    assert.are.equal(40, detail.rawGold)
+  end)
+
   it("gives coin of unknown amount to the next coin line", function()
     local tracker = newTracker()
     tracker:start()
