@@ -20,7 +20,9 @@
 --   note = <text or nil>, repricedAt = <s or nil>,
 --   stopValues = { [itemID] = { value, quantity } } or nil: the looted
 --     items' values at stop, kept from the first re-pricing on (see
---     Core/Repricing.lua),
+--     Core/Repricing.lua); a session re-priced before they were kept
+--     (milestone 3) has repricedAt and none, its values at stop unknown
+--     (StoredSession.stopValuesKnown),
 --   kills = <n>, killsPerHour = <n>, valuePerKill = <copper or nil>,
 --   costsPerKill = <copper or nil>, netPerKill = <copper or nil>,
 --   nodes = <n>, hiddenLootWindows = <n>,
@@ -192,6 +194,16 @@ end
 -- session core reads it; the in-game layer passes it back unparsed.
 function StoredSession.key(stored)
   return ("%s|%s|%s"):format(stored.character, tostring(stored.startedAt), tostring(stored.stoppedAt))
+end
+
+-- Whether a stored session's looted item values at stop are known: its
+-- `stopValues` once it was re-priced, else its item values, still the ones
+-- from stop. One re-priced before `stopValues` were kept (milestone 3)
+-- has neither: its item values are from its re-pricing. Today's prices,
+-- the price history and estimated versus sold leave its values at stop
+-- out rather than read its re-priced values as them.
+function StoredSession.stopValuesKnown(stored)
+  return stored.repricedAt == nil or stored.stopValues ~= nil
 end
 
 -- A history row: what the history list shows of a stored session, with

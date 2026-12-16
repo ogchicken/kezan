@@ -525,3 +525,126 @@ describe("today's prices, the haul and the price history of old sessions", funct
     assert.are.same({ haul = 1500, safe = 500, ah = 1000 }, support.loadCore().Haul.of(tracker:sessionDetail(key)))
   end)
 end)
+
+-- Re-pricing an item the client has not loaded: its facts are unknown, so
+-- its value is too. It keeps the value it had, and the player is told.
+describe("re-pricing items that have not loaded", function()
+  it("keeps their stored values and pricing, and counts them", function()
+    local tracker, clock, prices, itemFacts = newTracker()
+    local key = farm(tracker, clock, "Felwood", 100, { { CRYSTAL, 1 }, { SILK, 10 } })
+    itemFacts.load(CRYSTAL, nil)
+    prices.set(SILK, 200, 0)
+
+    local detail, stillLoading = tracker:reprice(key)
+
+    local items = support.itemsByLink(detail)
+    assert.are.same({ quantity = 1, itemValue = 10000, pricing = "ah" }, items[CRYSTAL])
+    assert.are.equal(200, items[SILK].itemValue)
+    assert.are.equal(12000, detail.lootedItemValue)
+    assert.are.equal(1, stillLoading)
+  end)
+
+  it("counts none when every item has loaded", function()
+    local tracker, clock = newTracker()
+    local key = farm(tracker, clock, "Felwood", 100, { { SILK, 10 } })
+
+    local _, stillLoading = tracker:reprice(key)
+
+    assert.are.equal(0, stillLoading)
+  end)
+end)
+
+-- Milestone 3's re-pricing kept no values at stop (`stopValues`): a
+-- session it re-priced has `repricedAt` and no `stopValues`, so its item
+-- values are from its re-pricing, and its values at stop are unknown.
+describe("a session re-priced before values at stop were kept", function()
+  -- Farms a session and marks it re-priced as milestone 3 left it.
+  local function repricedWithoutStopValues(tracker, clock, zone, startedAt, loot, coinLine)
+    local key = farm(tracker, clock, zone, startedAt, loot, coinLine)
+    for _, stored in ipairs(tracker.saved.history) do
+      if stored.startedAt == startedAt then
+        stored.repricedAt = startedAt + 7200
+        stored.stopValues = nil
+      end
+    end
+    return key
+  end
+
+  it("has no values then, and no today's-prices line", function()
+    local tracker, clock, prices = newTracker()
+    local key = repricedWithoutStopValues(tracker, clock, "Felwood", 100, { { CRYSTAL, 2 } })
+    prices.set(CRYSTAL, 5000, 0)
+
+    local today = tracker:todayValues(key)
+
+    assert.is_nil(today.thenTotal)
+    assert.is_nil(today.thenGph)
+    assert.is_nil(today.change)
+    assert.is_nil(today.faller)
+    assert.is_nil(today.riser)
+    assert.are.equal(10000, today.nowTotal)
+    assert.is_nil(support.loadCore().TodayValues.line(today, tostring))
+  end)
+
+  it("is left out of the zones at today's prices", function()
+    local tracker, clock, prices = newTracker()
+    repricedWithoutStopValues(tracker, clock, "Felwood", 100, { { CRYSTAL, 2 } })
+    farm(tracker, clock, "Felwood", 10000, { { SILK, 10 } })
+    repricedWithoutStopValues(tracker, clock, "Winterspring", 20000, { { ROSECAP, 1 } })
+    prices.set(CRYSTAL, 5000, 0)
+
+    local zones = tracker:zoneTodayValues()
+
+    assert.are.equal(1000, zones.Felwood.nowTotal)
+    assert.are.equal(1000, zones.Felwood.todayGph)
+    assert.is_nil(zones.Felwood.faller)
+    assert.is_nil(zones.Winterspring)
+  end)
+
+  it("is left out of the price history", function()
+    local tracker, clock, prices = newTracker()
+    repricedWithoutStopValues(tracker, clock, "Felwood", 100, { { SILK, 10 } })
+    prices.set(SILK, 80, 0)
+    farm(tracker, clock, "Felwood", 10000, { { SILK, 5 } })
+
+    assert.are.same({ { stoppedAt = 13600, value = 80, character = "Farmer-Realm", startZone = "Felwood" } },
+      tracker:priceHistory(4306))
+  end)
+
+  it("keeps no values at stop when re-priced again", function()
+    local tracker, clock, prices = newTracker()
+    local key = repricedWithoutStopValues(tracker, clock, "Felwood", 100, { { SILK, 10 } })
+    prices.set(SILK, 80, 0)
+
+    local detail = tracker:reprice(key)
+
+    assert.is_nil(detail.stopValues)
+    assert.is_nil(tracker:todayValues(key).thenTotal)
+    assert.are.same({}, tracker:priceHistory(4306))
+  end)
+end)
+
+describe("an item looted under several links at today's prices", function()
+  it("keeps at its value from stop only the link that can't be valued now", function()
+    local tracker, clock, prices, itemFacts = newTracker()
+    -- Enchanted: another item key, the same item ID.
+    local otherSilk = SILK:gsub("Hitem:4306:", "Hitem:4306:1:")
+    clock.set(100)
+    tracker:start("Felwood")
+    tracker:chatLine("loot", ("You receive loot: %sx%d"):format(SILK, 10))
+    -- Stored apart, as two entries of one item ID.
+    clock.set(3700)
+    local key = tracker:stop().key
+    local stored = tracker.saved.history[1]
+    stored.items[otherSilk] = { quantity = 5, itemValue = 100, pricing = "ah" }
+    itemFacts.load(otherSilk, nil)
+    prices.set(SILK, 300, 0)
+
+    local today = tracker:todayValues(key)
+
+    -- Then: 15 x 100; now: 10 x 300 + 5 x 100, the unloaded link kept.
+    assert.are.equal(1500, today.thenTotal)
+    assert.are.equal(3500, today.nowTotal)
+    assert.are.equal(1, today.unknown)
+  end)
+end)

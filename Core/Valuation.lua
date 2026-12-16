@@ -3,8 +3,9 @@
 -- rules, the AH cut and stale prices), #38 (the disenchant value), #52
 -- (sale rates and slow sellers), #49 (the buying price of consumables
 -- used) and #75 (the realised rule).
--- Internal to the session core; the session's items and tracker:itemValue
--- call it.
+-- Internal to the session core; the session's items (Core/Items.lua),
+-- tracker:itemValue, today's values (Core/TodayValues.lua) and, for a
+-- disenchant value's materials, Valuation.itemValue itself call it.
 
 local _, ns = ...
 

@@ -270,14 +270,15 @@ function Currency.store(stored, session)
   end
 end
 
--- Values a stored session's Reals again at `realValue` (nil when
--- unknown), as re-pricing does its items. A session with no Reals, as one
+-- Values a stored session's Reals again at `realValue`, as re-pricing does
+-- its items. With realValue nil, unknown, they keep the value they had,
+-- as an item that has not loaded does. A session with no Reals, as one
 -- stored before they were counted, is left as it is.
 function Currency.revalue(stored, realValue)
   local entry = realsOf(stored)
-  if entry then
+  if entry and realValue ~= nil then
     stored.realValue = realValue
-    stored.realsValue = entry.net * (realValue or 0)
+    stored.realsValue = entry.net * realValue
   end
 end
 

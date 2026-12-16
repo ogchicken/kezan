@@ -35,7 +35,8 @@ local function figuresOf(sales, built, startedAt)
   for _, row in ipairs(built:history()) do
     local detail = built:sessionDetail(row.key)
     if detail.startedAt == startedAt then
-      return sales:sessionFigures(detail.character, detail.startedAt, detail.items, detail.stopValues)
+      return sales:sessionFigures(detail.character, detail.startedAt, detail.items, detail.stopValues,
+        detail.repricedAt)
     end
   end
   return nil
@@ -673,6 +674,25 @@ describe("estimated versus sold", function()
       assert.are.equal(80, repriced.items[1].itemValue)
       assert.are.same({ [SILK_ID] = { value = 1000, quantity = 20 } }, repriced.stopValues)
       assert.are.equal(500, figuresOf(sales, built, 1000).estimate)
+    end)
+
+    it("has no estimate for a session re-priced before values at stop were kept", function()
+      local itemFacts = trackerSupport.fakeItemFacts({ [SILK] = vendorItem(SILK_ID, 50) })
+      local sales, built, ports = support.newSales({ itemFacts = itemFacts })
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 10, 600))
+      local key = built:history()[1].key
+      itemFacts.load(SILK, vendorItem(SILK_ID, 80))
+      built:reprice(key)
+      -- As milestone 3 left it: re-priced, with no values at stop.
+      built.saved.history[1].stopValues = nil
+
+      local figures = figuresOf(sales, built, 1000)
+
+      assert.are.equal(10, figures.sold)
+      assert.is_nil(figures.estimate)
+      assert.is_nil(figures.items[SILK_ID].estimate)
     end)
 
     it("has no values at stop for a session never re-priced", function()

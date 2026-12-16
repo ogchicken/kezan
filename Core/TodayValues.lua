@@ -9,8 +9,11 @@
 --
 -- "Then" is an item's value at stop: its `stopValues` entry when the
 -- session was re-priced, else its stored item value, which is still the
--- one from stop. Raw gold counts the same then and now. Consumables used
--- and spending are left out: this is about what the loot is worth.
+-- one from stop. A session re-priced before `stopValues` were kept has no
+-- "then" (StoredSession.stopValuesKnown): it has no change, faller or
+-- riser, and the zones leave it out. Raw gold counts the same then and
+-- now. Consumables used and spending are left out: this is about what the
+-- loot is worth.
 
 local _, ns = ...
 
@@ -48,26 +51,29 @@ end
 
 -- The stored session's looted items by item ID, then and now:
 -- { [itemID] = { link, quantity, thenValue, nowValue } }, each value the
--- item's units together; and how many items' values are unknown now, kept
--- at their values from stop.
+-- item's units together; and how many items' values are unknown now. A
+-- link of an item that can't be valued now keeps its units' value from
+-- stop, its share of the item's `stopValues` entry when there is one; the
+-- item's other links take their values now.
 local function itemsThenAndNow(stored, valueNow)
   local items = {}
-  local unknownLinks = {}
   for link, entry in pairs(stored.items or {}) do
     local itemID = ns.ItemLinks.itemID(link)
     if itemID then
       local item = items[itemID]
       if not item then
-        item = { link = link, quantity = 0, thenValue = 0, nowValue = 0 }
+        item = { link = link, quantity = 0, thenValue = 0, nowValue = 0, unknownUnits = 0, unknownThen = 0 }
         items[itemID] = item
       end
+      local thenValue = entry.quantity * entry.itemValue
       item.quantity = item.quantity + entry.quantity
-      item.thenValue = item.thenValue + entry.quantity * entry.itemValue
+      item.thenValue = item.thenValue + thenValue
       local value = valueNow(link)
       if value then
         item.nowValue = item.nowValue + entry.quantity * value
       else
-        unknownLinks[itemID] = true
+        item.unknownUnits = item.unknownUnits + entry.quantity
+        item.unknownThen = item.unknownThen + thenValue
       end
     end
   end
@@ -76,11 +82,15 @@ local function itemsThenAndNow(stored, valueNow)
     local atStop = stored.stopValues and stored.stopValues[itemID]
     if atStop then
       item.thenValue = atStop.value
+      if item.unknownUnits > 0 and atStop.quantity and atStop.quantity > 0 then
+        item.unknownThen = math.floor(atStop.value * item.unknownUnits / atStop.quantity + 0.5)
+      end
     end
-    if unknownLinks[itemID] then
-      item.nowValue = item.thenValue
+    if item.unknownUnits > 0 then
+      item.nowValue = item.nowValue + item.unknownThen
       unknown = unknown + 1
     end
+    item.unknownUnits, item.unknownThen = nil, nil
   end
   return items, unknown
 end
@@ -131,7 +141,8 @@ end
 -- session's active time; change the share the total changed, nil when it
 -- was 0 then; faller and riser the items that lost and gained the session
 -- most (see fallerAndRiser); unknown how many items' values can't be known
--- now, kept at their values from stop.
+-- now, kept at their values from stop. A session whose values at stop are
+-- unknown has no thenTotal, thenGph, change, faller or riser.
 function TodayValues.session(stored, valueNow)
   local items, unknown = itemsThenAndNow(stored, valueNow)
   local fixed = stored.rawGold + (stored.realsValue or 0)
@@ -139,6 +150,13 @@ function TodayValues.session(stored, valueNow)
   for _, item in pairs(items) do
     thenTotal = thenTotal + item.thenValue
     nowTotal = nowTotal + item.nowValue
+  end
+  if not ns.StoredSession.stopValuesKnown(stored) then
+    return {
+      nowTotal = nowTotal,
+      nowGph = ns.Money.perHour(nowTotal, stored.activeTime),
+      unknown = unknown,
+    }
   end
   local faller, riser = fallerAndRiser(items)
   return {
@@ -159,11 +177,12 @@ end
 -- the zone's name, or by false for sessions whose start zone is unknown.
 -- todayGph is the zone's total now over its active time; faller and
 -- riser the items that lost and gained the zone's sessions most together
--- (see fallerAndRiser).
+-- (see fallerAndRiser). Sessions whose values at stop are unknown are left
+-- out (StoredSession.stopValuesKnown).
 function TodayValues.zones(history, character, valueNow)
   local byZone = {}
   for _, stored in ipairs(history) do
-    if character == nil or stored.character == character then
+    if (character == nil or stored.character == character) and ns.StoredSession.stopValuesKnown(stored) then
       local key = stored.startZone or false
       local zone = byZone[key]
       if not zone then
