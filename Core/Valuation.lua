@@ -257,8 +257,8 @@ end
 -- not when the item is unpriced because the client has not loaded its
 -- facts, as for an item not seen since login, nor when its disenchant
 -- value read a material whose facts have not loaded (`materialsUnknown`).
--- Re-pricing and today's prices keep an item's value from before when
--- its value now can't be known.
+-- Re-pricing and today's prices keep an item's priced value from before
+-- when its value now can't be known.
 function Valuation.knownNow(link, context, pricing, detail)
   if detail and detail.materialsUnknown then
     return false

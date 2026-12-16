@@ -59,8 +59,9 @@ end
 -- Re-values an entry that held a value. When the new one can't be known
 -- now (Valuation.knownNow), it keeps the value, pricing and price detail
 -- it held, if it held a priced one; an entry held unpriced takes the new
--- value, unpriced or partial, as it has nothing better. Returns true when
--- the new value can't be known now.
+-- value, unpriced or partial, as it has nothing better. Returns whether
+-- the new value can't be known now, then whether the entry's value stayed
+-- as it was: kept, or unpriced still.
 local function revalueKnown(entry, link, context)
   local kept = {}
   for _, field in ipairs(VALUE_FIELDS) do
@@ -68,14 +69,15 @@ local function revalueKnown(entry, link, context)
   end
   local detail = value(entry, link, context)
   if ns.Valuation.knownNow(link, context, entry.pricing, detail) then
-    return false
+    return false, false
   end
   if kept.pricing ~= ns.Valuation.UNPRICED then
     for _, field in ipairs(VALUE_FIELDS) do
       entry[field] = kept[field]
     end
+    return true, true
   end
-  return true
+  return true, entry.pricing == ns.Valuation.UNPRICED
 end
 
 -- The link `entries` hold the item under, or nil if they hold none.
@@ -98,8 +100,8 @@ end
 -- of those units were bought during the session, for consumables used; 0
 -- when nil. Returns the link `entries` hold the item under, and true when
 -- the item's value can't be known now (Valuation.knownNow): it kept its
--- last value, or it is unpriced until the client loads the item, or its
--- value may change once a disenchant material loads.
+-- last priced value, or it is unpriced until the client loads the item,
+-- or its value may change once a disenchant material loads.
 function Items.add(entries, link, quantity, context, fromPurchase)
   link = heldLink(entries, link) or link
   local entry = entries[link]
@@ -175,12 +177,14 @@ end
 -- loaded its facts, as for an item not seen since login, or one whose
 -- disenchant value reads a material whose facts have not loaded. An item
 -- held unpriced takes what can be had now: unpriced still, or a value
--- read without the missing material. Returns how many could not be known
--- now. entries: nil holds nothing.
+-- read without the missing material. Returns how many kept their value,
+-- or stayed unpriced, because it can't be known now. entries: nil holds
+-- nothing.
 function Items.refreshLoaded(entries, context)
   local left = 0
   for link, entry in pairs(entries or {}) do
-    if revalueKnown(entry, link, context) then
+    local _, kept = revalueKnown(entry, link, context)
+    if kept then
       left = left + 1
     end
   end

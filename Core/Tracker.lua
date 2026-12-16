@@ -172,6 +172,16 @@ function Tracker:itemValue(link, bound, valueOnly)
   return ns.Valuation.itemValue(link, context)
 end
 
+-- The item value per unit of the item with this link, as itemValue gives
+-- it, and whether it can be known now (Valuation.knownNow): not while the
+-- client has not loaded the item, or a disenchant material it reads. For
+-- the valuable-drop alert, which waits for a drop's value to be known.
+function Tracker:itemValueKnown(link)
+  local context = self:valuationContext()
+  local copper, pricing, detail = ns.Valuation.itemValue(link, context)
+  return copper, ns.Valuation.knownNow(link, context, pricing, detail)
+end
+
 -- The item value per unit of the item with this link as it would be with
 -- no item rule: what a realised rule's percent is taken of (see
 -- ItemRules.realisedPercent), so that a rule never measures itself.
@@ -436,7 +446,7 @@ end
 -- item whose value can't be known now keeps the value it had
 -- (Items.refreshLoaded): one valued before a login whose facts the client
 -- has not loaded again keeps its value, on the frame and at stop, and one
--- never valued stays unpriced.
+-- held unpriced takes what value can be had now.
 local function refreshSession(session, context, consumedContext, realValue)
   ns.Items.refreshLoaded(session.items, context)
   ns.Items.refreshLoaded(session.consumed, consumedContext)
@@ -732,8 +742,8 @@ end
 -- it was given now, pricing how it was priced ("unpriced" while the info
 -- of an item the session did not hold has not loaded), pending true while
 -- its value can't be known yet, so that it may change once the client
--- loads the item (an item the session holds already keeps its last value
--- meanwhile), valuable whether the valuable-drop alert is on and the
+-- loads the item (an item the session holds priced already keeps its
+-- last value meanwhile), valuable whether the valuable-drop alert is on and the
 -- value is at or above its threshold (see Tracker:isValuableDrop) and
 -- watch, for a watched item, the streak it ended (see
 -- Tracker:watchedDrop; nil otherwise). Nothing is reported for coin, or

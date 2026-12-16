@@ -13,7 +13,7 @@
 -- kills. The value per kill follows the items (Core/Kills.lua). An item
 -- whose value can't be known now, as one the client has not loaded since
 -- login or gear whose disenchant value reads a material not loaded yet,
--- keeps the value it had (Items.refreshLoaded), and so do the
+-- keeps the priced value it had (Items.refreshLoaded), and so do the
 -- Reals when today's value of a Real is unknown: re-pricing never writes
 -- a value of 0 for good because the client was slow. The session keeps
 -- when it was re-priced, `repricedAt`, which its detail shows, and, from

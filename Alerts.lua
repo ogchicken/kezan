@@ -7,10 +7,12 @@
 -- Blizzard_DeprecatedRaidWarning in the Forever UI source). Should the
 -- message fail, it goes to the chat frame instead.
 --
--- A drop whose item info hasn't loaded is worth 0 when it arrives, or the
--- last value of an item the session holds already (the report's
--- `pending`). It waits for GET_ITEM_INFO_RECEIVED, for a short while,
--- and is valued again then, whatever its value on arrival.
+-- A drop whose value can't be known yet (the report's `pending`), as its
+-- item info or a disenchant material's hasn't loaded, is worth 0 when it
+-- arrives, a partial value, or the last value of an item the session
+-- holds already. It waits, for a short while, valued again at each
+-- GET_ITEM_INFO_RECEIVED until its value can be known, whatever its value
+-- on arrival.
 --
 -- The alert's on/off and threshold are the tracker's, account-wide.
 -- /kz alert and the settings both go through ns.setValuableDrops.
@@ -36,16 +38,15 @@ local function announce(link, quantity, value)
   end
 end
 
--- Drops waiting for their item info: { link, itemID, quantity, waitUntil },
--- waitUntil in GetTime seconds.
+-- Drops waiting for their value to be known: { link, quantity,
+-- waitUntil }, waitUntil in GetTime seconds.
 local waiting = {}
 
 -- A drop the tracker counted (see Tracker:chatLine). Chat.lua calls it.
 function ns.dropLooted(drop)
-  if drop.pending and not ns.itemFacts.lookup(drop.link) then
+  if drop.pending then
     table.insert(waiting, {
       link = drop.link,
-      itemID = ns.ItemLinks.itemID(drop.link),
       quantity = drop.quantity,
       waitUntil = GetTime() + WAIT_SECONDS,
     })
@@ -54,8 +55,10 @@ function ns.dropLooted(drop)
   end
 end
 
-ns.on("GET_ITEM_INFO_RECEIVED", function(itemID)
-  if #waiting == 0 or ns.isSecret(itemID) then
+-- Any item's info may be the one a waiting drop's value reads: the drop's
+-- own, or a disenchant material's.
+ns.on("GET_ITEM_INFO_RECEIVED", function()
+  if #waiting == 0 then
     return
   end
   local now = GetTime()
@@ -63,11 +66,14 @@ ns.on("GET_ITEM_INFO_RECEIVED", function(itemID)
     local drop = waiting[index]
     if now > drop.waitUntil then
       table.remove(waiting, index)
-    elseif drop.itemID == itemID and ns.itemFacts.lookup(drop.link) then
-      table.remove(waiting, index)
-      local value = drop.quantity * ns.tracker:itemValue(drop.link)
-      if ns.tracker:isValuableDrop(value) then
-        announce(drop.link, drop.quantity, value)
+    else
+      local copper, known = ns.tracker:itemValueKnown(drop.link)
+      if known then
+        table.remove(waiting, index)
+        local value = drop.quantity * copper
+        if ns.tracker:isValuableDrop(value) then
+          announce(drop.link, drop.quantity, value)
+        end
       end
     end
   end

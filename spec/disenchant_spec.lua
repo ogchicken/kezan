@@ -340,6 +340,31 @@ describe("materials whose facts have not loaded", function()
     assert.are.equal(100000, tracker:stop().lootedItemValue)
   end)
 
+  it("give gear held unpriced at stop its partial value on re-pricing, not counted as kept", function()
+    local link, facts = gear({ itemLevel = 20 })
+    local itemFacts = support.fakeItemFacts()
+    local tracker = support.newTracker({ itemFacts = itemFacts,
+      priceSource = support.fakePriceSource({ [link] = { copper = 50000, ageDays = 0 } }) })
+    assert.is_true(tracker:setGearValue("best"))
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. link)
+    local stopped = tracker:stop()
+    itemFacts.load(link, facts)
+
+    local detail, left = tracker:reprice(stopped.key)
+
+    assert.are.equal(0, left)
+    assert.are.equal(50000, support.itemsByLink(detail)[link].itemValue)
+  end)
+
+  it("say the item's value can't be known yet, for the valuable-drop alert", function()
+    local later, _, link = stoppedThenReloaded()
+    local copper, known = later:itemValueKnown(link)
+
+    assert.is_false(known)
+    assert.are.equal(200, copper)
+  end)
+
   it("leave the item at its value from stop at today's prices", function()
     local later, stopped = stoppedThenReloaded()
 
