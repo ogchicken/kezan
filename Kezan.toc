@@ -68,6 +68,7 @@ MinimapButton.lua
 Settings.lua
 MainWindow.lua
 ListView.lua
+SortableTable.lua
 SessionDetail.lua
 Raid.lua
 Reals.lua
@@ -75,7 +76,10 @@ Session.lua
 History.lua
 Values.lua
 Zones.lua
+DropTable.lua
 Mobs.lua
+Nodes.lua
+IncomeSources.lua
 RaidsSection.lua
 Gold.lua
 Goals.lua
