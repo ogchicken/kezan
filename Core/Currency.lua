@@ -1,6 +1,6 @@
--- Session core (ADR 0003): Reals in a session's value (#77). Internal to
--- the session core; only the tracker calls it, and the in-game layer reads
--- its constants and text.
+-- Session core (ADR 0003): Reals in a session's value (#77). The tracker,
+-- the stored sessions, re-pricing and the copied text call it; the
+-- in-game layer reads only its constants, hasReals and its text.
 --
 -- Tarnished Undermine Reals are Forever currency 3469, looted from
 -- dungeon bosses. The game gives no loot line for them, so the session

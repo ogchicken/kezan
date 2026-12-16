@@ -593,8 +593,9 @@ end
 -- units bought during the session, valued at 0 (nil when none); and
 -- `spending`, { category,
 -- copper } per category spent in, most first; and `note` and
--- `repricedAt`, nil when it has none (see Core/StoredSession.lua). Nil and
--- a reason when no session has that key.
+-- `repricedAt`, nil when it has none (see Core/StoredSession.lua); and,
+-- when it has Reals, its Reals figures and `realsByBoss` (see
+-- Currency.addToDetail). Nil and a reason when no session has that key.
 function Tracker:sessionDetail(key)
   local stored = findStored(self.saved.history, key)
   if not stored then

@@ -9,8 +9,8 @@
 -- stale price and gear value policies of today), and works out again
 -- every figure that follows from them, and values its Reals at today's
 -- value of a Real (Core/Currency.lua). What was counted, not valued,
--- never changes: raw gold, spending, quantities, Reals, active time, kills. The
--- value per kill follows the items (Core/Kills.lua). The session
+-- never changes: raw gold, spending, quantities, Reals, active time,
+-- kills. The value per kill follows the items (Core/Kills.lua). The session
 -- keeps when it was re-priced, `repricedAt`, which its detail shows, and,
 -- from the first re-pricing on, its looted items' values at stop,
 -- `stopValues`, which estimated versus sold compares its sales with

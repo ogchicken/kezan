@@ -7,10 +7,9 @@
 -- - the figures, in two columns;
 -- - the detail blocks, each only when it has something to show, in
 --   BLOCK_ORDER's order: the kill figures (Mobs.lua), the Reals
---   (Reals.lua), the warnings (lines
---   that couldn't be read, here, and hidden loot, Mobs.lua), the sold line
---   (SalesSection.lua), the note and when the session was re-priced, then
---   the raid night box (Raid.lua);
+--   (Reals.lua), the warnings (lines that couldn't be read, here, and
+--   hidden loot, Mobs.lua), the sold line (SalesSection.lua), the note and
+--   when the session was re-priced, then the raid night box (Raid.lua);
 -- - a row of tab buttons, each as wide as its label, over a table in a
 --   ScrollBox that shows the tab chosen: every item looted, or the
 --   session's spending (each money category, then each consumable used,
