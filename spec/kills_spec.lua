@@ -560,6 +560,70 @@ describe("a session's mobs", function()
     assert.are.equal(1, stored.nodes)
   end)
 
+  it("forgets the corpses and nodes looted longer ago than one can still be looted", function()
+    local savedState, clock = {}, support.fakeClock(0)
+    local tracker = newTracker({ savedState = savedState, clock = clock })
+    tracker:start()
+    local old, recent, latest = creature(BANDIT, "A1"), creature(BANDIT, "A2"), creature(BANDIT, "A3")
+    tracker:lootSources(nil, { item(old, LINEN, 1) })
+    loot(tracker, LINEN)
+    clock.set(1000)
+    tracker:lootSources(nil, { item(recent, LINEN, 1) })
+    loot(tracker, LINEN)
+    clock.set(2000)
+    tracker:lootSources(nil, { item(latest, LINEN, 1) })
+    loot(tracker, LINEN)
+
+    local session = savedState.currentSessions["Farmer-Realm"]
+    local guids = {}
+    for guid in pairs(session.lootedGuids) do
+      guids[guid] = true
+    end
+    assert.are.same({ [recent] = true, [latest] = true }, guids)
+    local gave = {}
+    for key in pairs(session.gaveItems) do
+      table.insert(gave, key)
+    end
+    table.sort(gave)
+    assert.are.same({ recent .. "\n2589", latest .. "\n2589" }, gave)
+    -- A corpse still lootable is still one kill.
+    tracker:lootSources(nil, { item(latest, LINEN, 1) })
+    loot(tracker, LINEN)
+    assert.are.equal(3, tracker:frameFigures().kills)
+    assert.are.equal(3, session.mobs[BANDIT].drops[LINEN])
+  end)
+
+  it("loads the looted corpses of a session saved before they were timed, and forgets them", function()
+    local savedState, clock = {}, support.fakeClock(0)
+    local tracker = newTracker({ savedState = savedState, clock = clock })
+    tracker:start()
+    local session = savedState.currentSessions["Farmer-Realm"]
+    local old, gave = creature(BANDIT, "A1"), creature(BANDIT, "A2")
+    session.lootedGuids = { [old] = true, [gave] = "gave" }
+    session.gaveItems = { [gave .. "\n" .. LINEN] = true }
+    tracker:gameUnloading()
+
+    local later = newTracker({ savedState = savedState, clock = clock })
+    later:gameLoaded("reload")
+    local fresh = creature(BANDIT, "A3")
+    later:lootSources(nil, { item(fresh, LINEN, 1) })
+    loot(later, LINEN)
+
+    local guids = {}
+    for guid in pairs(session.lootedGuids) do
+      guids[guid] = true
+    end
+    assert.are.same({ [fresh] = true }, guids)
+    assert.are.same({ [fresh .. "\n2589"] = true }, (function()
+      local keys = {}
+      for key in pairs(session.gaveItems) do
+        keys[key] = true
+      end
+      return keys
+    end)())
+    assert.are.equal(1, session.mobs[BANDIT].drops[LINEN])
+  end)
+
   it("opens a session stored before kills were counted", function()
     local stored = {
       character = "Grimble-", startZone = "Westfall", startedAt = 1000, stoppedAt = 4600, activeTime = 3600,

@@ -48,11 +48,12 @@
 -- none:
 --   session.kills, session.nodes = <n>   -- totals
 --   session.hiddenLootWindows = <n>  -- windows whose source the game hid
---   session.lootedGuids = { [guid] = true } -- each counted once; not kept
---     in the history
---   session.gaveItems = { [guid .. "\n" .. item key] = true } -- each
---     mob or node that gave each item, so that a corpse looted again after its
---     record expired is no second drop; not kept in the history
+--   session.lootedGuids = { [guid] = { at, gave } } -- each counted once;
+--     at the time it was last read, gave true once a corpse gave its first
+--     item, so that a corpse with any drop is counted once
+--   session.gaveItems = { [guid .. "\n" .. itemID] = <time> } -- each mob
+--     or node that gave each item, so that a corpse looted again after its
+--     record expired is no second drop
 --   session.mobs = { [npcID] = { kills, coin, items = { [link] = <n> },
 --     drops = { [link] = <n> } } }
 --   session.objects = { [objectID] = { count, coin, items, drops } } -- nodes
@@ -61,9 +62,13 @@
 --     credited each item; not kept in the history
 -- and each mob tally its kills and drops per quarter hour of active
 -- time, timeBuckets (Core/SessionTime.lua), which the tracker adds from
--- what Kills.read and Kills.creditDrop return. lootedGuids[guid] turns
--- from true to "gave" once the corpse gave its first item, so that a
--- corpse with any drop is counted once.
+-- what Kills.read and Kills.creditDrop return.
+-- lootedGuids and gaveItems are kept only for LOOTABLE_SECONDS after
+-- the time they hold, as long as a corpse or node can still be looted,
+-- and forgotten when a window is read, so that a long session's saved
+-- state stays small; neither is kept in the history. Saved before they
+-- held a time (true or "gave", and gaveItems keyed by item link), they
+-- are forgotten at the next read.
 -- drops[link] is at most items[link], nil with it. A tally made before
 -- the corpse counter has no drops, and gets none: readers count its
 -- units instead (Core/DropTables.lua).
@@ -82,6 +87,10 @@ local Kills = {}
 -- come within a moment of the item leaving the window, even when a
 -- fast-loot addon closes the window first.
 Kills.PENDING_SECONDS = 10
+
+-- How long a corpse or node looted may still be looted again, in seconds:
+-- the GUIDs looted and the items each gave are kept as long.
+Kills.LOOTABLE_SECONDS = 30 * 60
 
 -- How a loot window was opened, as the in-game layer tells it: by a
 -- Pick Pocket, Skinning, Herb Gathering, Mining or Fishing cast. GATHERING
@@ -151,21 +160,40 @@ local function tallyOf(session, kind, id)
   return entryOf(session.objects, id, "count")
 end
 
--- Counts a GUID read in a window as a kill or a node, once per session;
--- a new kill's NPC ID goes on `killed`. Returns the kind of tally its
--- loot goes to, "mob", "node" or nil when none, and its income source.
-local function count(session, kind, id, guid, how, killed)
+-- Forgets the GUIDs looted, and the items each gave, longer than
+-- LOOTABLE_SECONDS before `now`, and those saved before they held a time.
+local function forgetOld(session, now)
+  for _, list in ipairs({ session.lootedGuids or {}, session.gaveItems or {} }) do
+    for key, entry in pairs(list) do
+      local at = type(entry) == "table" and entry.at or entry
+      if type(at) ~= "number" or now - at > Kills.LOOTABLE_SECONDS then
+        list[key] = nil
+      end
+    end
+  end
+end
+
+-- Counts a GUID read in a window at `now` as a kill or a node, once per
+-- session; a new kill's NPC ID goes on `killed`. Returns the kind of
+-- tally its loot goes to, "mob", "node" or nil when none, and its income
+-- source.
+local function count(session, kind, id, guid, how, killed, now)
   session.lootedGuids = session.lootedGuids or {}
   local seen = session.lootedGuids[guid]
   if kind == "mob" then
     if how == Kills.PICK_POCKET then
       return nil, "pickpocket"
     elseif GATHERED_FROM_MOB[how] then
+      if seen then
+        seen.at = now
+      end
       return seen and "mob" or nil, GATHERED_FROM_MOB[how]
     end
   end
-  if not seen then
-    session.lootedGuids[guid] = true
+  if seen then
+    seen.at = now
+  else
+    session.lootedGuids[guid] = { at = now }
     local tally = tallyOf(session, kind, id)
     if kind == "mob" then
       tally.kills = tally.kills + 1
@@ -210,7 +238,7 @@ end
 -- Where a source read in a window gives its loot: the key of its records
 -- (its GUID), the kind and ID of its tally (kind nil when none) and its
 -- income source; nil when it gives none, as an opened item's.
-local function sortOut(session, how, source, killed)
+local function sortOut(session, how, source, killed, now)
   if how == Kills.FISHING then
     return FISHING_KEY, nil, nil, "fishing"
   end
@@ -218,7 +246,7 @@ local function sortOut(session, how, source, killed)
   if not kind then
     return nil
   end
-  local tallyKind, income = count(session, kind, id, source.guid, how, killed)
+  local tallyKind, income = count(session, kind, id, source.guid, how, killed, now)
   return source.guid, tallyKind, tallyKind and id, income
 end
 
@@ -236,6 +264,7 @@ end
 -- the order read.
 function Kills.read(session, pending, how, sources, now)
   prune(pending, session, now)
+  forgetOld(session, now)
   local killed = {}
   -- The quantities of this read, added up by source and item: a source
   -- may give one item in two slots.
@@ -244,7 +273,7 @@ function Kills.read(session, pending, how, sources, now)
   -- credits the read's coin as one (Kills.creditCoin).
   local token = {}
   for _, source in ipairs(sources) do
-    local guid, kind, id, income = sortOut(session, how, source, killed)
+    local guid, kind, id, income = sortOut(session, how, source, killed, now)
     if guid then
       local waitsFor = source.coin and COIN or (source.link and ns.ItemLinks.sameItemKey(source.link))
       if waitsFor then
@@ -315,20 +344,21 @@ end
 function Kills.creditDrop(session, pending, link, heldLink, quantity, now)
   local credits = {}
   local itemKey = ns.ItemLinks.sameItemKey(link)
+  local itemID = ns.ItemLinks.itemID(link) or itemKey
   credit(session, pending, itemKey, quantity, now, function(record, tally, taken)
     local newDrop = not record.credited
     -- Only a record whose loot goes to a tally counts drops: a Pick
     -- Pocket's item is no drop of the corpse looted later.
     if newDrop and record.guid and record.kind then
-      local key = record.guid .. "\n" .. itemKey
+      local key = record.guid .. "\n" .. itemID
       session.gaveItems = session.gaveItems or {}
       newDrop = not session.gaveItems[key]
-      session.gaveItems[key] = true
+      session.gaveItems[key] = now
     end
     local newCorpse = false
-    if record.kind == "mob" and record.source == "mobs" and session.lootedGuids
-      and session.lootedGuids[record.guid] == true then
-      session.lootedGuids[record.guid] = "gave"
+    local looted = session.lootedGuids and session.lootedGuids[record.guid]
+    if record.kind == "mob" and record.source == "mobs" and type(looted) == "table" and not looted.gave then
+      looted.gave = true
       newCorpse = true
     end
     table.insert(credits, {
