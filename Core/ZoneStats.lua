@@ -30,11 +30,11 @@ end
 -- every stored session when `character` is nil. Each row is { zone (nil
 -- when unknown), sessions, activeTime, total, gph, bestGph, lastPlayedAt,
 -- netGph, deaths }: gph is the zone's total over its active time, bestGph
--- the best single session's GPH and lastPlayedAt the newest start;
--- netGph the net gold of its sessions that have it over their active
--- time (nil when none has, as sessions stored before spending was
--- counted), deaths the player's deaths in its sessions, raid nights left
--- out. Sorted by byGph.
+-- the best single session's GPH (below 0 when every session lost gold),
+-- lastPlayedAt the newest start, netGph the net gold of its sessions that
+-- have it over their active time (nil when none has, as sessions stored
+-- before spending was counted), deaths the player's deaths in its
+-- sessions, raid nights left out. Sorted by byGph.
 function ZoneStats.rows(history, character)
   local rowsByZone = {}
   local rows = {}
@@ -44,7 +44,7 @@ function ZoneStats.rows(history, character)
       local row = rowsByZone[key]
       if not row then
         row = {
-          zone = stored.startZone, sessions = 0, activeTime = 0, total = 0, bestGph = 0, lastPlayedAt = 0,
+          zone = stored.startZone, sessions = 0, activeTime = 0, total = 0, lastPlayedAt = 0,
           net = 0, netTime = 0, hasNet = false, deaths = 0,
         }
         rowsByZone[key] = row
@@ -53,7 +53,7 @@ function ZoneStats.rows(history, character)
       row.sessions = row.sessions + 1
       row.activeTime = row.activeTime + stored.activeTime
       row.total = row.total + stored.total
-      row.bestGph = math.max(row.bestGph, stored.gph)
+      row.bestGph = row.bestGph and math.max(row.bestGph, stored.gph) or stored.gph
       row.lastPlayedAt = math.max(row.lastPlayedAt, stored.startedAt)
       if stored.net ~= nil then
         row.net = row.net + stored.net

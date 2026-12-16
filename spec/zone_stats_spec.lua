@@ -93,6 +93,18 @@ describe("the per-zone comparison", function()
     assert.are.equal(20000, row.bestGph)
   end)
 
+  it("gives a zone whose sessions all lost gold the GPH of the one that lost least", function()
+    local ZoneStats = support.loadCore().ZoneStats
+    local function lost(gph, startedAt)
+      return { character = "Farmer-Realm", startZone = "Tanaris", startedAt = startedAt, activeTime = 3600,
+        total = gph, gph = gph }
+    end
+
+    local row = ZoneStats.rows({ lost(-20000, 1000), lost(-5000, 5000), lost(-9000, 9000) })[1]
+
+    assert.are.equal(-5000, row.bestGph)
+  end)
+
   it("lists the zones with the highest GPH first", function()
     local clock = support.fakeClock(0)
     local tracker = support.newTracker({ clock = clock })

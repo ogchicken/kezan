@@ -472,7 +472,7 @@ function Goals.etaText(entry, moneyText)
   if entry.reached then
     return "Reached"
   elseif entry.rate == nil then
-    return ("No ETA: no sessions in the last %d days"):format(Goals.RECENT_DAYS)
+    return ("No ETA: no farming sessions with net gold in the last %d days"):format(Goals.RECENT_DAYS)
   elseif entry.etaSeconds == nil then
     return ("No ETA at %s/h net"):format(moneyText(entry.rate))
   end

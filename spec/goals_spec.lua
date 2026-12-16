@@ -421,6 +421,24 @@ describe("gold goals", function()
       assert.is_nil(entry.etaSeconds)
     end)
 
+    it("has none, nor a rate, when the last 30 days hold only raid nights and sessions without net gold",
+      function()
+        local raidNight = stored(MAIN, -500 * GOLD, 3 * HOUR)
+        raidNight.kind = "raid"
+        local beforeSpending = stored(MAIN, nil, HOUR)
+        local goals, _, _, Goals = newGoals({
+          gold = { [MAIN] = 100 * GOLD },
+          history = { raidNight, beforeSpending },
+        })
+        goals:add({ name = "Epic riding", target = 1000 * GOLD })
+
+        local entry = goals:list()[1]
+
+        assert.is_nil(entry.rate)
+        assert.are.equal("No ETA: no farming sessions with net gold in the last 30 days",
+          Goals.etaText(entry, goldText))
+      end)
+
     it("has none once the goal is reached", function()
       local goals = newGoals({
         gold = { [MAIN] = 1200 * GOLD },
@@ -563,7 +581,7 @@ describe("gold goals", function()
       assert.are.equal("ETA 6h 20m of farming at 55g/h net",
         Goals.etaText({ rate = 55 * GOLD, etaSeconds = 6 * HOUR + 20 * 60 }, goldText))
       assert.are.equal("Reached", Goals.etaText({ reached = true }, goldText))
-      assert.are.equal("No ETA: no sessions in the last 30 days", Goals.etaText({}, goldText))
+      assert.are.equal("No ETA: no farming sessions with net gold in the last 30 days", Goals.etaText({}, goldText))
       assert.are.equal("No ETA at 0g/h net", Goals.etaText({ rate = 0 }, goldText))
     end)
   end)
