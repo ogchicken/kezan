@@ -932,14 +932,14 @@ end
 --   consignment, money (the header's, or nil) }, as its invoice says;
 -- - an auction that came back: { kind = "expired" | "cancelled", name,
 --   itemID, link, quantity, signature, inInbox, mailUnits, mailTake }:
---   signature is
---   how the in-game layer knows the mail, or the attachment taken,
---   without an ID; inInbox how many with that signature the inbox held at
---   the take; mailUnits, optional, the units of the item the mail held at
+--   signature is how the in-game layer knows the mail, or the attachment
+--   taken, without an ID; inInbox how many with that signature the inbox
+--   held at the take; mailUnits, optional, the units of the item the mail held at
 --   the take, this one's included; mailTake, optional, names one loot of
---   the mail: its takes, one for each stack, share the name and the
---   mail's units, and each is read as holding what the loot's takes
---   recorded before it left (stillInMail), whichever stack left first.
+--   the mail's item: its takes, one for each stack, share the name and
+--   the mail's units, and each is read as holding the mail's units less
+--   what the loot's takes recorded before it (stillInMail), whichever
+--   stack left first.
 -- mail.take, optional, names the take: a take with the same name as one
 -- still waiting is the same take again, as when an addon asks twice
 -- before the server answers, and is ignored.

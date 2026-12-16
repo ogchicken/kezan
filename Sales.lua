@@ -403,7 +403,7 @@ local function returnTaken(index, mail, slot)
     return takes
   end
   -- The units of each item the mail holds: every take of this loot says
-  -- them, and names the loot (mailTake), so that the sales record reads
+  -- its item's, and names the loot and the item (mailTake), so that the sales record reads
   -- what is left in the mail by what it recorded, whichever stack leaves
   -- first, as when the bags fill.
   local mailUnits = {}
@@ -431,7 +431,7 @@ local function returnTaken(index, mail, slot)
         signature = sig,
         inInbox = countOf(sig),
         mailUnits = mailUnits[itemID],
-        mailTake = loot,
+        mailTake = loot .. "|" .. itemID,
         take = ("%d|%d|%d|%s"):format(index, inboxChanges, each, sig),
       })
     end
