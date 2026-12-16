@@ -15,6 +15,11 @@
 -- GPH while the costs rows are shown). Hovering the compact frame shows
 -- every row in a tooltip. The settings switch layouts through
 -- ns.setFrameLayout; the frame keeps its top left corner where it was.
+--
+-- In its top right corner, in either layout, Kezan's icon opens Kezan as
+-- the minimap button does (ns.onKezanClick): left-click toggles the main
+-- window, right-click opens the settings. The compact frame is wider by
+-- the icon, so that its top line keeps the room it had.
 
 local addonName, ns = ...
 
@@ -36,6 +41,12 @@ local COMPACT_PADDING = 8
 local COMPACT_BUTTON_WIDTH = 52
 local COMPACT_BUTTON_HEIGHT = 18
 local COMPACT_BUTTON_GAP = 4
+
+-- The Kezan button: Kezan's icon, square, a row high in Full and as high
+-- as the small buttons in Compact.
+local MENU_BUTTON_SIZE = ROW_HEIGHT
+local COMPACT_MENU_BUTTON_SIZE = COMPACT_BUTTON_HEIGHT
+local COMPACT_WIDTH = WIDTH + COMPACT_MENU_BUTTON_SIZE + COMPACT_BUTTON_GAP
 
 local COMPACT = "compact"
 
@@ -113,7 +124,7 @@ local function frameLayout()
 end
 
 local frame -- built at ADDON_LOADED
-local stateText, warning, pricedBy
+local stateText, warning, pricedBy, menuButton
 -- Per row, in ROWS order: { label, value, shown } font strings, and
 -- whether the row is shown.
 local rowTexts = {}
@@ -135,7 +146,7 @@ end
 
 -- Shows the named buttons of the layout shown, hiding the rest: side by
 -- side along the bottom in Full, small along the right of the top line
--- in Compact.
+-- in Compact, left of the Kezan button.
 local function showButtons(names)
   for _, set in pairs(buttons) do
     for _, button in pairs(set) do
@@ -146,6 +157,7 @@ local function showButtons(names)
     for index, name in ipairs(names) do
       local button = buttons.compact[name]
       local fromRight = (#names - index) * (COMPACT_BUTTON_WIDTH + COMPACT_BUTTON_GAP)
+        + COMPACT_MENU_BUTTON_SIZE + COMPACT_BUTTON_GAP
       button:ClearAllPoints()
       button:SetPoint("TOPRIGHT", -COMPACT_PADDING - fromRight, -COMPACT_PADDING)
       button:Show()
@@ -362,10 +374,16 @@ function layOutRows()
   updateGoalLine(true)
 end
 
--- Shows the regions of the layout chosen, hides the other's, and lays the
--- rows out for it.
+-- Shows the regions of the layout chosen, hides the other's, sizes the
+-- frame and the Kezan button for it, and lays the rows out for it.
 local function applyLayout()
   local isCompactShown = isCompact()
+  frame:SetWidth(isCompactShown and COMPACT_WIDTH or WIDTH)
+  local menuSize = isCompactShown and COMPACT_MENU_BUTTON_SIZE or MENU_BUTTON_SIZE
+  local padding = isCompactShown and COMPACT_PADDING or PADDING
+  menuButton:SetSize(menuSize, menuSize)
+  menuButton:ClearAllPoints()
+  menuButton:SetPoint("TOPRIGHT", -padding, -padding)
   for _, region in ipairs(fullRegions) do
     region:SetShown(not isCompactShown)
   end
@@ -437,8 +455,30 @@ local function build()
   title:SetPoint("TOPLEFT", PADDING, -PADDING)
   title:SetText("Kezan")
 
+  -- The Kezan button, placed and sized for the layout by applyLayout. A
+  -- button takes its own clicks, so right-clicking it opens the settings,
+  -- not the frame's raid night menu.
+  menuButton = CreateFrame("Button", nil, frame)
+  menuButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  menuButton:SetNormalTexture(ns.kezanIcon)
+  menuButton:GetNormalTexture():SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  menuButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+  menuButton:SetScript("OnClick", function(_, mouseButton)
+    ns.onKezanClick(mouseButton)
+  end)
+  menuButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Kezan")
+    GameTooltip:AddLine("Left-click: open Kezan", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Right-click: settings", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+  end)
+  menuButton:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+
   stateText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  stateText:SetPoint("TOPRIGHT", -PADDING, -PADDING - 2)
+  stateText:SetPoint("TOPRIGHT", menuButton, "TOPLEFT", -4, -2)
 
   -- The warning mark: some loot lines arrived unreadable, so the totals
   -- may be low. Its tooltip says how many.
