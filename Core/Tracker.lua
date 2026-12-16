@@ -1051,24 +1051,25 @@ end
 -- Today's prices and the player's own price history (#75): read from the
 -- history whenever asked, never saved.
 
--- The stopped session with this key at today's item values (see
--- TodayValues.session): its total and GPH at its values from stop and
--- now, the change, and the items that fell and rose most. Nil and a
--- reason when no session has that key.
+-- The stopped session with this key at today's item values and value of a
+-- Real (see TodayValues.session): its total and GPH at its values from
+-- stop and now, the change, and the items that fell and rose most. Nil
+-- and a reason when no session has that key.
 function Tracker:todayValues(key)
   local stored = findStored(self.saved.history, key)
   if not stored then
     return nil, "That session is not in the history."
   end
-  return ns.TodayValues.session(stored, ns.TodayValues.valuer(self:valuationContext()))
+  return ns.TodayValues.session(stored, ns.TodayValues.valuer(self:valuationContext()), (self:realValue()))
 end
 
--- The history at today's item values by start zone, for `character`
--- ("Name-Realm") or for every character when it is nil (see
--- TodayValues.zones): { [zone] = { nowTotal, todayGph, faller, riser } },
+-- The history at today's item values and value of a Real by start zone,
+-- for `character` ("Name-Realm") or for every character when it is nil
+-- (see TodayValues.zones): { [zone] = { nowTotal, todayGph, faller, riser } },
 -- an unknown start zone under false.
 function Tracker:zoneTodayValues(character)
-  return ns.TodayValues.zones(self.saved.history, character, ns.TodayValues.valuer(self:valuationContext()))
+  return ns.TodayValues.zones(self.saved.history, character, ns.TodayValues.valuer(self:valuationContext()),
+    (self:realValue()))
 end
 
 -- The item with this item ID's value per unit at stop in each stopped

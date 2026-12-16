@@ -18,7 +18,8 @@
 -- when it was re-priced, `repricedAt`, which its detail shows, and, from
 -- the first re-pricing on, its looted items' values at stop, `stopValues`,
 -- which estimated versus sold compares its sales with (Sales.lootValues,
--- ADR 0007). A session re-priced before `stopValues` were kept has item
+-- ADR 0007), and its Reals' value at stop, `stopRealsValue`, which today's
+-- prices compare with (Core/TodayValues.lua). A session re-priced before `stopValues` were kept has item
 -- values from that re-pricing, not from stop, so it is given none: its
 -- values at stop stay unknown (StoredSession.stopValuesKnown).
 
@@ -50,6 +51,9 @@ end
 function Repricing.reprice(stored, context, now, consumedContext, realValue)
   if ns.StoredSession.stopValuesKnown(stored) then
     stored.stopValues = stored.stopValues or lootValues(stored.items)
+  end
+  if stored.repricedAt == nil and stored.stopRealsValue == nil then
+    stored.stopRealsValue = stored.realsValue
   end
   local left = ns.Items.refreshLoaded(stored.items, context)
     + ns.Items.refreshLoaded(stored.consumed, consumedContext or context)

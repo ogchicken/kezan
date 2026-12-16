@@ -30,7 +30,9 @@
 --   session.lastBossKill = { encounterID, name, at }
 --   stored.currencies = { [currencyID] = { net, earned, byEncounter } },
 --     kept only when the session gained or spent any; and the figures
---     reals, realsEarned, realsPerHour, realsValue and realValue.
+--     reals, realsEarned, realsPerHour, realsValue and realValue;
+--     stopRealsValue, the realsValue it had at stop, kept from its first
+--     re-pricing on (Core/Repricing.lua) for today's prices.
 --   KezanDB.realRate = { crates = <n>, value = <copper> }: the crate rate.
 --   KezanDB.realPrice = <copper>: the value of a Real the player fixed.
 -- Every field is optional, made when first needed: a session or a saved
@@ -284,6 +286,21 @@ function Currency.revalue(stored, realValue)
     stored.realValue = realValue
     stored.realsValue = entry.net * realValue
   end
+end
+
+-- A stored session's Reals at today's prices (Core/TodayValues.lua): their
+-- value then and now. Then is their value at stop: stopRealsValue once
+-- re-priced, else realsValue, still the one from stop; a session
+-- re-priced before stopRealsValue was kept has only its re-priced
+-- realsValue. Now is its net Reals at `realValue`, today's value of a Real;
+-- with that unknown, or no Reals counted, they keep their value then.
+function Currency.thenAndNow(stored, realValue)
+  local thenValue = stored.stopRealsValue or stored.realsValue or 0
+  local entry = realsOf(stored)
+  if entry and realValue ~= nil then
+    return thenValue, entry.net * realValue
+  end
+  return thenValue, thenValue
 end
 
 -- The Reals each boss gave, most first, equal ones by name: { name, reals }

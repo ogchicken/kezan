@@ -540,6 +540,74 @@ describe("Reals in the session's figures", function()
   end)
 end)
 
+describe("Reals at today's prices", function()
+  -- A session of one hour of active time, stopped: 1 gold looted, one
+  -- Silk Cloth (1000 copper) and 3 Reals at 1 gold each, 41000 in all.
+  local function stoppedHour()
+    local tracker, ports = newTracker(0)
+    tracker:setRealPrice(10000)
+    tracker:start("Scholomance")
+    tracker:chatLine("coin", "You loot 1 Gold")
+    tracker:chatLine("loot", "You receive loot: " .. SILK)
+    readAt(tracker, ports, 3600, 3)
+    return tracker, ports, tracker:stop()
+  end
+
+  it("value them at stop then and at today's value of a Real now", function()
+    local tracker, _, stopped = stoppedHour()
+    tracker:setRealPrice(20000)
+
+    local today = tracker:todayValues(stopped.key)
+
+    assert.are.equal(41000, today.thenTotal)
+    assert.are.equal(71000, today.nowTotal)
+    assert.are.equal(71000, tracker:zoneTodayValues().Scholomance.nowTotal)
+  end)
+
+  it("keep their value at stop, then and now, while the value of a Real is unknown", function()
+    local tracker, _, stopped = stoppedHour()
+    tracker:setRealPrice(nil)
+
+    local today = tracker:todayValues(stopped.key)
+
+    assert.are.equal(41000, today.thenTotal)
+    assert.are.equal(41000, today.nowTotal)
+    assert.are.equal(41000, tracker:zoneTodayValues().Scholomance.nowTotal)
+  end)
+
+  it("keep their value at stop as then once the session is re-priced, however often", function()
+    local tracker, ports, stopped = stoppedHour()
+    tracker:setRealPrice(20000)
+    ports.clock.set(9000)
+    tracker:reprice(stopped.key)
+    tracker:setRealPrice(25000)
+    tracker:reprice(stopped.key)
+    tracker:setRealPrice(30000)
+
+    local today = tracker:todayValues(stopped.key)
+
+    assert.are.equal(30000, tracker.saved.history[1].stopRealsValue)
+    assert.are.equal(41000, today.thenTotal)
+    assert.are.equal(10000 + 1000 + 90000, today.nowTotal)
+    assert.are.equal(101000, tracker:zoneTodayValues().Scholomance.nowTotal)
+  end)
+
+  it("keep their re-priced value as then for a session re-priced before their value at stop was kept",
+    function()
+      local tracker, ports, stopped = stoppedHour()
+      tracker:setRealPrice(20000)
+      ports.clock.set(9000)
+      tracker:reprice(stopped.key)
+      tracker.saved.history[1].stopRealsValue = nil
+      tracker:setRealPrice(30000)
+
+      local today = tracker:todayValues(stopped.key)
+
+      assert.are.equal(10000 + 1000 + 60000, today.thenTotal)
+      assert.are.equal(101000, today.nowTotal)
+    end)
+end)
+
 describe("a session stored before Reals were counted", function()
   local function oldHistory()
     return {

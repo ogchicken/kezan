@@ -12,8 +12,10 @@
 -- one from stop. A session re-priced before `stopValues` were kept has no
 -- "then" (StoredSession.stopValuesKnown): it has no change, faller or
 -- riser, and the zones leave it out. Raw gold counts the same then and
--- now. Consumables used and spending are left out: this is about what the
--- loot is worth.
+-- now. Reals count at their value at stop then and at today's value of a
+-- Real now, or at their value at stop while that is unknown
+-- (Currency.thenAndNow). Consumables used and spending are left out: this
+-- is about what the loot is worth.
 
 local _, ns = ...
 
@@ -133,20 +135,20 @@ local function changeOf(thenTotal, nowTotal)
 end
 
 -- A stored session (see Core/StoredSession.lua) at today's prices, valued
--- with `valueNow` (see TodayValues.valuer): { thenTotal, nowTotal,
--- thenGph, nowGph, change, faller, riser, unknown }. The totals are raw
--- gold, the value of its Reals (see Core/Currency.lua) and looted item
--- value, then and now, raw gold and Reals counting the same in both, as
--- the session's own total counts them; the GPHs those over the
--- session's active time; change the share the total changed, nil when it
+-- with `valueNow` (see TodayValues.valuer) and `realValue`, today's value
+-- of a Real (nil when unknown): { thenTotal, nowTotal, thenGph, nowGph,
+-- change, faller, riser, unknown }. The totals are raw gold, the value of
+-- its Reals (Currency.thenAndNow) and looted item value, then and now,
+-- raw gold counting the same in both; the GPHs those over the session's
+-- active time; change the share the total changed, nil when it
 -- was 0 then; faller and riser the items that lost and gained the session
 -- most (see fallerAndRiser); unknown how many items' values can't be known
 -- now, kept at their values from stop. A session whose values at stop are
 -- unknown has no thenTotal, thenGph, change, faller or riser.
-function TodayValues.session(stored, valueNow)
+function TodayValues.session(stored, valueNow, realValue)
   local items, unknown = itemsThenAndNow(stored, valueNow)
-  local fixed = stored.rawGold + (stored.realsValue or 0)
-  local thenTotal, nowTotal = fixed, fixed
+  local realsThen, realsNow = ns.Currency.thenAndNow(stored, realValue)
+  local thenTotal, nowTotal = stored.rawGold + realsThen, stored.rawGold + realsNow
   for _, item in pairs(items) do
     thenTotal = thenTotal + item.thenValue
     nowTotal = nowTotal + item.nowValue
@@ -173,15 +175,17 @@ end
 
 -- The history at today's prices by start zone, for `character`
 -- ("Name-Realm") or every character when it is nil, as ZoneStats.rows
--- groups it: { [zone] = { nowTotal, todayGph, faller, riser } }, keyed by
--- the zone's name, or by false for sessions whose start zone is unknown.
+-- groups it, valued with `valueNow` and `realValue` as TodayValues.session
+-- values a session: { [zone] = { nowTotal, todayGph, faller, riser } },
+-- keyed by the zone's name, or by false for sessions whose start zone is
+-- unknown.
 -- todayGph is the zone's total now over its active time; faller and
 -- riser the items that lost and gained the zone's sessions most together
 -- (see fallerAndRiser). A session whose values at stop are unknown
 -- (StoredSession.stopValuesKnown) counts in the total now and the active
 -- time, so that Today covers the sessions GPH does, but not in the
 -- faller and the riser.
-function TodayValues.zones(history, character, valueNow)
+function TodayValues.zones(history, character, valueNow, realValue)
   local byZone = {}
   for _, stored in ipairs(history) do
     if character == nil or stored.character == character then
@@ -193,7 +197,8 @@ function TodayValues.zones(history, character, valueNow)
         byZone[key] = zone
       end
       local items = itemsThenAndNow(stored, valueNow)
-      zone.nowTotal = zone.nowTotal + stored.rawGold + (stored.realsValue or 0)
+      local _, realsNow = ns.Currency.thenAndNow(stored, realValue)
+      zone.nowTotal = zone.nowTotal + stored.rawGold + realsNow
       zone.activeTime = zone.activeTime + stored.activeTime
       for itemID, item in pairs(items) do
         if stopKnown then

@@ -75,7 +75,7 @@ Post your loot at the auction house as you always do. Kezan sees each post the a
 
 ### What your loot is worth now
 
-A stopped session's detail says what its loot is worth at today's item values, beside its values at stop, such as "At today's prices: 38g/h (-38%) · biggest faller: Arcane Crystal -53%", once the change is 1% or more. Raw gold counts the same then and now, and nothing is saved: Re-price keeps today's values if you want them. Hover the line for both totals and the biggest riser. The Zones section's Today column does the same for each zone.
+A stopped session's detail says what its loot is worth at today's item values, beside its values at stop, such as "At today's prices: 38g/h (-38%) · biggest faller: Arcane Crystal -53%", once the change is 1% or more. Raw gold counts the same then and now; Reals count at their value at stop then and at today's value of a Real now (at their value at stop while it is unknown). Nothing is saved: Re-price keeps today's values if you want them. Hover the line for both totals and the biggest riser. The Zones section's Today column does the same for each zone.
 
 Every session's detail, the current one too, and its copied text also say what part of its haul is safe and what part needs the auction house, such as "Haul 120g: 46g safe (coin and vendor) · 74g needs the AH · about 3 days to sell at region rates (slowest: Runecloth)", the AH part left out when none of it needs the AH. Safe is the raw gold and the items valued at their vendor value, which a merchant pays; the AH values, fixed prices and disenchant values need the AH. The days come from TradeSkillMaster's region sales per day, when TSM is loaded: the units of the slowest item over how many sell a day.
 

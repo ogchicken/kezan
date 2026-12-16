@@ -38,6 +38,8 @@
 --   currencies = { [currencyID] = { net, earned, byEncounter } }: its
 --     Reals, and reals, realsEarned, realsPerHour, realsValue, realValue,
 --     its Reals figures, kept only when it has any (see Core/Currency.lua),
+--     and stopRealsValue, its realsValue at stop, kept from the first
+--     re-pricing on (see Core/Repricing.lua),
 -- }
 --
 -- Sessions stored before price detail (spec #34) have no source, ageDays
@@ -59,12 +61,14 @@
 -- no rulePercent, which reads as nil, as for any other rule or none.
 -- Those stored before Reals were counted (#77), and those with none,
 -- have no currencies and no Reals figures: their total is raw gold and
--- looted item value alone. Those stored before the corpse counter (#73)
--- have no drops on their mobs and nodes: drop tables count their units
--- instead (see Core/DropTables.lua); and no sources: their detail has
--- none. Those stored before #74 have no costsPerKill or netPerKill,
--- which read as nil until the session is re-priced, and no timeBuckets,
--- on the session or its mobs: their detail has no Over time rows.
+-- looted item value alone. Those re-priced before stopRealsValue was kept
+-- have none: today's prices take their re-priced realsValue as then.
+-- Those stored before the corpse counter (#73) have no drops on their
+-- mobs and nodes: drop tables count their units instead (see
+-- Core/DropTables.lua); and no sources: their detail has none. Those
+-- stored before #74 have no costsPerKill or netPerKill, which read as nil
+-- until the session is re-priced, and no timeBuckets, on the session or
+-- its mobs: their detail has no Over time rows.
 
 local _, ns = ...
 

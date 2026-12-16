@@ -216,7 +216,7 @@ describe("the zones at today's prices", function()
     assert.are.same({ link = ROSECAP, thenValue = 3000, nowValue = 6000, change = 1 }, zones.Winterspring.riser)
   end)
 
-  it("count a session's Reals the same then and now, as its total does", function()
+  it("count a session's Reals at their value at stop while the value of a Real is unknown", function()
     local tracker, clock, prices = newTracker()
     local key = farm(tracker, clock, "Scholomance", 100, { { CRYSTAL, 1 } })
     -- Reals worth 3000 copper, kept with the session as at stop
