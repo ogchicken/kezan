@@ -72,4 +72,5 @@ What it can still get wrong:
 
 - With no cancel seen and several postings of an item open, a cancellation, or an expiry of a posting whose end Kezan doesn't know, may go to the wrong posting until a sale moves it; one that no sale contradicts stays where it went.
 - A sale that matches no posting Kezan saw, such as one posted before Kezan, can move a guessed return when another posting of the item is open.
+- A returned mail taken whole is read as looted in attachment order: each take says the units still in the mail after the attachments before it. Should the client, with the bags full, loot a later attachment and leave an earlier one, that take would say too few; this has not been checked in game.
 - With two postings of an item cancelled, a cancelled mail may be either's: it goes by the units each has pending, a guess that only a later sale can move. When one of them is a commodity some of which sold before the cancel, and the other's cancel was not seen, the other's mail can be taken for sure as the commodity's; the commodity's sale then matches nothing, and the other awaits its mail.
