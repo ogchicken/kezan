@@ -52,7 +52,7 @@ The settings hide each of these, and the Reals and Watched rows. A line under th
 
 ### The main window
 
-It opens from the minimap button, the addon compartment, the icon in the frame's corner or `/kz open`. Its sections, top to bottom:
+It opens from the minimap button, the addon compartment, the icon in the frame's corner or `/kz open`. Drag the grip in its bottom right corner to make it taller, for longer lists; `/kz reset` puts it back. Its sections, top to bottom:
 
 - **Session**: the current session, live, with the same detail a stopped session has: its figures, its kills, its sold line and note, and its items, newest looted first or by value, with how each was priced. Its buttons pause, resume, stop, discard and copy it; with no session, Start.
 - **History**: every character's stopped sessions, or this character's alone, newest first, with total, GPH and net GPH; the filter box finds sessions by note, start zone or character. Hover a row for its start zone and time in full. Click one for its detail: its figures, from raw gold to net GPH, and tabs for its items by value (with how each was priced: the price source and age of its AH value, or the item rule), its spending by category and consumable used, where its loot came from, its kills and drops by quarter hour, its mobs and nodes, and a raid night's bosses and pulls. Right-click an item to give it an item rule. Copy shows the session as plain text, selected, for Ctrl+C and a paste into Discord or a forum. Re-price and Delete ask first.
