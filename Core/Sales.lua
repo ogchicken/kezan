@@ -560,19 +560,26 @@ end
 
 -- The character's open postings an expired or cancelled (`kind`) mail of
 -- an item can have come from, in the order its units go back to them,
--- each as { posting, sure }. sameItem(posting) says whether a posting is
--- of the mail's item. An expiry goes first to the postings whose auction
--- has ended, the one that ended last first; a cancellation first to the
--- postings with a cancel the player asked for whose mail has not come
--- back (Sales:auctionCancelled), oldest first; then either goes to the
--- other open postings, oldest first. Only a cancellation the player named is sure: any other is a
--- guess, which a later sale may move (see moveGuessed).
+-- each as { posting, named, sure }. sameItem(posting) says whether a
+-- posting is of the mail's item.
+-- - An expiry goes first to the postings whose auction has ended, the one
+--   that ended last first, then to the other open postings, oldest first.
+-- - A cancellation goes first to the postings with cancelled units
+--   pending (Sales:auctionCancelled), oldest first, each `named` and
+--   taking no more than its pending units; then to every open posting,
+--   oldest first, those included.
+-- Only a cancellation given to the one posting with units pending is
+-- sure: any other return is a guess, which a later sale may move (see
+-- moveGuessed). With two postings pending, the mail may be either's.
 local function returnTargets(postings, character, sameItem, kind, now)
   local first, rest = {}, {}
   for _, posting in ipairs(postings) do
     if posting.character == character and sameItem(posting) and openUnits(posting) > 0 then
-      if (kind == EXPIRED and endOf(posting) <= now) or (kind == CANCELLED and cancelsPending(posting) > 0) then
+      if kind == EXPIRED and endOf(posting) <= now then
         table.insert(first, posting)
+      elseif kind == CANCELLED and cancelsPending(posting) > 0 then
+        table.insert(first, posting)
+        table.insert(rest, posting)
       else
         table.insert(rest, posting)
       end
@@ -588,26 +595,29 @@ local function returnTargets(postings, character, sameItem, kind, now)
   end
   local targets = {}
   for _, posting in ipairs(first) do
-    table.insert(targets, { posting = posting, sure = kind == CANCELLED })
+    local named = kind == CANCELLED
+    table.insert(targets, { posting = posting, named = named, sure = named and #first == 1 })
   end
   for _, posting in ipairs(rest) do
-    table.insert(targets, { posting = posting, sure = false })
+    table.insert(targets, { posting = posting, named = false, sure = false })
   end
   return targets
 end
 
--- Gives `units` of a posting back, expired or cancelled (`kind`). A sure
--- cancellation uses up as many of the posting's cancelled units; for a
--- posting of one auction, whose cancel comes back in one mail, no more
--- are pending than the units still in that mail after the take
--- (`mailUnits`, the mail's units of the item at the take, when known):
--- units sold before the cancel never come back. A guess (`sure` false)
--- is kept in posting.guessedReturns, with what each share took, so that
--- a later sale can move it.
-local function creditReturn(posting, kind, units, sure, now, mailUnits)
-  if sure and kind == CANCELLED then
+-- Gives `units` of a posting back, expired or cancelled (`kind`), as
+-- returnTargets gave it (`target`; nil for a guess moved by a sale). A
+-- cancellation given to a posting as `named` uses up as many of its
+-- cancelled units; when it is also sure, for a posting of one auction,
+-- whose cancel comes back in one mail, no more stay pending than the
+-- units still in that mail after the take (`mailUnits`, the mail's units
+-- of the item at the take, when known): units sold before the cancel
+-- never come back. A guess (not sure) is kept in posting.guessedReturns,
+-- with what each share took, so that a later sale can move it.
+local function creditReturn(posting, kind, units, now, target, mailUnits)
+  local sure = target ~= nil and target.sure
+  if target and target.named then
     local left = cancelsPending(posting) - units
-    if mailUnits and auctionUnits(posting) >= posting.quantity then
+    if sure and mailUnits and auctionUnits(posting) >= posting.quantity then
       left = math.min(left, mailUnits - units)
     end
     posting.cancelUnits = left > 0 and left or nil
@@ -709,7 +719,7 @@ local function moveGuessed(self, posting, wanted, now)
       local units = math.min(wanted - moved, guess.units, openUnits(target.posting))
       if units > 0 then
         local reopened = takeBack(posting, guess, units)
-        creditReturn(target.posting, guess.kind, units, target.sure, now)
+        creditReturn(target.posting, guess.kind, units, now, nil)
         for key in pairs(reopened) do
           trimShares(self, posting, key)
         end
@@ -785,8 +795,11 @@ local function recordReturn(self, take, now)
   for _, target in ipairs(targets) do
     local posting = target.posting
     local units = math.min(left, openUnits(posting))
+    if target.named then
+      units = math.min(units, cancelsPending(posting))
+    end
     if units > 0 then
-      creditReturn(posting, mail.kind, units, target.sure, now, mail.mailUnits)
+      creditReturn(posting, mail.kind, units, now, target, mail.mailUnits)
       event.matched = event.matched + units
       event.link = event.link or posting.link
       event.name = event.name or posting.name
