@@ -92,7 +92,9 @@ end
 -- `context`; an item they held already keeps its value when the new one
 -- can't be known now, as Items.refreshLoaded does. fromPurchase: how many
 -- of those units were bought during the session, for consumables used; 0
--- when nil. Returns the link `entries` hold the item under.
+-- when nil. Returns the link `entries` hold the item under, and true when
+-- the item's value can't be known now: it kept its value, or it is
+-- unpriced until the client loads the item.
 function Items.add(entries, link, quantity, context, fromPurchase)
   link = heldLink(entries, link) or link
   local entry = entries[link]
@@ -104,12 +106,14 @@ function Items.add(entries, link, quantity, context, fromPurchase)
   if fromPurchase and fromPurchase > 0 then
     entry.fromPurchase = (entry.fromPurchase or 0) + fromPurchase
   end
+  local unknown
   if entry.itemValue ~= nil then
-    revalueKnown(entry, link, context)
+    unknown = revalueKnown(entry, link, context)
   else
-    value(entry, link, context)
+    local detail = value(entry, link, context)
+    unknown = not ns.Valuation.knownNow(link, context, entry.pricing, detail)
   end
-  return link
+  return link, unknown
 end
 
 -- The units of an entry that count at its item value: all of them, less

@@ -728,9 +728,12 @@ end
 --
 -- A drop the session counts is reported, so that the in-game layer can
 -- alert the player to a valuable one: { link, quantity, value, pricing,
--- valuable, watch }, value being quantity times the item value it was
--- given now, pricing how it was priced ("unpriced" while the item's info
--- has not loaded), valuable whether the valuable-drop alert is on and
+-- valuable, pending, watch }, value being quantity times the item value
+-- it was given now, pricing how it was priced ("unpriced" while the
+-- item's info has not loaded), pending true while its value can't be
+-- known yet, so that it may change once the client loads the item (an
+-- item the session holds already keeps its last value meanwhile),
+-- valuable whether the valuable-drop alert is on and
 -- the value is at or above its threshold (see Tracker:isValuableDrop)
 -- and watch, for a watched item, the streak it ended (see
 -- Tracker:watchedDrop; nil otherwise). Nothing is reported for coin, or
@@ -758,7 +761,7 @@ function Tracker:chatLine(kind, text)
     local link, quantity = self.lines:ownDrop(text)
     if link then
       session.items = session.items or {}
-      local held = ns.Items.add(session.items, link, quantity, self:valuationContext())
+      local held, pending = ns.Items.add(session.items, link, quantity, self:valuationContext())
       -- The order items were last looted in, for the Session section's
       -- newest first: a count, so that drops in the same second keep
       -- their order. A session started before it was kept has none.
@@ -781,6 +784,7 @@ function Tracker:chatLine(kind, text)
         quantity = quantity,
         value = value,
         pricing = entry.pricing,
+        pending = pending or nil,
         valuable = self:isValuableDrop(value),
         watch = self:watchedDrop(session, link, credits, now),
       }

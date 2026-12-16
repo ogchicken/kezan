@@ -115,6 +115,30 @@ describe("a valuable drop", function()
     assert.are.equal("unpriced", drop.pricing)
     assert.are.equal(0, drop.value)
     assert.is_false(drop.valuable)
+    assert.is_true(drop.pending)
+  end)
+
+  it("says when an item the session holds keeps its last value until its info loads", function()
+    local savedState, clock = {}, support.fakeClock(1000)
+    local prices = support.fakePriceSource({ [SILK] = { copper = 1000, ageDays = 0 } })
+    local silkFacts = { itemID = 4306, quality = 1, soulbound = false, vendorValue = 37 }
+    local tracker = support.newTracker({ savedState = savedState, clock = clock, priceSource = prices,
+      itemFacts = support.fakeItemFacts({ [SILK] = silkFacts }) })
+    tracker:start()
+    loot(tracker, SILK)
+    tracker:gameUnloading()
+
+    -- Log back in: the client has not loaded the silk's info yet.
+    clock.set(5000)
+    local later = support.newTracker({ savedState = savedState, clock = clock, priceSource = prices,
+      itemFacts = support.fakeItemFacts() })
+    later:gameLoaded("login")
+    later:resume()
+    local drop = loot(later, SILK)
+
+    assert.are.equal("ah", drop.pricing)
+    assert.are.equal(1000, drop.value)
+    assert.is_true(drop.pending)
   end)
 end)
 
