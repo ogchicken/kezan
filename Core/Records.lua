@@ -5,9 +5,11 @@
 --   drop and longest session;
 -- - per start zone: best GPH and best net GPH;
 -- - per mob: best value per kill in one session, over sessions with at
---   least MOB_MIN_KILLS kills of it, for the MOB_COUNT mobs killed most;
+--   least MOB_MIN_KILLS kills of it, for the MOB_COUNT mobs killed most
+--   in the sessions that can set records;
 -- - each gold goal reached: how long it took from its adding, and the
---   active time of the sessions played meanwhile.
+--   active time of the sessions played meanwhile, raid nights left out
+--   (Raid.isRaidNight).
 -- A session under MIN_SECONDS of active time never sets a record: a few
 -- lucky minutes would hold it for good. Of sessions that reach the same
 -- value, the first keeps the record; a later one has to beat it.
@@ -33,7 +35,8 @@
 -- - a session's record has key (StoredSession.key), character, startZone,
 --   startedAt and stoppedAt of the session that set it; a zone's has
 --   zone; a mob's has npcID, kills (in that session) and totalKills (over
---   the scope's sessions); the top drop has link;
+--   the scope's sessions that can set records, of MIN_SECONDS or more);
+--   the top drop has link;
 -- - a goal's has goalID, name, target, character (nil for all
 --   characters), addedAt, reachedAt, farmedSeconds and sessions, value
 --   being the seconds from adding to reaching.

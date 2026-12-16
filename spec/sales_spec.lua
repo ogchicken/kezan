@@ -1011,6 +1011,22 @@ describe("estimated versus sold", function()
       assert.are.equal(100, item.baseEstimateUnit)
     end)
 
+    it("measures what a realised rule would take only on units sold with an estimate", function()
+      local sales = newSales()
+      support.postNow(sales,
+        support.post(MAIN, SILK_ID, "Silk Cloth", 3, 830, { estimate = 1000, baseEstimate = 1000 }))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 3, 2490, { consignment = 0 }))
+      -- Posted with no estimate, as when the item had no value then, and
+      -- sold dear: no part of the percent.
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 3, 2000))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 3, 6000, { consignment = 0 }))
+
+      local item = sales:itemTotals(MAIN)[1]
+
+      assert.are.same({ 6, 3, 830, 1000 }, { item.sold, item.baseSold, item.baseRealisedUnit, item.baseEstimateUnit })
+      assert.are.equal(83, trackerSupport.loadCore().ItemRules.realisedPercent(item))
+    end)
+
     it("gives no sell-through before anything sold or expired", function()
       local sales = newSales()
       support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
@@ -1132,6 +1148,23 @@ describe("estimated versus sold", function()
       assert.are.same({ 0, 15 }, { sales:itemTotals(MAIN)[1].open, sales:itemTotals(MAIN)[1].lost })
       local again = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
       assert.are.same({ [1000] = 15 }, (sharesOf(again)))
+    end)
+    it("measures a realised rule on item totals archived before what estimated units brought was kept", function()
+      local function archived(fields)
+        local sales = support.newSales({ savedState = { sales = {
+          nextId = 2, shareCounters = true, postings = {}, events = {},
+          archive = { sessions = {}, items = { [MAIN] = { ["Silk Cloth"] = fields } } },
+        } } })
+        return sales:itemTotals(MAIN)[1]
+      end
+      -- Every unit sold had an estimate: what they brought is all received.
+      local whole = archived({ itemID = SILK_ID, posted = 3, sold = 3, expired = 0, cancelled = 0, received = 2490,
+        baseEstimated = 3000, baseEstimatedUnits = 3 })
+      assert.are.same({ 3, 830, 1000 }, { whole.baseSold, whole.baseRealisedUnit, whole.baseEstimateUnit })
+      -- Some had none: what the others brought can't be told apart.
+      local mixed = archived({ itemID = SILK_ID, posted = 6, sold = 6, expired = 0, cancelled = 0, received = 8490,
+        baseEstimated = 3000, baseEstimatedUnits = 3 })
+      assert.are.same({ 0 }, { mixed.baseSold, mixed.baseRealisedUnit, mixed.baseEstimateUnit })
     end)
   end)
 

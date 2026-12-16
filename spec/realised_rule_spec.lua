@@ -140,18 +140,21 @@ describe("a realised rule's percent", function()
   end)
 
   it("is offered from an item's sales once 3 units sold below their estimate", function()
-    assert.are.equal(83, ItemRules.realisedPercent({ sold = 3, realisedUnit = 830, estimateUnit = 1000 }))
-    assert.are.equal(83, ItemRules.realisedPercent({ sold = 10, realisedUnit = 8251, estimateUnit = 10000 }))
-    assert.is_nil(ItemRules.realisedPercent({ sold = 2, realisedUnit = 830, estimateUnit = 1000 }))
-    assert.is_nil(ItemRules.realisedPercent({ sold = 5, realisedUnit = 1000, estimateUnit = 1000 }))
-    assert.is_nil(ItemRules.realisedPercent({ sold = 5, realisedUnit = 1200, estimateUnit = 1000 }))
-    assert.is_nil(ItemRules.realisedPercent({ sold = 5, realisedUnit = 830 }))
-    assert.is_nil(ItemRules.realisedPercent({ sold = 5, realisedUnit = 1, estimateUnit = 1000 }))
+    local function percent(sold, realised, estimate)
+      return ItemRules.realisedPercent({ baseSold = sold, baseRealisedUnit = realised, baseEstimateUnit = estimate })
+    end
+    assert.are.equal(83, percent(3, 830, 1000))
+    assert.are.equal(83, percent(10, 8251, 10000))
+    assert.is_nil(percent(2, 830, 1000))
+    assert.is_nil(percent(5, 1000, 1000))
+    assert.is_nil(percent(5, 1200, 1000))
+    assert.is_nil(percent(5, 830, nil))
+    assert.is_nil(percent(5, 1, 1000))
   end)
 
   it("is taken of the estimate with no item rule, so a rule set since doesn't skew it", function()
     assert.are.equal(83, ItemRules.realisedPercent({
-      sold = 6, realisedUnit = 830, estimateUnit = 915, baseEstimateUnit = 1000,
+      baseSold = 6, baseRealisedUnit = 830, estimateUnit = 915, baseEstimateUnit = 1000,
     }))
   end)
 

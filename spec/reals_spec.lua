@@ -325,6 +325,8 @@ describe("a Real's value", function()
     tracker:lootWindowOpened(CRATE)
     tracker:chatLine("loot", "You receive loot: " .. BLADE)
     tracker:chatLine("coin", "You loot 50 Silver")
+    -- A groupmate's coin, split: never in a crate.
+    tracker:chatLine("coin", "Your share of the loot is 3 Silver.")
     tracker:lootWindowClosed()
 
     assert.are.same({ crates = 1, value = 405000 }, savedState.realRate)

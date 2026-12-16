@@ -395,7 +395,10 @@ local function buildDetail()
 
   local confirm = headerButton("Delete", function()
     local deleted, reason = ns.tracker:deleteSession(shownDetail.key)
-    if not deleted then
+    if deleted then
+      -- The Zones, Mobs and Nodes figures, and Zones' today's prices, drop it.
+      ns.refreshZones()
+    else
       ns.print(reason)
     end
     rebuildList()

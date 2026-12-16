@@ -28,8 +28,8 @@
 -- and rose most in value since those sessions stopped.
 --
 -- The table is rebuilt whenever the pane is shown (the section selected or
--- the window opened) and, through ns.refreshZones, whenever a session stops
--- while the window is open.
+-- the window opened) and, through ns.refreshZones, whenever a session stops,
+-- is discarded or deleted, or is re-priced while the window is open.
 --
 -- For other modules:
 --   ns.refreshZones() rebuilds the table if the section is on screen.

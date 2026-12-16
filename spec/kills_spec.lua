@@ -441,6 +441,22 @@ describe("value per kill", function()
     assert.are.same({ [BANDIT] = { kills = 1, value = 10 } }, mobsOf(tracker:currentDetail()))
   end)
 
+  it("names a node by the item it gave most units of, counting those opened since", function()
+    local tracker = newTracker()
+    tracker:start()
+    local vein = gameObject(VEIN, "C3")
+    tracker:lootSources("gathering", { item(vein, POTION, 2), item(vein, COPPER_ORE, 1) })
+    loot(tracker, POTION, 2)
+    loot(tracker, COPPER_ORE)
+
+    tracker:lootWindowOpened(118)
+    tracker:lootWindowClosed()
+    tracker:lootWindowOpened(118)
+    tracker:lootWindowClosed()
+
+    assert.are.equal(POTION, tracker:currentDetail().objects[1].topLink)
+  end)
+
   it("takes an opened unit off its mob, so the units left keep their value", function()
     local tracker = newTracker()
     tracker:start()

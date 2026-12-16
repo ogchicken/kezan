@@ -39,9 +39,11 @@
 -- to that read's mobs or nodes, and the player's own share, coming after,
 -- to the next read waiting or to the session alone. The session's raw
 -- gold is right either way; only which mob or node has the coin can be
--- off, in a group. Loot that never arrives, such as an item left on
--- the corpse, is never credited, and a line no record matches, such as a
--- won roll, is the session's alone: nothing is counted twice. A record
+-- off, in a group. Loot that never arrives, such as an item left on the
+-- corpse, credits nothing itself; but while its record waits, a line of
+-- the same item from elsewhere, such as a won roll, is credited to it as
+-- any other, so its mob or node may be given that unit. A line no record
+-- matches is the session's alone: nothing is counted twice. A record
 -- is pending for PENDING_SECONDS; reading the same window again replaces
 -- its records rather than adding to them. A record all of whose loot
 -- arrived stays until then, empty, so that a corpse opened again finds
@@ -686,11 +688,12 @@ local function dropsOf(tally, items)
   return list
 end
 
--- The link of the item a node gave most units of, for naming it; equal
--- counts by link. Nil when it gave only coin.
+-- The link of the item a node gave most units of, opened since or not
+-- (Kills.lootedUnits), for naming it; equal counts by link. Nil when it
+-- gave only coin.
 local function topLink(tally)
   local top, most
-  for link, quantity in pairs(tally.items or {}) do
+  for link, quantity in pairs(Kills.lootedUnits(tally)) do
     if not most or quantity > most or (quantity == most and link < top) then
       top, most = link, quantity
     end

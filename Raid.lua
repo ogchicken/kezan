@@ -235,8 +235,9 @@ local function bossText(name)
   return name or "Unknown boss"
 end
 
--- The block's first line: the instance, the pulls, kills, wipes and
--- deaths, and the cost per boss.
+-- The block's first line: the instance (the session's start zone when
+-- the night kept none), the pulls, kills, wipes and deaths, and the cost
+-- per boss.
 local function summaryText(detail)
   local raid = detail.raid
   local parts = {

@@ -78,8 +78,9 @@ ns.addSessionDetailBlock({
         GameTooltip:AddDoubleLine("Biggest riser", itemChangeText(today.riser), LABEL.r, LABEL.g, LABEL.b, 1, 1, 1)
       end
       if today.unknown > 0 then
-        GameTooltip:AddLine(("%d items haven't loaded yet, so they keep their values from stop."):format(
-          today.unknown), 0.6, 0.6, 0.6, true)
+        local text = today.unknown == 1 and "1 item hasn't loaded yet, so it keeps its value from stop."
+          or ("%d items haven't loaded yet, so they keep their values from stop."):format(today.unknown)
+        GameTooltip:AddLine(text, 0.6, 0.6, 0.6, true)
       end
     end)
   end,

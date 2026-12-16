@@ -11,7 +11,8 @@
 -- session was re-priced, else its stored item value, which is still the
 -- one from stop. A session re-priced before `stopValues` were kept has no
 -- "then" (StoredSession.stopValuesKnown): it has no change, faller or
--- riser, and the zones leave it out. Raw gold counts the same then and
+-- riser, and its zone counts it in the total now and the active time
+-- but not in the zone's faller and riser. Raw gold counts the same then and
 -- now. Reals count at their value at stop then and at today's value of a
 -- Real now, or at their value at stop while that is unknown
 -- (Currency.thenAndNow). Consumables used and spending are left out: this

@@ -464,16 +464,14 @@ function Watch.listText(status, itemText)
 end
 
 -- A name cut to at most `size` characters, "…" in place of the rest; a
--- character of several bytes is never cut through.
+-- character of several bytes counts once and is never cut through
+-- (SessionNote.firstCharacters).
 local function shortened(name, size)
-  if #name <= size then
+  local kept = ns.SessionNote.firstCharacters(name, size)
+  if kept == name then
     return name
   end
-  local cut = size - 1
-  while cut > 0 and name:byte(cut + 1) and name:byte(cut + 1) >= 0x80 and name:byte(cut + 1) < 0xC0 do
-    cut = cut - 1
-  end
-  return name:sub(1, cut) .. "…"
+  return ns.SessionNote.firstCharacters(name, size - 1) .. "…"
 end
 
 -- The frame's Watched row: "Pattern X: dry 61 · 1 in 5", the name at

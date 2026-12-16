@@ -590,8 +590,9 @@ end
 --   pending a cancel, then to the other open postings, oldest first.
 -- - A cancellation goes first to the postings with cancelled units
 --   pending (Sales:auctionCancelled), each `named` and taking no more
---   than its pending units: those with as many units pending as the mail
---   holds of the item (`mailUnits`, when known) first, then oldest first;
+--   than its pending units: those with as many units pending as are
+--   still in the mail as this take is recorded (`mailUnits`, stillInMail,
+--   when known) first, then oldest first;
 --   then to every open posting, oldest first, those included.
 -- Only a cancellation given to the one posting with units pending is
 -- sure: any other return is a guess, which a later sale may move (see
@@ -656,8 +657,9 @@ end
 -- cancellation given to a posting as `named` uses up as many of its
 -- cancelled units; when it is also sure, for a posting of one auction,
 -- whose cancel comes back in one mail, no more stay pending than the
--- units still in that mail after the take (`mailUnits`, the mail's units
--- of the item at the take, when known): units sold before the cancel
+-- units still in that mail after the take (`mailUnits` less `units`,
+-- `mailUnits` being the units still in the mail as this take is recorded,
+-- stillInMail, when known): units sold before the cancel
 -- never come back. A guess (not sure) is kept in posting.guessedReturns,
 -- with what each share took and when its mail was taken (`takenAt`, else
 -- now), so that a later sale can move it.
@@ -1152,18 +1154,44 @@ local function addPostingTotals(totals, posting)
   if base then
     totals.baseEstimated = (totals.baseEstimated or 0) + base * posting.sold
     totals.baseEstimatedUnits = (totals.baseEstimatedUnits or 0) + posting.sold
+    totals.baseReceived = (totals.baseReceived or 0) + posting.received
   end
+end
+
+-- An archived item's totals as itemTotals adds them. One archived before
+-- baseReceived was kept has no way to tell what its units with a base
+-- estimate brought unless all its units sold had one; otherwise its base
+-- estimate is left out, so that a realised rule is measured only on units
+-- that have both.
+local function archivedTotals(archived)
+  if archived.baseReceived ~= nil or archived.baseEstimatedUnits == nil then
+    return archived
+  end
+  local copy = {}
+  for field, value in pairs(archived) do
+    copy[field] = value
+  end
+  if archived.baseEstimatedUnits == (archived.sold or 0) then
+    copy.baseReceived = archived.received or 0
+  else
+    copy.baseEstimated, copy.baseEstimatedUnits = nil, nil
+  end
+  return copy
 end
 
 -- Per item, by name, of the character or of every character when it is
 -- nil: { name, itemID, link, posted, sold, expired, cancelled, lost, open,
--- received, sellThrough, realisedUnit, estimateUnit, baseEstimateUnit }
--- each. lost is the units archived open (lostOf), open the units still
--- open in the postings kept. sellThrough is sold over sold plus expired, from 0 to 1, nil
--- before either; realisedUnit what a unit sold brought, net of the AH
--- cut; estimateUnit Kezan's item value at posting, over the units sold,
--- and baseEstimateUnit the same with no item rule; each whole copper, nil
--- with none sold. Most received first, then by name.
+-- received, sellThrough, realisedUnit, estimateUnit, baseEstimateUnit,
+-- baseSold, baseRealisedUnit } each. lost is the units archived open
+-- (lostOf), open the units still open in the postings kept. sellThrough
+-- is sold over sold plus expired, from 0 to 1, nil before either;
+-- realisedUnit what a unit sold brought, net of the AH cut; estimateUnit
+-- Kezan's item value at posting, over the units sold with one, and
+-- baseEstimateUnit the same with no item rule; baseSold the units sold
+-- with a base estimate and baseRealisedUnit what each of those brought,
+-- which a realised rule is measured on (ItemRules.realisedPercent). Each
+-- unit figure is whole copper, nil with none sold. Most received first,
+-- then by name.
 function Sales:itemTotals(character)
   local saved = self:saved()
   local byName = {}
@@ -1175,7 +1203,7 @@ function Sales:itemTotals(character)
     if character == nil or archivedCharacter == character then
       for name, archived in pairs(items) do
         local totals = totalsOf(name)
-        for field, value in pairs(archived) do
+        for field, value in pairs(archivedTotals(archived)) do
           if type(value) == "number" and field ~= "itemID" then
             totals[field] = (totals[field] or 0) + value
           elseif totals[field] == nil then
@@ -1213,6 +1241,9 @@ function Sales:itemTotals(character)
         or nil,
       baseEstimateUnit = (totals.baseEstimatedUnits or 0) > 0
         and math.floor(totals.baseEstimated / totals.baseEstimatedUnits) or nil,
+      baseSold = totals.baseEstimatedUnits or 0,
+      baseRealisedUnit = (totals.baseEstimatedUnits or 0) > 0
+        and math.floor((totals.baseReceived or 0) / totals.baseEstimatedUnits) or nil,
     })
   end
   table.sort(list, function(a, b)

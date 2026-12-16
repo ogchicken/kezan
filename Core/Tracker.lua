@@ -754,20 +754,23 @@ function Tracker:chatLine(kind, text)
   if session and self.crateWindow then
     ns.Currency.addCrateLoot(self.crateWindow, self:lineValue(kind, text))
   end
-  if not session or self.windowFromOldStock then
+  if not session then
     return nil
   end
   local now = self.ports.clock.now()
   local seconds = activeTime(session, now)
   if kind == "coin" then
-    local copper = self.lines:ownCoinCopper(text)
-    if copper then
+    local copper, share = self.lines:ownCoinCopper(text)
+    -- A window from old stock holds none of the session's loot, but a
+    -- share of split coin comes from a groupmate's loot, never from an
+    -- item the player opened.
+    if copper and (share or not self.windowFromOldStock) then
       session.rawGold = session.rawGold + copper
       ns.Timeline.addCoin(session, seconds, copper)
       ns.SessionTime.addCoin(session, seconds, copper)
       ns.Kills.creditCoin(session, self.pendingLoot, copper, now)
     end
-  elseif kind == "loot" then
+  elseif kind == "loot" and not self.windowFromOldStock then
     local link, quantity = self.lines:ownDrop(text)
     if link then
       session.items = session.items or {}
@@ -882,7 +885,8 @@ end
 -- If the session holds a unit of the item, that unit leaves the session
 -- and the window's contents count. If it holds none, the item was in the
 -- bags before the session started, so no line counts until the window
--- closes; but a crate the session's Reals paid for counts its contents
+-- closes but a share of split coin, which comes from a groupmate's loot;
+-- and a crate the session's Reals paid for counts its contents
 -- (Currency.takeCrate). An unknown item removes nothing and its contents
 -- count. Only one loot window is open at a time, so a new one replaces
 -- the last. A crate's window, counted or not, teaches the crate rate
@@ -1431,10 +1435,12 @@ function Tracker:readCurrencies(risesOnly)
 end
 
 -- The value in copper of a chat line, coin or a drop, as the session
--- would count it now: 0 when the line is not the player's loot.
+-- would count it now, for a crate's window: 0 when the line is not the
+-- player's loot, or is a share of split coin, which no crate holds.
 function Tracker:lineValue(kind, text)
   if kind == "coin" then
-    return self.lines:ownCoinCopper(text) or 0
+    local copper, share = self.lines:ownCoinCopper(text)
+    return (not share and copper) or 0
   end
   local link, quantity = self.lines:ownDrop(text)
   if not link then

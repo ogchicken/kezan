@@ -42,6 +42,18 @@ describe("an opened item from before the session", function()
     assert.are.equal(0, stopped.lootedItemValue)
     assert.are.same({}, support.itemsByLink(stopped))
   end)
+
+  it("still counts a share of split coin from a groupmate's loot while its window is open", function()
+    local tracker = support.newTracker({ itemFacts = farmItemFacts() })
+    tracker:start()
+
+    tracker:lootWindowOpened(16883)
+    tracker:chatLine("coin", "You loot 1 Gold")
+    tracker:chatLine("coin", "Your share of the loot is 4 Silver.")
+    tracker:lootWindowClosed()
+
+    assert.are.equal(400, tracker:stop().rawGold)
+  end)
 end)
 
 describe("an opened item that could not be identified", function()

@@ -119,18 +119,19 @@ function ItemRules.parseCommand(text)
 end
 
 -- The percent a realised rule would take for an item, from its row of
--- Sales:itemTotals: what a unit sold for over Kezan's estimate of it with
--- no item rule (its base estimate, else its estimate), rounded to a whole
--- percent, so that a rule set since doesn't skew it. Nil until at least MIN_UNITS_SOLD units have
+-- Sales:itemTotals: what a unit sold with an estimate brought over
+-- Kezan's estimate of it with no item rule (its base estimate), rounded
+-- to a whole percent, so that neither a rule set since nor units sold
+-- with no estimate skew it. Nil until at least MIN_UNITS_SOLD units have
 -- sold with an estimate, and when the percent is not below 100: an item
 -- that sells at or above its estimate needs no such rule.
 function ItemRules.realisedPercent(totals)
-  local estimate = totals.baseEstimateUnit or totals.estimateUnit
-  if (totals.sold or 0) < ItemRules.MIN_UNITS_SOLD or not totals.realisedUnit
+  local estimate = totals.baseEstimateUnit
+  if (totals.baseSold or 0) < ItemRules.MIN_UNITS_SOLD or not totals.baseRealisedUnit
     or not estimate or estimate <= 0 then
     return nil
   end
-  local percent = math.floor(totals.realisedUnit * 100 / estimate + 0.5)
+  local percent = math.floor(totals.baseRealisedUnit * 100 / estimate + 0.5)
   if percent < 1 or percent >= 100 then
     return nil
   end
