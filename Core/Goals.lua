@@ -16,6 +16,12 @@
 -- Goals are kept in the order they were added. A goal once reached stays
 -- reached until it is removed, whatever its gold does after: the player
 -- has usually just spent it on what the goal was for.
+--
+-- A goal not yet reached also has a plan (#78), worked out from the
+-- history whenever the goals are listed, never stored: the hours each of
+-- the scope's best farms takes to make what is left, and the weeks it
+-- takes at what the scope farms a week, less what its raid nights cost a
+-- week.
 
 local _, ns = ...
 
@@ -31,6 +37,15 @@ Goals.RECENT_DAYS = 30
 -- The active time a running session needs before its own rate gives the
 -- ETA: until then a single drop swings its GPH too far.
 Goals.MIN_SESSION_SECONDS = 600
+
+-- A goal's plan: how far back its farms go, the active time a start zone
+-- needs over those days to be one, and how many of the best are listed.
+Goals.FARM_DAYS = 30
+Goals.FARM_MIN_SECONDS = 30 * 60
+Goals.FARM_COUNT = 3
+
+-- How far back the weeks of a goal's plan go: four whole weeks.
+Goals.WEEK_DAYS = 28
 
 -- The longest name kept; a longer one is cut.
 Goals.MAX_NAME_LENGTH = 40
@@ -244,6 +259,96 @@ local function recentRate(goals, character)
   return ns.Money.perHour(net, seconds), "history"
 end
 
+-- Whether a stored session belongs to the scope of `character`: its own,
+-- or every character's when it is nil.
+local function inScope(stored, character)
+  return character == nil or stored.character == character
+end
+
+-- Whether a stored session stopped at or after `since`. One edited into
+-- nonsense, with no stop time, never did.
+local function stoppedSince(stored, since)
+  return type(stored.stoppedAt) == "number" and stored.stoppedAt >= since
+end
+
+-- The scope's best farms for what is left of a goal: of its start zones
+-- farmed at least FARM_MIN_SECONDS of active time in the last FARM_DAYS
+-- days, by sessions that are not raid nights, those whose net GPH is above
+-- 0, highest first (equal rates by name), at most FARM_COUNT. Each is
+-- { zone, netGph, activeTime, seconds }, seconds being how long farming
+-- there takes to make `remaining`, rounded up. Sessions stored before net
+-- gold was counted, or with no start zone, are left out: there is no
+-- rate, or no place to go back to.
+local function farmsOf(goals, character, remaining)
+  local since = goals.ports.clock.now() - Goals.FARM_DAYS * SECONDS_PER_DAY
+  local zoneByName, zones = {}, {}
+  for _, stored in ipairs(goals.ports.history() or {}) do
+    if inScope(stored, character) and not ns.Raid.isRaidNight(stored) and type(stored.startZone) == "string"
+        and type(stored.net) == "number" and type(stored.activeTime) == "number" and stoppedSince(stored, since) then
+      local zone = zoneByName[stored.startZone]
+      if not zone then
+        zone = { zone = stored.startZone, net = 0, activeTime = 0 }
+        zoneByName[stored.startZone] = zone
+        table.insert(zones, zone)
+      end
+      zone.net = zone.net + stored.net
+      zone.activeTime = zone.activeTime + stored.activeTime
+    end
+  end
+  local farms = {}
+  for _, zone in ipairs(zones) do
+    local netGph = ns.Money.perHour(zone.net, zone.activeTime)
+    if zone.activeTime >= Goals.FARM_MIN_SECONDS and netGph > 0 then
+      table.insert(farms, {
+        zone = zone.zone, netGph = netGph, activeTime = zone.activeTime,
+        seconds = math.ceil(remaining * 3600 / netGph),
+      })
+    end
+  end
+  table.sort(farms, function(a, b)
+    if a.netGph ~= b.netGph then
+      return a.netGph > b.netGph
+    end
+    return a.zone < b.zone
+  end)
+  for index = #farms, Goals.FARM_COUNT + 1, -1 do
+    farms[index] = nil
+  end
+  return farms
+end
+
+-- What the scope farms and its raid nights cost a week, over the last
+-- WEEK_DAYS days, and the weeks to make `remaining` at what is left:
+-- { farmedPerWeek, raidCostPerWeek, raidNights, weeks }. farmedPerWeek is
+-- the net gold of its sessions that are not raid nights over those days,
+-- a week's share; raidCostPerWeek the costs (spending and consumables
+-- used) of its raid nights, likewise, nil when it had none. weeks is nil
+-- when nothing is left over a week. Amounts in whole copper, rounded down.
+local function weeklyOf(goals, character, remaining)
+  local since = goals.ports.clock.now() - Goals.WEEK_DAYS * SECONDS_PER_DAY
+  local farmed, raidCost, raidNights = 0, 0, 0
+  for _, stored in ipairs(goals.ports.history() or {}) do
+    if inScope(stored, character) and stoppedSince(stored, since) then
+      if ns.Raid.isRaidNight(stored) then
+        raidNights = raidNights + 1
+        raidCost = raidCost + (tonumber(stored.spent) or 0) + (tonumber(stored.consumedValue) or 0)
+      elseif type(stored.net) == "number" then
+        farmed = farmed + stored.net
+      end
+    end
+  end
+  local weeks = Goals.WEEK_DAYS / 7
+  local weekly = { farmedPerWeek = math.floor(farmed / weeks), raidNights = raidNights }
+  if raidNights > 0 then
+    weekly.raidCostPerWeek = math.floor(raidCost / weeks)
+  end
+  local left = weekly.farmedPerWeek - (weekly.raidCostPerWeek or 0)
+  if left > 0 then
+    weekly.weeks = remaining / left
+  end
+  return weekly
+end
+
 -- A goal with its progress now: { id, name, target, character (nil for
 -- all characters), pinned, progress, remaining, percent, reached, rate,
 -- rateFrom, etaSeconds }. progress is the scope's gold; remaining what is
@@ -279,12 +384,20 @@ local function progressOf(goals, goal, pinnedID)
 end
 
 -- Every goal with its progress (see progressOf), in the order they were
--- added.
+-- added. A goal not yet reached has its plan too: `farms`, the scope's
+-- best farms with the time each takes to make what is left (see farmsOf),
+-- and `weekly`, the weeks it takes at what the scope farms a week less
+-- what its raid nights cost (see weeklyOf).
 function Goals:list()
   local pinnedID = self:pinnedID()
   local list = {}
   for _, goal in ipairs(storedGoals(self)) do
-    table.insert(list, progressOf(self, goal, pinnedID))
+    local entry = progressOf(self, goal, pinnedID)
+    if not entry.reached then
+      entry.farms = farmsOf(self, goal.character, entry.remaining)
+      entry.weekly = weeklyOf(self, goal.character, entry.remaining)
+    end
+    table.insert(list, entry)
   end
   return list
 end
@@ -351,6 +464,66 @@ function Goals.etaText(entry, moneyText)
     return ("No ETA at %s/h net"):format(moneyText(entry.rate))
   end
   return ("ETA %s of farming at %s/h net"):format(Goals.durationText(entry.etaSeconds), moneyText(entry.rate))
+end
+
+-- Whole gold, rounded toward 0, a loss keeping its sign.
+local function signedWholeGold(copper)
+  local gold = math.floor(math.abs(copper) / COPPER_PER_GOLD) * COPPER_PER_GOLD
+  return copper < 0 and -gold or gold
+end
+
+-- A goal's best farms as a phrase: "7h in Felwood or 10h in Winterspring",
+-- "7h in Felwood, 10h in Winterspring or 12h in Tanaris", or why there
+-- are none. Nil for a goal with no plan, as a reached one.
+function Goals.farmsText(entry)
+  if not entry.farms then
+    return nil
+  elseif #entry.farms == 0 then
+    return ("no zone farmed %d minutes in the last %d days"):format(Goals.FARM_MIN_SECONDS / 60, Goals.FARM_DAYS)
+  end
+  local parts = {}
+  for _, farm in ipairs(entry.farms) do
+    table.insert(parts, ("%s in %s"):format(Goals.durationText(farm.seconds), farm.zone))
+  end
+  local last = table.remove(parts)
+  if #parts == 0 then
+    return last
+  end
+  return table.concat(parts, ", ") .. " or " .. last
+end
+
+-- Weeks as read: "under a week", "about 1 week", "about 3 weeks".
+local function weeksPhrase(weeks)
+  if weeks < 1 then
+    return "under a week"
+  end
+  local whole = math.floor(weeks + 0.5)
+  return ("about %d week%s"):format(whole, whole == 1 and "" or "s")
+end
+
+-- A goal's weeks while raiding as a phrase: "raids cost you 180g a week ·
+-- about 3 weeks", "you farm 300g a week · about 3 weeks" with no raid
+-- nights in the last WEEK_DAYS days, "raids cost more than you farm (180g
+-- a week against 120g)", or "no net gold farmed in the last 28 days". Nil
+-- for a goal with no plan. moneyText(copper) formats the amounts, each in
+-- whole gold, as the in-game layer shows money.
+function Goals.weeksText(entry, moneyText)
+  local weekly = entry.weekly
+  if not weekly then
+    return nil
+  end
+  local farmed = moneyText(signedWholeGold(weekly.farmedPerWeek))
+  if weekly.weeks then
+    if weekly.raidCostPerWeek then
+      return ("raids cost you %s a week · %s"):format(moneyText(signedWholeGold(weekly.raidCostPerWeek)),
+        weeksPhrase(weekly.weeks))
+    end
+    return ("you farm %s a week · %s"):format(farmed, weeksPhrase(weekly.weeks))
+  elseif weekly.raidCostPerWeek and weekly.raidCostPerWeek > 0 then
+    return ("raids cost more than you farm (%s a week against %s)"):format(
+      moneyText(signedWholeGold(weekly.raidCostPerWeek)), farmed)
+  end
+  return ("no net gold farmed in the last %d days"):format(Goals.WEEK_DAYS)
 end
 
 ns.Goals = Goals
