@@ -199,6 +199,32 @@ describe("the value of looted items with no price source", function()
     assert.are.same({ quantity = 4, itemValue = 0, pricing = "unpriced" }, support.itemsByLink(stopped)[LINEN])
   end)
 
+  it("keeps the value of an item whose facts have not loaded again since login, to stop", function()
+    local savedState = {}
+    local clock = support.fakeClock(1000)
+    local ore = support.itemLink(10620, "Thorium Ore")
+    local prices = support.fakePriceSource({ [ore] = { copper = 5000, ageDays = 0 } })
+    local oreFacts = { itemID = 10620, quality = 1, soulbound = false, vendorValue = 250 }
+    local tracker = support.newTracker({ savedState = savedState, clock = clock, priceSource = prices,
+      itemFacts = support.fakeItemFacts({ [ore] = oreFacts }) })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. ore .. "x10")
+    clock.set(4600)
+    tracker:gameUnloading()
+
+    -- Log back in: the client has not loaded the ore's facts yet.
+    clock.set(9000)
+    local later = support.newTracker({ savedState = savedState, clock = clock, priceSource = prices,
+      itemFacts = support.fakeItemFacts() })
+    later:gameLoaded("login")
+    later:refresh()
+    assert.are.equal(50000, later:frameFigures().lootedItemValue)
+    local stopped = later:stop()
+
+    assert.are.equal(50000, stopped.lootedItemValue)
+    assert.are.equal("ah", support.itemsByLink(stopped)[ore].pricing)
+  end)
+
   it("values late facts that arrive just before stop", function()
     local itemFacts = support.fakeItemFacts()
     local tracker = support.newTracker({ itemFacts = itemFacts })

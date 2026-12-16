@@ -122,19 +122,11 @@ function Items.quantity(entries, itemID)
   return quantity
 end
 
--- Re-values every item of `entries` in `context`. entries: nil holds
--- nothing.
-function Items.refresh(entries, context)
-  for link, entry in pairs(entries or {}) do
-    value(entry, link, context)
-  end
-end
-
--- Re-values every item of `entries` in `context`, as Items.refresh, but
--- leaves an item whose value can't be known now as it is, value, pricing
--- and price detail: one unpriced because the client has not loaded its
--- facts, as for an item not seen since login. Returns how many it left.
--- entries: nil holds nothing.
+-- Re-values every item of `entries` in `context`, but leaves an item
+-- whose value can't be known now as it is, value, pricing and price
+-- detail: one unpriced because the client has not loaded its facts, as
+-- for an item not seen since login. An item never valued stays unpriced.
+-- Returns how many it left. entries: nil holds nothing.
 function Items.refreshLoaded(entries, context)
   local left = 0
   for link, entry in pairs(entries or {}) do

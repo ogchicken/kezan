@@ -432,10 +432,14 @@ local function figuresOf(session, now)
 end
 
 -- Re-values a session's looted items in `context`, its consumables used
--- in `consumedContext` and its Reals at `realValue` (nil when unknown).
+-- in `consumedContext` and its Reals at `realValue` (nil when unknown). An
+-- item whose value can't be known now keeps the value it had
+-- (Items.refreshLoaded): one valued before a login whose facts the client
+-- has not loaded again keeps its value, on the frame and at stop, and one
+-- never valued stays unpriced.
 local function refreshSession(session, context, consumedContext, realValue)
-  ns.Items.refresh(session.items, context)
-  ns.Items.refresh(session.consumed, consumedContext)
+  ns.Items.refreshLoaded(session.items, context)
+  ns.Items.refreshLoaded(session.consumed, consumedContext)
   ns.Currency.refresh(session, realValue)
 end
 
