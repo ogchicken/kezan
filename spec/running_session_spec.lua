@@ -325,6 +325,14 @@ describe("a session note", function()
     assert.are.equal("Farming [Black Lotus] here there", note)
   end)
 
+  it("drops the colour codes that name a quality, as the client writes them in a link", function()
+    local tracker = farming()
+
+    local _, note = tracker:setNote("|cnIQ2:|Hitem:6726::::::::60:::::::::|h[Scouting Belt]|h|r farm")
+
+    assert.are.equal("[Scouting Belt] farm", note)
+  end)
+
   it("needs a session", function()
     local tracker = support.newTracker()
 

@@ -123,7 +123,8 @@ end
 -- reason the player can read. A bare number of gold, decimals and
 -- thousands separators allowed and "g" after it optional ("1000",
 -- "1,000", "1000g", "2.5"), or gold, silver and copper as a price is
--- typed ("250g50s"; see Money.parse). From 1 gold to 10,000,000 gold.
+-- typed ("250g50s"; see Money.coinAmounts), without a price's cap. From 1
+-- gold to 10,000,000 gold.
 function Goals.parseTarget(text)
   text = tostring(text or ""):lower():gsub(",", ""):match("^%s*(.-)%s*$")
   local gold = text:match("^(%d+%.?%d*)%s*g?$") or text:match("^(%.%d+)%s*g?$")
@@ -131,7 +132,7 @@ function Goals.parseTarget(text)
   if gold then
     copper = math.floor(tonumber(gold) * COPPER_PER_GOLD + 0.5)
   elseif text ~= "" then
-    copper = ns.Money.parse(text)
+    copper = ns.Money.coinAmounts(text)
   end
   if copper == nil or copper ~= copper then
     return nil, NOT_AN_AMOUNT
@@ -143,11 +144,12 @@ function Goals.parseTarget(text)
   return copper
 end
 
--- A name as kept: trimmed, without the escape character the client reads
--- as a colour or link code, at most MAX_NAME_LENGTH characters, and the
--- default name when nothing is left.
+-- A name as kept: without the client's colour, link and texture codes, a
+-- shift-clicked link reading as its name (SessionNote.plainText),
+-- trimmed, at most MAX_NAME_LENGTH characters, and the default name when
+-- nothing is left.
 local function cleanName(name)
-  name = tostring(name or ""):gsub("|", ""):match("^%s*(.-)%s*$")
+  name = ns.SessionNote.plainText(tostring(name or "")):match("^%s*(.-)%s*$")
   name = ns.SessionNote.firstCharacters(name, Goals.MAX_NAME_LENGTH):match("^(.-)%s*$")
   if name == "" then
     return Goals.DEFAULT_NAME
@@ -322,13 +324,20 @@ end
 -- { farmedPerWeek, raidCostPerWeek, raidNights, weeks }. farmedPerWeek is
 -- the net gold of its sessions that are not raid nights over those days,
 -- a week's share; raidCostPerWeek the costs (spending and consumables
--- used) of its raid nights, likewise, nil when it had none. weeks is nil
--- when nothing is left over a week. Amounts in whole copper, rounded down.
+-- used) of its raid nights, likewise, nil when they cost nothing or there
+-- were none. A week's share is over the days since the oldest session
+-- counted stopped, at most WEEK_DAYS and at least a week, so that a player
+-- new to Kezan isn't read as farming a quarter of what they do. weeks is
+-- nil when nothing is left over a week. Amounts in whole copper, rounded
+-- down.
 local function weeklyOf(goals, character, remaining)
-  local since = goals.ports.clock.now() - Goals.WEEK_DAYS * SECONDS_PER_DAY
+  local now = goals.ports.clock.now()
+  local since = now - Goals.WEEK_DAYS * SECONDS_PER_DAY
   local farmed, raidCost, raidNights = 0, 0, 0
+  local oldest = now
   for _, stored in ipairs(goals.ports.history() or {}) do
     if inScope(stored, character) and stoppedSince(stored, since) then
+      oldest = math.min(oldest, stored.stoppedAt)
       if ns.Raid.isRaidNight(stored) then
         raidNights = raidNights + 1
         raidCost = raidCost + (tonumber(stored.spent) or 0) + (tonumber(stored.consumedValue) or 0)
@@ -337,9 +346,10 @@ local function weeklyOf(goals, character, remaining)
       end
     end
   end
-  local weeks = Goals.WEEK_DAYS / 7
+  local days = math.min(Goals.WEEK_DAYS, (now - oldest) / SECONDS_PER_DAY)
+  local weeks = math.max(1, days / 7)
   local weekly = { farmedPerWeek = math.floor(farmed / weeks), raidNights = raidNights }
-  if raidNights > 0 then
+  if raidCost > 0 then
     weekly.raidCostPerWeek = math.floor(raidCost / weeks)
   end
   local left = weekly.farmedPerWeek - (weekly.raidCostPerWeek or 0)

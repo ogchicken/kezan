@@ -212,7 +212,7 @@ _Avoid_: savings goal, target (said of the sum alone)
 How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH once it has run 10 minutes of active time, else the net gold of the sessions stopped in the last 30 days over their active time. Raid nights are left out of both, as they are of the farming rate. There is none when that rate is zero or below, or when there are no such sessions.
 
 **goal plan**:
-What a gold goal not yet reached still takes, worked out from the history and never stored: the hours each of its scope's three start zones of the highest net GPH over the last 30 days would take to make what is left (zones farmed 30 minutes or more, raid nights left out), and the weeks it takes at what the scope netted a week over the last 28 days, less what its raid nights cost a week.
+What a gold goal not yet reached still takes, worked out from the history and never stored: the hours each of its scope's three start zones of the highest net GPH over the last 30 days would take to make what is left (zones farmed 30 minutes or more, raid nights left out), and the weeks it takes at what the scope netted a week over the last 28 days, less what its raid nights cost a week. A week's share is over the days since the oldest session counted, at least a week, so a new player's week isn't a quarter of their first sessions.
 _Avoid_: ETA (the recent net GPH's estimate)
 
 ### Windows

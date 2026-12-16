@@ -61,6 +61,13 @@ local function raidNight(character, spent, consumedValue, daysAgo)
   }
 end
 
+-- `history` with a session of MAIN's that netted nothing 28 days ago, so
+-- that the plan's weeks span four whole weeks.
+local function fourWeeks(history)
+  table.insert(history, 1, farmed(MAIN, "Felwood", 0, HOUR, 28))
+  return history
+end
+
 -- The first goal listed, 1000 gold for MAIN, who has 640: 360 gold left.
 local function planOf(history, options)
   options = options or {}
@@ -182,12 +189,12 @@ describe("the goal planner", function()
 
   describe("weeks while raiding", function()
     it("takes what farming makes a week less what raid nights cost a week", function()
-      local entry, Goals = planOf({
+      local entry, Goals = planOf(fourWeeks({
         farmed(MAIN, "Felwood", 600 * GOLD, 10 * HOUR, 20),
         farmed(MAIN, "Winterspring", 600 * GOLD, 10 * HOUR, 3),
         raidNight(MAIN, 400 * GOLD, 200 * GOLD, 10),
         raidNight(MAIN, 100 * GOLD, 20 * GOLD, 2),
-      })
+      }))
 
       assert.are.equal(300 * GOLD, entry.weekly.farmedPerWeek)
       assert.are.equal(180 * GOLD, entry.weekly.raidCostPerWeek)
@@ -197,10 +204,10 @@ describe("the goal planner", function()
     end)
 
     it("has no raid part with no raid nights in the last 28 days", function()
-      local entry, Goals = planOf({
+      local entry, Goals = planOf(fourWeeks({
         farmed(MAIN, "Felwood", 1200 * GOLD, 10 * HOUR, 5),
         raidNight(MAIN, 400 * GOLD, 200 * GOLD, 29),
-      })
+      }))
 
       assert.is_nil(entry.weekly.raidCostPerWeek)
       assert.are.equal(300 * GOLD, entry.weekly.farmedPerWeek)
@@ -208,20 +215,20 @@ describe("the goal planner", function()
     end)
 
     it("says when raids cost more than farming makes", function()
-      local entry, Goals = planOf({
+      local entry, Goals = planOf(fourWeeks({
         farmed(MAIN, "Felwood", 480 * GOLD, 10 * HOUR, 5),
         raidNight(MAIN, 600 * GOLD, 120 * GOLD, 4),
-      })
+      }))
 
       assert.is_nil(entry.weekly.weeks)
       assert.are.equal("raids cost more than you farm (180g a week against 120g)", Goals.weeksText(entry, goldText))
     end)
 
     it("leaves out sessions stopped more than 28 days ago", function()
-      local entry = planOf({
+      local entry = planOf(fourWeeks({
         farmed(MAIN, "Felwood", 4000 * GOLD, 10 * HOUR, 29),
         farmed(MAIN, "Felwood", 400 * GOLD, 10 * HOUR, 27),
-      })
+      }))
 
       assert.are.equal(100 * GOLD, entry.weekly.farmedPerWeek)
     end)
@@ -235,19 +242,42 @@ describe("the goal planner", function()
     end)
 
     it("reads under a week, and rounds weeks to the nearest", function()
-      local under, Goals = planOf({ farmed(MAIN, "Felwood", 4 * 400 * GOLD, 10 * HOUR, 1) })
-      local rounded = planOf({ farmed(MAIN, "Felwood", 4 * 160 * GOLD, 10 * HOUR, 1) })
+      local under, Goals = planOf(fourWeeks({ farmed(MAIN, "Felwood", 4 * 400 * GOLD, 10 * HOUR, 1) }))
+      local rounded = planOf(fourWeeks({ farmed(MAIN, "Felwood", 4 * 160 * GOLD, 10 * HOUR, 1) }))
 
       assert.are.equal("you farm 400g a week · under a week", Goals.weeksText(under, goldText))
       assert.are.equal(2.25, rounded.weekly.weeks)
       assert.are.equal("you farm 160g a week · about 2 weeks", Goals.weeksText(rounded, goldText))
     end)
 
+    it("takes a week's share over the days played, not four weeks, for a new player", function()
+      local yesterday, Goals = planOf({ farmed(MAIN, "Felwood", 300 * GOLD, 2 * HOUR, 1) })
+      local twoWeeks = planOf({
+        farmed(MAIN, "Felwood", 300 * GOLD, 2 * HOUR, 14),
+        farmed(MAIN, "Felwood", 300 * GOLD, 2 * HOUR, 1),
+      })
+
+      assert.are.equal(300 * GOLD, yesterday.weekly.farmedPerWeek)
+      assert.are.equal("you farm 300g a week · about 1 week", Goals.weeksText(yesterday, goldText))
+      assert.are.equal(300 * GOLD, twoWeeks.weekly.farmedPerWeek)
+    end)
+
+    it("has no raid part when the raid nights cost nothing", function()
+      local entry, Goals = planOf({
+        farmed(MAIN, "Felwood", 1200 * GOLD, 10 * HOUR, 28),
+        raidNight(MAIN, 0, 0, 3),
+      })
+
+      assert.is_nil(entry.weekly.raidCostPerWeek)
+      assert.are.equal(1, entry.weekly.raidNights)
+      assert.are.equal("you farm 300g a week · about 1 week", Goals.weeksText(entry, goldText))
+    end)
+
     it("counts the goal's character alone, or every character for a goal of all", function()
-      local history = {
+      local history = fourWeeks({
         farmed(MAIN, "Felwood", 400 * GOLD, 10 * HOUR, 1),
         raidNight(ALT, 400 * GOLD, 0, 1),
-      }
+      })
 
       assert.is_nil(planOf(history).weekly.raidCostPerWeek)
       assert.are.equal(100 * GOLD, planOf(history, { allCharacters = true }).weekly.raidCostPerWeek)
