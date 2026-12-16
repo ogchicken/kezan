@@ -16,7 +16,7 @@ A value the game may make secret, such as a unit's GUID or name, a chat line, an
 
 ## Orders are explicit, never the TOC's
 
-Where several files register into one list, its order is written down in one place: the sidebar's sections (`SECTION_ORDER`, MainWindow.lua), the session detail's blocks and tabs (`BLOCK_ORDER` and `TAB_ORDER`, SessionDetail.lua) and `/kz help` (`HELP_ORDER`, Kezan.lua). A new section, block, tab or command is added to its list; an entry missing from it falls to the end.
+Where several files register into one list, its order is written down in one place: the sidebar's sections (`SECTION_ORDER`, MainWindow.lua), the session detail's blocks and tabs (`BLOCK_ORDER` and `TAB_ORDER`, SessionDetail.lua), the drop table's blocks and columns (`BLOCK_ORDER` and `COLUMN_ORDER`, DropTable.lua) and `/kz help` (`HELP_ORDER`, Kezan.lua). `spec/registries_spec.lua` checks that every registered id is in its list. A new section, block, tab or command is added to its list; an entry missing from it falls to the end.
 
 ## One global namespace
 
@@ -32,4 +32,4 @@ Every call into a price addon (Auctionator, TradeSkillMaster, Goldwright, AHledg
 
 ## Saved variables are migrated, not reset
 
-`KezanDB` carries a schema version. A change to its shape adds a migration step from the previous version; it never wipes a player's session history.
+`KezanDB` carries a schema version, still 1. Changes to its shape so far have been additive: a new field or table is optional, and every reader treats it as missing on data saved before it, as a "stored before …" spec shows. A change that cannot be read that way, such as a renamed or reshaped field, raises the schema version and adds a migration step from the previous one. Neither ever wipes a player's session history.
