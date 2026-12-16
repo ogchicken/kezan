@@ -12,8 +12,9 @@
 -- (#78): the hours its best farms take to make what is left, and the
 -- weeks it takes at what its scope farms a week less what raids cost.
 -- Hovering a row says its progress, ETA and plan in full. The list is
--- rebuilt when its pane is shown, after every change of money and, while it is on screen, every
--- few seconds, since a running session moves the ETA.
+-- rebuilt when its pane is shown, after every change of money and, while
+-- it is on screen, every few seconds, since a running session moves the
+-- ETA.
 --
 -- A goal reached for the first time prints a message and plays a sound,
 -- once: checked after every change of money, at login and when a goal is
@@ -343,8 +344,6 @@ local function rowButton(row, width, onClick)
   return button
 end
 
--- Fills a list row from one of ns.goals:list(). The ScrollBox recycles
--- row frames, so a frame gets its widgets the first time it is used.
 -- One grey line of a goal's plan, under `anchor`: the goal's own row or
 -- the line before.
 local function planLine(row, anchor)
@@ -357,6 +356,8 @@ local function planLine(row, anchor)
   return line
 end
 
+-- Fills a list row from one of ns.goals:list(). The ScrollBox recycles
+-- row frames, so a frame gets its widgets the first time it is used.
 local function initRow(row, entry)
   if not row.cells then
     ns.addRowHighlight(row)
