@@ -21,8 +21,9 @@
 -- The Today column is the GPH of the zone's sessions at today's item
 -- values (tracker:zoneTodayValues, #75), worked out when the pane is shown
 -- and kept while the player sorts or changes scope, and worked out again
--- when an item rule, an Item values setting or the value of a Real
--- changes while the section is on screen. Hovering a row shows
+-- when an item rule, an Item values setting (the TSM price string's
+-- through ns.setTsmPriceString) or the value of a Real changes while the
+-- section is on screen. Hovering a row shows
 -- when the zone was last played and, beside Today, the items that fell
 -- and rose most in value since those sessions stopped.
 --
