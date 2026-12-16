@@ -207,6 +207,35 @@ describe("the ledger", function()
     assert.are.equal(LAST_WEEK, ledger:firstDay())
   end)
 
+  it("folds days more than 13 months back into one total per month, and still sums every period", function()
+    local savedState = {}
+    local ledger = support.newLedger(savedState)
+    ledger:record(MAIN, "loot", 100, "2025-10-03")
+    ledger:record(MAIN, "loot", 200, "2025-10-20")
+    ledger:record(MAIN, "repair", -50, "2025-10-20")
+    ledger:record(MAIN, "loot", 400, "2025-11-05")
+    ledger:record(ALT, "loot", 800, "2025-10-04")
+
+    -- The first change of a new day folds that character's old days.
+    ledger:record(MAIN, "loot", 1, TODAY)
+
+    local days = savedState.ledger.totals[MAIN]
+    assert.is_nil(days["2025-10-03"])
+    assert.is_nil(days["2025-10-20"])
+    assert.are.same({ loot = { gained = 300, spent = 0 }, repair = { gained = 0, spent = 50 } }, days["2025-10"])
+    -- November 2025 is 13 months back: kept by the day.
+    assert.is_not_nil(days["2025-11-05"])
+    -- Another character's days fold on its own next change.
+    assert.is_not_nil(savedState.ledger.totals[ALT]["2025-10-04"])
+
+    local all = support.byCategory(ledger:summary({}))
+    assert.are.same({ gained = 1501, spent = 0, net = 1501 }, all.loot)
+    assert.are.same({ gained = 0, spent = 50, net = -50 }, all.repair)
+    local recent = support.byCategory(ledger:summary({ fromDay = "2026-11-10" }))
+    assert.are.same({ gained = 1, spent = 0, net = 1 }, recent.loot)
+    assert.are.equal("2025-10-01", ledger:firstDay())
+  end)
+
   it("carries on, built later on the same saved state", function()
     local savedState = {}
     local before = support.newLedger(savedState)

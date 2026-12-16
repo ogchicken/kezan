@@ -10,8 +10,12 @@
 --   characters = { [character] = { money = <copper>, faction = <tag>, class = <token>, seenAt = <s> } },
 -- }
 -- Totals are kept per day, never one entry per change, so the saved
--- variables stay small however much the player trades. `spent` is kept
--- as a positive amount.
+-- variables stay small however much the player trades; days more than
+-- KEEP_MONTHS months back are folded into one total per month, keyed
+-- "YYYY-MM", which sorts before every day of its month, so that years of
+-- play don't grow them without end. The periods the Ledger section shows
+-- (today, 7 and 30 days, all time) read the same either way. `spent` is
+-- kept as a positive amount.
 
 local _, ns = ...
 
@@ -25,6 +29,46 @@ Ledger.CATEGORIES = {
 }
 
 local OTHER = "other"
+
+-- Months of day totals kept before they are folded into month totals.
+Ledger.KEEP_MONTHS = 13
+
+-- A "YYYY-MM-DD" day's or a "YYYY-MM" month's count of months, or nil.
+local function monthNumber(key)
+  local year, month = tostring(key):match("^(%d%d%d%d)%-(%d%d)")
+  if not year then
+    return nil
+  end
+  return tonumber(year) * 12 + tonumber(month)
+end
+
+-- Folds a character's day totals more than KEEP_MONTHS months before
+-- `day` into their month's total.
+local function foldOldDays(days, day)
+  local now = monthNumber(day)
+  if not now then
+    return
+  end
+  local old = {}
+  for key in pairs(days) do
+    local number = #key == 10 and monthNumber(key)
+    if number and now - number > Ledger.KEEP_MONTHS then
+      table.insert(old, key)
+    end
+  end
+  for _, key in ipairs(old) do
+    local month = key:sub(1, 7)
+    local into = days[month] or {}
+    days[month] = into
+    for category, total in pairs(days[key]) do
+      local sum = into[category] or { gained = 0, spent = 0 }
+      into[category] = sum
+      sum.gained = sum.gained + (total.gained or 0)
+      sum.spent = sum.spent + (total.spent or 0)
+    end
+    days[key] = nil
+  end
+end
 
 local isCategory = {}
 for _, category in ipairs(Ledger.CATEGORIES) do
@@ -58,8 +102,13 @@ function Ledger:record(character, category, delta, day)
   end
   local days = self.saved.totals[character] or {}
   self.saved.totals[character] = days
-  local categories = days[day] or {}
-  days[day] = categories
+  local categories = days[day]
+  if not categories then
+    -- A new day: once a day, older days fold into months.
+    foldOldDays(days, day)
+    categories = {}
+    days[day] = categories
+  end
   local total = categories[category] or { gained = 0, spent = 0 }
   categories[category] = total
   if delta > 0 then
@@ -151,7 +200,8 @@ function Ledger:summary(filter)
 end
 
 -- The earliest day the ledger has a total for, of any character, as
--- "YYYY-MM-DD": the day it started counting. Nil before its first change.
+-- "YYYY-MM-DD": the day it started counting, or the first of its month
+-- once that month was folded. Nil before its first change.
 function Ledger:firstDay()
   local first
   for _, days in pairs(self.saved.totals) do
@@ -160,6 +210,9 @@ function Ledger:firstDay()
         first = day
       end
     end
+  end
+  if first and #first == 7 then
+    return first .. "-01"
   end
   return first
 end
