@@ -528,8 +528,6 @@ function Tracker:resume()
   session.runStartedAt = self.ports.clock.now()
   session.state = RUNNING
   session.autoPaused, session.autoPausedAt = nil, nil
-  -- A last save from before a pause is no end of this run.
-  session.lastSavedAt = nil
   self:readCurrencies()
   return true
 end

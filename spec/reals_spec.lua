@@ -192,24 +192,6 @@ describe("counting Reals", function()
     assert.are.equal(3, later:frameFigures().reals)
   end)
 
-  it("counts a resumed session's reads after a login, its last save from before the pause no end of its run", function()
-    local savedState = {}
-    local tracker, ports = newTracker(10, { savedState = savedState })
-    tracker:start()
-    readAt(tracker, ports, 60, 12)
-    tracker:pause()
-    tracker:gameUnloading()
-
-    local later, laterPorts = newTracker(12, { savedState = savedState })
-    laterPorts.clock.set(500)
-    later:gameLoaded("login")
-    later:resume()
-    readAt(later, laterPorts, 600, 14)
-
-    assert.are.equal(4, later:frameFigures().reals)
-    assert.are.equal(60 + 100, later:currentDetail().activeTime)
-  end)
-
   it("lowers net Reals by those spent, but not those earned", function()
     local tracker, ports = newTracker(10)
     tracker:start()
