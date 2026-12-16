@@ -1389,7 +1389,9 @@ end
 -- reset in seconds since the epoch, nil when unknown. Starts, pauses or
 -- resumes a raid night with auto-start on (see Raid.instanceEntered), and
 -- returns what it did. The first notice after a login or reload starts
--- nothing: whether the player was in a raid before is unknown.
+-- nothing: whether the player was in a raid before is unknown. A notice
+-- whose instance type can't be read does nothing; the next one outside a
+-- raid ends a boss pull still open, since the player may have left one.
 function Tracker:instanceEntered(instanceType, name, nextReset)
   local wasInRaid = self.inRaid
   local wasUnread = self.instanceUnread
