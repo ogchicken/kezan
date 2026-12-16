@@ -46,9 +46,10 @@ end)
 -- its label in the game's label yellow, so each figure reads at a glance.
 local STOP_FIGURE = "  |cffffd100%s:|r %s"
 
--- Stops the session, prints what it earned, rebuilds the History list or
--- the Zones table if the main window shows it, and opens the main window
--- on the session's detail (History.lua). Returns true, or prints the tracker's reason and
+-- Stops the session, prints what it earned and each record it beat
+-- (RecordsSection.lua), rebuilds the History list or the Zones table if
+-- the main window shows it, and opens the main window on the session's
+-- detail (History.lua). Returns true, or prints the tracker's reason and
 -- returns nil. /kz stop and the frame's confirmed Stop both run it.
 function ns.stopSessionAndShowDetail()
   local stopped, reason = ns.tracker:stop()
@@ -68,6 +69,7 @@ function ns.stopSessionAndShowDetail()
   }) do
     print(STOP_FIGURE:format(figure[1], figure[2]))
   end
+  ns.printRecordsBeaten(stopped.key)
   ns.openSessionDetail(stopped)
   return true
 end
