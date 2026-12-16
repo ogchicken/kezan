@@ -662,9 +662,9 @@ end
 -- Core/Repricing.lua): its looted items and consumables used take the
 -- values the current session's would, and it keeps the time as
 -- `repricedAt`. Raw gold, spending and quantities don't change, nor does
--- its key. Its new session detail and how many items kept their values
--- because they have not loaded, or nil and a reason when no session has
--- that key.
+-- its key. Its new session detail and how many items kept their values,
+-- or stayed unpriced, because they have not loaded (Items.refreshLoaded),
+-- or nil and a reason when no session has that key.
 function Tracker:reprice(key)
   local stored = findStored(self.saved.history, key)
   if not stored then

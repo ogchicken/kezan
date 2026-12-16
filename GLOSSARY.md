@@ -13,7 +13,7 @@ World of Warcraft: Forever, Blizzard's level 60 Classic+ game launched on 4 Nove
 The smallest unit of money; 100 copper make a silver and 100 silver make a gold. All money in the code is whole copper.
 
 **ledger**:
-Every change of each character's money, whether or not a session runs, totalled per character, day and money category as income and spending, from the first day Kezan saw one. It is read for one character, for the characters of one faction (each faction has its own auction house), or for every character. It also keeps each character's money as last seen, with totals per faction kept apart.
+Every change of each character's money, whether or not a session runs, totalled per character, day and money category as income and spending, from the first day Kezan saw one; days more than 13 months back are folded into one total per month, so today, 7 days, 30 days and all time read the same. It is read for one character, for the characters of one faction (each faction has its own auction house), or for every character. It also keeps each character's money as last seen, with totals per faction kept apart.
 _Avoid_: history (the stopped sessions)
 
 **money category**:
@@ -60,7 +60,7 @@ One item stack received as loot in one go, such as one Black Lotus or three Peac
 _Avoid_: arrival, pickup
 
 **valuable drop**:
-A drop looted while a session runs whose value, its quantity times its item value, is at least the threshold the player sets (10 gold by default). Kezan plays a sound and shows a message naming it, unless the player turned the alert off.
+A drop looted while a session runs whose value, its quantity times its item value, is at least the threshold the player sets (10 gold by default). Kezan plays a sound and shows a message naming it, unless the player turned the alert off. A drop whose item hasn't loaded yet waits up to 10 seconds for its value; if the value still isn't known by then, it doesn't alert.
 
 **opened item**:
 An item that turns into loot when used: a clam, a lockbox, or an item being disenchanted. Its contents take its place in the session.
@@ -199,7 +199,7 @@ Of a haul, what a merchant pays: raw gold and the items valued at their vendor v
 _Avoid_: guaranteed gold
 
 **personal record**:
-The best a character, or every character, has done, worked out from the history and never stored: best GPH and net GPH, overall and per start zone, most kills in a session, biggest top drop, longest session, best value per kill in a session of the 10 mobs killed most (over sessions with 20 kills of it or more), and each gold goal reached, with the time it took and the active time farmed meanwhile, raid nights left out. A re-priced session counts with its figures as re-priced. A session under 15 minutes of active time sets none; on a tie, the first session keeps it. Stopping a session that beats a record its character set before says so, at most three lines.
+The best a character, or every character, has done, worked out from the history and never stored: best GPH and net GPH, overall and per start zone, most kills in a session, biggest top drop, longest session, best value per kill in a session of the 10 mobs killed most (over sessions with 20 kills of it or more), and each gold goal reached, with the time it took and the active time farmed meanwhile (raid nights left out of that time). A re-priced session counts with its figures as re-priced. A session under 15 minutes of active time sets none; on a tie, the first session keeps it. Stopping a session that beats a record its character set before says so, at most three lines.
 _Avoid_: best (said of a zone's best GPH alone)
 
 ### Goals

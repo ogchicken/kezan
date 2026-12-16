@@ -298,7 +298,9 @@ local function addTooltipValuesShown(category)
     Settings.VarType.Boolean, "Show values in item tooltips", Settings.Default.True,
     ns.areTooltipValuesShown, ns.setTooltipValuesShown)
   Settings.CreateCheckbox(category, setting,
-    "A line on item tooltips with the item's value as a session would give it now, and how it was found.")
+    "Lines on item tooltips with the item's value as a session would give it now and how it was found, how"
+      .. " fast it sells, your values at stop and how many this session looted. A watched item's dry streak"
+      .. " shows either way.")
 end
 
 -- The mob tooltip checkbox. Its value is KezanDB.mobTooltips, kept by
@@ -378,7 +380,8 @@ local function addResetPositions(layout)
     ns.resetPositions()
   end
   layout:AddInitializer(CreateSettingsButtonInitializer("Reset positions", "Reset", reset,
-    "Puts the frame and the main window back in their default places. /kz reset does the same.", true))
+    "Puts the frame and the main window back in their default places, and the main window back to its"
+      .. " default height. /kz reset does the same.", true))
 end
 
 -- The AFK auto-pause checkbox, kept by AfkPause.lua.

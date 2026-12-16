@@ -269,6 +269,6 @@ function ns.resetPositions()
 end
 
 ns.addCommand("open", "open or close Kezan's main window", ns.toggleMainWindow)
-ns.addCommand("reset", "put the frame and the main window back in their default places", function()
+ns.addCommand("reset", "put the frame and the main window back in their default places and size", function()
   ns.resetPositions()
 end)

@@ -234,8 +234,8 @@ local function reprice(key)
 end
 
 StaticPopupDialogs.KEZAN_REPRICE_SESSION = {
-  text = "Re-price this session at today's item values and settings? Its item values from when it stopped"
-    .. " are replaced. Raw gold and spending don't change.",
+  text = "Re-price this session at today's item values, settings and value of a Real? Its values from when"
+    .. " it stopped are replaced. Raw gold, spending and quantities don't change.",
   button1 = "Re-price",
   button2 = "Cancel",
   OnAccept = function(_, key)
@@ -373,8 +373,9 @@ local function buildDetail()
   repriceButton:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Re-price")
-    GameTooltip:AddLine("Value this session's items and consumables used again at today's item values, with"
-      .. " your Item values settings and item rules as they are now. Raw gold and spending don't change.",
+    GameTooltip:AddLine("Value this session's items, consumables used and Reals again at today's item values"
+      .. " and value of a Real, with your Item values settings and item rules as they are now. Raw gold,"
+      .. " spending and quantities don't change.",
       1, 1, 1, true)
     GameTooltip:Show()
   end)
