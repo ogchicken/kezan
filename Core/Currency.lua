@@ -312,16 +312,22 @@ function Currency.addToDetail(detail, stored)
   detail.realsByBoss = bossList(realsOf(stored))
 end
 
--- A session's Reals as one line, from its figures or detail: "13 (about
--- 17g) · 9 an hour", or "13 (value unknown) · 9 an hour" when a Real has
--- no value. moneyText(copper) formats the value. "About", not "≈", which
--- the game's fonts lack.
-function Currency.text(figures, moneyText)
+-- A session's Reals and their value, from its figures or detail: "13
+-- (about 17g)", or "13 (value unknown)" when a Real has no value.
+-- moneyText(copper) formats the value. "About", not the sign for it,
+-- which the game's fonts lack.
+function Currency.amountText(figures, moneyText)
   local value = "value unknown"
   if figures.realValue ~= nil then
     value = "about " .. moneyText(figures.realsValue)
   end
-  return ("%d (%s) · %d an hour"):format(figures.reals, value, figures.realsPerHour)
+  return ("%d (%s)"):format(figures.reals, value)
+end
+
+-- A session's Reals as one line: "13 (about 17g) · 9 an hour", the Reals
+-- earned per hour last (see Currency.amountText).
+function Currency.text(figures, moneyText)
+  return ("%s · %d an hour"):format(Currency.amountText(figures, moneyText), figures.realsPerHour)
 end
 
 local COPPER_PER_GOLD = 10000

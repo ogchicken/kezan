@@ -28,6 +28,7 @@ stds.wow = {
     "C_AddOns",
     "C_AuctionHouse",
     "C_Bank",
+    "C_CurrencyInfo",
     "C_ClassColor",
     "C_DateAndTime",
     "C_Spell",

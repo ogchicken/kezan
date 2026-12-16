@@ -64,6 +64,7 @@ MainWindow.lua
 ListView.lua
 SessionDetail.lua
 Raid.lua
+Reals.lua
 Session.lua
 History.lua
 Values.lua
