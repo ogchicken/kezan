@@ -38,6 +38,12 @@
 --   settledAt = <s or nil>,         when its last unit was sold or came back
 --   seenListedAt = <s or nil>,      when the owned auctions last showed it
 --   endsAt = <s or nil>,            when they said its auction ends
+--   cancelAskedAt = <s or nil>,     when the player asked to cancel one of
+--                                    its auctions (Sales:auctionCancelled)
+--   guessedReturns = { { kind, units, shares = { <units>, ... } }, ... }
+--                                   or nil: returns given to it by a guess,
+--                                    with what each share took, which a
+--                                    later sale may move (see returnTargets)
 -- }
 -- `shares` ties the posting to the sessions that looted its units, oldest
 -- session first; units in no share are unattributed (bought, crafted, or
@@ -59,6 +65,8 @@
 --
 -- The archive keeps what pruning folds away (Sales:prune), so that a
 -- session's figures and an item's totals outlive the postings behind them.
+-- A posting still open when it is pruned has its open units lost track
+-- of: the archive reads them as `lost`, never as still listed (lostOf).
 
 local _, ns = ...
 
@@ -187,14 +195,13 @@ end
 -- Adds `units` of a posting sold, expired or cancelled (`kind`) to its
 -- shares, the oldest share with units still open first; what no share
 -- has open is of the unattributed units. A sale's money, `received`, is
--- split between the shares by units.
+-- split between the shares by units. Returns how many units each share
+-- took, a list in share order.
 local function addToShares(posting, kind, units, received)
-  local left, given = units, 0
-  for _, share in ipairs(posting.shares or {}) do
-    if left == 0 then
-      break
-    end
+  local left, given, byShare = units, 0, {}
+  for index, share in ipairs(posting.shares or {}) do
     local taken = math.min(left, shareOpen(share))
+    byShare[index] = taken
     if taken > 0 then
       share[kind] = share[kind] + taken
       if received then
@@ -204,6 +211,7 @@ local function addToShares(posting, kind, units, received)
       left = left - taken
     end
   end
+  return byShare
 end
 
 -- What became of one share of a posting: { listed, sold, expired,
@@ -231,13 +239,25 @@ local function addOutcome(total, outcome)
   end
 end
 
+-- Units of an archived outcome or item totals Kezan lost track of: a
+-- posting is archived 90 days after it was posted even if it never
+-- settled, as when its mail was taken while Kezan was not loaded, so in
+-- the archive every unit neither sold nor back is lost track of, never
+-- still listed. Read from the counts, so that an archive saved before this
+-- was kept reads the same. `posted` is the outcome's `listed` or the
+-- totals' `posted`.
+local function lostOf(archived, posted)
+  return math.max(0, (posted or 0) - (archived.sold or 0) - (archived.expired or 0) - (archived.cancelled or 0))
+end
+
 -- Units of the item a session has already given to postings and that have
--- not come back: so many of its loot are no longer there to post.
+-- not come back: so many of its loot are no longer there to post. Units
+-- lost track of are free to post again: what became of them is unknown.
 local function unitsTaken(saved, key, itemID)
   local taken = 0
   local archived = saved.archive.sessions[key] and saved.archive.sessions[key][itemID]
   if archived then
-    taken = archived.listed - archived.expired - archived.cancelled
+    taken = archived.listed - archived.expired - archived.cancelled - lostOf(archived, archived.listed)
   end
   for _, posting in ipairs(saved.postings) do
     if posting.itemID == itemID then
@@ -414,6 +434,27 @@ function Sales:auctionCreated(auctionID)
   return nil
 end
 
+-- The player asked the auction house to cancel the auction with this ID
+-- (C_AuctionHouse.CancelAuction): the open posting that holds it is
+-- marked, so that the next cancelled mail of its item goes back to it
+-- first, and for sure (see returnTargets). Returns that posting, or nil.
+function Sales:auctionCancelled(auctionID)
+  if auctionID == nil then
+    return nil
+  end
+  for _, posting in ipairs(self:saved().postings) do
+    if openUnits(posting) > 0 then
+      for _, id in ipairs(posting.auctionIDs or {}) do
+        if id == auctionID then
+          posting.cancelAskedAt = self.ports.clock.now()
+          return posting
+        end
+      end
+    end
+  end
+  return nil
+end
+
 -- The auction house refused a post: the oldest post not yet confirmed is
 -- dropped.
 function Sales:postFailed()
@@ -477,9 +518,124 @@ local function markSettled(posting, now)
   end
 end
 
+-- When a posting's auction ends: when the owned auctions last said, else
+-- its posting time plus its duration, the longest one when unknown.
+local function endOf(posting)
+  if posting.endsAt then
+    return posting.endsAt
+  end
+  local hours = DURATION_HOURS[posting.duration] or LONGEST_HOURS
+  return posting.postedAt + hours * SECONDS_PER_HOUR
+end
+
+-- The character's open postings an expired or cancelled (`kind`) mail of
+-- an item can have come from, in the order its units go back to them,
+-- each as { posting, sure }. sameItem(posting) says whether a posting is
+-- of the mail's item. An expiry goes first to the postings whose auction
+-- has ended, the one that ended last first; a cancellation first to the
+-- postings the player cancelled an auction of (Sales:auctionCancelled),
+-- oldest first; then either goes to the other open postings, oldest
+-- first. Only a cancellation the player named is sure: any other is a
+-- guess, which a later sale may move (see moveGuessed).
+local function returnTargets(postings, character, sameItem, kind, now)
+  local first, rest = {}, {}
+  for _, posting in ipairs(postings) do
+    if posting.character == character and sameItem(posting) and openUnits(posting) > 0 then
+      if (kind == EXPIRED and endOf(posting) <= now) or (kind == CANCELLED and posting.cancelAskedAt) then
+        table.insert(first, posting)
+      else
+        table.insert(rest, posting)
+      end
+    end
+  end
+  if kind == EXPIRED then
+    table.sort(first, function(a, b)
+      if endOf(a) ~= endOf(b) then
+        return endOf(a) > endOf(b)
+      end
+      return a.id < b.id
+    end)
+  end
+  local targets = {}
+  for _, posting in ipairs(first) do
+    table.insert(targets, { posting = posting, sure = kind == CANCELLED })
+  end
+  for _, posting in ipairs(rest) do
+    table.insert(targets, { posting = posting, sure = false })
+  end
+  return targets
+end
+
+-- Gives `units` of a posting back, expired or cancelled (`kind`). A guess
+-- (`sure` false) is kept in posting.guessedReturns, with what each share
+-- took, so that a later sale can move it.
+local function creditReturn(posting, kind, units, sure, now)
+  local byShare = addToShares(posting, kind, units, nil)
+  posting[kind] = posting[kind] + units
+  markSettled(posting, now)
+  if not sure then
+    posting.guessedReturns = posting.guessedReturns or {}
+    table.insert(posting.guessedReturns, { kind = kind, units = units, shares = byShare })
+  end
+end
+
+-- Takes `units` of a guessed return off the posting, undoing it the
+-- other way round from creditReturn: the unattributed units first, then
+-- the newest share's.
+local function takeBack(posting, guess, units)
+  local attributed = 0
+  for _, taken in ipairs(guess.shares) do
+    attributed = attributed + taken
+  end
+  local left = units - math.min(units, guess.units - attributed)
+  for index = #guess.shares, 1, -1 do
+    local taken = math.min(left, guess.shares[index])
+    if taken > 0 then
+      posting.shares[index][guess.kind] = posting.shares[index][guess.kind] - taken
+      guess.shares[index] = guess.shares[index] - taken
+      left = left - taken
+    end
+  end
+  guess.units = guess.units - units
+  posting[guess.kind] = posting[guess.kind] - units
+  posting.settledAt = nil
+end
+
+-- A sale found no open posting at its price, but this posting fits it
+-- and holds guessed returns: up to `wanted` of their units move to the
+-- character's other open postings of the item, as returnTargets orders
+-- them, so that the sale can settle this one. Returns how many moved.
+local function moveGuessed(self, posting, wanted, now)
+  local moved = 0
+  local guesses = posting.guessedReturns
+  for index = #guesses, 1, -1 do
+    local guess = guesses[index]
+    local targets = returnTargets(self:saved().postings, posting.character, function(other)
+      return other ~= posting and other.itemID == posting.itemID
+    end, guess.kind, now)
+    for _, target in ipairs(targets) do
+      local units = math.min(wanted - moved, guess.units, openUnits(target.posting))
+      if units > 0 then
+        takeBack(posting, guess, units)
+        creditReturn(target.posting, guess.kind, units, target.sure, now)
+        moved = moved + units
+      end
+    end
+    if guess.units == 0 then
+      table.remove(guesses, index)
+    end
+  end
+  if #guesses == 0 then
+    posting.guessedReturns = nil
+  end
+  return moved
+end
+
 -- Records a sale whose money arrived: it settles the character's oldest
 -- postings of that item name and unit price, splitting one when only part
--- of it sold.
+-- of it sold. When they have too few units open, a guessed return on one
+-- of them moves to another open posting of the item (moveGuessed): the
+-- return was the other's, since this one sold.
 local function recordSale(self, take, now)
   local mail = take.mail
   local net = math.max(0, (mail.bid or 0) - (mail.consignment or 0))
@@ -488,13 +644,9 @@ local function recordSale(self, take, now)
     received = net, at = now, matched = 0,
   }
   local left = mail.quantity
-  for _, posting in ipairs(self:saved().postings) do
-    if left == 0 then
-      break
-    end
-    if posting.character == take.character and posting.name == mail.name and openUnits(posting) > 0
-      and priceFits(posting, mail) then
-      local units = math.min(left, openUnits(posting))
+  local function settle(posting)
+    local units = math.min(left, openUnits(posting))
+    if units > 0 then
       local received = part(net, mail.quantity, event.matched, units)
       addToShares(posting, SOLD, units, received)
       posting.received = posting.received + received
@@ -505,11 +657,25 @@ local function recordSale(self, take, now)
       left = left - units
     end
   end
+  local fitting = {}
+  for _, posting in ipairs(self:saved().postings) do
+    if posting.character == take.character and posting.name == mail.name and priceFits(posting, mail) then
+      table.insert(fitting, posting)
+      settle(posting)
+    end
+  end
+  for _, posting in ipairs(fitting) do
+    if left > 0 and posting.guessedReturns then
+      moveGuessed(self, posting, left, now)
+      settle(posting)
+    end
+  end
   return addEvent(self, event)
 end
 
--- Records an expired or cancelled auction that came back: its units come
--- back to the character's oldest open postings of the item.
+-- Records an expired or cancelled auction that came back: its units go
+-- back to the character's open postings of the item, in the order
+-- returnTargets gives.
 local function recordReturn(self, take, now)
   local mail = take.mail
   local event = {
@@ -517,17 +683,15 @@ local function recordReturn(self, take, now)
     link = mail.link, quantity = mail.quantity, at = now, matched = 0,
   }
   local left = mail.quantity
-  for _, posting in ipairs(self:saved().postings) do
-    if left == 0 then
-      break
-    end
-    local sameItem = (mail.itemID ~= nil and posting.itemID == mail.itemID)
+  local targets = returnTargets(self:saved().postings, take.character, function(posting)
+    return (mail.itemID ~= nil and posting.itemID == mail.itemID)
       or (mail.itemID == nil and posting.name == mail.name)
-    if posting.character == take.character and sameItem and openUnits(posting) > 0 then
-      local units = math.min(left, openUnits(posting))
-      addToShares(posting, mail.kind, units, nil)
-      posting[mail.kind] = posting[mail.kind] + units
-      markSettled(posting, now)
+  end, mail.kind, now)
+  for _, target in ipairs(targets) do
+    local posting = target.posting
+    local units = math.min(left, openUnits(posting))
+    if units > 0 then
+      creditReturn(posting, mail.kind, units, target.sure, now)
       event.matched = event.matched + units
       event.link = event.link or posting.link
       event.name = event.name or posting.name
@@ -633,9 +797,10 @@ function Sales:inboxChanged(countOf)
         table.remove(self.takes, index)
         table.insert(recorded, recordReturn(self, take, now))
         -- One mail of that signature is accounted for: later takes of it
-        -- count from one fewer.
+        -- made while it was still in the inbox count from one fewer. A
+        -- take made after it had left already counted without it.
         for _, later in ipairs(self.takes) do
-          if later.mail.signature == signature then
+          if later.mail.signature == signature and later.inInbox >= take.inInbox then
             later.inInbox = later.inInbox - 1
           end
         end
@@ -706,16 +871,6 @@ function Sales:ownedAuctions(character, rows)
       end
     end
   end
-end
-
--- When a posting's auction ends: when the owned auctions last said, else
--- its posting time plus its duration, the longest one when unknown.
-local function endOf(posting)
-  if posting.endsAt then
-    return posting.endsAt
-  end
-  local hours = DURATION_HOURS[posting.duration] or LONGEST_HOURS
-  return posting.postedAt + hours * SECONDS_PER_HOUR
 end
 
 -- Whether a posting's auction can still be up at `now`: before it ends,
@@ -817,9 +972,10 @@ local function addPostingTotals(totals, posting)
 end
 
 -- Per item, by name, of the character or of every character when it is
--- nil: { name, itemID, link, posted, sold, expired, cancelled, open,
+-- nil: { name, itemID, link, posted, sold, expired, cancelled, lost, open,
 -- received, sellThrough, realisedUnit, estimateUnit, baseEstimateUnit }
--- each. sellThrough is sold over sold plus expired, from 0 to 1, nil
+-- each. lost is the units archived open (lostOf), open the units still
+-- open in the postings kept. sellThrough is sold over sold plus expired, from 0 to 1, nil
 -- before either; realisedUnit what a unit sold brought, net of the AH
 -- cut; estimateUnit Kezan's item value at posting, over the units sold,
 -- and baseEstimateUnit the same with no item rule; each whole copper, nil
@@ -842,6 +998,7 @@ function Sales:itemTotals(character)
             totals[field] = value
           end
         end
+        totals.lost = (totals.lost or 0) + lostOf(archived, archived.posted)
       end
     end
   end
@@ -863,7 +1020,8 @@ function Sales:itemTotals(character)
       sold = sold,
       expired = expired,
       cancelled = totals.cancelled or 0,
-      open = (totals.posted or 0) - sold - returned,
+      lost = totals.lost or 0,
+      open = (totals.posted or 0) - sold - returned - (totals.lost or 0),
       received = totals.received or 0,
       sellThrough = (sold + expired > 0) and sold / (sold + expired) or nil,
       realisedUnit = sold > 0 and math.floor((totals.received or 0) / sold) or nil,
@@ -907,7 +1065,8 @@ end
 -- unless it was re-priced, the values it had at stop (Sales.lootValues),
 -- which then stand instead of its items' values; repricedAt, its detail's,
 -- nil unless it was re-priced. Returns { listed, sold, expired, cancelled,
--- open, received, estimate, items } or nil when no posting is tied to it:
+-- lost, open, received, estimate, items } or nil when no posting is tied
+-- to it: lost is the units archived open (lostOf), never still open;
 -- received is what its units sold brought, net of the AH cut; estimate
 -- what the session valued those units at, nil when its values at stop are
 -- unknown, as for a session re-priced before stopValues were kept
@@ -921,6 +1080,7 @@ function Sales:sessionFigures(character, startedAt, items, stopValues, repricedA
   for itemID, archived in pairs(saved.archive.sessions[key] or {}) do
     byItem[itemID] = byItem[itemID] or {}
     addOutcome(byItem[itemID], archived)
+    byItem[itemID].lost = (byItem[itemID].lost or 0) + lostOf(archived, archived.listed)
   end
   for _, posting in ipairs(saved.postings) do
     eachShare(posting, function(share, outcome)
@@ -938,7 +1098,7 @@ function Sales:sessionFigures(character, startedAt, items, stopValues, repricedA
   if ns.StoredSession.stopValuesKnown({ repricedAt = repricedAt, stopValues = stopValues }) then
     values = stopValues or Sales.lootValues(items)
   end
-  local figures = { listed = 0, sold = 0, expired = 0, cancelled = 0, received = 0, items = {} }
+  local figures = { listed = 0, sold = 0, expired = 0, cancelled = 0, lost = 0, received = 0, items = {} }
   figures.estimate = values and 0 or nil
   for itemID, total in pairs(byItem) do
     if values then
@@ -950,13 +1110,14 @@ function Sales:sessionFigures(character, startedAt, items, stopValues, repricedA
       total.estimate = estimate
       figures.estimate = figures.estimate + estimate
     end
-    total.open = total.listed - total.sold - total.expired - total.cancelled
+    total.lost = total.lost or 0
+    total.open = total.listed - total.sold - total.expired - total.cancelled - total.lost
     figures.items[itemID] = total
-    for _, field in ipairs({ "listed", "sold", "expired", "cancelled", "received" }) do
+    for _, field in ipairs({ "listed", "sold", "expired", "cancelled", "lost", "received" }) do
       figures[field] = figures[field] + total[field]
     end
   end
-  figures.open = figures.listed - figures.sold - figures.expired - figures.cancelled
+  figures.open = figures.listed - figures.sold - figures.expired - figures.cancelled - figures.lost
   return figures
 end
 

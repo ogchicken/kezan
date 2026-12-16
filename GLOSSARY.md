@@ -303,10 +303,10 @@ _Avoid_: listing (said of what is still up), auction (said of the auction house'
 A posting with units neither sold nor back whose auction can still be up: until its duration has run from when it was posted (48 hours when the duration is unknown), or the end the owned auctions gave, or while they showed it within the last hour. Counted in net worth.
 
 **awaiting mail**:
-A posting with units neither sold nor back whose auction has ended: sold, expired or cancelled, its mail not taken yet. Shown in the Sales section apart from the listings, and left out of net worth.
+A posting with units neither sold nor back whose auction has ended: sold, expired or cancelled, its mail not taken yet. Shown in the Sales section apart from the listings, and left out of net worth. A posting still awaiting mail 90 days after it was posted is folded into the archive with those units lost track of: no longer awaiting mail nor listed, and free to be posted again from their session.
 
 **sale**:
-Units of a posting sold, counted once, when the player takes the money from the mailbox and it arrives. A sale is matched to a posting by character, item name and price per unit, the oldest posting first, and can settle part of one. Expired and cancelled auctions come back to the posting as units unsold.
+Units of a posting sold, counted once, when the player takes the money from the mailbox and it arrives. A sale is matched to a posting by character, item name and price per unit, the oldest posting first, and can settle part of one. Expired and cancelled auctions come back to a posting as units unsold: an expiry to the posting whose auction ended last, a cancellation to the posting the player cancelled an auction of, and failing that to the oldest open posting of the item, a guess that a later sale at that posting's price moves to another open posting (ADR 0007).
 _Avoid_: income (the ledger's)
 
 **realised value**:

@@ -426,6 +426,132 @@ describe("estimated versus sold", function()
       assert.are.same({ 1, 1, 0 }, { posting.sold, posting.expired, posting.cancelled })
       assert.are.equal(1, sales:openListings(MAIN)[1].quantity)
     end)
+
+    it("counts two identical returned mails taken in one inbox update", function()
+      local sales = newSales()
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 40, 60, { auctions = 2 }))
+
+      -- An open-all addon takes the second mail after the first has left
+      -- the client's inbox, before Kezan sees the inbox change.
+      sales:mailTaken(MAIN, returned("expired", 20, "expired silk 20", 2))
+      sales:mailTaken(MAIN, returned("expired", 20, "expired silk 20", 1))
+      sales:inboxChanged(function() return 1 end)
+      sales:inboxChanged(function() return 0 end)
+
+      assert.are.equal(40, posting.expired)
+    end)
+
+    it("counts both when the inbox update comes only after both mails left", function()
+      local sales = newSales()
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 40, 60, { auctions = 2 }))
+
+      sales:mailTaken(MAIN, returned("expired", 20, "expired silk 20", 2))
+      sales:mailTaken(MAIN, returned("expired", 20, "expired silk 20", 1))
+      sales:inboxChanged(function() return 0 end)
+
+      assert.are.equal(40, posting.expired)
+    end)
+  end)
+
+  describe("mail taken in another order than the auctions ended", function()
+    local HOUR = 3600
+
+    local function returnedSilk(sales, kind)
+      sales:mailTaken(MAIN, {
+        kind = kind, name = "Silk Cloth", itemID = SILK_ID, link = SILK, quantity = 20,
+        signature = kind .. " silk 20", inInbox = 1,
+      })
+      sales:inboxChanged(function() return 0 end)
+    end
+
+    -- Two sessions loot 20 silk each; A posts 20 at 60c for 12 hours, and
+    -- two hours later B posts 20 at 55c for 12 hours.
+    local function twoPostings()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      support.lootSession(built, ports.clock, 5000, SILK, 20)
+      local postedAt = 1000000
+      ports.clock.set(postedAt)
+      local a = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 1 }))
+      ports.clock.set(postedAt + 2 * HOUR)
+      local b = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 55, { duration = 1 }))
+      return sales, built, ports, a, b, postedAt
+    end
+
+    it("gives an expiry to the posting that ended last, not the oldest", function()
+      local sales, built, ports, a, b, postedAt = twoPostings()
+      ports.clock.set(postedAt + 15 * HOUR)
+
+      -- A sold; B expired. The expiry's mail is taken before the sale's.
+      returnedSilk(sales, "expired")
+      local sale = support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
+
+      assert.are.same({ 20, 0 }, { a.sold, a.expired })
+      assert.are.same({ 0, 20 }, { b.sold, b.expired })
+      assert.are.equal(20, sale.matched)
+      assert.are.same({}, sales:awaitingMail(MAIN))
+      assert.are.equal(0.5, sales:itemTotals(MAIN)[1].sellThrough)
+      local old, new = figuresOf(sales, built, 1000), figuresOf(sales, built, 5000)
+      assert.are.same({ 20, 0, 0 }, { old.sold, old.expired, old.open })
+      assert.are.same({ 0, 20, 0 }, { new.sold, new.expired, new.open })
+    end)
+
+    it("gives an expiry only to a posting whose auction has ended", function()
+      local sales, _, ports, a, b, postedAt = twoPostings()
+      a.duration = 3 -- A lasts 48 hours and is still up.
+      ports.clock.set(postedAt + 15 * HOUR)
+
+      returnedSilk(sales, "expired")
+
+      assert.are.same({ 0, 20 }, { a.expired, b.expired })
+      assert.are.equal(1, #sales:openListings(MAIN))
+    end)
+
+    it("gives a cancellation to the posting whose auction the player cancelled", function()
+      local sales, _, ports, a, b, postedAt = twoPostings()
+      a.auctionIDs, b.auctionIDs = { 7001 }, { 7002 }
+      ports.clock.set(postedAt + 3 * HOUR)
+
+      sales:auctionCancelled(7002)
+      returnedSilk(sales, "cancelled")
+
+      assert.are.same({ 0, 20 }, { a.cancelled, b.cancelled })
+      assert.are.equal(60, sales:openListings(MAIN)[1].unitPrice)
+    end)
+
+    it("moves a return guessed onto a posting that then sells to another open posting", function()
+      local sales, built, ports, a, b, postedAt = twoPostings()
+      ports.clock.set(postedAt + 3 * HOUR)
+
+      -- B is cancelled with no auction ID known: the return goes to the
+      -- oldest open posting, A. Then A sells at its own price.
+      returnedSilk(sales, "cancelled")
+      assert.are.equal(20, a.cancelled)
+      local sale = support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
+
+      assert.are.equal(20, sale.matched)
+      assert.are.same({ 20, 0 }, { a.sold, a.cancelled })
+      assert.are.same({ 0, 20 }, { b.sold, b.cancelled })
+      assert.are.same({}, sales:openListings(MAIN))
+      local old, new = figuresOf(sales, built, 1000), figuresOf(sales, built, 5000)
+      assert.are.same({ 20, 0, 0 }, { old.sold, old.cancelled, old.open })
+      assert.are.same({ 0, 20, 0 }, { new.sold, new.cancelled, new.open })
+      assert.are.equal(1140, old.received)
+    end)
+
+    it("moves no return the player's cancel named", function()
+      local sales, _, ports, a, b, postedAt = twoPostings()
+      a.auctionIDs, b.auctionIDs = { 7001 }, { 7002 }
+      ports.clock.set(postedAt + 3 * HOUR)
+
+      sales:auctionCancelled(7001)
+      returnedSilk(sales, "cancelled")
+      local sale = support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
+
+      assert.are.equal(0, sale.matched)
+      assert.are.same({ 0, 20 }, { a.sold, a.cancelled })
+      assert.are.same({ 0, 0 }, { b.sold, b.cancelled })
+    end)
   end)
 
   describe("session figures", function()
@@ -841,6 +967,44 @@ describe("estimated versus sold", function()
       local shares, unattributed = sharesOf(later)
       assert.are.same({}, shares)
       assert.are.equal(5, unattributed)
+    end)
+
+    it("folds a posting still open at 90 days away as lost track, neither listed nor taken", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+      -- Its mail is taken while Kezan doesn't see it.
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      ports.clock.set(ports.clock.now() + 91 * DAY)
+
+      assert.are.equal(1, sales:prune())
+
+      local detail = newestDetail(built)
+      local figures = sales:sessionFigures(detail.character, detail.startedAt, detail.items)
+      assert.are.same({ 20, 0, 20 }, { figures.listed, figures.open, figures.lost })
+      local item = sales:itemTotals(MAIN)[1]
+      assert.are.same({ 20, 0, 20 }, { item.posted, item.open, item.lost })
+      local again = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      assert.are.same({ [1000] = 20 }, (sharesOf(again)))
+    end)
+
+    it("reads open units archived before lost track was kept as lost", function()
+      local key = "Farmer-Realm|1000"
+      local sales, built, ports = support.newSales({ savedState = { sales = {
+        nextId = 2, shareCounters = true, postings = {}, events = {},
+        archive = {
+          sessions = { [key] = { [SILK_ID] = { listed = 20, sold = 5, expired = 0, cancelled = 0, received = 285 } } },
+          items = { [MAIN] = { ["Silk Cloth"] = { itemID = SILK_ID, link = SILK, posted = 20, sold = 5,
+            expired = 0, cancelled = 0, received = 285 } } },
+        },
+      } } })
+      support.lootSession(built, ports.clock, 1000, SILK, 20)
+
+      local detail = newestDetail(built)
+      local figures = sales:sessionFigures(detail.character, detail.startedAt, detail.items)
+      assert.are.same({ 0, 15 }, { figures.open, figures.lost })
+      assert.are.same({ 0, 15 }, { sales:itemTotals(MAIN)[1].open, sales:itemTotals(MAIN)[1].lost })
+      local again = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      assert.are.same({ [1000] = 15 }, (sharesOf(again)))
     end)
   end)
 

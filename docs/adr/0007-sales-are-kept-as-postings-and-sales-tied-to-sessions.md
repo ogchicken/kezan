@@ -14,7 +14,7 @@ A sale counts when the player takes its money from the mailbox. Read-only hooks 
 
 An invoice names its item but gives no item ID, and the client finds no item by name, so a sale is matched to a posting by character, item name and price per unit (the sale price or the buyout, within a copper a unit for rounding), the oldest posting first. A sale of fewer units than a posting holds settles part of it. A sale that matches no posting, such as one posted before Kezan or on another computer, is still listed, but settles nothing.
 
-An expired or cancelled auction comes back as a mail with the item and no invoice. No structured field says which it is, so Kezan matches its subject against the client's own strings (`AUCTION_EXPIRED_MAIL_SUBJECT`, `AUCTION_REMOVED_MAIL_SUBJECT`), which are localised with the client, and reads the item ID from the attachment (`GetInboxItem`). Its units come back to the oldest open postings of that item when the player takes the item and the mail leaves the inbox (`MAIL_INBOX_UPDATE`). Taking an item moves no money, so the inbox is the proof here.
+An expired or cancelled auction comes back as a mail with the item and no invoice. No structured field says which it is, so Kezan matches its subject against the client's own strings (`AUCTION_EXPIRED_MAIL_SUBJECT`, `AUCTION_REMOVED_MAIL_SUBJECT`), which are localised with the client, and reads the item ID from the attachment (`GetInboxItem`). Its units come back to open postings of that item when the player takes the item and the mail leaves the inbox (`MAIL_INBOX_UPDATE`): the oldest first, as amended on 16 December 2026 below. Taking an item moves no money, so the inbox is the proof here.
 
 The client gives a mail no ID, its index shifts as mails go, and its days left stand still while the mailbox is open. So Kezan knows a mail by a signature of its subject, money, number of items and first item, never by its index alone, its days left or whether it was read. A take of the same mail at the same index with no change to the inbox in between is the same take and is ignored.
 
@@ -53,5 +53,22 @@ It does not scan the auction house, post, cancel, buy, query the owned auctions 
 - A returned mail is counted by the inbox; a mail of the same signature that arrives just as one is taken can delay it until the next change.
 - A sale on another character, of loot from this one, is not tied to its session: postings tie only to the poster's sessions.
 - A deleted session keeps its shares in the postings; they count for nothing.
-- A posting whose mail is taken while Kezan is not loaded, or whose sale Kezan misses, awaits mail until it is pruned, 90 days after it was posted.
+- A posting whose mail is taken while Kezan is not loaded, or whose sale Kezan misses, awaits mail until it is pruned, 90 days after it was posted; its units are then lost track of (amendment of 16 December 2026).
 - The hours of each duration index are the Auction House UI's (12, 24 and 48); a client that gives other durations is corrected only when the owned auctions are listed.
+
+## Amendment, 16 December 2026: which posting a return goes to
+
+A return given to the oldest open posting goes wrong when the mailbox is emptied in another order than the auctions ended: an undercut repost that expired, taken before the older posting's sale money, settled the older posting, so its sale then matched nothing, and the repost awaited mail for 90 days. Cancelling the newer of two postings did the same. So:
+
+- An expired mail goes first to the open postings whose auction has ended (by the end the owned auctions gave, else by its duration), the one that ended last first, and only then to the other open postings, oldest first.
+- A cancelled mail goes first to the postings the player asked to cancel an auction of, by the auction ID the auction house gave the posting (`Sales:auctionCancelled`, for a read-only hook on `C_AuctionHouse.CancelAuction`; until the in-game layer has that hook, no cancel is named and every cancellation is a guess), and only then to the other open postings, oldest first.
+- Every return but one the player's cancel named is a guess, and the posting keeps it, with what each session's share took. A sale that finds no open posting at its price, where a posting at its price holds a guessed return, moves that return to another open posting of the item, in the same order, and settles the posting it fits. What was recorded moves whole: each share gives back the units it took.
+
+The inbox count is corrected too: when a returned mail is recorded, a later take of the same signature counts from one fewer only if it was made while that mail was still in the inbox (its count then at least the recorded take's). Two identical mails taken in one inbox update, the second after the first had left, both count.
+
+A posting pruned while still open, 90 days after it was posted, has its open units lost track of: the archive reads every unit neither sold nor back as lost (worked out from its counts, so archives saved before read the same), never as still listed, and they are free to be posted again from their session.
+
+What it can still get wrong:
+
+- With no cancel seen and several postings of an item open, a cancellation, or an expiry of a posting whose end Kezan doesn't know, may go to the wrong posting until a sale moves it; one that no sale contradicts stays where it went.
+- A sale that matches no posting Kezan saw, such as one posted before Kezan, can move a guessed return when another posting of the item is open.
