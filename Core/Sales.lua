@@ -907,8 +907,9 @@ end
 --   itemID, link, quantity, signature, inInbox, mailUnits }: signature is
 --   how the in-game layer knows the mail, or the attachment taken,
 --   without an ID; inInbox how many with that signature the inbox held at
---   the take; mailUnits, optional, the units of the item the whole mail
---   held at the take.
+--   the take; mailUnits, optional, the units of the item still in the
+--   mail at the take, this one's included (taken whole, less those of the
+--   attachments taken before it).
 -- mail.take, optional, names the take: a take with the same name as one
 -- still waiting is the same take again, as when an addon asks twice
 -- before the server answers, and is ignored.
