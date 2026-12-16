@@ -243,8 +243,9 @@ end
 
 -- A session as plain text, one figure per line: its start zone and
 -- character, its note when it has one, its start and active time, when
--- it was re-priced if it was, its figures from raw gold to net GPH, its
--- kills and nodes when it has any, a raid night's pulls and cost per
+-- it was re-priced if it was, its figures from raw gold to net GPH, with
+-- its Reals before the total when it has any, its kills and nodes when it
+-- has any, a raid night's pulls and cost per
 -- boss, its top 5 items with their value and how they were priced, and the
 -- price settings now. detail: a session detail as the tracker gives it, of a
 -- stopped session or of the current one, which reads "in progress".
@@ -263,9 +264,13 @@ function SessionText.of(detail, settings)
   if detail.repricedAt then
     table.insert(lines, ("Re-priced %s"):format(settings.timestamp(detail.repricedAt)))
   end
+  table.insert(lines, "Raw gold: " .. moneyText(detail.rawGold))
+  table.insert(lines, "Looted item value: " .. moneyText(detail.lootedItemValue))
+  local realsLine = ns.Currency.copyLine(detail)
+  if realsLine then
+    table.insert(lines, realsLine)
+  end
   for _, line in ipairs({
-    "Raw gold: " .. moneyText(detail.rawGold),
-    "Looted item value: " .. moneyText(detail.lootedItemValue),
     "Total: " .. moneyText(detail.total),
     "GPH: " .. moneyText(detail.gph),
     "GPH w/o top drop: " .. moneyText(detail.gphWithoutTop),

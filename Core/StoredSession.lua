@@ -26,6 +26,9 @@
 --   mobs = { [npcID] = { kills, coin, items = { [itemLink] = <n> } } },
 --   objects = { [objectID] = { count, coin, items } },
 --   kind, instance, deaths, pulls: a raid night's (see Core/Raid.lua),
+--   currencies = { [currencyID] = { net, earned, byEncounter } }: its
+--     Reals, and reals, realsEarned, realsPerHour, realsValue, realValue,
+--     its Reals figures, kept only when it has any (see Core/Currency.lua),
 -- }
 --
 -- Sessions stored before price detail (spec #34) have no source, ageDays
@@ -43,7 +46,9 @@
 -- no mobs or nodes (see Core/Kills.lua). Sessions stored before raid nights
 -- (#49) have no kind, deaths or pulls: ordinary sessions, their deaths
 -- unknown; those stored before buying prices have no buyingPrice on
--- their consumables used.
+-- their consumables used. Those stored before Reals were counted (#77),
+-- and those with none, have no currencies and no Reals figures: their
+-- total is raw gold and looted item value alone.
 
 local _, ns = ...
 
@@ -154,6 +159,7 @@ function StoredSession.new(session, figures, character, now)
   }
   ns.Kills.store(stored, session)
   ns.Raid.copy(session, stored)
+  ns.Currency.store(stored, session)
   for key, value in pairs(figures) do
     if key ~= "state" then
       stored[key] = value
@@ -206,8 +212,9 @@ end
 -- stop (each nil when it has none), its kill figures, `mobs`, each mob killed by value,
 -- `objects`, each kind of gathering node by value (see Kills.mobList and
 -- Kills.nodeList), and a raid night's `kind`, `deaths` and `raid` (see
--- Raid.addToDetail). New tables throughout, so a caller can't change the
--- history through it.
+-- Raid.addToDetail), and its Reals figures and `realsByBoss` (see
+-- Currency.addToDetail). New tables throughout, so a caller can't change
+-- the history through it.
 function StoredSession.detail(stored)
   local topDropValue, gphWithoutTop = topDropFigures(stored)
   local detail = {
@@ -243,6 +250,7 @@ function StoredSession.detail(stored)
     objects = ns.Kills.nodeList(stored),
   }
   ns.Raid.addToDetail(detail, stored)
+  ns.Currency.addToDetail(detail, stored)
   return detail
 end
 

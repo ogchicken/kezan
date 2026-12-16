@@ -19,6 +19,7 @@ Core\ValuableDrop.lua
 Core\Valuation.lua
 Core\Items.lua
 Core\Kills.lua
+Core\Currency.lua
 Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
