@@ -2,7 +2,9 @@
 -- (Core/Kills.lua):
 -- - in every session detail (SessionDetail.lua), the current one in the
 --   Session section and each stopped one: a block of kill figures under
---   the figures (Kills, Kills/h, Value per kill and Nodes), a grey note
+--   the figures (Kills, Nodes, Kills/h, the player's deaths on an
+--   ordinary session, and Value per kill: "34s per kill · 6s costs · 28s
+--   net", its costs per kill and net per kill, #74), a grey note
 --   when the game hid where some loot came from (but not on a raid night,
 --   where the game hides it from every boss), and a Mobs & nodes tab: each
 --   mob killed with its kills, loot value and value per kill, then, when
@@ -10,9 +12,10 @@
 --   kills were counted shows none of them;
 -- - the Mobs section of the main window: tracker:mobStats(), the history
 --   and the current sessions grouped by mob, one row per mob, for this
---   character or all, sorted by
---   any column as the Zones section's table is. Neither choice is saved:
---   it opens on all characters, most kills first, after a reload.
+--   character or all, sorted by any column as the Zones section's table
+--   is; Net/kill is the value per kill less each session's costs shared
+--   out over its kills. Neither choice is saved: it opens on all
+--   characters, most kills first, after a reload.
 --   Clicking a row opens the mob's drill-down (DropTable.lua): its drop
 --   table over the same sessions, tracker:mobDropTable(); Back returns
 --   to the list;
@@ -25,11 +28,14 @@
 -- Mobs are named by ns.mobName (LootSources.lua); a node by the item it
 -- gave most of. The Mobs table, and the drill-down when it is open, is
 -- rebuilt when its pane is shown and whenever the Zones table is
--- (ns.refreshZones: a session stopped or deleted).
+-- (ns.refreshZones: a session stopped or deleted), and through
+-- ns.refreshMobs.
 --
 -- For other modules:
 --   ns.areMobTooltipsShown() and ns.setMobTooltipsShown(shown), for the
 --     setting (Settings.lua). Call them after ADDON_LOADED.
+--   ns.refreshMobs() rebuilds the table, and the drill-down when it is
+--     open, if the section is on screen, as after a watch changes.
 
 local _, ns = ...
 
@@ -71,17 +77,28 @@ local function nodeName(node)
   return node.topLink or ("Object %d"):format(node.objectID)
 end
 
--- The session detail: the kill figures, two columns of two rows.
+-- The session detail: the kill figures, two columns of two rows, a row
+-- with Value per kill across both under them. Deaths shows on an
+-- ordinary session only: a raid night's line has them already
+-- (Raid.lua).
 local KILL_FIGURES = {
   {
     { label = "Kills", text = function(d) return tostring(d.kills) end },
     { label = "Kills/h", text = function(d) return tostring(d.killsPerHour) end },
   },
   {
-    { label = "Value per kill", text = function(d) return ns.signedMoneyText(d.valuePerKill) end },
     { label = "Nodes", text = function(d) return tostring(d.nodes) end },
+    {
+      label = "Deaths", text = function(d) return tostring(d.deaths or 0) end,
+      shown = function(d) return d.raid == nil end,
+    },
   },
 }
+
+-- "34s per kill · 6s costs · 28s net"; "—" with no kills.
+local function perKillText(detail)
+  return ns.Kills.perKillText(detail, ns.shortMoneyText) or "—"
+end
 
 local function fontString(parent, template, width)
   local text = parent:CreateFontString(nil, "OVERLAY", template)
@@ -94,10 +111,9 @@ end
 ns.addSessionDetailBlock({
   id = "kills",
   build = function(frame)
-    frame.values = {}
+    frame.figures = {}
     for columnIndex, column in ipairs(KILL_FIGURES) do
       local x = (columnIndex - 1) * FIGURE_COLUMN_WIDTH
-      frame.values[columnIndex] = {}
       for rowIndex, figure in ipairs(column) do
         local y = -(rowIndex - 1) * FIGURE_HEIGHT
         local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
@@ -105,20 +121,28 @@ ns.addSessionDetailBlock({
         label:SetText(figure.label)
         local value = fontString(frame, "GameFontHighlightSmall", FIGURE_COLUMN_WIDTH - LABEL_WIDTH)
         value:SetPoint("TOPLEFT", x + LABEL_WIDTH, y)
-        frame.values[columnIndex][rowIndex] = value
+        table.insert(frame.figures, { figure = figure, label = label, value = value })
       end
     end
+    local y = -#KILL_FIGURES[1] * FIGURE_HEIGHT
+    local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
+    label:SetPoint("TOPLEFT", 0, y)
+    label:SetText("Value per kill")
+    frame.perKill = fontString(frame, "GameFontHighlightSmall", 2 * FIGURE_COLUMN_WIDTH - LABEL_WIDTH)
+    frame.perKill:SetPoint("TOPLEFT", LABEL_WIDTH, y)
   end,
   fill = function(frame, detail)
     if detail.kills == nil then
       return 0
     end
-    for columnIndex, column in ipairs(KILL_FIGURES) do
-      for rowIndex, figure in ipairs(column) do
-        frame.values[columnIndex][rowIndex]:SetText(figure.text(detail))
-      end
+    for _, shown in ipairs(frame.figures) do
+      local isShown = shown.figure.shown == nil or shown.figure.shown(detail)
+      shown.label:SetShown(isShown)
+      shown.value:SetShown(isShown)
+      shown.value:SetText(isShown and shown.figure.text(detail) or "")
     end
-    return FIGURE_HEIGHT * #KILL_FIGURES[1]
+    frame.perKill:SetText(perKillText(detail))
+    return FIGURE_HEIGHT * (#KILL_FIGURES[1] + 1)
   end,
 })
 
@@ -289,14 +313,15 @@ end)
 
 -- The Mobs section. Its columns, as ListView.lua's, with sortValue: what
 -- the column sorts a mob row by; ascendingFirst as the Zones section's.
+-- They take 526 of the 536 pixels beside the scroll bar.
 local COLUMNS = {
   {
-    heading = "Mob", width = 160, justify = "LEFT", ascendingFirst = true,
+    heading = "Mob", width = 140, justify = "LEFT", ascendingFirst = true,
     text = function(row) return ns.mobName(row.npcID) end,
     sortValue = function(row) return ns.mobName(row.npcID) end,
   },
   {
-    heading = "Kills", width = 48, justify = "RIGHT",
+    heading = "Kills", width = 44, justify = "RIGHT",
     text = function(row) return tostring(row.kills) end,
     sortValue = function(row) return row.kills end,
   },
@@ -306,12 +331,17 @@ local COLUMNS = {
     sortValue = function(row) return row.sessions end,
   },
   {
-    heading = "Per kill", width = 76, justify = "RIGHT",
+    heading = "Per kill", width = 70, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.valuePerKill) end,
     sortValue = function(row) return row.valuePerKill end,
   },
   {
-    heading = "Best zone", width = 150, justify = "LEFT", ascendingFirst = true,
+    heading = "Net/kill", width = 70, justify = "RIGHT",
+    text = function(row) return ns.shortMoneyText(row.netPerKill) end,
+    sortValue = function(row) return row.netPerKill end,
+  },
+  {
+    heading = "Best zone", width = 130, justify = "LEFT", ascendingFirst = true,
     text = function(row) return ns.startZoneText(row.bestZone) end,
     sortValue = function(row) return ns.startZoneText(row.bestZone) end,
   },
@@ -442,6 +472,8 @@ local function initRow(row, entry)
       GameTooltip:SetText(ns.mobName(shown.npcID))
       GameTooltip:AddLine(("Loot worth %s over %s"):format(GetMoneyString(shown.value), killsText(shown.kills)),
         1, 1, 1)
+      GameTooltip:AddLine(("%s per kill net of costs: each session's spending and consumables used, shared"
+        .. " out over its kills."):format(ns.signedMoneyText(shown.netPerKill)), 1, 1, 1, true)
       GameTooltip:AddLine(("Best in %s, %s per kill"):format(ns.startZoneText(shown.bestZone),
         GetMoneyString(shown.bestValuePerKill)), 1, 1, 1)
       GameTooltip:AddLine(" ")
@@ -507,12 +539,16 @@ local function build()
   noKills:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
 end
 
--- Whenever the Zones table would be rebuilt, a session having stopped or
--- been deleted, so is this one if it is on screen.
-hooksecurefunc(ns, "refreshZones", function()
+function ns.refreshMobs()
   if pane and pane:IsVisible() then
     rebuild(true)
   end
+end
+
+-- Whenever the Zones table would be rebuilt, a session having stopped or
+-- been deleted, so is this one if it is on screen.
+hooksecurefunc(ns, "refreshZones", function()
+  ns.refreshMobs()
 end)
 
 ns.addMainWindowSection("mobs", "Mobs", function(builtPane)

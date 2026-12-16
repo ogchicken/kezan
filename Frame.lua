@@ -111,6 +111,13 @@ local ROWS = {
     available = function() return ns.isGainingExperience() end,
     text = function(f) return ns.experienceText(f.activeTime) end,
   },
+  -- The first watched item's dry streak (Watch.lua), only while an item
+  -- is watched; cut short to the frame's width.
+  {
+    label = "Watched", group = "watched", fitted = true,
+    available = function() return ns.tracker ~= nil and ns.tracker:hasWatched() end,
+    text = function() return ns.watchedFrameText() end,
+  },
 }
 
 -- The optional row groups, each with the KezanDB.frame key that hides it.
@@ -121,15 +128,17 @@ local ROW_GROUPS = {
   recent = "hideRecent",
   xp = "hideExperience",
   reals = "hideReals",
+  watched = "hideWatched",
 }
 
 -- KezanDB.frame: { shown, point, relativePoint, x, y, and hideSpending
--- (the costs rows), hideWithoutTop, hideRecent, hideExperience and
--- hideReals, true when those rows are hidden, locked, true when the frame
--- can't be dragged, and layout, "compact" for the compact layout }. An
--- optional table, filled with defaults on first use; no schema change. A
--- table saved before the row toggles, the lock or the layouts has none of
--- those keys, so every row shows, the frame moves and its layout is Full.
+-- (the costs rows), hideWithoutTop, hideRecent, hideExperience,
+-- hideReals and hideWatched, true when those rows are hidden, locked,
+-- true when the frame can't be dragged, and layout, "compact" for the
+-- compact layout }. An optional table, filled with defaults on first
+-- use; no schema change. A table saved before the row toggles, the lock
+-- or the layouts has none of those keys, so every row shows, the frame
+-- moves and its layout is Full.
 local function frameLayout()
   return ns.savedTable("frame", DEFAULT_LAYOUT)
 end
@@ -558,6 +567,11 @@ local function build()
     label:SetText(row.label)
     local value = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     value:SetJustifyH("RIGHT")
+    -- A fitted row's text ends in "..." rather than run over its label.
+    if row.fitted then
+      value:SetWidth(WIDTH - 2 * PADDING - label:GetStringWidth() - 6)
+      value:SetWordWrap(false)
+    end
     rowTexts[index] = { label = label, value = value }
   end
 

@@ -41,6 +41,8 @@ describe("the per-zone comparison", function()
         gph = 15000,
         bestGph = 15000,
         lastPlayedAt = 2000,
+        netGph = 15000,
+        deaths = 0,
       },
       {
         zone = "Elwynn Forest",
@@ -50,6 +52,8 @@ describe("the per-zone comparison", function()
         gph = 10000,
         bestGph = 60000,
         lastPlayedAt = 5000,
+        netGph = 10000,
+        deaths = 0,
       },
     }, tracker:zoneStats())
   end)
@@ -123,6 +127,8 @@ describe("the per-zone comparison", function()
         gph = 30000,
         bestGph = 60000,
         lastPlayedAt = 2000,
+        netGph = 30000,
+        deaths = 0,
       },
     }, tracker:zoneStats())
   end)
@@ -151,6 +157,8 @@ describe("the per-zone comparison", function()
         gph = 60000,
         bestGph = 60000,
         lastPlayedAt = 1000,
+        netGph = 60000,
+        deaths = 0,
       },
     }, mine)
     assert.are.same({ "Elwynn Forest", "Westfall" }, zones(alts))
@@ -190,6 +198,8 @@ describe("the per-zone comparison", function()
         gph = 0,
         bestGph = 0,
         lastPlayedAt = 1000,
+        netGph = 0,
+        deaths = 0,
       },
     }, tracker:zoneStats())
   end)

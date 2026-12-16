@@ -9,7 +9,13 @@
 -- choice buttons above the table, This character and All characters, as
 -- the Ledger's, picks whose sessions it counts. Neither choice is saved:
 -- the section opens on all characters, by GPH, after a reload. Money cells
--- drop their smaller coins (ns.shortMoneyText).
+-- show whole gold from 1 gold up (ns.wholeMoneyText), so that nine
+-- columns fit.
+--
+-- Net GPH is the net gold of the zone's sessions over their active time,
+-- those stored before spending was counted left out ("—" when every one
+-- was); Deaths the player's deaths in its sessions, raid nights left out
+-- (#74).
 --
 -- The Today column is the GPH of the zone's sessions at today's item
 -- values (tracker:zoneTodayValues, #75), worked out when the pane is shown
@@ -40,41 +46,54 @@ local SORT_ARROW = "auctionhouse-ui-sortarrow"
 -- The table's columns, left to right, as ListView.lua's, with sortValue:
 -- what the column sorts a zone row by. A column with ascendingFirst sorts
 -- lowest first on its first click; the others sort highest first.
+-- They take 534 of the 536 pixels beside the scroll bar.
 local COLUMNS = {
   {
-    heading = "Zone", width = 130, justify = "LEFT", ascendingFirst = true,
+    heading = "Zone", width = 110, justify = "LEFT", ascendingFirst = true,
     text = function(row) return ns.startZoneText(row.zone) end,
     sortValue = function(row) return ns.startZoneText(row.zone) end,
   },
   {
-    heading = "Sessions", width = 52, justify = "RIGHT",
+    heading = "Sessions", width = 48, justify = "RIGHT",
     text = function(row) return tostring(row.sessions) end,
     sortValue = function(row) return row.sessions end,
   },
   {
-    heading = "Active", width = 56, justify = "RIGHT",
+    heading = "Active", width = 52, justify = "RIGHT",
     text = function(row) return ns.activeTimeText(row.activeTime) end,
     sortValue = function(row) return row.activeTime end,
   },
   {
-    heading = "Total", width = 70, justify = "RIGHT",
-    text = function(row) return ns.shortMoneyText(row.total) end,
+    heading = "Total", width = 54, justify = "RIGHT",
+    text = function(row) return ns.wholeMoneyText(row.total) end,
     sortValue = function(row) return row.total end,
   },
   {
-    heading = "GPH", width = 70, justify = "RIGHT",
-    text = function(row) return ns.shortMoneyText(row.gph) end,
+    heading = "GPH", width = 48, justify = "RIGHT",
+    text = function(row) return ns.wholeMoneyText(row.gph) end,
     sortValue = function(row) return row.gph end,
   },
   {
-    heading = "Best GPH", width = 70, justify = "RIGHT",
-    text = function(row) return ns.shortMoneyText(row.bestGph) end,
+    heading = "Best GPH", width = 52, justify = "RIGHT",
+    text = function(row) return ns.wholeMoneyText(row.bestGph) end,
     sortValue = function(row) return row.bestGph end,
   },
   {
-    heading = "Today", width = 60, justify = "RIGHT",
-    text = function(row) return ns.shortMoneyText(row.todayGph) end,
+    heading = "Net GPH", width = 50, justify = "RIGHT",
+    text = function(row) return ns.wholeMoneyText(row.netGph) end,
+    -- A zone with no net GPH, its sessions from before spending was
+    -- counted, sorts below any loss.
+    sortValue = function(row) return row.netGph or -math.huge end,
+  },
+  {
+    heading = "Today", width = 46, justify = "RIGHT",
+    text = function(row) return ns.wholeMoneyText(row.todayGph) end,
     sortValue = function(row) return row.todayGph or -1 end,
+  },
+  {
+    heading = "Deaths", width = 42, justify = "RIGHT",
+    text = function(row) return tostring(row.deaths) end,
+    sortValue = function(row) return row.deaths end,
   },
 }
 local GPH_COLUMN = 5
@@ -196,6 +215,10 @@ local function initRow(row, entry)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(ns.startZoneText(self.zone))
       GameTooltip:AddLine("Last played " .. ns.timestampText(self.lastPlayedAt), 1, 1, 1)
+      GameTooltip:AddDoubleLine("GPH", GetMoneyString(self.entry.gph), 1, 0.82, 0, 1, 1, 1)
+      GameTooltip:AddDoubleLine("Net GPH", ns.signedMoneyText(self.entry.netGph), 1, 0.82, 0, 1, 1, 1)
+      GameTooltip:AddLine("Net GPH: net gold, after spending and consumables used, per hour. Deaths leave"
+        .. " out raid nights.", 0.6, 0.6, 0.6, true)
       if self.faller or self.riser then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Today: the GPH of these sessions at today's item values.", 1, 1, 1, true)
@@ -213,7 +236,7 @@ local function initRow(row, entry)
       GameTooltip:Hide()
     end)
   end
-  row.zone, row.lastPlayedAt = entry.zone, entry.lastPlayedAt
+  row.entry, row.zone, row.lastPlayedAt = entry, entry.zone, entry.lastPlayedAt
   row.faller, row.riser = entry.faller, entry.riser
   for index, column in ipairs(COLUMNS) do
     row.cells[index]:SetText(column.text(entry))

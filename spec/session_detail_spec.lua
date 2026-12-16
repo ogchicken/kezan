@@ -137,6 +137,13 @@ describe("the session detail", function()
           items = { { link = LINEN, quantity = 5, value = 65 } },
         },
       },
+      -- Stopped on the quarter hour: one bucket, all of its 900 seconds.
+      overTime = {
+        {
+          index = 1, label = "0–15 min", activeTime = 900, kills = 0, coin = 200, value = 265, gph = 1060,
+          corpses = 0,
+        },
+      },
     }, detail)
   end)
 

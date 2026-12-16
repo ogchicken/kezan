@@ -15,6 +15,7 @@ Core\ItemRules.lua
 Core\Disenchant.lua
 Core\SaleRate.lua
 Core\Timeline.lua
+Core\SessionTime.lua
 Core\ValuableDrop.lua
 Core\Valuation.lua
 Core\Items.lua
@@ -22,6 +23,7 @@ Core\Sources.lua
 Core\Kills.lua
 Core\Currency.lua
 Core\DropTables.lua
+Core\Watch.lua
 Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
@@ -79,6 +81,8 @@ Zones.lua
 DropTable.lua
 Mobs.lua
 Nodes.lua
+OverTime.lua
+Watch.lua
 IncomeSources.lua
 RaidsSection.lua
 Gold.lua

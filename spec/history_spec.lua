@@ -61,6 +61,7 @@ describe("the history of stopped sessions", function()
         mobs = {},
         objects = {},
         sources = {},
+        timeBuckets = { [1] = { kills = 0, coin = 200, items = { [LINEN] = 5 }, corpses = 0 } },
       },
       {
         character = "Fizzle-Stormreaver",
