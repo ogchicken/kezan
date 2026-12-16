@@ -307,8 +307,6 @@ local function rebuild(keepScroll)
   end
 end
 
--- A table's row initializer for one view: cells on first use, the item's
--- tooltip on hover.
 -- The realised rule an Items row offers, its item ID and percent, or nil
 -- when it offers none.
 local function offeredRule(row)
@@ -339,6 +337,8 @@ local function openItemMenu(row)
   end)
 end
 
+-- A table's row initializer for one view: cells on first use, the item's
+-- tooltip on hover, and on an Items row the right-click menu.
 local function rowInitializer(entry)
   return function(row, element)
     if not row.cells then

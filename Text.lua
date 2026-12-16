@@ -193,7 +193,7 @@ function ns.ruleText(rule)
   elseif rule.kind == "ignore" then
     return "Ignored"
   elseif rule.kind == "realised" then
-    return ("%d%% of its value"):format(rule.percent)
+    return ("%d%% of its value"):format(rule.percent or 100)
   end
   return "Vendor value"
 end
