@@ -323,6 +323,23 @@ describe("materials whose facts have not loaded", function()
     assert.are.same({ quantity = 1, itemValue = 357, pricing = "disenchant" }, support.itemsByLink(detail)[link])
   end)
 
+  it("leave gear held unpriced to take the value its own facts give, on a later drop", function()
+    local link, facts = gear({ itemLevel = 20 })
+    local itemFacts = support.fakeItemFacts()
+    local tracker = support.newTracker({ itemFacts = itemFacts,
+      priceSource = support.fakePriceSource({ [link] = { copper = 50000, ageDays = 0 } }) })
+    assert.is_true(tracker:setGearValue("best"))
+    tracker:start()
+    -- The first drops before the gear's facts load; the second once they
+    -- have, while no material's facts have.
+    tracker:chatLine("loot", "You receive loot: " .. link)
+    itemFacts.load(link, facts)
+    local drop = tracker:chatLine("loot", "You receive loot: " .. link)
+
+    assert.are.same({ 50000, "ah", true }, { drop.value, drop.pricing, drop.pending })
+    assert.are.equal(100000, tracker:stop().lootedItemValue)
+  end)
+
   it("leave the item at its value from stop at today's prices", function()
     local later, stopped = stoppedThenReloaded()
 
