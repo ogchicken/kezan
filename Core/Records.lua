@@ -16,6 +16,11 @@
 -- set before (not the first of its kind), says so, at most MAX_BEATEN
 -- lines (Records.beaten).
 --
+-- A session's figures are read as the history keeps them: a session the
+-- player re-priced (Core/Repricing.lua) sets records with its figures as
+-- re-priced, its GPH, net GPH, top drop and value per kill alike, since
+-- re-pricing is the player's choice of the values it is judged by.
+--
 -- Sessions stored before a figure was counted have none of it: before
 -- spending (#37) no net GPH, before kills (#48) no kills or mobs. They
 -- set the records they can.
@@ -331,7 +336,7 @@ local function daysText(seconds)
   return ns.SessionText.duration(seconds)
 end
 
--- A record's value, as listed: "74g/h", "212 kills", "6h 20m", "85g", and
+-- A record's value, as listed: "74g/h", "212 kills", "1 kill", "6h 20m", "85g", and
 -- for a goal "11 days". moneyText(copper) formats money, as the in-game
 -- layer shows it; `value` is the value to read, the record's own when nil,
 -- as for the value it beat.
@@ -341,7 +346,7 @@ function Records.valueText(record, moneyText, value)
   if kind == Records.GPH or kind == Records.NET_GPH or kind == Records.ZONE_GPH or kind == Records.ZONE_NET_GPH then
     return moneyText(value) .. "/h"
   elseif kind == Records.KILLS then
-    return ("%d kills"):format(value)
+    return ("%d kill%s"):format(value, value == 1 and "" or "s")
   elseif kind == Records.LONGEST then
     return ns.SessionText.duration(value)
   elseif kind == Records.GOAL then

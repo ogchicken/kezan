@@ -372,9 +372,15 @@ describe("a session's haul", function()
     assert.are.equal("Haul 120g: 46g safe (coin and vendor) · 74g needs the AH · about 3 days to sell at region"
       .. " rates (slowest: Runecloth)", Haul.line({ haul = 120, safe = 46, ah = 74, days = 2.6,
         slowest = support.itemLink(14047, "Runecloth") }, money))
-    assert.are.equal("Haul 5g: 5g safe (coin and vendor) · 0g needs the AH",
-      Haul.line({ haul = 5, safe = 5, ah = 0 }, money))
     assert.is_nil(Haul.line({ haul = 0, safe = 0, ah = 0 }, money))
+  end)
+
+  it("leaves out the AH part of a haul that needs none of it", function()
+    local money = function(copper)
+      return ("%dg"):format(copper)
+    end
+
+    assert.are.equal("Haul 5g: 5g safe (coin and vendor)", Haul.line({ haul = 5, safe = 5, ah = 0 }, money))
   end)
 
   it("says days as whole days, and less than a day", function()

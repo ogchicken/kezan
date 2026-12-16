@@ -78,14 +78,17 @@ end
 
 -- The haul as one line: "Haul 120g: 46g safe (coin and vendor) · 74g
 -- needs the AH · about 3 days to sell at region rates (slowest:
--- Runecloth)", the days only when known. Nil with nothing hauled. haul: as
--- Haul.of gives it; moneyText(copper): money as the line shows it.
+-- Runecloth)", the AH part only when some of it needs the AH, the days
+-- only when known. Nil with nothing hauled. haul: as Haul.of gives it;
+-- moneyText(copper): money as the line shows it.
 function Haul.line(haul, moneyText)
   if haul.haul <= 0 then
     return nil
   end
-  local text = ("Haul %s: %s safe (coin and vendor) · %s needs the AH"):format(moneyText(haul.haul),
-    moneyText(haul.safe), moneyText(haul.ah))
+  local text = ("Haul %s: %s safe (coin and vendor)"):format(moneyText(haul.haul), moneyText(haul.safe))
+  if haul.ah > 0 then
+    text = ("%s · %s needs the AH"):format(text, moneyText(haul.ah))
+  end
   if haul.days then
     text = ("%s · %s to sell at region rates (slowest: %s)"):format(text, Haul.daysText(haul.days),
       itemName(haul.slowest))

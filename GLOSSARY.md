@@ -199,7 +199,7 @@ Of a haul, what a merchant pays: raw gold and the items valued at their vendor v
 _Avoid_: guaranteed gold
 
 **personal record**:
-The best a character, or every character, has done, worked out from the history and never stored: best GPH and net GPH, overall and per start zone, most kills in a session, biggest top drop, longest session, best value per kill in a session of the 10 mobs killed most (over sessions with 20 kills of it or more), and each gold goal reached, with the time it took and the active time farmed meanwhile, raid nights left out. A session under 15 minutes of active time sets none; on a tie, the first session keeps it. Stopping a session that beats a record its character set before says so, at most three lines.
+The best a character, or every character, has done, worked out from the history and never stored: best GPH and net GPH, overall and per start zone, most kills in a session, biggest top drop, longest session, best value per kill in a session of the 10 mobs killed most (over sessions with 20 kills of it or more), and each gold goal reached, with the time it took and the active time farmed meanwhile, raid nights left out. A re-priced session counts with its figures as re-priced. A session under 15 minutes of active time sets none; on a tie, the first session keeps it. Stopping a session that beats a record its character set before says so, at most three lines.
 _Avoid_: best (said of a zone's best GPH alone)
 
 ### Goals
