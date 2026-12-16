@@ -475,7 +475,9 @@ function Tracker:start(zone, kind, instance)
   return true
 end
 
--- Pausing adds the current run to the accumulated seconds.
+-- Pausing adds the current run to the accumulated seconds. The Reals
+-- gained since the last read count first: the next run reads a new
+-- baseline.
 function Tracker:pause()
   local session = self:currentSession()
   if not session then
@@ -483,6 +485,7 @@ function Tracker:pause()
   elseif session.state == PAUSED then
     return nil, "The session is already paused."
   end
+  self:readCurrencies()
   local now = self.ports.clock.now()
   session.accumulatedSeconds = activeTime(session, now)
   session.state = PAUSED
@@ -669,8 +672,11 @@ function Tracker:history()
 end
 
 -- A notice that the game is unloading, just before the client writes the
--- saved variables. The current session records the time as its last save.
+-- saved variables. The current session records the time as its last save,
+-- and counts the Reals gained since the last read: the next run reads a
+-- new baseline.
 function Tracker:gameUnloading()
+  self:readCurrencies()
   local session = self:currentSession()
   if session then
     session.lastSavedAt = self.ports.clock.now()
@@ -1378,8 +1384,8 @@ end
 -- Reads the character's quantity of each currency a session counts
 -- through the currencies port, and counts the change into the running
 -- session. The in-game layer calls it on loot windows closing, bag
--- updates and loading screens; the tracker itself at start, resume, stop,
--- refresh, boss kills and opened items. With no session running, or no
+-- updates and loading screens; the tracker itself at start, pause, resume,
+-- stop, refresh, boss kills, opened items and the game unloading. With no session running, or no
 -- currencies port, it does nothing.
 function Tracker:readCurrencies()
   local session = self:runningSession()
