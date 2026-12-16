@@ -214,7 +214,7 @@ local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
 local BLOCK_ORDER = { "kills", "reals", "unreadable", "hiddenLoot", "sold", "today", "haul", "note", "raidNight" }
-local TAB_ORDER = { "items", "spending", "bosses", "pulls", "mobs" }
+local TAB_ORDER = { "items", "spending", "sources", "bosses", "pulls", "mobs" }
 
 -- The blocks and tabs, each list in its order once the first view is
 -- built.
