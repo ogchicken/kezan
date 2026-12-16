@@ -130,7 +130,7 @@ end
 
 local function addChangeLines(figures, loading, characters)
   for _, days in ipairs(ns.NetWorth.PERIODS) do
-    GameTooltip:AddLine(changeLine(figures, days, loading, characters), 1, 1, 1)
+    GameTooltip:AddLine(changeLine(figures, days, loading, characters), 1, 1, 1, true)
   end
 end
 

@@ -149,7 +149,10 @@ end
 local function isFishing(cast, guids)
   if IsFishingLoot then
     local fishing = IsFishingLoot()
-    return not isSecret(fishing) and fishing == true
+    -- A secret answer tells nothing: the cast decides, as without it.
+    if not isSecret(fishing) then
+      return fishing == true
+    end
   end
   return cast ~= nil and cast.how == ns.Kills.FISHING and GetTime() - cast.at <= FISHING_WINDOW_SECONDS
     and not hasMob(guids)

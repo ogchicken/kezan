@@ -317,19 +317,24 @@ local function offeredRule(row)
   return row.itemID, percent
 end
 
--- The right-click menu of an Items row: the realised rule it offers, and
--- Remove rule when the item has a rule.
+-- The right-click menu of an Items row: the realised rule it offers, if
+-- any, and Remove rule when the item has a rule. No menu when it has
+-- neither.
 local function openItemMenu(row)
   local itemID, percent = offeredRule(row.element)
-  if not itemID then
+  itemID = itemID or row.element.itemID
+  local hasRule = itemID and ns.tracker:itemRule(itemID) ~= nil
+  if not percent and not hasRule then
     return
   end
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
     rootDescription:CreateTitle(row.element.name or ("item %d"):format(itemID))
-    rootDescription:CreateButton(("Value at what it sells for (%d%%)"):format(percent), function()
-      ns.setItemRule(itemID, { kind = "realised", percent = percent })
-    end)
-    if ns.tracker:itemRule(itemID) then
+    if percent then
+      rootDescription:CreateButton(("Value at what it sells for (%d%%)"):format(percent), function()
+        ns.setItemRule(itemID, { kind = "realised", percent = percent })
+      end)
+    end
+    if hasRule then
       rootDescription:CreateButton("Remove rule", function()
         ns.setItemRule(itemID, nil)
       end)

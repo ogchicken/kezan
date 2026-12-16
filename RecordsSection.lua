@@ -57,7 +57,7 @@ end
 -- The columns, left to right, as ListView.lua's, reading a record or a
 -- group's heading row (`heading`). The Record column is the widest, for
 -- labels such as "Best net GPH in Eastern Plaguelands"; all fit the
--- pane's 550 pixels beside the scroll bar.
+-- pane's 536 pixels beside the scroll bar.
 local COLUMNS = {
   {
     heading = "Record", width = 210, justify = "LEFT",
