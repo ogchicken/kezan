@@ -22,8 +22,9 @@
 --   ns.kezanIcon, ns.onKezanClick(mouseButton) and
 --     ns.fillKezanTooltip(tooltip) are the button's icon, clicks and
 --     tooltip, for anything else that opens Kezan the same way, such as
---     the LibDataBroker feed (DataBroker.lua). Call the last two after
---     ADDON_LOADED.
+--     the LibDataBroker feed (DataBroker.lua); ns.addKezanClickLines(tooltip)
+--     adds only the tooltip's lines on the clicks, for the frame's open
+--     button (Frame.lua). Call the functions after ADDON_LOADED.
 
 local addonName, ns = ...
 
@@ -94,6 +95,12 @@ function ns.onKezanClick(mouseButton)
   end
 end
 
+-- What ns.onKezanClick's clicks do, as two tooltip lines.
+function ns.addKezanClickLines(tooltip)
+  tooltip:AddLine("Left-click: open Kezan", 0.7, 0.7, 0.7)
+  tooltip:AddLine("Right-click: settings", 0.7, 0.7, 0.7)
+end
+
 -- "Kezan", the current session from the tracker's frame figures, and what
 -- the clicks do.
 function ns.fillKezanTooltip(tooltip)
@@ -110,8 +117,7 @@ function ns.fillKezanTooltip(tooltip)
   else
     tooltip:AddLine("No session", 1, 1, 1)
   end
-  tooltip:AddLine("Left-click: open Kezan", 0.7, 0.7, 0.7)
-  tooltip:AddLine("Right-click: settings", 0.7, 0.7, 0.7)
+  ns.addKezanClickLines(tooltip)
 end
 
 local function showTooltip(owner, anchor)
