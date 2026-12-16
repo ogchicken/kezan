@@ -15,7 +15,9 @@
 -- and descending: the order it opens in. It returns the table:
 --   table:setRows(rows, retainScroll) shows `rows`, sorted; rows the
 --     column holds equal keep the order given. retainScroll keeps the
---     scroll position, for a refresh of the same rows.
+--     scroll position, for a refresh of the same rows; such a refresh
+--     whose cells would read the same leaves the rows alone, so that a
+--     row's tooltip stays up under the mouse.
 --   table.emptyText: a greyed line under the headings, hidden; set its
 --     text and show it when there are no rows.
 
@@ -65,13 +67,31 @@ function SortableTable:showSortArrow()
   end
 end
 
+-- What the sorted rows' cells read, as one string.
+function SortableTable:cellsText(list)
+  local parts = {}
+  for _, row in ipairs(list) do
+    for _, column in ipairs(self.columns) do
+      table.insert(parts, tostring(column.text(row)))
+    end
+    table.insert(parts, "\n")
+  end
+  return table.concat(parts, "\t")
+end
+
 function SortableTable:setRows(rows, retainScroll)
   self.rows = rows
   local list = {}
   for index, row in ipairs(rows) do
     list[index] = row
   end
-  self.scrollBox:SetDataProvider(CreateDataProvider(self:sorted(list)), retainScroll and RETAIN_SCROLL or nil)
+  list = self:sorted(list)
+  local text = self:cellsText(list)
+  if retainScroll and text == self.shownText then
+    return
+  end
+  self.shownText = text
+  self.scrollBox:SetDataProvider(CreateDataProvider(list), retainScroll and RETAIN_SCROLL or nil)
   self:showSortArrow()
 end
 
