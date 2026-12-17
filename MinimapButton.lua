@@ -97,7 +97,7 @@ end
 
 -- What ns.onKezanClick's clicks do, as two tooltip lines.
 function ns.addKezanClickLines(tooltip)
-  tooltip:AddLine("Left-click: open Kezan", 0.7, 0.7, 0.7)
+  tooltip:AddLine("Left-click: open or close Kezan", 0.7, 0.7, 0.7)
   tooltip:AddLine("Right-click: settings", 0.7, 0.7, 0.7)
 end
 

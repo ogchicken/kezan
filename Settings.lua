@@ -289,7 +289,8 @@ local function addConsumableValue(category)
     choices = { { "buying", "Buying price (no AH cut)" }, { "selling", "Selling price (after AH cut)" } },
     tooltip = "What a potion, flask or arrow you use costs you. The buying price is what replacing it costs:"
       .. " its AH value, with no AH cut taken off, and slow sellers keep theirs. The selling price is the"
-      .. " value any item you loot takes. Item rules come first either way. Stopped sessions keep their values.",
+      .. " value any item you loot takes. Item rules come first either way, except a percent rule: it says what an"
+      .. " item sells for, so it applies only at the selling price. Stopped sessions keep their values.",
   })
 end
 

@@ -89,7 +89,7 @@ How far to trust a drop table's chance, by the corpses or nodes that gave the it
 _Avoid_: confidence
 
 **watched item**:
-An item the player asked Kezan to watch with `/kz watch`, shared by all the player's characters. Kezan counts its dry streak while a session runs and says how lucky it is, at the player's own rate of the item or a rate the player typed, such as 1 in 400. Its kills are those of its sources: the mobs whose drop tables hold it, and the dungeon bosses it dropped from (a drop no mob was credited with, within three minutes of a boss kill). A boss that is both, by its corpse and by its kill, counts each kill once: the first corpse looted within three minutes of a boss kill is the boss's.
+An item the player asked Kezan to watch with `/kz watch`, shared by all the player's characters. Kezan counts its dry streak while a session runs and says how lucky it is, at the player's own rate of the item or a rate the player typed, such as 1 in 400. Its kills are those of its sources: the mobs whose drop tables hold it, and the bosses it dropped from (a drop credited to no mob or node, within three minutes of a boss kill). A boss that is both, by its corpse and by its kill, counts each kill once: the first loot window with a new kill opened within three minutes of a boss kill is the boss's corpse when it holds that one kill; a hidden window, or one with several kills, names no boss corpse.
 _Avoid_: tracked item
 
 **dry streak**:
@@ -119,7 +119,7 @@ What a Real is worth unless the player sets a value with `/kz real`: what the Da
 (Raw gold + looted item value + the value of its Reals), the session's total, divided by its active time in hours. Gross: repairs, reagents and other spending are not subtracted; net GPH subtracts them.
 
 **consumables used**:
-Consumables and ammunition (items of the Consumable or Projectile class) used up from the bags while a session runs, such as potions drunk or arrows shot. Valued at their buying price or, as the player chooses, at their item value (the selling price), item rules first either way, kept per item like the session's drops, and frozen at stop. Units bought from a merchant during the session are used first and valued at 0, since their cost is already the session's spending; they are still listed, with how many were bought. Items sold, mailed, traded, posted, banked, handed in, opened or deleted are not used.
+Consumables and ammunition (items of the Consumable or Projectile class) used up from the bags while a session runs, such as potions drunk or arrows shot. Valued at their buying price or, as the player chooses, at their item value (the selling price), item rules first either way (a percent rule only at the selling price, as it says what the item sells for), kept per item like the session's drops, and frozen at stop. Units bought from a merchant during the session are used first and valued at 0, since their cost is already the session's spending; they are still listed, with how many were bought. Items sold, mailed, traded, posted, banked, handed in, opened or deleted are not used.
 
 **net gold**:
 A session's raw gold, looted item value and the value of its Reals, less its spending and the value of its consumables used. A consumable bought and used in the same session counts once, as spending. Can be below zero.
@@ -280,7 +280,7 @@ _Avoid_: sell-through (said of the player's own postings)
 How many units of an item sell a day across the region, from TradeSkillMaster's region data, known and unknown as the sale rate is.
 
 **buying price**:
-What a consumable used costs to replace: its AH value with no AH cut taken off, since the buyer pays the whole price. The slow-seller rule doesn't apply, as how fast an item sells doesn't change what buying it costs; item rules come first, and greys, soulbound items, stale prices and items with no AH value are valued as for the item value. Consumables used take it by default; the player can choose their item value instead.
+What a consumable used costs to replace: its AH value with no AH cut taken off, since the buyer pays the whole price. The slow-seller rule doesn't apply, as how fast an item sells doesn't change what buying it costs; item rules come first, except a percent rule, which says what the item sells for and so doesn't apply here, and greys, soulbound items, stale prices and items with no AH value are valued as for the item value. Consumables used take it by default; the player can choose their item value instead.
 _Avoid_: replacement cost, market price
 
 **slow seller**:
