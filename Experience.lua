@@ -18,13 +18,14 @@ local _, ns = ...
 -- The player's level, XP and XP needed for the next level, or nil when
 -- one can't be read.
 local function readExperience()
-  local level, xp, xpMax = UnitLevel("player"), UnitXP("player"), UnitXPMax("player")
-  for _, value in ipairs({ level, xp, xpMax }) do
-    if ns.isSecret(value) or type(value) ~= "number" then
+  local values = { UnitLevel("player"), UnitXP("player"), UnitXPMax("player") }
+  -- By index, not ipairs: ipairs would stop at a missing value and let it by.
+  for index = 1, 3 do
+    if ns.isSecret(values[index]) or type(values[index]) ~= "number" then
       return nil
     end
   end
-  return level, xp, xpMax
+  return values[1], values[2], values[3]
 end
 
 -- Whether the player gains XP: below the level cap, and XP not turned

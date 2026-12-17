@@ -1,8 +1,10 @@
 -- In-game layer: the entry point. It builds the tracker from the game's
 -- ports, and the ledger, once the saved variables are loaded, and gives
--- the other in-game files three registries, ns.on for events,
--- ns.addCommand for /kz and ns.registerPriceSource for price addons, and
--- ns.savedTable for the tables they keep in KezanDB.
+-- the other in-game files four registries, ns.on for events,
+-- ns.onPlayerSpellcast for the player's own casts, ns.addCommand for /kz
+-- and ns.registerPriceSource for price addons, as well as ns.savedTable
+-- for the tables they keep in KezanDB and ns.refreshTracker for the
+-- displays' periodic refreshes.
 
 local addonName, ns = ...
 
@@ -36,11 +38,75 @@ function ns.on(event, handler)
   table.insert(handlers[event], handler)
 end
 
-eventFrame:SetScript("OnEvent", function(_, event, ...)
-  for _, handler in ipairs(handlers[event]) do
-    handler(...)
+-- Calls each handler in `list` with the payload. A handler that raises an
+-- error has it reported by the game's error handler, and the rest still run.
+-- Other files call their own listeners through it too.
+local function callEach(list, ...)
+  for _, handler in ipairs(list) do
+    xpcall(handler, geterrorhandler(), ...)
   end
+end
+ns.callEach = callEach
+
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+  callEach(handlers[event], ...)
 end)
+
+-- The player's own casts. ns.onPlayerSpellcast(handler) calls
+-- handler(castGUID, spellID) when one of the player's spellcasts succeeds.
+-- A frame of its own registers UNIT_SPELLCAST_SUCCEEDED for the player
+-- alone, so that a raid's casts don't run the handlers.
+local spellcastFrame = CreateFrame("Frame")
+local spellcastHandlers = {}
+
+function ns.onPlayerSpellcast(handler)
+  if #spellcastHandlers == 0 then
+    spellcastFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  end
+  table.insert(spellcastHandlers, handler)
+end
+
+spellcastFrame:SetScript("OnEvent", function(_, _, _, castGUID, spellID)
+  callEach(spellcastHandlers, castGUID, spellID)
+end)
+
+-- Refreshes the tracker's values, unless a refresh ran within the last
+-- REFRESH_SECONDS: the frame, the Session section, the broker feed and the
+-- minimap tooltip each refresh on their own timers, and one refresh every
+-- REFRESH_SECONDS serves them all. A refresh re-values every item the
+-- session holds, which with a price addon costs a few calls an item, so
+-- it runs no oftener: an item is valued when it is looted, and what
+-- changes an item's value later (an AH scan, item info arriving) can
+-- wait a few seconds. `force` refreshes whatever the time, for a change
+-- of prices. Call it after ADDON_LOADED.
+local REFRESH_SECONDS = 10
+local lastRefreshAt
+-- Whether the last refresh left items waiting for item info.
+local waitingForInfo = false
+
+function ns.refreshTracker(force)
+  local now = GetTime()
+  if force or not lastRefreshAt or now - lastRefreshAt >= REFRESH_SECONDS then
+    lastRefreshAt = now
+    waitingForInfo = (ns.tracker:refresh() or 0) > 0
+  end
+end
+
+-- A drop the session counted before its value could be known (a drop's
+-- `pending`, Tracker:chatLine): the next item info to arrive refreshes
+-- the tracker at once.
+function ns.dropWaitsForInfo()
+  waitingForInfo = true
+end
+
+-- Item info has arrived: the tracker is refreshed at once when its last
+-- refresh left items waiting for item info, or a drop has waited for it
+-- since, and in its own time else. Browsing the auction house brings item
+-- info in bursts that matter nothing to the session; an item that loaded
+-- with no value, such as a quest item, waits for nothing.
+function ns.itemInfoArrived()
+  ns.refreshTracker(waitingForInfo)
+end
 
 -- Ports for the session core (ADR 0003).
 local clock = {
@@ -95,7 +161,8 @@ end
 --   it; the label when there is none;
 -- - isLoaded(): whether the addon's public API can be called now;
 -- - ahValue(itemLink): the AH value in copper or nil, its age in days or
---   nil, and true when the source can't tell ages at all;
+--   nil, and true when the source can't tell this value's age (it is then
+--   never marked stale);
 -- - credit, optional: a line the settings panel shows under the choice,
 --   or a function returning it, for sources whose terms ask for credit.
 -- Sources are preferred in the order they register (the TOC order).
@@ -115,6 +182,10 @@ local function labelOf(label)
   return label
 end
 
+-- What a stale price is, for the settings and the frame's tooltips.
+ns.staleText = ("An AH value is stale when last seen more than %d days ago, or when the price source"
+  .. " could tell its age and has none."):format(ns.Valuation.FRESH_DAYS)
+
 -- The label of a price source, or "None".
 function ns.priceSourceLabel(id)
   local source = ns.priceSources[id]
@@ -122,6 +193,19 @@ function ns.priceSourceLabel(id)
     return "None"
   end
   return labelOf(source.label)
+end
+
+-- The price addons Kezan reads, by label, as "A, B or C", for when none
+-- is loaded.
+function ns.priceAddonNames()
+  local names = {}
+  for _, id in ipairs(ns.priceSourceOrder) do
+    table.insert(names, ns.priceSourceLabel(id))
+  end
+  if #names < 2 then
+    return names[1] or ""
+  end
+  return table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names]
 end
 
 -- The short label of a price source: its shortLabel, else its label.
@@ -161,6 +245,8 @@ ns.on("ADDON_LOADED", function(loadedName)
     -- Sale rates from TradeSkillMaster's region data (TsmPrices.lua),
     -- whatever the price source.
     saleRates = ns.tsmSaleRates,
+    -- The character's Reals (Reals.lua), for the session's value.
+    currencies = ns.currencies,
     lootStrings = lootStrings,
     savedState = KezanDB,
     character = characterKey(),
@@ -179,9 +265,9 @@ local commands = {}
 -- The session commands, then the windows', then the settings', with
 -- /kz tsm, for some players only, last.
 local HELP_ORDER = {
-  "start", "pause", "resume", "stop", "discard", "note", "raid", "last",
+  "start", "pause", "resume", "stop", "discard", "note", "raid", "last", "watch", "unwatch",
   "show", "hide", "open", "reset",
-  "goal", "value", "alert", "tsm",
+  "goal", "value", "alert", "real", "tsm",
 }
 
 local helpPlaces = {}

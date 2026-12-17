@@ -3,7 +3,8 @@
 -- every character Kezan or Syndicator knows, totalled per faction and
 -- overall, then every character in a ScrollBox list, the richest first:
 -- its gold, the value of its bags, its bank and, when Kezan has them, its
--- mail (from Syndicator) and its AH listings (from the sales store), its
+-- mail (its items from Syndicator, its gold as Kezan last saw the inbox)
+-- and its AH listings (from the sales store), its
 -- net worth, and how that changed over 7 and 30 days. Totals per faction
 -- are kept apart: each faction has its own auction house, and a total
 -- that lumped them together would mislead. The account bank, where the
@@ -13,8 +14,12 @@
 -- time, as the History section's:
 -- - the list view: the totals and the list. The Mail and Listings columns
 --   show only when some character has mail or listings. Hovering a row
---   shows each of the character's groups with when Kezan saw it, and the
---   oldest; clicking it opens
+--   shows each of the character's groups with when Kezan saw it, the
+--   oldest, and its change over 7 and 30 days split into gold, goods and
+--   price moves; hovering a faction's total, or every character's, shows
+--   the same split added up; right-clicking a row offers to leave the
+--   character out of net worth, as one deleted or renamed, and a "Left
+--   out" line, while any are, brings one back; clicking a row opens
 -- - the detail view: the character's figures, then every item it holds,
 --   the most valuable first, with where it is. Back returns to the list.
 --
@@ -42,7 +47,9 @@ local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosi
 local FACTION_TEXT = { Alliance = "Alliance", Horde = "Horde" }
 
 -- How each group, and the gold, reads.
-local GROUP_TEXT = { gold = "Gold", bags = "Bags", bank = "Bank", mail = "Mail", listings = "Listings" }
+local GROUP_TEXT = {
+  gold = "Gold", bags = "Bags", bank = "Bank", mail = "Mail", listings = "Listings", mailGold = "Mail gold",
+}
 
 local function factionText(faction)
   if not faction then
@@ -98,12 +105,56 @@ local function changeText(copper, inFull)
   return text(0)
 end
 
+-- How a change over `days` reads in a tooltip, from `figures`, a row or
+-- totals of the report: "Last 7 days +210g: gold +140g · goods +70g, of
+-- which price moves -30g", or the change alone when the snapshot from
+-- then has no items, or while some items are still loading (figures'
+-- loading). `characters`, for totals: how many characters they add up,
+-- to say when the change leaves some out, having no snapshot from then.
+local function changeLine(figures, days, characters)
+  local label = ("|cffffd100Last %d days|r"):format(days)
+  local change = figures.change[days]
+  if change == nil then
+    return ("%s  |cff999999no snapshot from then|r"):format(label)
+  end
+  local split = figures.split[days]
+  local text
+  if split then
+    text = ("%s %s: gold %s · goods %s, of which price moves %s"):format(label, changeText(change),
+      changeText(split.gold), changeText(split.goods), changeText(split.priceMoves))
+  else
+    text = ("%s %s  |cff999999(%s)|r"):format(label, changeText(change),
+      figures.loading[days] and "items still loading" or "no item detail from then")
+  end
+  local counted = figures.counted and figures.counted[days]
+  if characters and counted and counted < characters then
+    text = ("%s  |cff999999(%d of %d characters)|r"):format(text, counted, characters)
+  end
+  return text
+end
+
+local function addChangeLines(figures, characters)
+  for _, days in ipairs(ns.NetWorth.PERIODS) do
+    GameTooltip:AddLine(changeLine(figures, days, characters), 1, 1, 1, true)
+  end
+end
+
 -- A group's cell: its value, or "—" when the character has none of it.
 local function groupCell(group)
   return function(entry)
     local valued = entry.groups[group]
     return valued and ns.wholeMoneyText(valued.value) or "—"
   end
+end
+
+-- The Mail cell: the mail's items and its gold, "—" when Kezan has
+-- neither.
+local function mailCell(entry)
+  local items, gold = entry.groups.mail, entry.mailGold
+  if not items and not gold then
+    return "—"
+  end
+  return ns.wholeMoneyText((items and items.value or 0) + (gold and gold.value or 0))
 end
 
 -- The list's columns, left to right, as ListView.lua's, and `shownIf`: a
@@ -118,7 +169,7 @@ local COLUMNS = {
   },
   { heading = "Bags", width = 52, justify = "RIGHT", text = groupCell("bags") },
   { heading = "Bank", width = 52, justify = "RIGHT", text = groupCell("bank") },
-  { heading = "Mail", width = 48, justify = "RIGHT", text = groupCell("mail"), shownIf = "hasMail" },
+  { heading = "Mail", width = 48, justify = "RIGHT", text = mailCell, shownIf = "hasMail" },
   { heading = "Listings", width = 52, justify = "RIGHT", text = groupCell("listings"), shownIf = "hasListings" },
   {
     heading = "Net worth", width = 60, justify = "RIGHT",
@@ -182,15 +233,68 @@ local function showRowTooltip(row)
     if valued then
       GameTooltip:AddDoubleLine(("%s (%s)"):format(GROUP_TEXT[group], seenText(valued)),
         GetMoneyString(valued.value), nil, nil, nil, 1, 1, 1)
+    elseif group == "bank" then
+      GameTooltip:AddLine("Bank: not seen yet. Open the bank on this character to count it.", 0.6, 0.6, 0.6)
     end
   end
+  if entry.mailGold then
+    local label = ("Mail gold (seen %s%s)"):format(agoText(entry.mailGold.seenAt),
+      entry.mailGold.partial and ", first 50 mails" or "")
+    GameTooltip:AddDoubleLine(label, GetMoneyString(entry.mailGold.value), nil, nil, nil, 1, 1, 1)
+  end
   GameTooltip:AddDoubleLine("Net worth", GetMoneyString(entry.worth), nil, nil, nil, 1, 1, 1)
+  addChangeLines(entry)
   GameTooltip:AddLine(oldestText(entry), 0.6, 0.6, 0.6)
   GameTooltip:AddLine("Click for its most valuable items.", 0.6, 0.6, 0.6)
+  if entry.character ~= ns.characterKey() then
+    GameTooltip:AddLine("Right-click to leave it out of net worth.", 0.6, 0.6, 0.6)
+  end
   GameTooltip:Show()
 end
 
 local showDetail -- defined below; a row click opens it
+local rebuild -- defined below; leaving a character out or bringing one back rebuilds
+
+-- After a character is left out or brought back: the section, and the
+-- goals of all characters, read the new figures; a character brought
+-- back can reach a goal.
+local function leftOutChanged()
+  rebuild()
+  if ns.checkGoals then
+    ns.checkGoals()
+  end
+end
+
+-- The dialog's text names the character (%s); its data is its key.
+StaticPopupDialogs.KEZAN_LEAVE_OUT_CHARACTER = {
+  text = "Leave %s out of net worth?\n\nIts gold and items will no longer count in any total, or in goals for all "
+    .. "characters. Its money stays in the Ledger. Logging in to it brings it back.",
+  button1 = "Leave out",
+  button2 = "Cancel",
+  OnAccept = function(_, character)
+    ns.ledger:leaveOut(character)
+    leftOutChanged()
+  end,
+  timeout = 0,
+  whileDead = true,
+  hideOnEscape = true,
+}
+
+-- A row's right-click menu: leave the character out of net worth. The
+-- character played can't be: it would be back at its next change of
+-- money.
+local function openRowMenu(row)
+  local entry = row.entry
+  if entry.character == ns.characterKey() then
+    return
+  end
+  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
+    rootDescription:CreateTitle(characterName(entry))
+    rootDescription:CreateButton("Leave out of net worth", function()
+      StaticPopup_Show("KEZAN_LEAVE_OUT_CHARACTER", characterName(entry), nil, entry.character)
+    end)
+  end)
+end
 
 -- Fills a list row from a character. The ScrollBox recycles row frames,
 -- so a frame gets its cells and scripts the first time it is used, and is
@@ -199,8 +303,13 @@ local function initRow(row, entry)
   if not row.cells then
     row.cells = ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
     ns.addRowHighlight(row)
-    row:SetScript("OnClick", function(self)
-      showDetail(self.entry.character)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", function(self, button)
+      if button == "RightButton" then
+        openRowMenu(self)
+      else
+        showDetail(self.entry.character)
+      end
     end)
     row:SetScript("OnEnter", showRowTooltip)
     row:SetScript("OnLeave", function()
@@ -256,9 +365,35 @@ local function fontString(parent, template, width)
   return text
 end
 
+-- A total line's tooltip: its gold and net worth, and their change over
+-- 7 and 30 days split as a row's, for the line's totals.
+local function showTotalsTooltip(hover)
+  if hover.tooltip then
+    hover.tooltip(hover)
+    return
+  end
+  local totals = hover.totals
+  if not totals then
+    return
+  end
+  GameTooltip:SetOwner(hover, "ANCHOR_RIGHT")
+  GameTooltip:SetText(hover.label)
+  GameTooltip:AddDoubleLine("Gold", GetMoneyString(totals.money), nil, nil, nil, 1, 1, 1)
+  if totals.mailGold > 0 then
+    GameTooltip:AddDoubleLine("Mail gold", GetMoneyString(totals.mailGold), nil, nil, nil, 1, 1, 1)
+  end
+  GameTooltip:AddDoubleLine("Net worth", GetMoneyString(totals.worth), nil, nil, nil, 1, 1, 1)
+  addChangeLines(totals, totals.characters)
+  if not totals.faction and report.accountBank then
+    GameTooltip:AddLine("Changes leave out the account bank.", 0.6, 0.6, 0.6)
+  end
+  GameTooltip:Show()
+end
+
 -- The total line at `index`, made the first time it is wanted. Its value
 -- reaches the pane's right edge: money with coin icons and a count of
--- characters is wider than a column.
+-- characters is wider than a column. A frame over the line shows its
+-- tooltip, for a line of totals.
 local function totalLine(index)
   local line = totalLines[index]
   if not line then
@@ -266,14 +401,28 @@ local function totalLine(index)
     line = {
       label = fontString(listView, "GameFontNormalSmall", LABEL_WIDTH),
       value = fontString(listView, "GameFontHighlightSmall"),
+      hover = CreateFrame("Frame", nil, listView),
     }
     line.label:SetPoint("TOPLEFT", 0, y)
     line.value:SetPoint("TOPLEFT", LABEL_WIDTH, y)
     line.value:SetPoint("TOPRIGHT", 0, y)
+    line.hover:SetPoint("TOPLEFT", 0, y)
+    line.hover:SetPoint("TOPRIGHT", 0, y)
+    line.hover:SetHeight(FIGURE_HEIGHT)
+    line.hover:SetScript("OnEnter", showTotalsTooltip)
+    line.hover:SetScript("OnMouseUp", function(self)
+      if self.onClick then
+        self.onClick(self)
+      end
+    end)
+    line.hover:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
     totalLines[index] = line
   end
   line.label:Show()
   line.value:Show()
+  line.hover:Show()
   return line
 end
 
@@ -287,14 +436,51 @@ end
 local function worthLine(label, totals)
   return {
     label = label,
+    totals = totals,
     value = ("%s  (%s gold, %s)"):format(
       GetMoneyString(totals.worth), GetMoneyString(totals.money), characterCount(totals.characters)),
   }
 end
 
+-- The Left out line's tooltip.
+local function showLeftOutTooltip(hover)
+  GameTooltip:SetOwner(hover, "ANCHOR_RIGHT")
+  GameTooltip:SetText("Left out of net worth")
+  for _, entry in ipairs(report.leftOut) do
+    GameTooltip:AddLine(characterName(entry), 1, 1, 1)
+  end
+  GameTooltip:AddLine("Their gold and items count in no total, nor in goals for all characters. Logging in to one "
+    .. "brings it back.", 0.6, 0.6, 0.6, true)
+  GameTooltip:AddLine("Click to bring one back.", 0.6, 0.6, 0.6)
+  GameTooltip:Show()
+end
+
+-- The Left out line's menu: bring a character back.
+local function openLeftOutMenu(hover)
+  MenuUtil.CreateContextMenu(hover, function(_, rootDescription)
+    rootDescription:CreateTitle("Bring back to net worth")
+    for _, entry in ipairs(report.leftOut) do
+      rootDescription:CreateButton(characterName(entry), function()
+        ns.ledger:bringBack(entry.character)
+        leftOutChanged()
+      end)
+    end
+  end)
+end
+
+-- The Left out line's value: the characters left out, by name.
+local function leftOutText()
+  local names = {}
+  for _, entry in ipairs(report.leftOut) do
+    table.insert(names, characterName(entry))
+  end
+  return table.concat(names, ", ")
+end
+
 -- Shows a line per faction, one for the account bank where there is one,
--- one for every character and a note while items load. Returns how far
--- below the top the list goes.
+-- one for every character, one for the characters left out where there
+-- are any, and a note while items load. Returns how far below the top
+-- the list goes.
 local function showTotals()
   local lines = {}
   for _, faction in ipairs(report.factions) do
@@ -307,6 +493,11 @@ local function showTotals()
     })
   end
   table.insert(lines, worthLine("All characters", report.total))
+  if #report.leftOut > 0 then
+    table.insert(lines, {
+      label = "Left out", value = leftOutText(), tooltip = showLeftOutTooltip, onClick = openLeftOutMenu,
+    })
+  end
   if report.pending > 0 then
     table.insert(lines, { label = "", value = "|cff999999Some items are still loading; they count 0 for now.|r" })
   end
@@ -314,17 +505,21 @@ local function showTotals()
     local line = totalLine(index)
     line.label:SetText(text.label)
     line.value:SetText(text.value)
+    line.hover.label, line.hover.totals = text.label, text.totals
+    line.hover.tooltip, line.hover.onClick = text.tooltip, text.onClick
+    line.hover:EnableMouse(text.totals ~= nil or text.tooltip ~= nil)
   end
   for index = #lines + 1, #totalLines do
     totalLines[index].label:Hide()
     totalLines[index].value:Hide()
+    totalLines[index].hover:Hide()
   end
   return #lines * FIGURE_HEIGHT + SECTION_GAP
 end
 
 -- The figures of the detail: a label and a value each, in two columns.
 local DETAIL_FIGURES = {
-  { "gold", "bags", "bank", "mail", "listings" },
+  { "gold", "bags", "bank", "mail", "mailGold", "listings" },
   { "worth", "change7", "change30", "oldest" },
 }
 local FIGURE_LABELS = {
@@ -342,6 +537,12 @@ local function figureText(entry, figure)
     return changeText(entry.change[30], true)
   elseif figure == "oldest" then
     return oldestText(entry)
+  elseif figure == "mailGold" then
+    if not entry.mailGold then
+      return "—"
+    end
+    return ("%s  |cff999999seen %s%s|r"):format(GetMoneyString(entry.mailGold.value), agoText(entry.mailGold.seenAt),
+      entry.mailGold.partial and ", first 50 mails" or "")
   end
   local valued = entry.groups[figure]
   if not valued then
@@ -398,7 +599,7 @@ end
 
 -- The list keeps its scroll position, since it is rebuilt at every change
 -- of money or inventory while the player may be scrolling it.
-local function rebuild()
+function rebuild()
   rebuildPending = false
   report = ns.netWorthReport()
   if not report then

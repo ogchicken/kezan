@@ -12,8 +12,11 @@
 -- `money`, its `bags` and `bank` as lists of containers of slots, its
 -- `bankTabs` as a list of tabs with `slots`, and its `mail` as a list of
 -- items. A slot gives `itemID`, `itemCount`, `itemLink` and `isBound`.
--- Something that can't be read is left out, never an error. A character
--- the player hid in Syndicator is left out.
+-- Something that can't be read is left out, never an error. Syndicator
+-- makes every character with an empty bank, bank tabs and mail, so a
+-- group with no slot at all is no data, and Kezan's own reading of it
+-- stands. A character the player hid in Syndicator (details.hidden, or
+-- details.show.inventory false in newer versions) is left out.
 --
 -- For other modules:
 --   ns.syndicatorCharacters() returns the characters Syndicator knows, as
@@ -61,31 +64,45 @@ local function addSlots(holding, slots)
   end
 end
 
+-- Whether a list of slots has any slot, empty or not: a container
+-- Syndicator has seen.
+local function hasSlots(slots)
+  return type(slots) == "table" and next(slots) ~= nil
+end
+
 -- A holding of every slot in a list of containers, each a list of slots,
--- or of tabs, each with its `slots`; nil when no list is there at all.
+-- or of tabs, each with its `slots`; nil when no container or tab has a
+-- slot, as for a bank Syndicator never saw.
 local function holdingOf(containers, tabs)
-  if type(containers) ~= "table" and type(tabs) ~= "table" then
-    return nil
-  end
-  local holding = ns.NetWorth.newHolding()
+  local holding, seen = ns.NetWorth.newHolding(), false
   for _, container in pairs(type(containers) == "table" and containers or {}) do
+    seen = seen or hasSlots(container)
     addSlots(holding, container)
   end
   for _, tab in pairs(type(tabs) == "table" and tabs or {}) do
     if type(tab) == "table" then
+      seen = seen or hasSlots(tab.slots)
       addSlots(holding, tab.slots)
     end
   end
-  return holding
+  return seen and holding or nil
 end
 
+-- The mail's holding, nil with no mail item: an empty list can't tell a
+-- mailbox seen empty from one never seen.
 local function mailHolding(mail)
-  if type(mail) ~= "table" then
+  if not hasSlots(mail) then
     return nil
   end
   local holding = ns.NetWorth.newHolding()
   addSlots(holding, mail)
   return holding
+end
+
+-- Whether the player hid this character in Syndicator.
+local function isHidden(details)
+  local show = details.show
+  return details.hidden == true or (type(show) == "table" and show.inventory == false)
 end
 
 -- One character's record as the report takes it, or nil.
@@ -95,7 +112,7 @@ local function characterOf(getCharacter, name)
     return nil
   end
   local details = type(record.details) == "table" and record.details or {}
-  if details.hidden == true then
+  if isHidden(details) then
     return nil
   end
   return {

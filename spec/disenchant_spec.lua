@@ -167,7 +167,6 @@ describe("the disenchant value", function()
     local tracker = trackerWith({ [link] = facts }, nil, {
       gearValue = "disenchant",
       prices = {},
-      materialFacts = {},
     })
 
     assert.are.same({ 75, "vendor", {} }, { tracker:itemValue(link) })
@@ -285,6 +284,97 @@ describe("the gear value policy", function()
       assert.is_string(reason)
     end
     assert.are.equal("ah", tracker:gearValue())
+  end)
+end)
+
+-- A material's facts load late, as any item's: until they do, a value
+-- that reads the disenchant value can't be known.
+describe("materials whose facts have not loaded", function()
+  -- Uncommon armor of item level 20, disenchant value 357, AH value 200,
+  -- looted and stopped with every material loaded; then a tracker on the
+  -- same saved state that knows the gear but no material yet.
+  local function stoppedThenReloaded()
+    local link, facts = gear({ itemLevel = 20 })
+    local savedState = {}
+    local tracker = trackerWith({ [link] = facts }, { [link] = 200 },
+      { gearValue = "disenchant", savedState = savedState })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. link)
+    local stopped = tracker:stop()
+    local later = trackerWith({ [link] = facts }, { [link] = 200 },
+      { gearValue = "disenchant", savedState = savedState, materialFacts = {} })
+    return later, stopped, link
+  end
+
+  it("say so in the price detail", function()
+    local later, _, link = stoppedThenReloaded()
+
+    local _, _, detail = later:itemValue(link)
+
+    assert.is_true(detail.materialsUnknown)
+  end)
+
+  it("leave a re-priced item at its value", function()
+    local later, stopped, link = stoppedThenReloaded()
+
+    local detail, left = later:reprice(stopped.key)
+
+    assert.are.equal(1, left)
+    assert.are.same({ quantity = 1, itemValue = 357, pricing = "disenchant" }, support.itemsByLink(detail)[link])
+  end)
+
+  it("leave gear held unpriced to take the value its own facts give, on a later drop", function()
+    local link, facts = gear({ itemLevel = 20 })
+    local itemFacts = support.fakeItemFacts()
+    local tracker = support.newTracker({ itemFacts = itemFacts,
+      priceSource = support.fakePriceSource({ [link] = { copper = 50000, ageDays = 0 } }) })
+    assert.is_true(tracker:setGearValue("best"))
+    tracker:start()
+    -- The first drops before the gear's facts load; the second once they
+    -- have, while no material's facts have.
+    tracker:chatLine("loot", "You receive loot: " .. link)
+    itemFacts.load(link, facts)
+    local drop = tracker:chatLine("loot", "You receive loot: " .. link)
+
+    assert.are.same({ 50000, "ah", true }, { drop.value, drop.pricing, drop.pending })
+    assert.are.equal(100000, tracker:stop().lootedItemValue)
+  end)
+
+  it("give gear held unpriced at stop its partial value on re-pricing, not counted as kept", function()
+    local link, facts = gear({ itemLevel = 20 })
+    local itemFacts = support.fakeItemFacts()
+    local tracker = support.newTracker({ itemFacts = itemFacts,
+      priceSource = support.fakePriceSource({ [link] = { copper = 50000, ageDays = 0 } }) })
+    assert.is_true(tracker:setGearValue("best"))
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. link)
+    local stopped = tracker:stop()
+    itemFacts.load(link, facts)
+
+    local detail, left = tracker:reprice(stopped.key)
+
+    assert.are.equal(0, left)
+    assert.are.equal(50000, support.itemsByLink(detail)[link].itemValue)
+  end)
+
+  it("say the item's value can't be known yet, for the valuable-drop alert", function()
+    local later, _, link = stoppedThenReloaded()
+    local copper, known = later:itemValueKnown(link)
+
+    assert.is_false(known)
+    assert.are.equal(200, copper)
+    -- Net worth asks for the value only, and for bound units, which take
+    -- their vendor value and read no material.
+    assert.is_false(select(2, later:itemValueKnown(link, false, true)))
+    assert.is_true(select(2, later:itemValueKnown(link, true, true)))
+  end)
+
+  it("leave the item at its value from stop at today's prices", function()
+    local later, stopped = stoppedThenReloaded()
+
+    local today = later:todayValues(stopped.key)
+
+    assert.are.same({ 357, 357, 1 }, { today.thenTotal, today.nowTotal, today.unknown })
   end)
 end)
 

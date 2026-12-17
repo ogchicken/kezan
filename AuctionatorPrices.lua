@@ -30,7 +30,9 @@ local function isLoaded()
 end
 
 -- The AH value from the two supported price calls: by item link, falling
--- back to the item ID. nil means no data, never zero.
+-- back to the item ID. nil means no data, never zero. Then the item ID
+-- when the price came from the fallback, so that its age is read the same
+-- way.
 local function ahCopper(v1, itemLink)
   local ok, copper = pcall(v1.GetAuctionPriceByItemLink, CALLER_ID, itemLink)
   if not ok then
@@ -43,17 +45,37 @@ local function ahCopper(v1, itemLink)
       if not ok then
         copper = nil
       end
+      return copper, itemID
     end
   end
   return copper
 end
 
+-- The age of the price ahCopper found, from the undocumented age call that
+-- matches the price call it came from: by item ID when the price did,
+-- else by item link. Returns false when that call is missing or fails.
+local function priceAge(v1, itemLink, itemID)
+  local age, key = v1.GetAuctionAgeByItemLink, itemLink
+  if itemID then
+    age, key = v1.GetAuctionAgeByItemID, itemID
+  end
+  if type(age) ~= "function" then
+    return false
+  end
+  local ok, ageDays = pcall(age, CALLER_ID, key)
+  if not ok then
+    return false
+  end
+  return ageDays
+end
+
 -- Price source port (see Kezan.lua, ns.registerPriceSource): the AH value
 -- in copper or nil, then its age in whole days or nil when unknown, then
 -- true when the age can't be told at all. The age comes from the
--- undocumented GetAuctionAgeByItemLink, so it is called only when it
--- exists and inside pcall; when it is missing or fails, the age is unknown
--- and no price is marked stale. The labels say when the API comes from
+-- undocumented GetAuctionAgeByItemLink, or GetAuctionAgeByItemID for a
+-- price found by item ID, so it is called only when it exists and inside
+-- pcall; when it is missing or fails, the age is unknown and no price is
+-- marked stale. The labels say when the API comes from
 -- another addon; the short one marks it with an asterisk.
 local function isAuctionatorItself()
   return C_AddOns.IsAddOnLoaded("Auctionator")
@@ -78,18 +100,19 @@ ns.auctionatorPrices = {
     if not v1 then
       return nil, nil, true
     end
-    local copper = ahCopper(v1, itemLink)
+    local copper, itemID = ahCopper(v1, itemLink)
     if type(copper) ~= "number" then
       return nil, nil
     end
-    if type(v1.GetAuctionAgeByItemLink) ~= "function" then
-      return copper, nil, true
-    end
-    local ok, ageDays = pcall(v1.GetAuctionAgeByItemLink, CALLER_ID, itemLink)
-    if not ok then
+    local ageDays = priceAge(v1, itemLink, itemID)
+    if ageDays == false then
       return copper, nil, true
     end
     -- nil: never seen, or older than Auctionator's price history (stale).
+    -- Anything but a number counts as nil, since the core compares ages.
+    if type(ageDays) ~= "number" then
+      ageDays = nil
+    end
     return copper, ageDays
   end,
 }

@@ -10,10 +10,21 @@
 --   frame shows the bank as the containers of C_Bank's purchased bank
 --   tabs, and so does Kezan; the account bank too, only where
 --   C_Bank.CanViewBank says the client has one.
--- A read with a secret value in it, or a bank read that finds no slot at
--- all, is dropped, so what was last seen stands; so is a read as the bank
--- closes that finds it empty, in case the client has let go of its items
--- by then. Only item IDs and counts are kept, with how many are bound.
+-- A read with a secret value in it, or a bag or bank read that finds no
+-- slot at all, as before the client has loaded them, is dropped, so what
+-- was last seen stands; so is a read as the bank closes that finds it
+-- empty, in case the client has let go of its items by then. Only item
+-- IDs and counts are kept, with how many are bound.
+--
+-- While the mailbox is open, Kezan also reads the gold its inbox holds,
+-- sales' money included, at every inbox update: the gold of every mail
+-- the inbox shows (the client shows at most 50 at a time, which the
+-- figure then says), as the character's mail gold, with the units whose
+-- sale money it holds, by the seller's invoices. Taking a mail's gold
+-- takes it off at once, should the mailbox close before the next read. A
+-- read with a secret value in it is dropped. The listings leave out the
+-- units whose sale money is in the mail: they are sold, though their
+-- postings stay open until the mail is taken.
 --
 -- The report adds, when they are there, Syndicator's characters
 -- (SyndicatorInventory.lua) and each character's AH listings still up from
@@ -24,15 +35,17 @@
 --
 -- A report values each item once, by its link and binding, and without
 -- its sales unless the slow-seller rule needs them (Tracker:itemValue).
--- An item the client has not loaded is asked for and counts as pending;
--- ns.netWorthWaitsFor(itemID) says whether the last report waited for it,
+-- An item the client has not loaded is asked for and counts as pending,
+-- as does gear valued at its disenchant value while one of its materials
+-- has not loaded; ns.netWorthWaitsFor(itemID) says whether the last
+-- report waited for that item, or for any while it waits for a material,
 -- so that the Net worth section rebuilds only for item info it needs.
 --
 -- Once a day per character the report's net worth is kept as a snapshot,
--- a little after login and at each report after that, so a character's
--- first report of the day sets it; a character whose items are still
--- loading waits for a later one: one more try after login, then the
--- next report.
+-- with its gold and items for the change split, a little after login and
+-- at each report after that, so a character's first report of the day
+-- sets it; a character whose items are still loading waits for a later
+-- one: one more try after login, then the next report.
 --
 -- For other modules:
 --   ns.netWorth, the session core's net worth, nil until the saved
@@ -40,7 +53,8 @@
 --   ns.netWorthReport() builds the report (NetWorth:report), keeping
 --     today's snapshots; nil before the saved variables load.
 --   ns.netWorthWaitsFor(itemID) is true when the last report could not
---     value that item yet, its info not loaded.
+--     value that item yet, its info not loaded, and for every item while
+--     it waits for a disenchant material.
 --   ns.onInventoryChange(handler) calls handler() after Kezan or
 --     Syndicator sees an inventory change; ns.inventoryChanged() tells
 --     the handlers.
@@ -64,9 +78,7 @@ function ns.onInventoryChange(handler)
 end
 
 function ns.inventoryChanged()
-  for _, listener in ipairs(listeners) do
-    listener()
-  end
+  ns.callEach(listeners)
 end
 
 -- The containers' items as a holding, and how many slots they have; nil
@@ -150,8 +162,10 @@ local function readNow(closing)
   end
   local character, now = ns.characterKey(), time()
   local changed = false
-  local bags = readContainers(bagContainers())
-  if bags then
+  -- The backpack always has slots once the client has loaded the bags: a
+  -- read with none, as just after login, keeps the last one.
+  local bags, slots = readContainers(bagContainers())
+  if bags and slots > 0 then
     ns.netWorth:seen(character, "bags", bags, now)
     changed = true
   end
@@ -207,6 +221,83 @@ ns.on("BANKFRAME_CLOSED", function()
   bankChanged(false)
 end)
 
+-- The mailbox, open or not, and the gold its inbox holds.
+local mailOpen = false
+
+-- The gold of the mail at `index`, and when it is a sale's money, the
+-- sale, { name, units, bid, buyout }, as its invoice says: nil, or false
+-- when a value came back secret.
+local function mailGoldAt(index)
+  local fetched, _, _, _, _, money = pcall(GetInboxHeaderInfo, index)
+  if not fetched or isSecret(money) then
+    return false
+  end
+  if type(money) ~= "number" or money <= 0 then
+    return nil
+  end
+  -- The invoice as the sales record reads it, kept from an earlier read
+  -- of the same mail when the client gives none now (Sales.lua).
+  local read, invoice = pcall(function()
+    return ns.saleInvoice and ns.saleInvoice(index)
+  end)
+  if read and type(invoice) == "table" and type(invoice.name) == "string" then
+    return money, { name = invoice.name, units = invoice.quantity, bid = invoice.bid, buyout = invoice.buyout }
+  end
+  return money
+end
+
+local function readMailGold()
+  if not mailOpen or not ns.netWorth or type(GetInboxNumItems) ~= "function"
+    or type(GetInboxHeaderInfo) ~= "function" then
+    return
+  end
+  local ok, numItems, totalItems = pcall(GetInboxNumItems)
+  if not ok or isSecret(numItems) or type(numItems) ~= "number" or isSecret(totalItems) then
+    return
+  end
+  local mails = {}
+  for index = 1, numItems do
+    local money, sale = mailGoldAt(index)
+    if money == false then
+      return
+    end
+    mails[index] = money and { copper = money, sale = sale } or nil
+  end
+  local partial = type(totalItems) == "number" and totalItems > numItems
+  if ns.netWorth:seenInbox(ns.characterKey(), mails, numItems, time(), partial) then
+    ns.inventoryChanged()
+  end
+end
+
+-- A take of the mail's money: it comes off the mail gold at once, once
+-- until the next read (Core/NetWorth.lua). The mail is still in the
+-- inbox when the hook runs; the server answers later.
+local function mailGoldTaken(index)
+  if not ns.netWorth or type(GetInboxHeaderInfo) ~= "function" then
+    return
+  end
+  local money, sale = mailGoldAt(index)
+  if money and ns.netWorth:inboxTaken(ns.characterKey(), index, money, sale) then
+    ns.inventoryChanged()
+  end
+end
+
+for _, take in ipairs({ "TakeInboxMoney", "AutoLootMailItem" }) do
+  if type(_G[take]) == "function" then
+    hooksecurefunc(take, mailGoldTaken)
+  end
+end
+
+ns.onWindow(function(window, isOpen)
+  if window == "mail" then
+    mailOpen = isOpen
+  end
+end)
+-- A frame later, so that Sales.lua has kept this update's invoices.
+ns.on("MAIL_INBOX_UPDATE", function()
+  C_Timer.After(0, readMailGold)
+end)
+
 -- The day it is in the player's time, as snapshots are keyed.
 local function today()
   return date("%Y-%m-%d")
@@ -219,22 +310,19 @@ local function listingsOf(character)
   if not ok or type(listings) ~= "table" then
     return nil
   end
-  local holding = ns.NetWorth.newHolding()
-  for _, listing in ipairs(listings) do
-    if type(listing) == "table" then
-      local link = type(listing.link) == "string" and listing.link or nil
-      ns.NetWorth.addStack(holding, listing.itemID, listing.quantity, false, link)
-    end
-  end
-  if next(holding.items) == nil then
-    return nil
-  end
-  return holding
+  -- Units whose sale money waits in the mail are sold: not listed.
+  local fetched, ended = pcall(function()
+    return ns.sales and ns.sales:awaitingMail(character) or {}
+  end)
+  return ns.NetWorth.listingsHolding(listings, fetched and ended or {}, ns.netWorth:mailSales(character))
 end
 
 -- The value port: the item value the tracker gives, by the item's link,
 -- or nil while the client has not loaded the item (C_Item.GetItemInfo asks
--- the server for it, and GET_ITEM_INFO_RECEIVED follows).
+-- the server for it, and GET_ITEM_INFO_RECEIVED follows), or a disenchant
+-- material its value reads (Tracker:itemValueKnown). Which material is
+-- not said, so while one is loading any item's info that arrives is
+-- waited for.
 local function itemValue(itemID, link, bound)
   if not link then
     link = select(2, C_Item.GetItemInfo(itemID))
@@ -247,11 +335,16 @@ local function itemValue(itemID, link, bound)
     waitingFor[itemID] = true
     return nil
   end
-  return (ns.tracker:itemValue(link, bound, true))
+  local copper, known = ns.tracker:itemValueKnown(link, bound, true)
+  if not known then
+    waitingFor.material = true
+    return nil
+  end
+  return copper
 end
 
 function ns.netWorthWaitsFor(itemID)
-  return waitingFor[itemID] == true
+  return waitingFor[itemID] == true or waitingFor.material == true
 end
 
 function ns.netWorthReport()
@@ -262,6 +355,7 @@ function ns.netWorthReport()
   local day = today()
   local report = ns.netWorth:report({
     known = ns.ledger:characters().characters,
+    leftOut = ns.ledger:leftOut(),
     syndicator = ns.syndicatorCharacters and ns.syndicatorCharacters() or nil,
     listings = type(ns.openListings) == "function" and listingsOf or nil,
     itemValue = itemValue,

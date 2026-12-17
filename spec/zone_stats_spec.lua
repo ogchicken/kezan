@@ -41,6 +41,8 @@ describe("the per-zone comparison", function()
         gph = 15000,
         bestGph = 15000,
         lastPlayedAt = 2000,
+        netGph = 15000,
+        deaths = 0,
       },
       {
         zone = "Elwynn Forest",
@@ -50,6 +52,8 @@ describe("the per-zone comparison", function()
         gph = 10000,
         bestGph = 60000,
         lastPlayedAt = 5000,
+        netGph = 10000,
+        deaths = 0,
       },
     }, tracker:zoneStats())
   end)
@@ -89,6 +93,18 @@ describe("the per-zone comparison", function()
     assert.are.equal(20000, row.bestGph)
   end)
 
+  it("gives a zone whose sessions all lost gold the GPH of the one that lost least", function()
+    local ZoneStats = support.loadCore().ZoneStats
+    local function lost(gph, startedAt)
+      return { character = "Farmer-Realm", startZone = "Tanaris", startedAt = startedAt, activeTime = 3600,
+        total = gph, gph = gph }
+    end
+
+    local row = ZoneStats.rows({ lost(-20000, 1000), lost(-5000, 5000), lost(-9000, 9000) })[1]
+
+    assert.are.equal(-5000, row.bestGph)
+  end)
+
   it("lists the zones with the highest GPH first", function()
     local clock = support.fakeClock(0)
     local tracker = support.newTracker({ clock = clock })
@@ -123,6 +139,8 @@ describe("the per-zone comparison", function()
         gph = 30000,
         bestGph = 60000,
         lastPlayedAt = 2000,
+        netGph = 30000,
+        deaths = 0,
       },
     }, tracker:zoneStats())
   end)
@@ -151,6 +169,8 @@ describe("the per-zone comparison", function()
         gph = 60000,
         bestGph = 60000,
         lastPlayedAt = 1000,
+        netGph = 60000,
+        deaths = 0,
       },
     }, mine)
     assert.are.same({ "Elwynn Forest", "Westfall" }, zones(alts))
@@ -190,6 +210,8 @@ describe("the per-zone comparison", function()
         gph = 0,
         bestGph = 0,
         lastPlayedAt = 1000,
+        netGph = 0,
+        deaths = 0,
       },
     }, tracker:zoneStats())
   end)

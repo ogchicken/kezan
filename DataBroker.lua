@@ -13,7 +13,8 @@
 local _, ns = ...
 
 -- How often the feed's text is refreshed. The tracker re-values the
--- session's items on each refresh, and has nothing to do without one.
+-- session's items on each refresh, and has nothing to do without one; a
+-- recent refresh another display ran serves (ns.refreshTracker).
 local UPDATE_SECONDS = 5
 
 local COPPER_PER_SILVER = 100
@@ -22,15 +23,19 @@ local COPPER_PER_SILVER = 100
 -- silver up, and shortened further from 100 gold (ns.shortMoneyText), since
 -- copper would change the width of a panel every few seconds.
 local function gphText(gph)
-  if gph >= COPPER_PER_SILVER then
-    gph = gph - gph % COPPER_PER_SILVER
+  local size = math.abs(gph)
+  if size >= COPPER_PER_SILVER then
+    size = size - size % COPPER_PER_SILVER
   end
-  return ns.shortMoneyText(gph) .. "/h"
+  return ns.shortMoneyText(gph < 0 and -size or size) .. "/h"
 end
 
 local function feedText()
   local tracker = ns.tracker
-  tracker:refresh()
+  if not tracker then
+    return "No session"
+  end
+  ns.refreshTracker()
   local figures = tracker:frameFigures()
   if figures.state == "running" then
     return gphText(figures.gph)
@@ -57,17 +62,10 @@ local function publish(broker)
     return
   end
 
-  -- A frame of its own for the refresh: OnUpdate runs while a frame is
-  -- shown, and this one is never hidden. Setting the text to what it was
+  -- A ticker for the whole login. Setting the text to what it was
   -- already tells no display.
-  local ticker = CreateFrame("Frame")
-  local sinceUpdate = 0
-  ticker:SetScript("OnUpdate", function(_, elapsed)
-    sinceUpdate = sinceUpdate + elapsed
-    if sinceUpdate >= UPDATE_SECONDS then
-      sinceUpdate = 0
-      feed.text = feedText()
-    end
+  C_Timer.NewTicker(UPDATE_SECONDS, function()
+    feed.text = feedText()
   end)
 end
 

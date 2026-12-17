@@ -14,18 +14,33 @@
 --   spent = <copper>, consumedValue = <copper>, net = <copper>,
 --   netGph = <copper>, topDropValue = <copper>, gphWithoutTop = <copper>,
 --   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule,
---     slowSeller, saleRate, soldPerDay, buyingPrice } },
+--     slowSeller, saleRate, soldPerDay, buyingPrice, rulePercent } },
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
 --   note = <text or nil>, repricedAt = <s or nil>,
 --   stopValues = { [itemID] = { value, quantity } } or nil: the looted
 --     items' values at stop, kept from the first re-pricing on (see
---     Core/Repricing.lua),
+--     Core/Repricing.lua); a session re-priced before they were kept
+--     (milestone 3) has repricedAt and none, its values at stop unknown
+--     (StoredSession.stopValuesKnown),
 --   kills = <n>, killsPerHour = <n>, valuePerKill = <copper or nil>,
+--   costsPerKill = <copper or nil>, netPerKill = <copper or nil>,
 --   nodes = <n>, hiddenLootWindows = <n>,
---   mobs = { [npcID] = { kills, coin, items = { [itemLink] = <n> } } },
---   objects = { [objectID] = { count, coin, items } },
+--   mobs = { [npcID] = { kills, coin, items = { [itemLink] = <n> },
+--     drops = { [itemLink] = <n> }, opened = { [itemLink] = <n> },
+--     timeBuckets } },
+--   timeBuckets = { [i] = { kills, coin, items, corpses } }: its quarter
+--     hours of active time, and timeBucketsSince = <s or nil>, the active
+--     time they began at when not 0 (see Core/SessionTime.lua),
+--   objects = { [objectID] = { count, coin, items, drops, opened } },
+--   sources = { [kind] = { coin, items = { [itemLink] = <n> } } }: income
+--     by source (see Core/Sources.lua),
 --   kind, instance, deaths, pulls: a raid night's (see Core/Raid.lua),
+--   currencies = { [currencyID] = { net, earned, byEncounter } }: its
+--     Reals, and reals, realsEarned, realsPerHour, realsValue, realValue,
+--     its Reals figures, kept only when it has any (see Core/Currency.lua),
+--     and stopRealsValue, its realsValue at stop, kept from the first
+--     re-pricing on (see Core/Repricing.lua),
 -- }
 --
 -- Sessions stored before price detail (spec #34) have no source, ageDays
@@ -43,7 +58,18 @@
 -- no mobs or nodes (see Core/Kills.lua). Sessions stored before raid nights
 -- (#49) have no kind, deaths or pulls: ordinary sessions, their deaths
 -- unknown; those stored before buying prices have no buyingPrice on
--- their consumables used.
+-- their consumables used. Those stored before realised rules (#75) have
+-- no rulePercent, which reads as nil, as for any other rule or none.
+-- Those stored before Reals were counted (#77), and those with none,
+-- have no currencies and no Reals figures: their total is raw gold and
+-- looted item value alone. Those re-priced before stopRealsValue was kept
+-- have none: today's prices take their re-priced realsValue as then.
+-- Those stored before the corpse counter (#73) have no drops on their
+-- mobs and nodes: drop tables count their units instead (see
+-- Core/DropTables.lua); and no sources: their detail has none. Those
+-- stored before #74 have no costsPerKill or netPerKill, which read as nil
+-- until the session is re-priced, and no timeBuckets, on the session or
+-- its mobs: their detail has no Over time rows.
 
 local _, ns = ...
 
@@ -51,7 +77,8 @@ local StoredSession = {}
 
 -- The stored session's items as a list, most valuable first. Each is
 -- { link, quantity, itemValue, value, pricing, source, ageDays, rule,
--- fromPurchase, slowSeller, saleRate, soldPerDay }, value being quantity
+-- fromPurchase, slowSeller, saleRate, soldPerDay, buyingPrice,
+-- rulePercent }, value being quantity
 -- times item value, less the units bought during the session for a
 -- consumable used; the fields after pricing are nil when the item has
 -- none (see Core/Items.lua).
@@ -73,6 +100,7 @@ local function itemsByValue(items)
       saleRate = entry.saleRate,
       soldPerDay = entry.soldPerDay,
       buyingPrice = entry.buyingPrice,
+      rulePercent = entry.rulePercent,
     })
   end
   table.sort(list, function(a, b)
@@ -99,6 +127,7 @@ local function copyItems(items)
       saleRate = entry.saleRate,
       soldPerDay = entry.soldPerDay,
       buyingPrice = entry.buyingPrice,
+      rulePercent = entry.rulePercent,
     }
   end
   return copy
@@ -153,7 +182,11 @@ function StoredSession.new(session, figures, character, now)
     spending = copySpending(session.spending),
   }
   ns.Kills.store(stored, session)
+  stored.timeBuckets = ns.SessionTime.copy(session.timeBuckets)
+  stored.timeBucketsSince = ns.SessionTime.since(session)
+  stored.sources = ns.Sources.copy(session.sources)
   ns.Raid.copy(session, stored)
+  ns.Currency.store(stored, session)
   for key, value in pairs(figures) do
     if key ~= "state" then
       stored[key] = value
@@ -168,6 +201,16 @@ end
 -- session core reads it; the in-game layer passes it back unparsed.
 function StoredSession.key(stored)
   return ("%s|%s|%s"):format(stored.character, tostring(stored.startedAt), tostring(stored.stoppedAt))
+end
+
+-- Whether a stored session's looted item values at stop are known: its
+-- `stopValues` once it was re-priced, else its item values, still the ones
+-- from stop. One re-priced before `stopValues` were kept (milestone 3)
+-- has neither: its item values are from its re-pricing. Today's prices,
+-- the price history and estimated versus sold leave its values at stop
+-- out rather than read its re-priced values as them.
+function StoredSession.stopValuesKnown(stored)
+  return stored.repricedAt == nil or stored.stopValues ~= nil
 end
 
 -- A history row: what the history list shows of a stored session, with
@@ -205,9 +248,12 @@ end
 -- spendingByAmount), its note, when it was re-priced and its values at
 -- stop (each nil when it has none), its kill figures, `mobs`, each mob killed by value,
 -- `objects`, each kind of gathering node by value (see Kills.mobList and
--- Kills.nodeList), and a raid night's `kind`, `deaths` and `raid` (see
--- Raid.addToDetail). New tables throughout, so a caller can't change the
--- history through it.
+-- Kills.nodeList), `sources`, its income by source (Sources.list; nil
+-- when it has none), `overTime`, its quarter hours (SessionTime.rows;
+-- nil when it has none), a raid night's `kind`, `deaths` and `raid` (see
+-- Raid.addToDetail), and its Reals figures and `realsByBoss` (see
+-- Currency.addToDetail). New tables throughout, so a caller can't change
+-- the history through it.
 function StoredSession.detail(stored)
   local topDropValue, gphWithoutTop = topDropFigures(stored)
   local detail = {
@@ -237,12 +283,17 @@ function StoredSession.detail(stored)
     kills = stored.kills,
     killsPerHour = stored.killsPerHour,
     valuePerKill = stored.valuePerKill,
+    costsPerKill = stored.costsPerKill,
+    netPerKill = stored.netPerKill,
     nodes = stored.nodes,
     hiddenLootWindows = stored.hiddenLootWindows,
     mobs = ns.Kills.mobList(stored),
     objects = ns.Kills.nodeList(stored),
+    sources = ns.Sources.list(stored),
+    overTime = ns.SessionTime.rows(stored),
   }
   ns.Raid.addToDetail(detail, stored)
+  ns.Currency.addToDetail(detail, stored)
   return detail
 end
 

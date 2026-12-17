@@ -28,6 +28,7 @@ stds.wow = {
     "C_AddOns",
     "C_AuctionHouse",
     "C_Bank",
+    "C_CurrencyInfo",
     "C_ClassColor",
     "C_DateAndTime",
     "C_Spell",
@@ -47,6 +48,7 @@ stds.wow = {
     "Enum",
     "GameTooltip",
     "GetCursorInfo",
+    "geterrorhandler",
     "GetCursorPosition",
     "GetInstanceInfo",
     "GetInboxHeaderInfo",
@@ -120,8 +122,10 @@ stds.wow = {
     StaticPopupDialogs = {
       fields = {
         KEZAN_DISCARD_SESSION = { read_only = false },
+        KEZAN_LEAVE_OUT_CHARACTER = { read_only = false },
         KEZAN_REMOVE_GOAL = { read_only = false },
         KEZAN_REPRICE_SESSION = { read_only = false },
+        KEZAN_DELETE_SESSION = { read_only = false },
         KEZAN_STOP_SESSION = { read_only = false },
       },
     },

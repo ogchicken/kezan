@@ -2,7 +2,8 @@ name: Release
 
 # A pushed tag such as v0.3.0 builds the addon zip with the BigWigs
 # packager, as .pkgmeta says, and attaches it to a GitHub release. Only a
-# v* tag starts it: never a pull request or a branch push.
+# v* tag starts it: never a pull request or a branch push. luacheck and
+# busted (ci.yml) run first, and a failure stops the release.
 on:
   push:
     tags:
@@ -13,8 +14,12 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
   release:
     name: Package and release
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

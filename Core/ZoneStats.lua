@@ -28,9 +28,13 @@ end
 -- One row per start zone of the stored sessions in `history` (KezanDB's
 -- history, see Core/StoredSession.lua) that belong to `character`, or of
 -- every stored session when `character` is nil. Each row is { zone (nil
--- when unknown), sessions, activeTime, total, gph, bestGph, lastPlayedAt }:
--- gph is the zone's total over its active time, bestGph the best single
--- session's GPH and lastPlayedAt the newest start. Sorted by byGph.
+-- when unknown), sessions, activeTime, total, gph, bestGph, lastPlayedAt,
+-- netGph, deaths }: gph is the zone's total over its active time, bestGph
+-- the best single session's GPH (below 0 when every session lost gold),
+-- lastPlayedAt the newest start, netGph the net gold of its sessions that
+-- have it over their active time (nil when none has, as sessions stored
+-- before spending was counted), deaths the player's deaths in its
+-- sessions, raid nights left out. Sorted by byGph.
 function ZoneStats.rows(history, character)
   local rowsByZone = {}
   local rows = {}
@@ -39,19 +43,32 @@ function ZoneStats.rows(history, character)
       local key = stored.startZone or UNKNOWN
       local row = rowsByZone[key]
       if not row then
-        row = { zone = stored.startZone, sessions = 0, activeTime = 0, total = 0, bestGph = 0, lastPlayedAt = 0 }
+        row = {
+          zone = stored.startZone, sessions = 0, activeTime = 0, total = 0, lastPlayedAt = 0,
+          net = 0, netTime = 0, hasNet = false, deaths = 0,
+        }
         rowsByZone[key] = row
         table.insert(rows, row)
       end
       row.sessions = row.sessions + 1
       row.activeTime = row.activeTime + stored.activeTime
       row.total = row.total + stored.total
-      row.bestGph = math.max(row.bestGph, stored.gph)
+      row.bestGph = row.bestGph and math.max(row.bestGph, stored.gph) or stored.gph
       row.lastPlayedAt = math.max(row.lastPlayedAt, stored.startedAt)
+      if stored.net ~= nil then
+        row.net = row.net + stored.net
+        row.netTime = row.netTime + stored.activeTime
+        row.hasNet = true
+      end
+      if not ns.Raid.isRaidNight(stored) then
+        row.deaths = row.deaths + (stored.deaths or 0)
+      end
     end
   end
   for _, row in ipairs(rows) do
     row.gph = gphOf(row.total, row.activeTime)
+    row.netGph = row.hasNet and gphOf(row.net, row.netTime) or nil
+    row.net, row.netTime, row.hasNet = nil, nil, nil
   end
   table.sort(rows, byGph)
   return rows

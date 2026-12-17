@@ -152,10 +152,15 @@ describe("gold goals", function()
       assert.are.equal("x" .. ("é"):rep(Goals.MAX_NAME_LENGTH - 1), name)
     end)
 
-    it("drops the escape character from names, so that they can't carry colour or link codes", function()
+    it("drops colour and link codes from names, a link reading as its name, as notes do", function()
       local goals = newGoals()
+      local link = "|cffa335ee|Hitem:19019::::::::60:::::::::|h[Thunderfury]|h|r"
 
-      assert.are.equal("cffff0000Red", goals:add({ name = "|cffff0000Red", target = GOLD }).name)
+      assert.are.equal("Red", goals:add({ name = "|cffff0000Red|r", target = GOLD }).name)
+      assert.are.equal("Buy [Thunderfury]", goals:add({ name = "Buy " .. link, target = GOLD }).name)
+      assert.are.equal("[Scouting Belt] farm",
+        goals:add({ name = "|cnIQ2:|Hitem:6726::::::::60:::::::::|h[Scouting Belt]|h|r farm", target = GOLD }).name)
+      assert.are.equal("Gold goal", goals:add({ name = "|TInterface\\Icons\\X:0|t", target = GOLD }).name)
     end)
 
     it("refuses invalid amounts with a message", function()
@@ -195,6 +200,28 @@ describe("gold goals", function()
       assert.are.equal(1000 * GOLD, Goals.parseTarget("1,000"))
       assert.are.equal(2.5 * GOLD, Goals.parseTarget("2.5"))
       assert.are.equal(250 * GOLD + 5000, Goals.parseTarget("250g 50s"))
+    end)
+
+    it("reads /kz goal's amount, of one word or of several coins, and the name after it", function()
+      local _, _, _, Goals = newGoals()
+
+      assert.are.same({ 250 * GOLD + 5000, "Epic riding" }, { Goals.parseCommand("250g 50s Epic riding") })
+      assert.are.same({ 250 * GOLD + 5000, "" }, { Goals.parseCommand("250g50s") })
+      assert.are.same({ 1000 * GOLD, "Epic riding" }, { Goals.parseCommand("1000 Epic riding") })
+      -- A bare number of gold takes no coins after it: they are the name.
+      assert.are.same({ 1000 * GOLD, "2s of luck" }, { Goals.parseCommand("1000 2s of luck") })
+      assert.are.same({ 5 * GOLD + 20, "Tome" }, { Goals.parseCommand("5G 20C Tome") })
+      assert.is_nil((Goals.parseCommand("lots")))
+    end)
+
+    it("reads gold, silver and copper above the largest price, up to the largest goal", function()
+      local _, _, _, Goals = newGoals()
+
+      assert.are.equal(300000 * GOLD + 500, Goals.parseTarget("300000g 5s"))
+      assert.are.equal(10000000 * GOLD, Goals.parseTarget("10000000g"))
+      local copper, reason = Goals.parseTarget("10000000g 1c")
+      assert.is_nil(copper)
+      assert.are.equal("A goal is at most 10,000,000 gold.", reason)
     end)
 
     it("refuses what is no amount, less than 1 gold or more than 10,000,000 gold, saying why", function()
@@ -406,6 +433,24 @@ describe("gold goals", function()
       assert.is_nil(entry.etaSeconds)
     end)
 
+    it("has none, nor a rate, when the last 30 days hold only raid nights and sessions without net gold",
+      function()
+        local raidNight = stored(MAIN, -500 * GOLD, 3 * HOUR)
+        raidNight.kind = "raid"
+        local beforeSpending = stored(MAIN, nil, HOUR)
+        local goals, _, _, Goals = newGoals({
+          gold = { [MAIN] = 100 * GOLD },
+          history = { raidNight, beforeSpending },
+        })
+        goals:add({ name = "Epic riding", target = 1000 * GOLD })
+
+        local entry = goals:list()[1]
+
+        assert.is_nil(entry.rate)
+        assert.are.equal("No ETA: no farming sessions with net gold in the last 30 days",
+          Goals.etaText(entry, goldText))
+      end)
+
     it("has none once the goal is reached", function()
       local goals = newGoals({
         gold = { [MAIN] = 1200 * GOLD },
@@ -441,6 +486,20 @@ describe("gold goals", function()
 
       assert.are.equal(1, #goals:checkReached())
       assert.are.same({}, goals:checkReached())
+    end)
+
+    it("is in Records' Goals reached only when reached after it was added", function()
+      local goals, state, _, _, clock = newGoals({ gold = { [MAIN] = 1500 * GOLD } })
+      goals:add({ name = "Already there", target = 1000 * GOLD })
+      goals:add({ name = "Epic riding", target = 2000 * GOLD })
+      goals:checkReached()
+      clock.set(NOW + HOUR)
+      state.gold[MAIN] = 2000 * GOLD
+      goals:checkReached()
+
+      local list = goals:list()
+      assert.are.same({ true, false }, { list[1].reached, list[1].inRecords })
+      assert.are.same({ true, true }, { list[2].reached, list[2].inRecords })
     end)
 
     it("stays reached after the gold is spent, until the goal is removed", function()
@@ -548,7 +607,7 @@ describe("gold goals", function()
       assert.are.equal("ETA 6h 20m of farming at 55g/h net",
         Goals.etaText({ rate = 55 * GOLD, etaSeconds = 6 * HOUR + 20 * 60 }, goldText))
       assert.are.equal("Reached", Goals.etaText({ reached = true }, goldText))
-      assert.are.equal("No ETA: no sessions in the last 30 days", Goals.etaText({}, goldText))
+      assert.are.equal("No ETA: no farming sessions with net gold in the last 30 days", Goals.etaText({}, goldText))
       assert.are.equal("No ETA at 0g/h net", Goals.etaText({ rate = 0 }, goldText))
     end)
   end)

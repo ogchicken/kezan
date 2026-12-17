@@ -18,10 +18,15 @@ Money.MAX_COPPER = 2147483647
 local NOT_A_PRICE = "Type a price such as 1g20s, 1g 20s 5c or 1.5 (gold)."
 local TOO_MUCH = "A price is at most 214748g 36s 47c."
 local BELOW_COPPER = "A price below 1 copper can't be kept; type 0 for no value."
+-- The reason Money.parse gives for such a price, so that a caller that
+-- takes no 0 can say its own reason instead.
+Money.BELOW_COPPER = BELOW_COPPER
 
--- The copper amounts of a price typed as gold, silver and copper ("1g20s",
--- "1g 20s 5c"), or nil when the text is not one.
-local function coinAmounts(text)
+-- The copper of an amount typed as gold, silver and copper ("1g20s", "1g
+-- 20s 5c"), each a whole number followed by g, s or c, in any order and
+-- each at most once, or nil when the text is not one. Not capped: a price
+-- is (Money.parse), a gold goal has its own cap (Core/Goals.lua).
+function Money.coinAmounts(text)
   local copper, seen = 0, {}
   while text ~= "" do
     local amount, unit, rest = text:match("^(%d+)%s*([gsc])%s*(.*)$")
@@ -52,7 +57,7 @@ function Money.parse(text)
       return nil, BELOW_COPPER
     end
   elseif text ~= "" then
-    copper = coinAmounts(text)
+    copper = Money.coinAmounts(text)
   end
   if not copper then
     return nil, NOT_A_PRICE
@@ -76,6 +81,16 @@ function Money.perHour(copper, seconds)
     return -whole
   end
   return whole
+end
+
+-- A count's rate per hour as text (Money.perHour rounds it toward zero):
+-- "<1" while some were counted but fewer than one an hour, so that kills
+-- or Reals that happened never read as 0 an hour.
+function Money.rateText(perHour, count)
+  if perHour == 0 and (count or 0) > 0 then
+    return "<1"
+  end
+  return tostring(perHour or 0)
 end
 
 -- Money as plain text, without coin textures, for text the player copies

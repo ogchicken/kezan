@@ -12,8 +12,9 @@
 -- History section, as /kz stop does; Discard ends it without keeping it
 -- (ns.confirmDiscardSession, Commands.lua).
 --
--- While the section is on screen it refreshes the tracker (re-valuing
--- every item) and redraws every UPDATE_SECONDS, keeping the table's scroll
+-- While the section is on screen it redraws every UPDATE_SECONDS, asking
+-- for a refresh of the tracker (ns.refreshTracker, which re-values every
+-- item at most every 10 seconds), keeping the table's scroll
 -- position, and at once after one of its buttons. It reads nothing but the
 -- tracker's calls, and what of the session's loot was posted and sold
 -- (ns.addSalesToDetail, SalesSection.lua), for its sold line.
@@ -91,7 +92,7 @@ end
 
 function update()
   local tracker = ns.tracker
-  tracker:refresh()
+  ns.refreshTracker()
   local detail = tracker:currentDetail()
   local state = detail and detail.state or "none"
   stateText:SetText(STATE_TEXT[state])

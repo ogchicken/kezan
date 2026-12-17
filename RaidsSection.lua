@@ -20,7 +20,13 @@
 -- Session section, as the empty table says.
 --
 -- The table is rebuilt whenever the pane is shown (the section selected
--- or the window opened). It reads nothing but the tracker's calls.
+-- or the window opened) and, while it is on screen, whenever the Zones
+-- table would be (ns.refreshZones: a session stopped, discarded, deleted
+-- or marked) and when a raid starts, pauses or restarts a session. It
+-- reads nothing but the tracker's calls.
+--
+-- For other modules:
+--   ns.refreshRaids() rebuilds the table if the section is on screen.
 
 local _, ns = ...
 
@@ -63,7 +69,10 @@ local COLUMNS = {
   { heading = "Pulls", width = 34, justify = "RIGHT", text = function(row) return tostring(row.pulls) end },
   { heading = "Kills", width = 30, justify = "RIGHT", text = function(row) return tostring(row.bossKills) end },
   { heading = "Wipes", width = 34, justify = "RIGHT", text = function(row) return tostring(row.wipes) end },
-  { heading = "Deaths", width = 40, justify = "RIGHT", text = function(row) return tostring(row.deaths) end },
+  {
+    heading = "Deaths", width = 40, justify = "RIGHT",
+    text = function(row) return row.deaths and tostring(row.deaths) or "—" end,
+  },
   {
     heading = "Consumables", width = 68, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.consumedValue) end,
@@ -139,11 +148,13 @@ local function showTooltip(owner)
     GameTooltip:AddLine(("%s, %s"):format(ns.characterText(row.character), ns.timestampText(row.startedAt)), 1, 1, 1)
   end
   GameTooltip:AddLine(" ")
-  GameTooltip:AddDoubleLine("Consumables used", GetMoneyString(row.consumedValue), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Repairs", GetMoneyString(row.repairs), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Other spending", GetMoneyString(row.otherSpending), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Total cost", GetMoneyString(row.cost), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Deaths", tostring(row.deaths), 1, 0.82, 0, 1, 1, 1)
+  for _, line in ipairs({
+    { "Consumables used", row.consumedValue }, { "Repairs", row.repairs },
+    { "Other spending", row.otherSpending }, { "Total cost", row.cost },
+  }) do
+    GameTooltip:AddDoubleLine(line[1], line[2] and GetMoneyString(line[2]) or "unknown", 1, 0.82, 0, 1, 1, 1)
+  end
+  GameTooltip:AddDoubleLine("Deaths", row.deaths and tostring(row.deaths) or "unknown", 1, 0.82, 0, 1, 1, 1)
   if not row.nightList then
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Click for its bosses and pulls.", 0.6, 0.6, 0.6)
@@ -169,7 +180,7 @@ end
 local function initRow(row, entry)
   if not row.cells then
     row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
-    ns.addRowHighlight(row)
+    row.highlight = ns.addRowHighlight(row)
     row:SetScript("OnEnter", showTooltip)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
@@ -181,6 +192,8 @@ local function initRow(row, entry)
     end)
   end
   row.entry = entry
+  -- A week row has a tooltip but opens nothing: only a night lights up.
+  row.highlight:SetShown(not entry.nightList)
   for index, column in ipairs(COLUMNS) do
     local cell = row.cells[index]
     cell:SetText(column.text(entry))
@@ -208,6 +221,16 @@ local function build()
   noNights = ns.ListView.emptyText(pane, "")
   noNights:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
 end
+
+function ns.refreshRaids()
+  if pane and pane:IsVisible() then
+    rebuild(true)
+  end
+end
+
+hooksecurefunc(ns, "refreshZones", function()
+  ns.refreshRaids()
+end)
 
 ns.addMainWindowSection("raids", "Raids", function(builtPane)
   pane = builtPane

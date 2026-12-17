@@ -280,6 +280,19 @@ describe("a session note", function()
     assert.are.equal("Harvest Golems, cloth", tracker:currentDetail().note)
   end)
 
+  it("is refused for a session no longer current, as when another started while it was typed", function()
+    local ports = {}
+    local tracker = farming(ports)
+    local startedAt = tracker:currentSession().startedAt
+    tracker:stop()
+    ports.clock.set(ports.clock.now() + 60)
+    tracker:start("Felwood")
+
+    assert.is_nil((tracker:setNote("Golems", startedAt)))
+    assert.is_nil(tracker:currentDetail().note)
+    assert.is_true((tracker:setNote("Felwood herbs", tracker:currentSession().startedAt)))
+  end)
+
   it("is cleared by empty text, white space alone or nil", function()
     local tracker = farming()
     for _, text in ipairs({ "", "   ", false }) do
@@ -323,6 +336,14 @@ describe("a session note", function()
     local _, note = tracker:setNote("Farming " .. LOTUS .. " |cffff0000here|r || |TInterface\\Icons\\X:0|tthere")
 
     assert.are.equal("Farming [Black Lotus] here there", note)
+  end)
+
+  it("drops the colour codes that name a quality, as the client writes them in a link", function()
+    local tracker = farming()
+
+    local _, note = tracker:setNote("|cnIQ2:|Hitem:6726::::::::60:::::::::|h[Scouting Belt]|h|r farm")
+
+    assert.are.equal("[Scouting Belt] farm", note)
   end)
 
   it("needs a session", function()
@@ -418,6 +439,9 @@ describe("the history list's filter", function()
 
     assert.is_true(SessionNote.matches(row, "grim"))
     assert.is_false(SessionNote.matches(row, "golems"))
+    -- The list shows an unknown start zone as "Unknown".
+    assert.is_true(SessionNote.matches(row, "unknown"))
+    assert.is_false(SessionNote.matches(ROW, "unknown"))
   end)
 end)
 

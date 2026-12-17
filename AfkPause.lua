@@ -32,7 +32,7 @@ local function isAfk()
 end
 
 local function check()
-  if not ns.tracker:runningSession() then
+  if not ns.tracker or not ns.tracker:runningSession() then
     wasAfk = nil
     return
   end
@@ -40,7 +40,7 @@ local function check()
   if afk and wasAfk == false then
     local paused = ns.tracker:pause()
     if paused then
-      ns.print("Session paused: you went AFK.")
+      ns.print("Session paused: you went AFK. /kz resume, or Resume on the frame, continues it.")
     end
     wasAfk = nil
     return

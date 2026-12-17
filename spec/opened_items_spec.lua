@@ -42,6 +42,18 @@ describe("an opened item from before the session", function()
     assert.are.equal(0, stopped.lootedItemValue)
     assert.are.same({}, support.itemsByLink(stopped))
   end)
+
+  it("still counts a share of split coin from a groupmate's loot while its window is open", function()
+    local tracker = support.newTracker({ itemFacts = farmItemFacts() })
+    tracker:start()
+
+    tracker:lootWindowOpened(16883)
+    tracker:chatLine("coin", "You loot 1 Gold")
+    tracker:chatLine("coin", "Your share of the loot is 4 Silver.")
+    tracker:lootWindowClosed()
+
+    assert.are.equal(400, tracker:stop().rawGold)
+  end)
 end)
 
 describe("an opened item that could not be identified", function()
@@ -144,6 +156,44 @@ describe("a disenchanted drop", function()
     local stopped = tracker:stop()
     assert.are.equal(500, stopped.lootedItemValue)
     assert.is_nil(support.itemsByLink(stopped)[BLADE])
+  end)
+
+  it("is the one whose link the window names, of two random suffixes of one item", function()
+    local function blade(suffix, name)
+      return ("|cff1eff00|Hitem:15213::::::%d::60:::::::::|h[%s]|h|r"):format(suffix, name)
+    end
+    local BEAR = blade(1179, "Mercenary Blade of the Bear")
+    local EAGLE = blade(1219, "Mercenary Blade of the Eagle")
+    local facts = { itemID = 15213, quality = 2, soulbound = false, vendorValue = 900 }
+    for _, case in ipairs({ { opened = EAGLE, kept = BEAR }, { opened = BEAR, kept = EAGLE } }) do
+      local tracker = support.newTracker({ itemFacts = support.fakeItemFacts({ [BEAR] = facts, [EAGLE] = facts }) })
+      tracker:start()
+      tracker:chatLine("loot", "You receive loot: " .. BEAR)
+      tracker:chatLine("loot", "You receive loot: " .. EAGLE)
+
+      -- The link names the item, whatever the player's level in it.
+      tracker:lootWindowOpened(15213, (case.opened:gsub("::60:", "::61:")))
+      tracker:lootWindowClosed()
+
+      local items = support.itemsByLink(tracker:stop())
+      assert.is_not_nil(items[case.kept])
+      assert.is_nil(items[case.opened])
+    end
+  end)
+
+  it("is the first held of its item ID when its link names none held", function()
+    local BLADE = support.itemLink(15213, "Mercenary Blade", "ff1eff00")
+    local OTHER = ("|cff1eff00|Hitem:15213::::::1179::60:::::::::|h[Mercenary Blade of the Bear]|h|r")
+    local tracker = support.newTracker({ itemFacts = support.fakeItemFacts({
+      [BLADE] = { itemID = 15213, quality = 2, soulbound = false, vendorValue = 900 },
+    }) })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. BLADE)
+
+    tracker:lootWindowOpened(15213, OTHER)
+    tracker:lootWindowClosed()
+
+    assert.is_nil(support.itemsByLink(tracker:stop())[BLADE])
   end)
 end)
 

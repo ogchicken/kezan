@@ -46,9 +46,10 @@ end)
 -- its label in the game's label yellow, so each figure reads at a glance.
 local STOP_FIGURE = "  |cffffd100%s:|r %s"
 
--- Stops the session, prints what it earned, rebuilds the History list or
--- the Zones table if the main window shows it, and opens the main window
--- on the session's detail (History.lua). Returns true, or prints the tracker's reason and
+-- Stops the session, prints what it earned and each record it beat
+-- (RecordsSection.lua), rebuilds the History list or the Zones table if
+-- the main window shows it, and opens the main window on the session's
+-- detail (History.lua). Returns true, or prints the tracker's reason and
 -- returns nil. /kz stop and the frame's confirmed Stop both run it.
 function ns.stopSessionAndShowDetail()
   local stopped, reason = ns.tracker:stop()
@@ -59,15 +60,21 @@ function ns.stopSessionAndShowDetail()
   ns.refreshHistory()
   ns.refreshZones()
   ns.print(("Session stopped after %s of active time."):format(ns.activeTimeText(stopped.activeTime)))
-  for _, figure in ipairs({
+  local figures = {
     { "Raw gold", GetMoneyString(stopped.rawGold) },
     { "Looted item value", GetMoneyString(stopped.lootedItemValue) },
-    { "Total", GetMoneyString(stopped.total) },
-    { "GPH", GetMoneyString(stopped.gph) },
+    { "Total", ns.signedMoneyText(stopped.total) },
+    { "GPH", ns.signedMoneyText(stopped.gph) },
     { "Net GPH", ns.signedMoneyText(stopped.netGph) },
-  }) do
+  }
+  -- Reals (Reals.lua) are in the total, so they show before it.
+  if ns.Currency.hasReals(stopped) then
+    table.insert(figures, 3, { "Reals", ns.realsText(stopped) })
+  end
+  for _, figure in ipairs(figures) do
     print(STOP_FIGURE:format(figure[1], figure[2]))
   end
+  ns.printRecordsBeaten(stopped.key)
   ns.openSessionDetail(stopped)
   return true
 end
@@ -82,6 +89,8 @@ StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
     local ok, reason = ns.tracker:discard()
     ns.print(ok and "Session discarded. It isn't in the history." or reason)
     ns.refreshSessionSection()
+    -- The Mobs and Nodes sections count the current session.
+    ns.refreshZones()
   end,
   timeout = 0,
   whileDead = true,

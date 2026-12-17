@@ -86,9 +86,19 @@ end
 
 local function record(category, delta)
   local recorded = ns.ledger:record(ns.characterKey(), category, delta, today())
-  for _, listener in ipairs(listeners) do
-    listener(recorded, delta)
+  ns.callEach(listeners, recorded, delta)
+end
+
+-- Changes waiting for their late check, each { delta, recorded }, so
+-- that a reload or logout within it still records them, once.
+local lateChanges = {}
+
+local function recordLate(change)
+  if change.recorded then
+    return
   end
+  change.recorded = true
+  record(context:lateCategory(change.delta), change.delta)
 end
 
 local function inRepairMode()
@@ -116,13 +126,30 @@ local function moneyChanged()
   if category then
     record(category, delta)
   else
+    local change = { delta = delta }
+    table.insert(lateChanges, change)
     C_Timer.After(LATE_CHECK, function()
-      record(context:lateCategory(delta), delta)
+      recordLate(change)
+      for index, waiting in ipairs(lateChanges) do
+        if waiting == change then
+          table.remove(lateChanges, index)
+          break
+        end
+      end
     end)
   end
 end
 
 ns.on("PLAYER_MONEY", moneyChanged)
+
+-- The last event before the saved variables are written: a change still
+-- waiting for its late check is recorded now, with what is known of it.
+ns.on("PLAYER_LOGOUT", function()
+  for _, change in ipairs(lateChanges) do
+    recordLate(change)
+  end
+  lateChanges = {}
+end)
 
 -- The base reading, once per UI load; zoning changes no money.
 ns.on("PLAYER_ENTERING_WORLD", function()
@@ -166,9 +193,7 @@ local function windowChanged(window, isOpen)
       context:closed(window)
     end
   end
-  for _, listener in ipairs(windowListeners) do
-    listener(window, isOpen)
-  end
+  ns.callEach(windowListeners, window, isOpen)
 end
 
 ns.on("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(interactionType)

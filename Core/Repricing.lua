@@ -7,13 +7,22 @@
 -- consumables used their item values now, in the valuation context the
 -- tracker gives (the price source, the item rules, the AH cut and the
 -- stale price and gear value policies of today), and works out again
--- every figure that follows from them. What was counted, not valued,
--- never changes: raw gold, spending, quantities, active time, kills. The
--- value per kill follows the items (Core/Kills.lua). The session
--- keeps when it was re-priced, `repricedAt`, which its detail shows, and,
--- from the first re-pricing on, its looted items' values at stop,
--- `stopValues`, which estimated versus sold compares its sales with
--- (Sales.lootValues, ADR 0007).
+-- every figure that follows from them, and values its Reals at today's
+-- value of a Real (Core/Currency.lua). What was counted, not valued,
+-- never changes: raw gold, spending, quantities, Reals, active time,
+-- kills. The value per kill follows the items (Core/Kills.lua). An item
+-- whose value can't be known now, as one the client has not loaded since
+-- login or gear whose disenchant value reads a material not loaded yet,
+-- keeps the priced value it had (Items.refreshLoaded), and so do the
+-- Reals when today's value of a Real is unknown: re-pricing never writes
+-- a value of 0 for good because the client was slow. The session keeps
+-- when it was re-priced, `repricedAt`, which its detail shows, and, from
+-- the first re-pricing on, its looted items' values at stop, `stopValues`,
+-- which estimated versus sold compares its sales with (Sales.lootValues,
+-- ADR 0007), and its Reals' value at stop, `stopRealsValue`, which today's
+-- prices compare with (Core/TodayValues.lua). A session re-priced before `stopValues` were kept has item
+-- values from that re-pricing, not from stop, so it is given none: its
+-- values at stop stay unknown (StoredSession.stopValuesKnown).
 
 local _, ns = ...
 
@@ -32,19 +41,27 @@ end
 -- Re-values `stored`, a stored session, in `context` (see
 -- Valuation.itemValue), as of `now`: its looted items in `context`, its
 -- consumables used in `consumedContext`, as the player now has them
--- valued (buying or selling price; `context` when nil). Its raid night
+-- valued (buying or selling price; `context` when nil), and its Reals at
+-- `realValue`, the value of a Real (nil when unknown). Its raid night
 -- pulls follow, as they take their consumables' values from it. The figures follow as the tracker
 -- works them out for a running session (Core/Tracker.lua, figuresOf). A
 -- session stored before spending was counted has no spending, consumables
 -- used, net gold or net GPH, and still has none after: they can't be
--- known.
-function Repricing.reprice(stored, context, now, consumedContext)
-  stored.stopValues = stored.stopValues or lootValues(stored.items)
-  ns.Items.refresh(stored.items, context)
-  ns.Items.refresh(stored.consumed, consumedContext or context)
+-- known. Returns how many items, looted and consumables used, kept their
+-- values because they have not loaded, so that the player can be told.
+function Repricing.reprice(stored, context, now, consumedContext, realValue)
+  if ns.StoredSession.stopValuesKnown(stored) then
+    stored.stopValues = stored.stopValues or lootValues(stored.items)
+  end
+  if stored.repricedAt == nil and stored.stopRealsValue == nil then
+    stored.stopRealsValue = stored.realsValue
+  end
+  local left = ns.Items.refreshLoaded(stored.items, context)
+    + ns.Items.refreshLoaded(stored.consumed, consumedContext or context)
+  ns.Currency.revalue(stored, realValue)
   local seconds = stored.activeTime
   stored.lootedItemValue = ns.Items.value(stored.items)
-  stored.total = stored.rawGold + stored.lootedItemValue
+  stored.total = stored.rawGold + stored.lootedItemValue + (stored.realsValue or 0)
   stored.gph = ns.Money.perHour(stored.total, seconds)
   stored.topDropValue = ns.Items.topValue(stored.items)
   stored.gphWithoutTop = ns.Money.perHour(stored.total - stored.topDropValue, seconds)
@@ -55,6 +72,7 @@ function Repricing.reprice(stored, context, now, consumedContext)
   end
   ns.Kills.revalue(stored)
   stored.repricedAt = now
+  return left
 end
 
 ns.Repricing = Repricing

@@ -241,7 +241,7 @@ describe("the value command's arguments", function()
     local itemID, reason = ItemRules.parseCommand("4306 banana")
 
     assert.is_nil(itemID)
-    assert.are.equal('"banana" is not vendor, ignore, remove or a price.', reason)
+    assert.are.equal('"banana" is not vendor, ignore, remove, a percent or a price.', reason)
   end)
 
   it("read an item link, with spaces in its name, and a price", function()
@@ -255,6 +255,10 @@ describe("the value command's arguments", function()
     local link = "|cnIQ2:|Hitem:6587::::::::60:::::::::|h[Scouting Belt]|h|r"
 
     assert.are.same({ 6587, { kind = "fixed", copper = 15000 } }, { ItemRules.parseCommand(link .. " 1.5") })
+  end)
+
+  it("refuse item ID 0, saying an item ID is above 0", function()
+    assert.are.same({ nil, "An item ID is a whole number above 0." }, { ItemRules.parseCommand("0 vendor") })
   end)
 
   it("refuse a line without an item or without a rule, giving a reason", function()

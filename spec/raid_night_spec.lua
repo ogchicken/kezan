@@ -112,6 +112,37 @@ describe("a raid night", function()
       assert.are.equal(1, shown.raid.bossKills)
     end
   end)
+
+  it("counts no deaths as 0, not unknown, live, at stop and in its week", function()
+    local tracker, _, clock = raidNight()
+    assert.are.equal(0, tracker:currentDetail().raid.deaths)
+    pull(tracker, LUCIFRON)
+    clock.set(90)
+    endPull(tracker, LUCIFRON, true)
+    clock.set(HOUR)
+
+    local stopped = tracker:stop()
+
+    assert.are.equal(0, stopped.deaths)
+    assert.are.equal(0, stopped.raid.deaths)
+    assert.are.equal(0, stopped.raid.betweenPulls.deaths)
+    assert.are.equal(0, tracker:raidWeeks(nil, 7 * DAY)[1].deaths)
+  end)
+
+  it("reads no deaths stored on a night with pulls, stored before deaths started at 0, as 0", function()
+    local savedState = {}
+    local tracker, _, clock = raidNight({ savedState = savedState })
+    pull(tracker, LUCIFRON)
+    clock.set(90)
+    endPull(tracker, LUCIFRON, true)
+    clock.set(HOUR)
+    tracker:stop()
+    savedState.history[1].deaths = nil
+
+    local later = newTracker({ savedState = savedState })
+
+    assert.are.equal(0, later:sessionDetail(later:history()[1].key).raid.deaths)
+  end)
 end)
 
 describe("pulls", function()
@@ -682,6 +713,42 @@ describe("auto-start", function()
     assert.are.equal(200, tracker:frameFigures().activeTime)
   end)
 
+  it("does nothing where the instance can't be read, and pauses nothing after it, but ends a pull", function()
+    local tracker, _, clock = newTracker()
+    tracker:setRaidAutoStart(true)
+    enterRaid(tracker)
+    clock.set(100)
+    tracker:encounterStarted(663, "Lucifron", 9, 40)
+
+    clock.set(200)
+    assert.is_nil(tracker:instanceEntered(nil, nil))
+    assert.are.equal("running", tracker:currentSession().state)
+    -- Where the player was is unknown, so leaving pauses nothing; the
+    -- pull still open ends there.
+    clock.set(300)
+    assert.is_nil(tracker:instanceEntered("none", "Burning Steppes"))
+    assert.are.equal("running", tracker:currentSession().state)
+    assert.are.equal(300, tracker:currentSession().pulls[1].endedAt)
+  end)
+
+  it("keeps a pull open through a reload outside a raid, its end still to come", function()
+    local tracker, ports, clock = newTracker()
+    tracker:start("Blackrock Depths", "raid")
+    clock.set(100)
+    tracker:encounterStarted(227, "High Interrogator Gerstahn", 1, 5)
+    clock.set(150)
+    tracker:gameUnloading()
+
+    local later = newTracker({ clock = clock, savedState = ports.savedState })
+    later:gameLoaded("reload")
+    later:instanceEntered("party", "Blackrock Depths")
+    clock.set(200)
+    later:encounterEnded(227, "High Interrogator Gerstahn", 1, 5, true)
+
+    local ended = later:currentSession().pulls[1]
+    assert.are.same({ 200, "kill" }, { ended.endedAt, ended.result })
+  end)
+
   it("never resumes a raid night the player paused", function()
     local tracker = newTracker()
     tracker:setRaidAutoStart(true)
@@ -748,9 +815,12 @@ describe("auto-start", function()
     tracker:instanceEntered("none", "Burning Steppes")
     clock.set(HOUR + 12 * HOUR + 1)
 
-    assert.are.equal("restarted", tracker:instanceEntered("raid", "Molten Core"))
+    local did, stopped = tracker:instanceEntered("raid", "Molten Core")
+    assert.are.equal("restarted", did)
 
     assert.are.equal(1, #tracker:history())
+    -- The stopped night, so that the records it beat can be said.
+    assert.are.equal(tracker:history()[1].key, stopped.key)
     assert.are.equal("raid", tracker:sessionDetail(tracker:history()[1].key).kind)
     assert.are.equal(HOUR, tracker:history()[1].activeTime)
     local current = tracker:currentSession()
@@ -874,8 +944,11 @@ describe("a session stored before raid nights", function()
     assert.is_true(tracker:markStoredRaidNight(key, true))
 
     local raid = tracker:sessionDetail(key).raid
-    assert.are.same({ 0, 0, 0, "Molten Core" }, { raid.pulls, raid.deaths, raid.betweenPulls.deaths,
-      tracker:raidWeeks(nil, 7 * DAY)[1].nightList[1].instance })
+    -- Its deaths were never counted: unknown, not 0.
+    assert.are.same({ 0, "Molten Core" }, { raid.pulls, tracker:raidWeeks(nil, 7 * DAY)[1].nightList[1].instance })
+    assert.is_nil(raid.deaths)
+    assert.is_nil(raid.betweenPulls.deaths)
+    assert.is_nil(tracker:raidWeeks(nil, 7 * DAY)[1].deaths)
     assert.are.same({ 1000, 1000, 20000, 21000 }, {
       raid.betweenPulls.spent, raid.betweenPulls.repairs, raid.betweenPulls.consumedValue, raid.cost,
     })
@@ -883,6 +956,30 @@ describe("a session stored before raid nights", function()
     assert.is_nil(tracker:markStoredRaidNight("nope", true))
     tracker:markStoredRaidNight(key, false)
     assert.is_nil(tracker:sessionDetail(key).raid)
+  end)
+
+  it("has its costs unknown when marked, if stored before spending was counted", function()
+    local savedState = oldHistory()
+    local stored = savedState.history[1]
+    stored.spent, stored.consumedValue, stored.net, stored.netGph, stored.spending = nil, nil, nil, nil, nil
+    stored.consumed = nil
+    local tracker = newTracker({ savedState = savedState })
+    local key = tracker:history()[1].key
+    tracker:markStoredRaidNight(key, true)
+
+    local raid = tracker:sessionDetail(key).raid
+    local week = tracker:raidWeeks(nil, 7 * DAY)[1]
+
+    assert.is_nil(raid.cost)
+    assert.is_nil(raid.betweenPulls.cost)
+    assert.are.same({ 1, 0 }, { week.nights, week.pulls })
+    assert.is_nil(week.cost)
+    assert.is_nil(week.nightList[1].repairs)
+    local text = support.loadCore().SessionText.of(tracker:sessionDetail(key), {
+      priceSource = "none", sourceLabel = tostring, ahCut = 0, stalePrices = "use", timestamp = tostring,
+    })
+    assert.truthy(text:find("deaths unknown\n", 1, true))
+    assert.truthy(text:find("Between pulls: cost unknown\n", 1, true))
   end)
 
   it("re-prices, its consumables used at the buying price", function()

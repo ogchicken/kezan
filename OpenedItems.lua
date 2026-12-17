@@ -5,9 +5,12 @@
 --
 -- The window's own loot source names the item: a source GUID starting
 -- "Item-" marks an opened item. The GUID is turned into an item ID through
--- a map of bag item GUIDs, with C_Item.GetItemIDByGUID as a second try. A
--- read-only hook on using a container item, and the Disenchant spellcast,
--- are the fallback.
+-- a map of bag item GUIDs, with C_Item.GetItemIDByGUID as a second try,
+-- and into the item's link through C_Item.GetItemLinkByGUID, with the same
+-- map as a second try, so that the tracker takes out the very item opened,
+-- not another of its ID such as another random suffix. A read-only hook
+-- on using a container item, and the Disenchant spellcast, are the
+-- fallback; they give the item ID only.
 --
 -- For other modules:
 --   ns.onItemOpened(handler) calls handler(itemID) when the player uses a
@@ -25,29 +28,39 @@ function ns.onItemOpened(handler)
 end
 
 local function itemOpened(itemID)
-  for _, listener in ipairs(openedListeners) do
-    listener(itemID)
-  end
+  ns.callEach(openedListeners, itemID)
 end
 
--- Item ID by GUID of every item seen in the bags since the UI loaded. An
--- entry is never removed: a GUID names one item for good, and the map must
--- still answer once the last unit of a stack has been opened.
+-- Item ID, and link, by GUID of every item seen in the bags since the UI
+-- loaded. An entry is never removed: a GUID names one item for good, and
+-- the map must still answer once the last unit of a stack has been opened.
 local itemIDByGUID = {}
+local linkByGUID = {}
 
 -- One item location, moved to each slot in turn, rather than a new table
 -- per slot on every bag update.
 local location = ItemLocation:CreateEmpty()
 
+-- A bag whose slot count, or a slot whose existence, comes back secret is
+-- skipped: the map keeps what it knew.
 local function scanBags()
   for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) do
+    local count = C_Container.GetContainerNumSlots(bag)
+    if isSecret(count) then
+      count = 0
+    end
+    for slot = 1, count or 0 do
       location:SetBagAndSlot(bag, slot)
-      if C_Item.DoesItemExist(location) then
+      local exists = C_Item.DoesItemExist(location)
+      if not isSecret(exists) and exists then
         local guid = C_Item.GetItemGUID(location)
         local itemID = C_Container.GetContainerItemID(bag, slot)
         if not isSecret(guid) and not isSecret(itemID) and guid and itemID then
           itemIDByGUID[guid] = itemID
+          local link = C_Container.GetContainerItemLink(bag, slot)
+          if not isSecret(link) and type(link) == "string" then
+            linkByGUID[guid] = link
+          end
         end
       end
     end
@@ -92,8 +105,8 @@ end)
 
 -- The player's Disenchant succeeded: the item picked just before is the
 -- one whose window opens next. The cast alone can't tell which item it was.
-ns.on("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
-  if isSecret(unit) or isSecret(spellID) or unit ~= "player" or spellID ~= DISENCHANT_SPELL_ID then
+ns.onPlayerSpellcast(function(_, spellID)
+  if isSecret(spellID) or spellID ~= DISENCHANT_SPELL_ID then
     return
   end
   local target = lastTarget
@@ -167,6 +180,17 @@ local function itemIDFor(guid)
   return itemID
 end
 
+-- The opened item's link, or nil: the client's, else the map's.
+local function linkFor(guid)
+  if C_Item.GetItemLinkByGUID then
+    local link = C_Item.GetItemLinkByGUID(guid)
+    if not isSecret(link) and type(link) == "string" then
+      return link
+    end
+  end
+  return linkByGUID[guid]
+end
+
 -- LOOT_READY can fire more than once for one window; read each window once.
 -- The source names the window, since a new one can open before LOOT_CLOSED.
 local readSource
@@ -185,7 +209,14 @@ ns.on("LOOT_READY", function()
   end
   readSource = key
   if kind == "item" then
-    tracker:lootWindowOpened(itemIDFor(guid) or takeRecentUse())
+    local itemID = itemIDFor(guid)
+    if itemID then
+      -- This window is the recent use's, if any: it names no later one.
+      takeRecentUse()
+      tracker:lootWindowOpened(itemID, linkFor(guid))
+    else
+      tracker:lootWindowOpened(takeRecentUse())
+    end
   elseif kind == "unreadable" then
     -- Possibly an opened item; nil reports it as unknown.
     tracker:lootWindowOpened(takeRecentUse())

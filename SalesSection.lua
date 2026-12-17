@@ -17,16 +17,26 @@
 -- screen, after every posting, sale or return (ns.onSalesChange); it keeps
 -- its scroll position unless a choice changed.
 --
--- Hovering a row with an item shows the item's tooltip.
+-- Hovering a row with an item shows the item's tooltip. Right-clicking an
+-- Items row whose item has sold at least 3 units with an estimate, on
+-- average below its estimate with no item rule, offers a realised rule
+-- (#75): "Value at what it sells for (83%)", the percent being what such
+-- a unit sold for over that estimate (ItemRules.realisedPercent), set
+-- through ns.setItemRule (Values.lua); not when the item has that rule
+-- already. The tooltip says so, naming that estimate where a rule makes
+-- the Estimate column differ.
 --
 -- For other modules:
 --   ns.addSalesToDetail(detail) adds estimated versus sold to a session
 --     detail as the tracker gives it, stopped or current: detail.sales
 --     (Sales:sessionFigures, at the values from stop when the session was
---     re-priced; nil when no posting is tied to the session) and, on each
---     item that sold, item.sold.
+--     re-priced, with no estimate when those are unknown; nil when no
+--     posting is tied to the session) and, on the first item of each
+--     item ID that sold, item.sold and item.soldOf, the units sold and
+--     the units looted of that item ID under every link.
 --   ns.soldLineText(detail) is the detail's "Sold 34 of 120 for 412g
---     (estimated 450g, -8%)" line, or nil when nothing was posted; this
+--     (estimated 450g, -8%)" line, the estimate left out when unknown, or
+--     nil when nothing was posted; this
 --     file adds it to the session detail as a block (SessionDetail.lua).
 
 local _, ns = ...
@@ -42,27 +52,32 @@ local SCOPE_BUTTON_WIDTH = 120
 -- The session detail.
 
 -- The first item of a detail with each item ID, so that an item looted
--- under several links shows its sold units once.
+-- under several links shows its sold units once; and the units looted of
+-- each item ID, under every link.
 local function firstOfEach(items)
-  local first = {}
+  local first, looted = {}, {}
   for _, item in ipairs(items) do
     local itemID = item.link and ns.ItemLinks.itemID(item.link)
-    if itemID and not first[itemID] then
-      first[itemID] = item
+    if itemID then
+      first[itemID] = first[itemID] or item
+      looted[itemID] = (looted[itemID] or 0) + (item.quantity or 0)
     end
   end
-  return first
+  return first, looted
 end
 
 function ns.addSalesToDetail(detail)
   detail.sales = ns.sales
-    and ns.sales:sessionFigures(detail.character, detail.startedAt, detail.items, detail.stopValues) or nil
+    and ns.sales:sessionFigures(detail.character, detail.startedAt, detail.items, detail.stopValues,
+      detail.repricedAt) or nil
   if not detail.sales then
     return
   end
-  for itemID, item in pairs(firstOfEach(detail.items)) do
+  local first, looted = firstOfEach(detail.items)
+  for itemID, item in pairs(first) do
     local sold = detail.sales.items[itemID]
     item.sold = sold and sold.sold > 0 and sold.sold or nil
+    item.soldOf = item.sold and looted[itemID]
   end
 end
 
@@ -87,7 +102,9 @@ function ns.soldLineText(detail)
     return nil
   end
   local text
-  if sales.sold > 0 then
+  if sales.sold > 0 and not sales.estimate then
+    text = ("Sold %d of %d for %s"):format(sales.sold, sales.listed, ns.shortMoneyText(sales.received))
+  elseif sales.sold > 0 then
     local difference = differenceText(sales.received, sales.estimate)
     text = ("Sold %d of %d for %s (estimated %s%s)"):format(sales.sold, sales.listed,
       ns.shortMoneyText(sales.received), ns.shortMoneyText(sales.estimate), difference and ", " .. difference or "")
@@ -98,6 +115,8 @@ function ns.soldLineText(detail)
     { count = sales.expired, label = "expired" },
     { count = sales.cancelled, label = "cancelled" },
     { count = sales.open, label = "still listed" },
+    -- Units still awaiting mail when their posting was archived.
+    { count = sales.lost or 0, label = "lost track of" },
   }) do
     if part.count > 0 then
       text = ("%s · %d %s"):format(text, part.count, part.label)
@@ -260,8 +279,8 @@ local TOOLTIP_LINES = {
     return "Not seen listed since it was posted. Open the auction house's Auctions tab to check."
   end,
   awaiting = function()
-    return "Its auction has ended: sold, expired or cancelled. It counts when you take its mail,"
-      .. " and is not in net worth meanwhile."
+    return "Its auction has ended: sold, expired or cancelled. It counts when you take its mail;"
+      .. " net worth counts a sale's gold once you open the mailbox."
   end,
   items = function()
     return "Sell-through: sold over sold plus expired. Sold at: what a unit brought, net of the AH cut."
@@ -303,26 +322,86 @@ local function rebuild(keepScroll)
   end
 end
 
+-- The realised rule an Items row offers, its item ID and percent, or nil
+-- when it offers none, or when the item has that rule already.
+local function offeredRule(row)
+  local percent = row.itemID and ns.ItemRules.realisedPercent(row)
+  if not percent then
+    return nil
+  end
+  local rule = ns.tracker:itemRule(row.itemID)
+  if rule and rule.kind == ns.ItemRules.REALISED and rule.percent == percent then
+    return nil
+  end
+  return row.itemID, percent
+end
+
+-- The offer's line in an Items row's tooltip. The percent is of the
+-- item's value with no item rule, which the Estimate column shows only
+-- when the item has none: with a rule, that value is named.
+local function offerLine(row, percent)
+  local line = ("It sold at %d%% of Kezan's value"):format(percent)
+  if ns.tracker:itemRule(row.itemID) then
+    line = ("%s without item rules (%s a unit)"):format(line, ns.shortMoneyText(row.baseEstimateUnit))
+  end
+  return line .. ". Right-click to value it at that."
+end
+
+-- The right-click menu of an Items row: the realised rule it offers, if
+-- any, and Remove rule when the item has a rule. No menu when it has
+-- neither.
+local function openItemMenu(row)
+  local itemID, percent = offeredRule(row.element)
+  itemID = itemID or row.element.itemID
+  local hasRule = itemID and ns.tracker:itemRule(itemID) ~= nil
+  if not percent and not hasRule then
+    return
+  end
+  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
+    rootDescription:CreateTitle(row.element.name or ("item %d"):format(itemID))
+    if percent then
+      rootDescription:CreateButton(("Value at what it sells for (%d%%)"):format(percent), function()
+        ns.setItemRule(itemID, { kind = "realised", percent = percent })
+      end)
+    end
+    if hasRule then
+      rootDescription:CreateButton("Remove rule", function()
+        ns.setItemRule(itemID, nil)
+      end)
+    end
+  end)
+end
+
 -- A table's row initializer for one view: cells on first use, the item's
--- tooltip on hover.
+-- tooltip on hover, and on an Items row the right-click menu.
 local function rowInitializer(entry)
   return function(row, element)
     if not row.cells then
       row.cells = ListView.cells(row, entry.columns, "GameFontHighlightSmall")
       ns.addRowHighlight(row)
+      if entry.id == "items" then
+        row:RegisterForClicks("RightButtonUp")
+        row:SetScript("OnClick", openItemMenu)
+      end
       row:SetScript("OnEnter", function(self)
         local shown = self.element
         if not shown.link then
           return
         end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetHyperlink(shown.link)
-        local line = TOOLTIP_LINES[entry.id]
-        if line then
-          GameTooltip:AddLine(" ")
-          GameTooltip:AddLine(line(shown), 0.6, 0.6, 0.6, true)
-        end
-        GameTooltip:Show()
+        ns.showItemTooltip(self, shown.link, function(tooltip)
+          local line = TOOLTIP_LINES[entry.id]
+          if line then
+            tooltip:AddLine(" ")
+            tooltip:AddLine(line(shown), 0.6, 0.6, 0.6, true)
+          end
+          local percent
+          if entry.id == "items" then
+            percent = select(2, offeredRule(shown))
+          end
+          if percent then
+            tooltip:AddLine(offerLine(shown, percent), 0.6, 0.6, 0.6, true)
+          end
+        end)
       end)
       row:SetScript("OnLeave", function()
         GameTooltip:Hide()

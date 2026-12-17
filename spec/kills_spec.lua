@@ -238,6 +238,38 @@ describe("kills counted from loot windows", function()
     assert.are.equal(30, detail.valuePerKill)
   end)
 
+  it("credits a share to its own corpse only, not the next mob's coin to the first", function()
+    local tracker = newTracker()
+    tracker:start()
+
+    tracker:lootSources(nil, { coin(creature(BANDIT, "A1"), 90) })
+    tracker:chatLine("coin", "Your share of the loot is 30 Copper.")
+    tracker:lootSources(nil, { coin(creature(KOBOLD, "K1"), 90) })
+    tracker:chatLine("coin", "Your share of the loot is 30 Copper.")
+
+    assert.are.same({
+      [BANDIT] = { kills = 1, value = 30 },
+      [KOBOLD] = { kills = 1, value = 30 },
+    }, mobsOf(tracker:currentDetail()))
+  end)
+
+  it("splits a share of one window's coin between its corpses in proportion", function()
+    local tracker = newTracker()
+    tracker:start()
+
+    tracker:lootSources(nil, { coin(creature(BANDIT, "A1"), 60), coin(creature(KOBOLD, "K1"), 30) })
+    tracker:chatLine("coin", "Your share of the loot is 31 Copper.")
+    tracker:lootSources(nil, { coin(creature(KOBOLD, "K2"), 9) })
+    tracker:chatLine("coin", "You loot 9 Copper")
+
+    local detail = tracker:currentDetail()
+    assert.are.same({
+      [BANDIT] = { kills = 1, value = 20 },
+      [KOBOLD] = { kills = 2, value = 11 + 9 },
+    }, mobsOf(detail))
+    assert.are.equal(40, detail.rawGold)
+  end)
+
   it("gives coin of unknown amount to the next coin line", function()
     local tracker = newTracker()
     tracker:start()
@@ -409,6 +441,22 @@ describe("value per kill", function()
     assert.are.same({ [BANDIT] = { kills = 1, value = 10 } }, mobsOf(tracker:currentDetail()))
   end)
 
+  it("names a node by the item it gave most units of, counting those opened since", function()
+    local tracker = newTracker()
+    tracker:start()
+    local vein = gameObject(VEIN, "C3")
+    tracker:lootSources("gathering", { item(vein, POTION, 2), item(vein, COPPER_ORE, 1) })
+    loot(tracker, POTION, 2)
+    loot(tracker, COPPER_ORE)
+
+    tracker:lootWindowOpened(118)
+    tracker:lootWindowClosed()
+    tracker:lootWindowOpened(118)
+    tracker:lootWindowClosed()
+
+    assert.are.equal(POTION, tracker:currentDetail().objects[1].topLink)
+  end)
+
   it("takes an opened unit off its mob, so the units left keep their value", function()
     local tracker = newTracker()
     tracker:start()
@@ -516,10 +564,96 @@ describe("a session's mobs", function()
     tracker:stop()
 
     local stored = savedState.history[1]
-    assert.are.same({ [BANDIT] = { kills = 1, coin = 0, items = { [LINEN] = 1 } } }, stored.mobs)
-    assert.are.same({ [VEIN] = { count = 1, coin = 0, items = { [COPPER_ORE] = 1 } } }, stored.objects)
+    assert.are.same({
+      [BANDIT] = {
+        kills = 1, coin = 0, items = { [LINEN] = 1 }, drops = { [LINEN] = 1 },
+        timeBuckets = { [1] = { kills = 1, drops = { [LINEN] = 1 }, corpses = 1 } },
+      },
+    }, stored.mobs)
+    assert.are.same({ [VEIN] = { count = 1, coin = 0, items = { [COPPER_ORE] = 1 }, drops = { [COPPER_ORE] = 1 } } },
+      stored.objects)
     assert.is_nil(stored.lootedGuids)
     assert.are.equal(1, stored.nodes)
+  end)
+
+  it("forgets the corpses and nodes looted longer ago than one can still be looted", function()
+    local savedState, clock = {}, support.fakeClock(0)
+    local tracker = newTracker({ savedState = savedState, clock = clock })
+    tracker:start()
+    local old, recent, latest = creature(BANDIT, "A1"), creature(BANDIT, "A2"), creature(BANDIT, "A3")
+    tracker:lootSources(nil, { item(old, LINEN, 1) })
+    loot(tracker, LINEN)
+    clock.set(1000)
+    tracker:lootSources(nil, { item(recent, LINEN, 1) })
+    loot(tracker, LINEN)
+    clock.set(2000)
+    tracker:lootSources(nil, { item(latest, LINEN, 1) })
+    loot(tracker, LINEN)
+
+    local session = savedState.currentSessions["Farmer-Realm"]
+    local guids = {}
+    for guid in pairs(session.lootedGuids) do
+      guids[guid] = true
+    end
+    assert.are.same({ [recent] = true, [latest] = true }, guids)
+    local gave = {}
+    for key in pairs(session.gaveItems) do
+      table.insert(gave, key)
+    end
+    table.sort(gave)
+    local sameKey = support.loadCore().ItemLinks.sameItemKey(LINEN)
+    assert.are.same({ recent .. "\n" .. sameKey, latest .. "\n" .. sameKey }, gave)
+    -- A corpse still lootable is still one kill.
+    tracker:lootSources(nil, { item(latest, LINEN, 1) })
+    loot(tracker, LINEN)
+    assert.are.equal(3, tracker:frameFigures().kills)
+    assert.are.equal(3, session.mobs[BANDIT].drops[LINEN])
+  end)
+
+  it("times the looted corpses of a session saved before they were, then forgets them in time", function()
+    local savedState, clock = {}, support.fakeClock(0)
+    local tracker = newTracker({ savedState = savedState, clock = clock })
+    tracker:start()
+    local session = savedState.currentSessions["Farmer-Realm"]
+    local sameKey = support.loadCore().ItemLinks.sameItemKey(LINEN)
+    local old, gave = creature(BANDIT, "A1"), creature(BANDIT, "A2")
+    session.lootedGuids = { [old] = true, [gave] = "gave" }
+    session.gaveItems = { [gave .. "\n" .. sameKey] = true }
+    session.kills = 2
+    session.mobs = { [BANDIT] = { kills = 2, coin = 0, items = { [LINEN] = 1 }, drops = { [LINEN] = 1 } } }
+    tracker:gameUnloading()
+
+    local later = newTracker({ savedState = savedState, clock = clock })
+    later:gameLoaded("reload")
+    later:resume()
+    clock.set(100)
+    -- The corpse that gave Linen before the upgrade, opened again: no
+    -- second kill and no second drop.
+    later:lootSources(nil, { item(gave, LINEN, 1) })
+    loot(later, LINEN)
+
+    assert.are.equal(2, session.mobs[BANDIT].kills)
+    assert.are.equal(1, session.mobs[BANDIT].drops[LINEN])
+    assert.are.equal(100, session.lootedGuids[old].at)
+    assert.is_nil(session.lootedGuids[old].gave)
+    assert.is_true(session.lootedGuids[gave].gave)
+
+    clock.set(100 + 30 * 60 + 1)
+    local fresh = creature(BANDIT, "A3")
+    later:lootSources(nil, { item(fresh, LINEN, 1) })
+    loot(later, LINEN)
+
+    local guids = {}
+    for guid in pairs(session.lootedGuids) do
+      guids[guid] = true
+    end
+    assert.are.same({ [fresh] = true }, guids)
+    local keys = {}
+    for key in pairs(session.gaveItems) do
+      keys[key] = true
+    end
+    assert.are.same({ [fresh .. "\n" .. sameKey] = true }, keys)
+    assert.are.equal(2, session.mobs[BANDIT].drops[LINEN])
   end)
 
   it("opens a session stored before kills were counted", function()
@@ -585,13 +719,13 @@ describe("the history by mob", function()
     farm(main, clock, "Elwynn Forest", KOBOLD, 1, 1)
 
     assert.are.same({
-      { npcID = BANDIT, kills = 6, sessions = 2, value = 120, valuePerKill = 20,
+      { npcID = BANDIT, kills = 6, sessions = 2, value = 120, valuePerKill = 20, netPerKill = 20,
         bestZone = "Elwynn Forest", bestValuePerKill = 40 },
-      { npcID = KOBOLD, kills = 4, sessions = 2, value = 40, valuePerKill = 10,
+      { npcID = KOBOLD, kills = 4, sessions = 2, value = 40, valuePerKill = 10, netPerKill = 10,
         bestZone = "Elwynn Forest", bestValuePerKill = 10 },
     }, main:mobStats())
     assert.are.same({
-      { npcID = KOBOLD, kills = 3, sessions = 1, value = 30, valuePerKill = 10,
+      { npcID = KOBOLD, kills = 3, sessions = 1, value = 30, valuePerKill = 10, netPerKill = 10,
         bestZone = "Elwynn Forest", bestValuePerKill = 10 },
     }, alt:mobStats("Fizzle-"))
     assert.are.equal(2, #main:mobStats("Grimble-"))
@@ -623,7 +757,7 @@ describe("the history by mob", function()
     main:lootSources(nil, { item(creature(BANDIT, "A2"), LINEN, 1) })
 
     assert.are.same({
-      { npcID = BANDIT, kills = 3, sessions = 3, value = 40, valuePerKill = 13,
+      { npcID = BANDIT, kills = 3, sessions = 3, value = 40, valuePerKill = 13, netPerKill = 13,
         bestZone = "Elwynn Forest", bestValuePerKill = 30 },
     }, main:mobStats())
     assert.are.equal(2, main:mobStats("Grimble-")[1].kills)
@@ -656,6 +790,6 @@ describe("a session's kills as text to copy", function()
       timestamp = tostring,
     })
 
-    assert.truthy(text:find("Net GPH: 0c\nKills: 1 (0/h), 10c per kill\nTop items:", 1, true))
+    assert.truthy(text:find("Net GPH: 0c\nKills: 1 (<1/h), 10c per kill\nSources: mobs 10c\nTop items:", 1, true))
   end)
 end)

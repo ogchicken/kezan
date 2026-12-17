@@ -122,7 +122,8 @@ local AUTO_START_MESSAGES = {
   started = "Raid night started: you entered %s.",
   resumed = "Raid night resumed: you are back in %s.",
   restarted = "Raid night started: you entered %s. The last one is stopped and in the history.",
-  paused = "Raid night paused: you left the raid. It resumes if you go back in within 12 hours.",
+  paused = "Raid night paused: you left the raid. It resumes if you go back into the same raid within 12 hours,"
+    .. " in the same raid week.",
   busy = "A session is already running, so no raid night started. Stop it, or mark it with /kz raid.",
   busyPaused = "A session is paused, so no raid night started. Stop it, or resume it and mark it with /kz raid.",
 }
@@ -132,16 +133,20 @@ ns.on("PLAYER_ENTERING_WORLD", function()
     return
   end
   local instanceType, name = instanceNow()
-  local did = ns.tracker:instanceEntered(instanceType, name, ns.nextWeeklyReset())
+  local did, stopped = ns.tracker:instanceEntered(instanceType, name, ns.nextWeeklyReset())
   if did == "busy" and ns.tracker:currentSession().state == "paused" then
     did = "busyPaused"
   end
   if did then
     ns.print(AUTO_START_MESSAGES[did]:format(name or "the raid"))
     ns.refreshSessionSection()
+    ns.refreshRaids()
     if did == "restarted" then
       ns.refreshHistory()
       ns.refreshZones()
+      if stopped then
+        ns.printRecordsBeaten(stopped.key)
+      end
     end
   end
 end)
@@ -174,21 +179,23 @@ end
 
 -- Marks the session of `detail` as a raid night, or not, and shows its
 -- detail again: the current session's in the Session section, a stopped
--- one's in the History section.
+-- one's in the History section. Returns true, or nil when it could not.
 local function markDetail(detail, isRaidNight)
   if detail.current then
-    markCurrent(isRaidNight)
-    return
+    return markCurrent(isRaidNight)
   end
   local ok, reason = ns.tracker:markStoredRaidNight(detail.key, isRaidNight)
   if not ok then
     ns.print(reason)
-    return
+    return nil
   end
+  -- Raids, and every table that leaves raid nights out, change with it.
+  ns.refreshZones()
   local marked = ns.tracker:sessionDetail(detail.key)
   if marked then
     ns.openSessionDetail(marked)
   end
+  return true
 end
 
 function ns.openRaidNightMenu(owner)
@@ -223,6 +230,11 @@ local function counted(count, noun)
   return ("%d %s%s"):format(count, noun, count == 1 and "" or "s")
 end
 
+-- A count of deaths, "—" when unknown (see Raid.summary).
+local function deathsText(row)
+  return row.deaths and tostring(row.deaths) or "—"
+end
+
 -- A pull's or a boss's time, "2:35", or "1:02:03" from an hour.
 local function durationText(seconds)
   if seconds >= 3600 then
@@ -235,14 +247,15 @@ local function bossText(name)
   return name or "Unknown boss"
 end
 
--- The block's first line: the instance, the pulls, kills, wipes and
--- deaths, and the cost per boss.
+-- The block's first line: the instance (the session's start zone when
+-- the night kept none), the pulls, kills, wipes and deaths, and the cost
+-- per boss.
 local function summaryText(detail)
   local raid = detail.raid
   local parts = {
     raid.instance or ns.startZoneText(detail.startZone),
     ("%s: %s, %s"):format(counted(raid.pulls, "pull"), counted(raid.bossKills, "kill"), counted(raid.wipes, "wipe")),
-    counted(raid.deaths, "death"),
+    raid.deaths and counted(raid.deaths, "death") or "deaths unknown",
   }
   if raid.costPerBoss then
     table.insert(parts, ns.shortMoneyText(raid.costPerBoss) .. " per boss")
@@ -272,7 +285,10 @@ ns.addSessionDetailBlock({
     box:SetPoint("TOPLEFT", -3, 0)
     box.Text:SetText("Raid night")
     box:SetScript("OnClick", function(self)
-      markDetail(frame.detail, self:GetChecked() and true or false)
+      local isRaidNight = self:GetChecked() and true or false
+      if not markDetail(frame.detail, isRaidNight) then
+        self:SetChecked(not isRaidNight)
+      end
     end)
     box:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -335,7 +351,7 @@ local function betweenRow(raid)
 end
 
 local function costText(row)
-  return GetMoneyString(row.cost)
+  return row.cost and GetMoneyString(row.cost) or "—"
 end
 
 local BOSS_COLUMNS = {
@@ -357,7 +373,7 @@ local BOSS_COLUMNS = {
   },
   {
     heading = "Deaths", width = 44, justify = "RIGHT",
-    text = function(row) return tostring(row.deaths) end,
+    text = deathsText,
   },
   {
     heading = "Time", width = 56, justify = "RIGHT",
@@ -389,7 +405,7 @@ local PULL_COLUMNS = {
   },
   {
     heading = "Deaths", width = 44, justify = "RIGHT",
-    text = function(row) return tostring(row.deaths) end,
+    text = deathsText,
   },
   { heading = "Cost", width = 92, justify = "RIGHT", text = costText },
 }
@@ -402,9 +418,13 @@ local function showCostTooltip(owner, row)
   if row.between then
     GameTooltip:AddLine("Costs outside every boss pull: before, between and after them.", 1, 1, 1, true)
   end
-  GameTooltip:AddDoubleLine("Consumables used", GetMoneyString(row.consumedValue), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Repairs", GetMoneyString(row.repairs), 1, 0.82, 0, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Other spending", GetMoneyString(row.spent - row.repairs), 1, 0.82, 0, 1, 1, 1)
+  if row.cost == nil then
+    GameTooltip:AddLine("Its costs are unknown: the session was kept before Kezan counted them.", 1, 1, 1, true)
+  else
+    GameTooltip:AddDoubleLine("Consumables used", GetMoneyString(row.consumedValue), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Repairs", GetMoneyString(row.repairs), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Other spending", GetMoneyString(row.spent - row.repairs), 1, 0.82, 0, 1, 1, 1)
+  end
   if row.consumed and #row.consumed > 0 then
     GameTooltip:AddLine(" ")
     for _, item in ipairs(row.consumed) do
@@ -444,7 +464,7 @@ local function withBetween(raid, rows)
     table.insert(list, row)
   end
   local between = betweenRow(raid)
-  if between.cost ~= 0 or between.deaths > 0 then
+  if (between.cost or 0) ~= 0 or (between.deaths or 0) > 0 then
     table.insert(list, between)
   end
   return list

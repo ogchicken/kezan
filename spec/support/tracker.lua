@@ -146,7 +146,8 @@ end
 -- prices. `priceSource = <port>` is short for
 -- `priceSources = { auctionator = <port> }`; pass `priceSources = {}` for
 -- no price addon loaded, and `priceSourceOrder` for an order of
--- preference. `saleRates` is optional: without it no sales are known.
+-- preference. `saleRates` is optional: without it no sales are known;
+-- so is `currencies`: without it no session counts Reals.
 -- Options left out get an empty saved state and the character
 -- "Farmer-Realm"; pass one `savedState` to two trackers to see what a
 -- later tracker finds. Returns the tracker and the ports it was built
@@ -160,6 +161,7 @@ function support.newTracker(ports)
     priceSources = ports.priceSources or { auctionator = ports.priceSource or support.fakePriceSource() },
     priceSourceOrder = ports.priceSourceOrder,
     saleRates = ports.saleRates,
+    currencies = ports.currencies,
     lootStrings = ports.lootStrings or support.enUSLootStrings,
     savedState = ports.savedState or {},
     character = ports.character or "Farmer-Realm",

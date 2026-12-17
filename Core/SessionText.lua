@@ -51,12 +51,17 @@ local SHORT_PRICING = {
 }
 
 -- How an item was priced, in short: "Auctionator, 2d", "Auctionator,
--- today", "TSM", "Vendor", "Slow seller", "Fixed", "Ignored", "Unpriced"
--- or "Disenchant". pricing: as the tracker gives it; item: a table with
--- the price detail's source, ageDays and slowSeller, such as a session
--- detail's item; sourceLabel(id): the label to show for a price source.
--- An item stored before price detail has no source and reads "AH".
+-- today", "TSM", "Vendor", "Slow seller", "Fixed", "Ignored", "Unpriced",
+-- "Disenchant", or "Rule 83%" for a realised rule, whatever it was priced
+-- at before the rule took its share. pricing: as the tracker gives it;
+-- item: a table with the price detail's source, ageDays, slowSeller, rule
+-- and rulePercent, such as a session detail's item; sourceLabel(id): the
+-- label to show for a price source. An item stored before price detail
+-- has no source and reads "AH".
 function SessionText.pricedText(pricing, item, sourceLabel)
+  if item.rule == "realised" and item.rulePercent then
+    return ("Rule %d%%"):format(item.rulePercent)
+  end
   if pricing == "vendor" and item.slowSeller then
     return "Slow seller"
   end
@@ -200,7 +205,7 @@ local function raidLines(detail)
   local lines = {
     ("Raid night: %s · %s: %s, %s · %s"):format(raid.instance or detail.startZone or "Unknown",
       counted(raid.pulls, "pull"), counted(raid.bossKills, "kill"), counted(raid.wipes, "wipe"),
-      counted(raid.deaths, "death")),
+      raid.deaths and counted(raid.deaths, "death") or "deaths unknown"),
   }
   if raid.costPerBoss then
     table.insert(lines, "Cost per boss: " .. ns.Money.text(raid.costPerBoss))
@@ -209,7 +214,8 @@ local function raidLines(detail)
     table.insert(lines, ("%s: %s (%s), %s"):format(encounter.name or "Unknown boss", counted(encounter.pulls, "pull"),
       counted(encounter.kills, "kill"), ns.Money.text(encounter.cost)))
   end
-  table.insert(lines, "Between pulls: " .. ns.Money.text(raid.betweenPulls.cost))
+  table.insert(lines, "Between pulls: " .. (raid.betweenPulls.cost and ns.Money.text(raid.betweenPulls.cost)
+    or "cost unknown"))
   return lines
 end
 
@@ -229,8 +235,8 @@ end
 function SessionText.killsLine(detail)
   local parts = {}
   if (detail.kills or 0) > 0 then
-    table.insert(parts, ("Kills: %d (%d/h), %s per kill"):format(detail.kills, detail.killsPerHour or 0,
-      moneyText(detail.valuePerKill)))
+    table.insert(parts, ("Kills: %d (%s/h), %s per kill"):format(detail.kills,
+      ns.Money.rateText(detail.killsPerHour, detail.kills), moneyText(detail.valuePerKill)))
   end
   if (detail.nodes or 0) > 0 then
     table.insert(parts, ("Nodes: %d"):format(detail.nodes))
@@ -241,11 +247,49 @@ function SessionText.killsLine(detail)
   return table.concat(parts, " · ")
 end
 
+-- How each income source (Core/Sources.lua) reads in the copied text.
+local SOURCE_TEXT = {
+  mobs = "mobs", skinning = "skinning", pickpocket = "pick pocket", herbalism = "herbalism",
+  mining = "mining", nodes = "other nodes", fishing = "fishing", other = "other",
+}
+
+-- Money in whole gold from 1 gold up ("41g"), whole silver under it
+-- ("35s"), copper under 1 silver: a share of a session, where the
+-- smaller coins are noise.
+local function wholeText(copper)
+  if copper >= 10000 then
+    return ns.Money.text(copper - copper % 10000)
+  elseif copper >= 100 then
+    return ns.Money.text(copper - copper % 100)
+  end
+  return ns.Money.text(copper)
+end
+
+-- A session's income by source as one line of plain text, most first,
+-- "other" last, each in whole gold: "Sources: mobs 41g · herbalism 23g ·
+-- skinning 12g · pick pocket 8g". Nil when the session has no sources, as
+-- one stored before they were kept, or no loot.
+function SessionText.sourcesLine(detail)
+  local parts = {}
+  for _, source in ipairs(detail.sources or {}) do
+    if source.value > 0 then
+      table.insert(parts, ("%s %s"):format(SOURCE_TEXT[source.kind] or source.kind, wholeText(source.value)))
+    end
+  end
+  if #parts == 0 then
+    return nil
+  end
+  return "Sources: " .. table.concat(parts, " · ")
+end
+
 -- A session as plain text, one figure per line: its start zone and
 -- character, its note when it has one, its start and active time, when
--- it was re-priced if it was, its figures from raw gold to net GPH, its
--- kills and nodes when it has any, a raid night's pulls and cost per
--- boss, its top 5 items with their value and how they were priced, and the
+-- it was re-priced if it was, its figures from raw gold to net GPH, with
+-- its Reals before the total when it has any, its kills and nodes when it
+-- has any, its income by source when it has any, a raid night's pulls
+-- and cost per boss, its top 5 items with their value and how they were
+-- priced, what of its haul is safe and what needs the AH (Core/Haul.lua),
+-- and the
 -- price settings now. detail: a session detail as the tracker gives it, of a
 -- stopped session or of the current one, which reads "in progress".
 -- settings: { priceSource (an id, or "none"), sourceLabel(id), ahCut,
@@ -263,9 +307,13 @@ function SessionText.of(detail, settings)
   if detail.repricedAt then
     table.insert(lines, ("Re-priced %s"):format(settings.timestamp(detail.repricedAt)))
   end
+  table.insert(lines, "Raw gold: " .. moneyText(detail.rawGold))
+  table.insert(lines, "Looted item value: " .. moneyText(detail.lootedItemValue))
+  local realsLine = ns.Currency.copyLine(detail)
+  if realsLine then
+    table.insert(lines, realsLine)
+  end
   for _, line in ipairs({
-    "Raw gold: " .. moneyText(detail.rawGold),
-    "Looted item value: " .. moneyText(detail.lootedItemValue),
     "Total: " .. moneyText(detail.total),
     "GPH: " .. moneyText(detail.gph),
     "GPH w/o top drop: " .. moneyText(detail.gphWithoutTop),
@@ -279,6 +327,10 @@ function SessionText.of(detail, settings)
   if killsLine then
     table.insert(lines, killsLine)
   end
+  local sourcesLine = SessionText.sourcesLine(detail)
+  if sourcesLine then
+    table.insert(lines, sourcesLine)
+  end
   if detail.raid then
     for _, line in ipairs(raidLines(detail)) do
       table.insert(lines, line)
@@ -291,6 +343,10 @@ function SessionText.of(detail, settings)
     for rank = 1, math.min(TOP_ITEMS, #detail.items) do
       table.insert(lines, itemLine(rank, detail.items[rank], settings.sourceLabel))
     end
+  end
+  local haulLine = ns.Haul.line(ns.Haul.of(detail), ns.Money.text)
+  if haulLine then
+    table.insert(lines, haulLine)
   end
   table.insert(lines, settingsLine(settings))
   return table.concat(lines, "\n")

@@ -97,6 +97,8 @@ hooksecurefunc(C_Container, "PickupContainerItem", function(bag, slot)
   end
 end)
 
+local bagsUpdated -- counts the bags again; defined below
+
 local function deleted()
   local itemID = deleting
   if not itemID and pickedUp and GetTime() - pickedUp.at <= PICKUP_SECONDS then
@@ -105,6 +107,9 @@ local function deleted()
   deleting, pickedUp = nil, nil
   if itemID then
     watch:leaving(itemID)
+    -- Part of a stack deleted from the cursor changes no bag slot, so the
+    -- bags are counted now, while it is known to be leaving.
+    bagsUpdated()
   end
 end
 
@@ -145,7 +150,11 @@ end
 local function countConsumables()
   local counts = {}
   for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) do
+    local slots = C_Container.GetContainerNumSlots(bag)
+    if isSecret(slots) then
+      return nil
+    end
+    for slot = 1, slots or 0 do
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info then
         if isSecret(info.itemID) or isSecret(info.stackCount) or isSecret(info.hasLoot)
@@ -166,12 +175,20 @@ local function countConsumables()
   return counts
 end
 
-local function bagsUpdated()
+-- A consumable on the cursor keeps its last count (Consumption:
+-- bagsCounted): part of a stack picked up has left its slot without being
+-- used. Deleting it counts the bags at once; it is counted again at the
+-- next bag update after it is put down.
+function bagsUpdated()
   local counts = countConsumables()
   if not counts then
     return
   end
-  local used, bought = watch:bagsCounted(counts)
+  local held = cursorItemID()
+  if held and not isConsumable(held) then
+    held = nil
+  end
+  local used, bought = watch:bagsCounted(counts, held)
   if ns.tracker then
     for _, purchase in ipairs(bought) do
       ns.tracker:bought(purchase.link, purchase.quantity)

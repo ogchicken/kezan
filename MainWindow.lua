@@ -5,7 +5,10 @@
 -- opens Kezan's category in the game's Settings (Settings.lua).
 --
 -- The window is built on first open, not at load. Its position is saved in
--- KezanDB.mainWindow. /kz open toggles it.
+-- KezanDB.mainWindow. /kz open toggles it. The grip in its bottom right
+-- corner drags it taller, never narrower or wider, since the sections'
+-- columns are laid out for the pane's width; the height is saved too, and
+-- Reset positions puts it back to HEIGHT.
 --
 -- For other modules:
 --   ns.addMainWindowSection(id, label, buildPane) adds a section. Call it
@@ -25,9 +28,11 @@
 local _, ns = ...
 
 local WIDTH = 720
--- Tall enough for a session detail's figures, its blocks and a table of
--- items under them, on a raid night too.
+-- The default and least height: enough for a session detail's figures,
+-- its blocks and a few rows of items under them. A raid night's detail,
+-- with every block, has room for more once the window is dragged taller.
 local HEIGHT = 560
+local MAX_HEIGHT = 1200
 local PADDING = 10
 local TITLE_HEIGHT = 24
 local SIDEBAR_WIDTH = 140
@@ -40,15 +45,18 @@ ns.MAIN_WINDOW_PANE_WIDTH = WIDTH - SIDEBAR_WIDTH - 3 * PADDING
 
 local DEFAULT_POSITION = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 }
 
--- KezanDB.mainWindow: { point, relativePoint, x, y }. An optional table,
--- filled with defaults on first use; no schema change.
+-- KezanDB.mainWindow: { point, relativePoint, x, y, height = <px or
+-- nil> }. An optional table, filled with defaults on first use; height,
+-- absent until the window is first resized, is HEIGHT; no schema
+-- change.
 local function windowLayout()
   return ns.savedTable("mainWindow", DEFAULT_POSITION)
 end
 
 -- The sidebar's order, top to bottom, by section id.
 local SECTION_ORDER = {
-  "session", "history", "zones", "mobs", "raids", "sales", "ledger", "gold", "goals", "values",
+  "session", "history", "zones", "mobs", "nodes", "raids", "sales", "ledger", "gold", "goals", "records",
+  "values",
 }
 
 -- Each section: { id, label, buildPane, added, button, pane }; button and
@@ -103,6 +111,48 @@ local function savePosition()
   saved.point, saved.relativePoint, saved.x, saved.y = point, relativePoint, x, y
 end
 
+local function savedHeight()
+  local height = tonumber(windowLayout().height)
+  if not height then
+    return HEIGHT
+  end
+  return math.max(HEIGHT, math.min(MAX_HEIGHT, height))
+end
+
+-- The grip in the bottom right corner, as the chat frames have: dragging
+-- it changes the window's height only, and saves it with the position.
+local function addResizeGrip()
+  window:SetResizable(true)
+  if window.SetResizeBounds then
+    window:SetResizeBounds(WIDTH, HEIGHT, WIDTH, MAX_HEIGHT)
+  end
+  local grip = CreateFrame("Button", nil, window)
+  grip:SetSize(12, 12)
+  grip:SetPoint("BOTTOMRIGHT", -1, 1)
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  grip:SetScript("OnMouseDown", function(_, button)
+    if button == "LeftButton" then
+      window:StartSizing("BOTTOMRIGHT")
+    end
+  end)
+  grip:SetScript("OnMouseUp", function()
+    window:StopMovingOrSizing()
+    window:SetWidth(WIDTH)
+    windowLayout().height = math.floor(window:GetHeight() + 0.5)
+    savePosition()
+  end)
+  grip:SetScript("OnEnter", function()
+    GameTooltip:SetOwner(grip, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Drag to make the window taller")
+    GameTooltip:Show()
+  end)
+  grip:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+end
+
 -- Where a section goes in the sidebar: its place in SECTION_ORDER, or
 -- after every listed one.
 local function sectionPlace(section)
@@ -122,7 +172,7 @@ local function build()
 
   -- Named, because UISpecialFrames lists frames by name; Escape closes it.
   window = CreateFrame("Frame", "KezanMainWindow", UIParent, "BackdropTemplate")
-  window:SetSize(WIDTH, HEIGHT)
+  window:SetSize(WIDTH, savedHeight())
   window:SetFrameStrata("MEDIUM")
   window:SetToplevel(true)
   window:SetClampedToScreen(true)
@@ -138,6 +188,8 @@ local function build()
 
   local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -2, -2)
+
+  addResizeGrip()
 
   sidebar = CreateFrame("Frame", nil, window)
   sidebar:SetPoint("TOPLEFT", PADDING, -PADDING - TITLE_HEIGHT)
@@ -170,16 +222,18 @@ local function build()
   window:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
 end
 
--- Puts the main window back at its default place: the saved position now,
--- so that a window not yet built opens there, and the window itself if it
--- is built.
+-- Puts the main window back at its default place and height: the saved
+-- layout now, so that a window not yet built opens there, and the window
+-- itself if it is built.
 local function resetWindowPosition()
   local saved = windowLayout()
   saved.point, saved.relativePoint = DEFAULT_POSITION.point, DEFAULT_POSITION.relativePoint
   saved.x, saved.y = DEFAULT_POSITION.x, DEFAULT_POSITION.y
+  saved.height = nil
   if window then
     window:ClearAllPoints()
     window:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
+    window:SetHeight(HEIGHT)
   end
 end
 
@@ -215,6 +269,7 @@ function ns.resetPositions()
 end
 
 ns.addCommand("open", "open or close Kezan's main window", ns.toggleMainWindow)
-ns.addCommand("reset", "put the frame and the main window back in their default places", function()
+ns.addCommand("reset", "put the frame and the main window back in their default places, and the main window"
+  .. " to its default height", function()
   ns.resetPositions()
 end)

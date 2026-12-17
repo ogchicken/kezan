@@ -29,8 +29,12 @@
 local addonName, ns = ...
 
 local SIZE = 31
--- A built-in game icon, so the repository ships no texture.
-local ICON = "Interface\\Icons\\INV_Misc_Coin_01"
+-- Kezan's icon, the K coin in its frame (Media/Kezan.tga), and the coin
+-- alone (Media/KezanCoin.tga) for the round minimap button, whose border
+-- the frame's corners would stick out of. Both are drawn from the SVGs in
+-- Media/source.
+local ICON = ("Interface\\AddOns\\%s\\Media\\Kezan"):format(addonName)
+local COIN = ("Interface\\AddOns\\%s\\Media\\KezanCoin"):format(addonName)
 ns.kezanIcon = ICON
 -- Shown, at an angle in degrees anticlockwise from the minimap's right, as
 -- math.atan2 gives: 225 is the lower left.
@@ -97,7 +101,7 @@ end
 
 -- What ns.onKezanClick's clicks do, as two tooltip lines.
 function ns.addKezanClickLines(tooltip)
-  tooltip:AddLine("Left-click: open Kezan", 0.7, 0.7, 0.7)
+  tooltip:AddLine("Left-click: open or close Kezan", 0.7, 0.7, 0.7)
   tooltip:AddLine("Right-click: settings", 0.7, 0.7, 0.7)
 end
 
@@ -106,13 +110,13 @@ end
 function ns.fillKezanTooltip(tooltip)
   tooltip:SetText("Kezan")
   local tracker = ns.tracker
-  tracker:refresh()
+  ns.refreshTracker()
   local figures = tracker:frameFigures()
   local stateLabel = STATE_LABELS[figures.state]
   if stateLabel then
     tooltip:AddLine(stateLabel, 1, 1, 1)
-    tooltip:AddDoubleLine("Total", GetMoneyString(figures.total), nil, nil, nil, 1, 1, 1)
-    tooltip:AddDoubleLine("GPH", GetMoneyString(figures.gph), nil, nil, nil, 1, 1, 1)
+    tooltip:AddDoubleLine("Total", ns.signedMoneyText(figures.total), nil, nil, nil, 1, 1, 1)
+    tooltip:AddDoubleLine("GPH", ns.signedMoneyText(figures.gph), nil, nil, nil, 1, 1, 1)
     tooltip:AddDoubleLine("Net GPH", ns.signedMoneyText(figures.netGph), nil, nil, nil, 1, 1, 1)
   else
     tooltip:AddLine("No session", 1, 1, 1)
@@ -152,9 +156,9 @@ local function build()
   background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
 
   local icon = button:CreateTexture(nil, "ARTWORK")
-  icon:SetSize(18, 18)
+  icon:SetSize(20, 20)
   icon:SetPoint("CENTER")
-  icon:SetTexture(ICON)
+  icon:SetTexture(COIN)
 
   local border = button:CreateTexture(nil, "OVERLAY")
   border:SetSize(50, 50)

@@ -6,14 +6,17 @@
 -- own view under a header of its own buttons. Top to bottom, a view has:
 -- - the figures, in two columns;
 -- - the detail blocks, each only when it has something to show, in
---   BLOCK_ORDER's order: the kill figures (Mobs.lua), the warnings (lines
---   that couldn't be read, here, and hidden loot, Mobs.lua), the sold line
---   (SalesSection.lua), the note and when the session was re-priced, then
---   the raid night box (Raid.lua);
--- - a row of tab buttons, each as wide as its label, over a table in a
+--   BLOCK_ORDER's order: the kill figures (Mobs.lua), the Reals
+--   (Reals.lua), the warnings (lines that couldn't be read, here, and
+--   hidden loot, Mobs.lua), the sold line (SalesSection.lua), the lines on
+--   today's prices and on the safe share (TodayPrices.lua), the note and
+--   when the session was re-priced, then the raid night box (Raid.lua);
+-- - a row of tab buttons, each as wide as its label, wrapping to a second
+--   row when they would pass the pane's width, over a table in a
 --   ScrollBox that shows the tab chosen: every item looted, or the
 --   session's spending (each money category, then each consumable used,
---   most first), or a tab another file adds. Looted items are listed by
+--   most first), or a tab another file adds (Sources, Over time, the raid
+--   night's Bosses and Pulls, Mobs & nodes). Looted items are listed by
 --   value; the current session's can be listed newest looted first
 --   instead, as two buttons choose, and are until the player picks By
 --   value. The two buttons sit at the right of the tab row, or on a row of
@@ -196,11 +199,11 @@ local FIGURE_COLUMNS = {
     { label = "Active time", text = function(d) return ns.activeTimeText(d.activeTime) end },
     { label = "Raw gold", text = function(d) return GetMoneyString(d.rawGold) end },
     { label = "Looted item value", text = function(d) return GetMoneyString(d.lootedItemValue) end },
-    { label = "Total", text = function(d) return GetMoneyString(d.total) end },
+    { label = "Total", text = function(d) return ns.signedMoneyText(d.total) end },
   },
   {
-    { label = "GPH", text = function(d) return GetMoneyString(d.gph) end },
-    { label = "GPH w/o top drop", text = function(d) return GetMoneyString(d.gphWithoutTop) end },
+    { label = "GPH", text = function(d) return ns.signedMoneyText(d.gph) end },
+    { label = "GPH w/o top drop", text = function(d) return ns.signedMoneyText(d.gphWithoutTop) end },
     { label = "Spending", text = function(d) return ns.signedMoneyText(d.spent) end },
     { label = "Consumables used", text = function(d) return ns.signedMoneyText(d.consumedValue) end },
     { label = "Costs", text = function(d) return ns.signedMoneyText(costs(d)) end },
@@ -212,8 +215,8 @@ local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
-local BLOCK_ORDER = { "kills", "unreadable", "hiddenLoot", "sold", "note", "raidNight" }
-local TAB_ORDER = { "items", "spending", "bosses", "pulls", "mobs" }
+local BLOCK_ORDER = { "kills", "reals", "unreadable", "hiddenLoot", "sold", "today", "haul", "note", "raidNight" }
+local TAB_ORDER = { "items", "spending", "sources", "overTime", "bosses", "pulls", "mobs" }
 
 -- The blocks and tabs, each list in its order once the first view is
 -- built.
@@ -308,20 +311,29 @@ local function initItemRow(row, item)
         return
       end
       local color = PRICING_COLORS[shown.pricing]
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetHyperlink(shown.link)
-      GameTooltip:AddLine(" ")
-      GameTooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
-      if shown.fromPurchase and shown.fromPurchase > 0 then
-        GameTooltip:AddLine(("%d of the %d used were bought during the session. Their cost is in Vendor"
-          .. " purchases, so they count 0 here."):format(shown.fromPurchase, shown.quantity), 1, 1, 1, true)
-      end
-      if shown.sold then
-        GameTooltip:AddLine(("%d of the %d looted sold at the auction house."):format(shown.sold, shown.quantity),
-          1, 1, 1, true)
-      end
-      GameTooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
-      GameTooltip:Show()
+      ns.showItemTooltip(self, shown.link, function(tooltip)
+        tooltip:AddLine(" ")
+        tooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
+        -- The item tooltip's own value lines may carry the same credit.
+        local credit = ns.priceCredit(shown.pricing, shown)
+        if credit and not ns.tooltipHasCredit(tooltip, credit) then
+          tooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
+        end
+        if shown.fromPurchase and shown.fromPurchase > 0 then
+          local one = shown.fromPurchase == 1
+          tooltip:AddLine(("%d of the %d used %s bought during the session. %s cost is in Vendor"
+            .. " purchases, so %s 0 here."):format(shown.fromPurchase, shown.quantity, one and "was" or "were",
+            one and "Its" or "Their", one and "it counts" or "they count"), 1, 1, 1, true)
+        end
+        if shown.sold then
+          local looted = shown.soldOf or shown.quantity
+          tooltip:AddLine(looted > shown.quantity
+            and ("%d of the %d looted sold at the auction house, this item's other versions included."):format(
+              shown.sold, looted)
+            or ("%d of the %d looted sold at the auction house."):format(shown.sold, looted), 1, 1, 1, true)
+        end
+        tooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
+      end)
     end)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
@@ -389,7 +401,8 @@ ns.addSessionDetailBlock({
     if detail.unreadableLines == 0 then
       return 0
     end
-    frame.text:SetText(("%d loot lines couldn't be read, so the totals may be low."):format(detail.unreadableLines))
+    frame.text:SetText(("%s couldn't be read, so the totals may be low."):format(
+      ns.countText(detail.unreadableLines, "loot line")))
     return FIGURE_HEIGHT
   end,
 })
@@ -412,7 +425,7 @@ local function saveNote(box)
   end
   local ok, note
   if detail.current then
-    ok, note = ns.tracker:setNote(text)
+    ok, note = ns.tracker:setNote(text, detail.startedAt)
   else
     ok, note = ns.tracker:setStoredNote(detail.key, text)
   end
@@ -536,9 +549,15 @@ local function buildTabs(view)
     end
     local empty = emptyText(frame, "")
     empty:SetPoint("TOPLEFT", 0, -HEADING_HEIGHT - 4)
-    view.tables[tab.id] = {
-      frame = frame, columns = columns, scrollBox = scrollList(frame, -HEADING_HEIGHT, initRow), empty = empty,
-    }
+    -- The list view holds slots, not elements, so that a refresh that
+    -- reads the same can give each slot its new element (rebindRows).
+    local shown = { frame = frame, columns = columns, empty = empty, initRow = initRow, rows = {} }
+    shown.scrollBox = scrollList(frame, -HEADING_HEIGHT, function(row, slot)
+      shown.rows[row] = true
+      row.detailSlot = slot
+      initRow(row, slot.element)
+    end)
+    view.tables[tab.id] = shown
   end
 
   -- How the current session's items are ordered: "newest" until the
@@ -621,9 +640,29 @@ local function tableText(elements, columns)
   return table.concat(texts, "\n")
 end
 
+-- Gives each slot of a table its element from `elements`, which reads the
+-- same as the rows shown, and fills the rows on screen again from them,
+-- so that their tooltips show the new figures; a row whose tooltip is up
+-- shows it again.
+local function rebindRows(shown, elements)
+  for index, slot in ipairs(shown.slots) do
+    slot.element = elements[index]
+  end
+  for row in pairs(shown.rows) do
+    if row:IsShown() and row.detailSlot then
+      shown.initRow(row, row.detailSlot.element)
+      local onEnter = row:GetScript("OnEnter")
+      if onEnter and GameTooltip:IsOwned(row) then
+        onEnter(row)
+      end
+    end
+  end
+end
+
 -- Fills the table of the tab chosen from the detail shown. A refresh
--- (keepScroll) that would show the same cells leaves the rows as they
--- are, so that a row's tooltip stays up under the mouse.
+-- (keepScroll) that would show the same cells keeps the rows where they
+-- are, so that a row's tooltip stays up under the mouse, and only hands
+-- them their new elements.
 function View:fillTable(keepScroll)
   local detail = self.detail
   for _, tab in ipairs(tabs) do
@@ -635,8 +674,15 @@ function View:fillTable(keepScroll)
         elements = ns.StoredSession.newestFirst(elements, detail.lootOrder)
       end
       local text = tableText(elements, shown.columns)
-      if not (keepScroll and text == shown.text) then
-        shown.scrollBox:SetDataProvider(CreateDataProvider(elements), keepScroll and RETAIN_SCROLL or nil)
+      if keepScroll and text == shown.text and shown.slots and #shown.slots == #elements then
+        rebindRows(shown, elements)
+      else
+        local slots = {}
+        for index, element in ipairs(elements) do
+          slots[index] = { element = element }
+        end
+        shown.slots = slots
+        shown.scrollBox:SetDataProvider(CreateDataProvider(slots), keepScroll and RETAIN_SCROLL or nil)
       end
       -- Only this table is filled: another's text is stale once it is
       -- hidden.
@@ -658,6 +704,12 @@ end
 -- Lays out the view for `detail` from the figures down: the blocks that
 -- have something to show, then the tab buttons over the table.
 function View:show(detail, keepScroll)
+  -- The copy box holds the text of the session it was opened on: showing
+  -- another closes it.
+  local before = self.detail
+  if before and (before.key ~= detail.key or before.current ~= detail.current) then
+    self.copyBox:Hide()
+  end
   self.detail = detail
   for columnIndex, column in ipairs(FIGURE_COLUMNS) do
     for rowIndex, figure in ipairs(column) do
@@ -686,6 +738,8 @@ function View:show(detail, keepScroll)
     end
   end
   self.tab = (chosen or tabs[1]).id
+  -- A tab that would pass the pane's right edge starts a new row; the
+  -- table starts below the last.
   local x = 0
   for _, tab in ipairs(tabs) do
     local button = self.tabButtons[tab.id]
@@ -693,6 +747,10 @@ function View:show(detail, keepScroll)
     button:SetShown(isShown)
     button:SetSelected(tab.id == self.tab)
     if isShown then
+      if x > 0 and x + button:GetWidth() > ns.MAIN_WINDOW_PANE_WIDTH then
+        x = 0
+        y = y - BUTTON_HEIGHT - SECTION_GAP / 2
+      end
       button:SetPoint("TOPLEFT", x, y)
       x = x + button:GetWidth() + SECTION_GAP / 2
     end

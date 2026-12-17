@@ -1,0 +1,275 @@
+-- Session core (ADR 0003): a farm at today's prices (#75). A stopped
+-- session's looted items valued now, in the tracker's valuation context
+-- (the price source, the item rules and every Item values setting as they
+-- are now), beside their values at stop: what the farm earned then and
+-- what the same loot is worth now. Worked out whenever it is read and
+-- never saved, so that re-pricing a session stays the player's choice
+-- (Core/Repricing.lua). Internal to the session core; only the tracker
+-- calls it.
+--
+-- "Then" is an item's value at stop: its `stopValues` entry when the
+-- session was re-priced, else its stored item value, which is still the
+-- one from stop. A session re-priced before `stopValues` were kept has no
+-- "then" (StoredSession.stopValuesKnown): it has no change, faller or
+-- riser, and its zone counts it in the total now and the active time
+-- but not in the zone's faller and riser. Raw gold counts the same then and
+-- now. Reals count at their value at stop then and at today's value of a
+-- Real now, or at their value at stop while that is unknown
+-- (Currency.thenAndNow). Consumables used and spending are left out: this
+-- is about what the loot is worth.
+
+local _, ns = ...
+
+local TodayValues = {}
+
+-- A change of the session's total smaller than this share is no change
+-- worth a line.
+TodayValues.MIN_CHANGE = 0.01
+
+-- A function that gives an item's value per unit now, in `context` (see
+-- Valuation.itemValue), or nil when it can't be known now
+-- (Valuation.knownNow): the item is unpriced because its facts have not
+-- loaded, as for an item the client has not seen since login, or its
+-- disenchant value reads a material whose facts have not loaded. Each item is valued once, however many
+-- sessions and links hold it (ItemLinks.sameItemKey). Sale rates are
+-- asked only when the slow-seller rule needs them for the value.
+function TodayValues.valuer(context)
+  local valueContext = {}
+  for key, value in pairs(context) do
+    valueContext[key] = value
+  end
+  if not valueContext.slowSellersBelow then
+    valueContext.saleRates = nil
+  end
+  local known = {}
+  return function(link)
+    local key = ns.ItemLinks.sameItemKey(link)
+    if known[key] == nil then
+      local copper, pricing, detail = ns.Valuation.itemValue(link, valueContext)
+      known[key] = ns.Valuation.knownNow(link, valueContext, pricing, detail) and copper
+    end
+    return known[key] or nil
+  end
+end
+
+-- The stored session's looted items by item ID, then and now:
+-- { [itemID] = { link, quantity, thenValue, nowValue } }, each value the
+-- item's units together; and how many items' values are unknown now. A
+-- link of an item that can't be valued now keeps its units' value from
+-- stop, its share of the item's `stopValues` entry when there is one; the
+-- item's other links take their values now.
+local function itemsThenAndNow(stored, valueNow)
+  local items = {}
+  for link, entry in pairs(stored.items or {}) do
+    local itemID = ns.ItemLinks.itemID(link)
+    if itemID then
+      local item = items[itemID]
+      if not item then
+        item = { link = link, quantity = 0, thenValue = 0, nowValue = 0, unknownUnits = 0, unknownThen = 0 }
+        items[itemID] = item
+      end
+      local thenValue = entry.quantity * entry.itemValue
+      item.quantity = item.quantity + entry.quantity
+      item.thenValue = item.thenValue + thenValue
+      local value = valueNow(link)
+      if value then
+        item.nowValue = item.nowValue + entry.quantity * value
+      else
+        item.unknownUnits = item.unknownUnits + entry.quantity
+        item.unknownThen = item.unknownThen + thenValue
+      end
+    end
+  end
+  local unknown = 0
+  for itemID, item in pairs(items) do
+    local atStop = stored.stopValues and stored.stopValues[itemID]
+    if atStop then
+      item.thenValue = atStop.value
+      if item.unknownUnits > 0 and atStop.quantity and atStop.quantity > 0 then
+        item.unknownThen = math.floor(atStop.value * item.unknownUnits / atStop.quantity + 0.5)
+      end
+    end
+    if item.unknownUnits > 0 then
+      item.nowValue = item.nowValue + item.unknownThen
+      unknown = unknown + 1
+    end
+    item.unknownUnits, item.unknownThen = nil, nil
+  end
+  return items, unknown
+end
+
+-- An item's change from then to now: { link, thenValue, nowValue, change },
+-- change being the share it gained or lost (-0.53 for a 53% fall), nil
+-- when it was worth nothing then.
+local function itemChange(item)
+  local change
+  if item.thenValue > 0 then
+    change = (item.nowValue - item.thenValue) / item.thenValue
+  end
+  return { link = item.link, thenValue = item.thenValue, nowValue = item.nowValue, change = change }
+end
+
+-- The items whose fall in value lost the most, and whose rise gained the
+-- most, as itemChange gives them, or nil when none fell or none rose.
+-- Items of equal loss or gain keep a fixed order, by link.
+local function fallerAndRiser(items)
+  local faller, riser
+  for _, item in pairs(items) do
+    local difference = item.nowValue - item.thenValue
+    if difference < 0 and (not faller or difference < faller.difference
+        or (difference == faller.difference and item.link < faller.item.link)) then
+      faller = { difference = difference, item = item }
+    elseif difference > 0 and (not riser or difference > riser.difference
+        or (difference == riser.difference and item.link < riser.item.link)) then
+      riser = { difference = difference, item = item }
+    end
+  end
+  return faller and itemChange(faller.item), riser and itemChange(riser.item)
+end
+
+-- The share a total changed from then to now, nil when it was 0 then.
+local function changeOf(thenTotal, nowTotal)
+  if thenTotal <= 0 then
+    return nil
+  end
+  return (nowTotal - thenTotal) / thenTotal
+end
+
+-- A stored session (see Core/StoredSession.lua) at today's prices, valued
+-- with `valueNow` (see TodayValues.valuer) and `realValue`, today's value
+-- of a Real (nil when unknown): { thenTotal, nowTotal, thenGph, nowGph,
+-- change, faller, riser, unknown }. The totals are raw gold, the value of
+-- its Reals (Currency.thenAndNow) and looted item value, then and now,
+-- raw gold counting the same in both; the GPHs those over the session's
+-- active time; change the share the total changed, nil when it
+-- was 0 then; faller and riser the items that lost and gained the session
+-- most (see fallerAndRiser); unknown how many items' values can't be known
+-- now, kept at their values from stop. A session whose values at stop are
+-- unknown has no thenTotal, thenGph, change, faller or riser.
+function TodayValues.session(stored, valueNow, realValue)
+  local items, unknown = itemsThenAndNow(stored, valueNow)
+  local realsThen, realsNow = ns.Currency.thenAndNow(stored, realValue)
+  local thenTotal, nowTotal = stored.rawGold + realsThen, stored.rawGold + realsNow
+  for _, item in pairs(items) do
+    thenTotal = thenTotal + item.thenValue
+    nowTotal = nowTotal + item.nowValue
+  end
+  if not ns.StoredSession.stopValuesKnown(stored) then
+    return {
+      nowTotal = nowTotal,
+      nowGph = ns.Money.perHour(nowTotal, stored.activeTime),
+      unknown = unknown,
+    }
+  end
+  local faller, riser = fallerAndRiser(items)
+  return {
+    thenTotal = thenTotal,
+    nowTotal = nowTotal,
+    thenGph = ns.Money.perHour(thenTotal, stored.activeTime),
+    nowGph = ns.Money.perHour(nowTotal, stored.activeTime),
+    change = changeOf(thenTotal, nowTotal),
+    faller = faller,
+    riser = riser,
+    unknown = unknown,
+  }
+end
+
+-- The history at today's prices by start zone, for `character`
+-- ("Name-Realm") or every character when it is nil, as ZoneStats.rows
+-- groups it, valued with `valueNow` and `realValue` as TodayValues.session
+-- values a session: { [zone] = { nowTotal, todayGph, faller, riser } },
+-- keyed by the zone's name, or by false for sessions whose start zone is
+-- unknown.
+-- todayGph is the zone's total now over its active time; faller and
+-- riser the items that lost and gained the zone's sessions most together
+-- (see fallerAndRiser). A session whose values at stop are unknown
+-- (StoredSession.stopValuesKnown) counts in the total now and the active
+-- time, so that Today covers the sessions GPH does, but not in the
+-- faller and the riser.
+function TodayValues.zones(history, character, valueNow, realValue)
+  local byZone = {}
+  for _, stored in ipairs(history) do
+    if character == nil or stored.character == character then
+      local stopKnown = ns.StoredSession.stopValuesKnown(stored)
+      local key = stored.startZone or false
+      local zone = byZone[key]
+      if not zone then
+        zone = { nowTotal = 0, activeTime = 0, items = {} }
+        byZone[key] = zone
+      end
+      local items = itemsThenAndNow(stored, valueNow)
+      local _, realsNow = ns.Currency.thenAndNow(stored, realValue)
+      zone.nowTotal = zone.nowTotal + stored.rawGold + realsNow
+      zone.activeTime = zone.activeTime + stored.activeTime
+      for itemID, item in pairs(items) do
+        if stopKnown then
+          local total = zone.items[itemID]
+          if not total then
+            total = { link = item.link, thenValue = 0, nowValue = 0 }
+            zone.items[itemID] = total
+          end
+          total.thenValue = total.thenValue + item.thenValue
+          total.nowValue = total.nowValue + item.nowValue
+        end
+        zone.nowTotal = zone.nowTotal + item.nowValue
+      end
+    end
+  end
+  local rows = {}
+  for key, zone in pairs(byZone) do
+    local faller, riser = fallerAndRiser(zone.items)
+    rows[key] = {
+      nowTotal = zone.nowTotal,
+      todayGph = ns.Money.perHour(zone.nowTotal, zone.activeTime),
+      faller = faller,
+      riser = riser,
+    }
+  end
+  return rows
+end
+
+-- A share as a whole percent with its sign: "-53%", "+12%", "0%".
+function TodayValues.percentText(change)
+  local whole = math.floor(math.abs(change) * 100 + 0.5)
+  if whole == 0 then
+    return "0%"
+  end
+  return (change < 0 and "-" or "+") .. whole .. "%"
+end
+
+-- An item's name from its link, "[Arcane Crystal]" read as "Arcane
+-- Crystal".
+local function itemName(link)
+  return link:match("|h%[(.-)%]|h") or link
+end
+
+-- An item's change as a line reads it: "Arcane Crystal -53%", the name
+-- alone when it was worth nothing then. nameOf(link): the item as the
+-- line names it, its name from its link when nil.
+function TodayValues.itemText(item, nameOf)
+  local name = (nameOf or itemName)(item.link)
+  if item.change == nil then
+    return name
+  end
+  return ("%s %s"):format(name, TodayValues.percentText(item.change))
+end
+
+-- The session detail's line on today's prices: "At today's prices: 38g/h
+-- (-38%) · biggest faller: Arcane Crystal -53%", naming the biggest riser
+-- instead when the total rose. Nil when the total changed less than
+-- MIN_CHANGE, or was 0 at stop. today: as TodayValues.session gives it;
+-- moneyText(copper): money as the line shows it.
+function TodayValues.line(today, moneyText)
+  if today.change == nil or math.abs(today.change) < TodayValues.MIN_CHANGE then
+    return nil
+  end
+  local text = ("At today's prices: %s/h (%s)"):format(moneyText(today.nowGph), TodayValues.percentText(today.change))
+  if today.change < 0 and today.faller then
+    text = ("%s · biggest faller: %s"):format(text, TodayValues.itemText(today.faller))
+  elseif today.change > 0 and today.riser then
+    text = ("%s · biggest riser: %s"):format(text, TodayValues.itemText(today.riser))
+  end
+  return text
+end
+
+ns.TodayValues = TodayValues

@@ -1,8 +1,9 @@
 ## Interface: 16001
 ## Title: Kezan
 ## Notes: Gold per hour, raid-night cost and what your loot sold for, on WoW Forever.
+## IconTexture: Interface\AddOns\Kezan\Media\Kezan
 ## Author: ogchicken
-## Version: 0.4.0
+## Version: 0.5.0
 ## SavedVariables: KezanDB
 ## OptionalDeps: Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever, AuctionMaster, Syndicator
 ## X-License: MIT
@@ -15,14 +16,22 @@ Core\ItemRules.lua
 Core\Disenchant.lua
 Core\SaleRate.lua
 Core\Timeline.lua
+Core\SessionTime.lua
 Core\ValuableDrop.lua
 Core\Valuation.lua
 Core\Items.lua
+Core\Sources.lua
 Core\Kills.lua
+Core\Currency.lua
+Core\DropTables.lua
+Core\Watch.lua
 Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
 Core\ZoneStats.lua
+Core\TodayValues.lua
+Core\Haul.lua
+Core\PriceHistory.lua
 Core\Raid.lua
 Core\SessionText.lua
 Core\Tracker.lua
@@ -32,6 +41,7 @@ Core\Consumption.lua
 Core\NetWorth.lua
 Core\Sales.lua
 Core\Goals.lua
+Core\Records.lua
 Kezan.lua
 Text.lua
 Windows.lua
@@ -61,16 +71,25 @@ MinimapButton.lua
 Settings.lua
 MainWindow.lua
 ListView.lua
+SortableTable.lua
 SessionDetail.lua
 Raid.lua
+Reals.lua
 Session.lua
 History.lua
 Values.lua
 Zones.lua
+DropTable.lua
 Mobs.lua
+Nodes.lua
+OverTime.lua
+Watch.lua
+IncomeSources.lua
 RaidsSection.lua
 Gold.lua
 Goals.lua
+RecordsSection.lua
 Ledger.lua
 SalesSection.lua
+TodayPrices.lua
 DataBroker.lua

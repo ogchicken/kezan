@@ -30,6 +30,9 @@ local NO_SESSION = "none"
 -- - character: "Name-Realm", the key of this character's current session.
 -- - saleRates: the sale-rate port (see Core/SaleRate.lua), optional: with
 --   none, every item's sales are unknown.
+-- - currencies: the currency port, optional: quantity(currencyID) returns
+--   the character's quantity of a currency now, or nil when the game can't
+--   tell. With none, no session counts Reals (see Core/Currency.lua).
 function Tracker.new(ports)
   local tracker = setmetatable({}, Tracker)
   tracker.ports = ports
@@ -49,6 +52,11 @@ function Tracker.new(ports)
   tracker.lines = ns.LootLines.new(ports.lootStrings)
   -- Loot read in windows, waiting for its chat lines (Core/Kills.lua).
   tracker.pendingLoot = {}
+  -- A session running from before this load keeps its last run until
+  -- the game has loaded (Tracker:gameLoaded): no currency read counts
+  -- meanwhile (Tracker:readCurrencies).
+  local current = tracker:currentSession()
+  tracker.awaitingLoad = current ~= nil and current.state == RUNNING or nil
   return tracker
 end
 
@@ -160,27 +168,53 @@ end
 -- sold on the AH, so it is valued as soulbound. valueOnly: true when only
 -- the value is wanted, as for net worth; the item's sales are then looked
 -- up only when the slow-seller rule needs them for the value.
-function Tracker:itemValue(link, bound, valueOnly)
-  local context = self:valuationContext()
+local function itemValueContext(tracker, bound, valueOnly)
+  local context = tracker:valuationContext()
   context.bound = bound or nil
   if valueOnly and not context.slowSellersBelow then
     context.saleRates = nil
   end
+  return context
+end
+
+function Tracker:itemValue(link, bound, valueOnly)
+  return ns.Valuation.itemValue(link, itemValueContext(self, bound, valueOnly))
+end
+
+-- The item value per unit of the item with this link, as itemValue gives
+-- it with the same arguments, and whether it can be known now
+-- (Valuation.knownNow): not while the client has not loaded the item, or
+-- a disenchant material it reads. For the valuable-drop alert, which
+-- waits for a drop's value to be known, and net worth, which waits to
+-- keep a day's snapshot.
+function Tracker:itemValueKnown(link, bound, valueOnly)
+  local context = itemValueContext(self, bound, valueOnly)
+  local copper, pricing, detail = ns.Valuation.itemValue(link, context)
+  return copper, ns.Valuation.knownNow(link, context, pricing, detail)
+end
+
+-- The item value per unit of the item with this link as it would be with
+-- no item rule: what a realised rule's percent is taken of (see
+-- ItemRules.realisedPercent), so that a rule never measures itself.
+function Tracker:baseItemValue(link)
+  local context = self:valuationContext()
+  context.rules = nil
   return ns.Valuation.itemValue(link, context)
 end
 
--- The item rule of the item with this item ID, { kind, copper }, or nil
--- when it has none (see Core/ItemRules.lua). A copy.
+-- The item rule of the item with this item ID, { kind, copper, percent },
+-- or nil when it has none (see Core/ItemRules.lua). A copy.
 function Tracker:itemRule(itemID)
   local rule = self.saved.itemRules and self.saved.itemRules[itemID]
   return rule and ns.ItemRules.normalize(rule)
 end
 
--- Every item rule, as { itemID, kind, copper }, by item ID. Copies.
+-- Every item rule, as { itemID, kind, copper, percent }, by item ID.
+-- Copies.
 function Tracker:itemRules()
   local list = {}
   for itemID, rule in pairs(self.saved.itemRules or {}) do
-    table.insert(list, { itemID = itemID, kind = rule.kind, copper = rule.copper })
+    table.insert(list, { itemID = itemID, kind = rule.kind, copper = rule.copper, percent = rule.percent })
   end
   table.sort(list, function(a, b)
     return a.itemID < b.itemID
@@ -194,7 +228,7 @@ end
 -- or nil and a reason.
 function Tracker:setItemRule(itemID, rule)
   if not ns.ItemRules.isItemID(itemID) then
-    return nil, "An item ID is a whole number."
+    return nil, "An item ID is a whole number above 0."
   end
   local kept, reason
   if rule ~= nil then
@@ -356,11 +390,12 @@ function Tracker:runningSession()
 end
 
 -- Active time is the seconds accumulated before the current run plus the
--- time since the current run started.
+-- time since the current run started; a clock set back counts no run time
+-- rather than less than none.
 local function activeTime(session, now)
   local seconds = session.accumulatedSeconds
   if session.state == RUNNING then
-    seconds = seconds + (now - session.runStartedAt)
+    seconds = seconds + math.max(0, now - session.runStartedAt)
   end
   return seconds
 end
@@ -388,18 +423,19 @@ local function spentOf(session)
 end
 
 -- The figures of a session at `now`. Each of them is also kept in the
--- history at stop (see Core/StoredSession.lua), except `state`. GPH is
--- gross; net GPH takes off spending and consumables used. The kill
--- figures come from Core/Kills.lua.
+-- history at stop (see Core/StoredSession.lua), except `state`. The total
+-- is raw gold, looted item value and the value of Reals. GPH is gross;
+-- net GPH takes off spending and consumables used. The kill figures come
+-- from Core/Kills.lua, the Reals figures from Core/Currency.lua.
 local function figuresOf(session, now)
   local seconds = activeTime(session, now)
   local lootedItemValue = ns.Items.value(session.items)
-  local total = session.rawGold + lootedItemValue
+  local total = session.rawGold + lootedItemValue + ns.Currency.value(session)
   local spent = spentOf(session)
   local consumedValue = ns.Items.value(session.consumed)
   local net = total - spent - consumedValue
   local topDropValue = ns.Items.topValue(session.items)
-  return ns.Kills.addFigures({
+  local figures = ns.Kills.addFigures({
     state = session.state,
     activeTime = seconds,
     rawGold = session.rawGold,
@@ -414,13 +450,20 @@ local function figuresOf(session, now)
     topDropValue = topDropValue,
     gphWithoutTop = ns.Money.perHour(total - topDropValue, seconds),
   }, session, seconds)
+  return ns.Currency.addFigures(figures, session, seconds)
 end
 
--- Re-values a session's looted items in `context` and its consumables
--- used in `consumedContext`.
-local function refreshSession(session, context, consumedContext)
-  ns.Items.refresh(session.items, context)
-  ns.Items.refresh(session.consumed, consumedContext)
+-- Re-values a session's looted items in `context`, its consumables used
+-- in `consumedContext` and its Reals at `realValue` (nil when unknown). An
+-- item whose value can't be known now keeps the value it had
+-- (Items.refreshLoaded): one valued before a login whose facts the client
+-- has not loaded again keeps its value, on the frame and at stop, and one
+-- held unpriced takes what value can be had now.
+local function refreshSession(session, context, consumedContext, realValue)
+  local waiting = ns.Items.refreshLoaded(session.items, context)
+    + ns.Items.refreshLoaded(session.consumed, consumedContext)
+  ns.Currency.refresh(session, realValue)
+  return waiting
 end
 
 -- Commands return a true value on success, or nil and a reason the slash
@@ -446,18 +489,24 @@ function Tracker:start(zone, kind, instance)
     accumulatedSeconds = 0,
     rawGold = 0,
     unreadableLines = 0,
+    deaths = 0,
     items = {},
     spending = {},
     consumed = {},
+    sources = {},
   })
   ns.Timeline.ensure(self:currentSession())
+  ns.SessionTime.ensure(self:currentSession())
   if kind == ns.Raid.RAID then
     ns.Raid.mark(self:currentSession(), instance)
   end
+  self:readCurrencies()
   return true
 end
 
--- Pausing adds the current run to the accumulated seconds.
+-- Pausing adds the current run to the accumulated seconds. The Reals
+-- gained since the last read count first: the next run reads a new
+-- baseline.
 function Tracker:pause()
   local session = self:currentSession()
   if not session then
@@ -465,6 +514,7 @@ function Tracker:pause()
   elseif session.state == PAUSED then
     return nil, "The session is already paused."
   end
+  self:readCurrencies()
   local now = self.ports.clock.now()
   session.accumulatedSeconds = activeTime(session, now)
   session.state = PAUSED
@@ -481,6 +531,7 @@ function Tracker:resume()
   session.runStartedAt = self.ports.clock.now()
   session.state = RUNNING
   session.autoPaused, session.autoPausedAt = nil, nil
+  self:readCurrencies()
   return true
 end
 
@@ -495,7 +546,8 @@ function Tracker:stop()
   end
   local now = self.ports.clock.now()
   ns.Raid.endOpenPull(session, now)
-  refreshSession(session, self:valuationContext(), self:consumedContext())
+  self:readCurrencies()
+  refreshSession(session, self:valuationContext(), self:consumedContext(), self:realValue())
   local stored = ns.StoredSession.new(session, figuresOf(session, now), self.character, now)
   table.insert(self.saved.history, stored)
   self:setCurrentSession(nil)
@@ -519,10 +571,12 @@ end
 -- Gives the current session a note (see Core/SessionNote.lua), or clears
 -- it when `text` leaves no note, such as "" or nil. The note goes with the
 -- session into the history at stop. True and the note as kept (nil when
--- cleared), or nil and a reason when there is no session.
-function Tracker:setNote(text)
+-- cleared), or nil and a reason when there is no session, or, with
+-- `startedAt`, when the current session is not the one started then, as
+-- when a note typed for one is kept after another started.
+function Tracker:setNote(text, startedAt)
   local session = self:currentSession()
-  if not session then
+  if not session or (startedAt ~= nil and session.startedAt ~= startedAt) then
     return nil, "There is no session to give a note."
   end
   session.note = ns.SessionNote.normalize(text)
@@ -584,8 +638,9 @@ end
 -- units bought during the session, valued at 0 (nil when none); and
 -- `spending`, { category,
 -- copper } per category spent in, most first; and `note` and
--- `repricedAt`, nil when it has none (see Core/StoredSession.lua). Nil and
--- a reason when no session has that key.
+-- `repricedAt`, nil when it has none (see Core/StoredSession.lua); and,
+-- when it has Reals, its Reals figures and `realsByBoss` (see
+-- Currency.addToDetail). Nil and a reason when no session has that key.
 function Tracker:sessionDetail(key)
   local stored = findStored(self.saved.history, key)
   if not stored then
@@ -623,15 +678,17 @@ end
 -- Core/Repricing.lua): its looted items and consumables used take the
 -- values the current session's would, and it keeps the time as
 -- `repricedAt`. Raw gold, spending and quantities don't change, nor does
--- its key. Its new session detail, or nil and a reason when no session
--- has that key.
+-- its key. Its new session detail and how many items kept their values,
+-- or stayed unpriced, because they have not loaded (Items.refreshLoaded),
+-- or nil and a reason when no session has that key.
 function Tracker:reprice(key)
   local stored = findStored(self.saved.history, key)
   if not stored then
     return nil, "That session is not in the history."
   end
-  ns.Repricing.reprice(stored, self:valuationContext(), self.ports.clock.now(), self:consumedContext())
-  return ns.StoredSession.detail(stored)
+  local stillLoading = ns.Repricing.reprice(stored, self:valuationContext(), self.ports.clock.now(),
+    self:consumedContext(), self:realValue())
+  return ns.StoredSession.detail(stored), stillLoading
 end
 
 -- Every stopped session of every character, newest first by stop: the
@@ -647,10 +704,16 @@ function Tracker:history()
 end
 
 -- A notice that the game is unloading, just before the client writes the
--- saved variables. The current session records the time as its last save.
+-- saved variables. The current session records the time as its last save,
+-- and counts the Reals gained since the last read: the next run reads a
+-- new baseline.
 function Tracker:gameUnloading()
+  self:readCurrencies(true)
   local session = self:currentSession()
-  if session then
+  -- Before the game has loaded, a session running from before still ends
+  -- its run at the last save from then: this unload, as when the client
+  -- closes in the loading screen, is no end of it.
+  if session and not self.awaitingLoad then
     session.lastSavedAt = self.ports.clock.now()
   end
 end
@@ -661,6 +724,7 @@ end
 -- counts. After a reload a new run starts now; after a login the session
 -- is paused. A paused session is left as it is.
 function Tracker:gameLoaded(kind)
+  self.awaitingLoad = nil
   local current = self:currentSession()
   if current and kind ~= "reload" then
     -- A pull can't outlast a logout; its end was not seen.
@@ -681,9 +745,11 @@ function Tracker:gameLoaded(kind)
     end
   end
   if current then
-    -- A session from before the recent rate begins its timeline here, at
-    -- its active time now that its last run is added.
+    -- A session from before the recent rate, or before its quarter hours
+    -- were kept, begins its timeline or its quarter hours here, at its
+    -- active time now that its last run is added.
     ns.Timeline.ensure(current)
+    ns.SessionTime.ensure(current)
   end
 end
 
@@ -692,29 +758,44 @@ end
 --
 -- A drop the session counts is reported, so that the in-game layer can
 -- alert the player to a valuable one: { link, quantity, value, pricing,
--- valuable }, value being quantity times the item value it was given now,
--- pricing how it was priced ("unpriced" while the item's info has not
--- loaded) and valuable whether the valuable-drop alert is on and the
--- value is at or above its threshold (see Tracker:isValuableDrop).
--- Nothing is reported for coin, or when the line doesn't count.
+-- valuable, pending, watch }, value being quantity times the item value
+-- it was given now, pricing how it was priced ("unpriced" while the info
+-- of an item the session did not hold has not loaded), pending true while
+-- its value can't be known yet, so that it may change once the client
+-- loads the item (an item the session holds priced already keeps its
+-- last value meanwhile), valuable whether the valuable-drop alert is on and the
+-- value is at or above its threshold (see Tracker:isValuableDrop) and
+-- watch, for a watched item, the streak it ended (see
+-- Tracker:watchedDrop; nil otherwise). Nothing is reported for coin, or
+-- when the line doesn't count. Each counted line also goes in the
+-- session's quarter hours (Core/SessionTime.lua).
 function Tracker:chatLine(kind, text)
   local session = self:runningSession()
-  if not session or self.windowFromOldStock then
+  if session and self.crateWindow then
+    ns.Currency.addCrateLoot(self.crateWindow, self:lineValue(kind, text))
+  end
+  if not session then
     return nil
   end
-  local seconds = activeTime(session, self.ports.clock.now())
+  local now = self.ports.clock.now()
+  local seconds = activeTime(session, now)
   if kind == "coin" then
-    local copper = self.lines:ownCoinCopper(text)
-    if copper then
+    local copper, share = self.lines:ownCoinCopper(text)
+    -- A window from old stock holds none of the session's loot, but a
+    -- share of split coin comes from a groupmate's loot: an item the
+    -- player opened is expected never to split its coin (ADR 0004; to be
+    -- checked in game, #79).
+    if copper and (share or not self.windowFromOldStock) then
       session.rawGold = session.rawGold + copper
       ns.Timeline.addCoin(session, seconds, copper)
-      ns.Kills.creditCoin(session, self.pendingLoot, copper, self.ports.clock.now())
+      ns.SessionTime.addCoin(session, seconds, copper)
+      ns.Kills.creditCoin(session, self.pendingLoot, copper, now)
     end
-  elseif kind == "loot" then
+  elseif kind == "loot" and not self.windowFromOldStock then
     local link, quantity = self.lines:ownDrop(text)
     if link then
       session.items = session.items or {}
-      local held = ns.Items.add(session.items, link, quantity, self:valuationContext())
+      local held, pending = ns.Items.add(session.items, link, quantity, self:valuationContext())
       -- The order items were last looted in, for the Session section's
       -- newest first: a count, so that drops in the same second keep
       -- their order. A session started before it was kept has none.
@@ -722,7 +803,15 @@ function Tracker:chatLine(kind, text)
       session.lootOrder = session.lootOrder or {}
       session.lootOrder[held] = session.lootCount
       ns.Timeline.addItem(session, seconds, held, quantity)
-      ns.Kills.creditDrop(session, self.pendingLoot, link, held, quantity, self.ports.clock.now())
+      ns.SessionTime.addItem(session, seconds, held, quantity)
+      local credits = ns.Kills.creditDrop(session, self.pendingLoot, link, held, quantity, now)
+      for _, credit in ipairs(credits) do
+        if credit.kind == "mob" and credit.source == "mobs" then
+          -- In the kill's quarter hour, which its chat line may follow.
+          ns.SessionTime.addCorpseDrop(session, session.mobs[credit.id], credit.killedAt or seconds, held,
+            credit.newDrop, credit.newCorpse)
+        end
+      end
       local entry = session.items[held]
       local value = quantity * entry.itemValue
       return {
@@ -730,7 +819,9 @@ function Tracker:chatLine(kind, text)
         quantity = quantity,
         value = value,
         pricing = entry.pricing,
+        pending = pending or nil,
         valuable = self:isValuableDrop(value),
+        watch = self:watchedDrop(session, link, credits, now),
       }
     end
   end
@@ -771,53 +862,84 @@ end
 -- A loot window read while the session runs (see Core/Kills.lua): counts
 -- the kills and gathering nodes among its sources, and keeps their loot
 -- pending until the chat lines count it, so that each mob and node is
--- credited what it gave. how: nil for a window the player looted,
--- "pickpocket" or "gathering". sources: { guid, link, coin, quantity }
--- per source of each slot. With no session running it is ignored.
+-- credited what it gave, and its income source. how: nil for a window
+-- the player looted, or how a cast opened it (Kills.PICK_POCKET,
+-- SKINNING, HERBALISM, MINING, FISHING or GATHERING). sources: { guid,
+-- link, coin, quantity } per source of each slot. Each kill also goes in
+-- the session's quarter hours (Core/SessionTime.lua) and the streaks of
+-- watched items (Core/Watch.lua). With no session running it is
+-- ignored.
 function Tracker:lootSources(how, sources)
   local session = self:runningSession()
-  if session then
-    ns.Kills.read(session, self.pendingLoot, how, sources, self.ports.clock.now())
+  if not session then
+    return
+  end
+  local now = self.ports.clock.now()
+  local seconds = activeTime(session, now)
+  local kills = ns.Kills.read(session, self.pendingLoot, how, sources, now, seconds)
+  local bossWatches = #kills > 0 and ns.Watch.bossCorpse(session, kills, now) or nil
+  for _, npcID in ipairs(kills) do
+    ns.SessionTime.addKill(session, session.mobs[npcID], seconds)
+    ns.Watch.killed(self.saved.watched, npcID, bossWatches)
+    -- The last mob killed, for a watch that has no source yet; not kept
+    -- in the history.
+    session.lastMobKill = { npcID = npcID, at = now }
   end
 end
 
 -- A notice that a loot window opened whose sources the game hid, as
--- inside instances: its loot counts, but no kill can be told from it.
+-- inside instances: its loot counts, but no kill can be told from it,
+-- nor whether it was a boss's corpse (Watch.bossCorpse).
 function Tracker:hiddenLootWindow()
   local session = self:runningSession()
   if session then
     ns.Kills.hiddenWindow(session)
+    ns.Watch.bossCorpse(session, {}, self.ports.clock.now())
   end
 end
 
 -- A notice that a loot window opened from an item (ADR 0004, opened
 -- items): a clam, a lockbox or an item being disenchanted. itemID is that
 -- item's item ID, or nil when the in-game layer could not tell which item
--- it was.
+-- it was; link, optional, its own link, which tells apart two items of
+-- one ID, such as two random suffixes (Items.remove).
 --
 -- If the session holds a unit of the item, that unit leaves the session
 -- and the window's contents count. If it holds none, the item was in the
 -- bags before the session started, so no line counts until the window
--- closes. An unknown item removes nothing and its contents count. Only one
--- loot window is open at a time, so a new one replaces the last.
+-- closes but a share of split coin, which comes from a groupmate's loot;
+-- and a crate the session's Reals paid for counts its contents
+-- (Currency.takeCrate). An unknown item removes nothing and its contents
+-- count. Only one loot window is open at a time, so a new one replaces
+-- the last. A crate's window, counted or not, teaches the crate rate
+-- (Currency.learnCrate).
 --
 -- The window is not saved: a reload or logout closes it.
-function Tracker:lootWindowOpened(itemID)
-  self.windowFromOldStock = nil
+function Tracker:lootWindowOpened(itemID, link)
+  self:lootWindowClosed()
   local session = self:runningSession()
   if session and itemID then
-    local removed, link = ns.Items.remove(session.items, itemID)
-    self.windowFromOldStock = not removed
+    -- A crate bought just now lowers the net Reals before it is taken.
+    self:readCurrencies()
+    local removed, held = ns.Items.remove(session.items, itemID, link)
+    self.windowFromOldStock = not removed and not ns.Currency.takeCrate(session, itemID)
     if removed then
-      ns.Timeline.removeItem(session, link)
-      ns.Kills.removeItem(session, link)
+      ns.Timeline.removeItem(session, held)
+      ns.SessionTime.removeItem(session, held)
+      ns.Kills.removeItem(session, held)
     end
+    self.crateWindow = ns.Currency.crateWindow(itemID)
   end
 end
 
--- A notice that the loot window closed: lines count as usual again.
+-- A notice that the loot window closed: lines count as usual again, and a
+-- crate's window gives the crate rate what it held.
 function Tracker:lootWindowClosed()
   self.windowFromOldStock = nil
+  if self.crateWindow then
+    ns.Currency.learnCrate(self.saved, self.crateWindow)
+    self.crateWindow = nil
+  end
 end
 
 -- The session spending goes to: the running one, or a raid night paused
@@ -910,12 +1032,16 @@ end
 
 -- Re-values every item of the current session from the ports: item facts
 -- that have loaded since, and prices that have changed. Called by the frame
--- and when late item info arrives.
+-- and when late item info arrives. Returns how many of its items, looted
+-- or used, wait for item info to be valued (see Items.refreshLoaded): 0
+-- when none do, or with no current session.
 function Tracker:refresh()
   local session = self:currentSession()
-  if session then
-    refreshSession(session, self:valuationContext(), self:consumedContext())
+  if not session then
+    return 0
   end
+  self:readCurrencies()
+  return refreshSession(session, self:valuationContext(), self:consumedContext(), self:realValue())
 end
 
 -- How many of the current session's looted items are priced each way now,
@@ -974,6 +1100,210 @@ function Tracker:mobTotal(npcID)
   return ns.Kills.mobTotal(ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions), npcID)
 end
 
+-- Today's prices and the player's own price history (#75): read from the
+-- history whenever asked, never saved.
+
+-- The stopped session with this key at today's item values and value of a
+-- Real (see TodayValues.session): its total and GPH at its values from
+-- stop and now, the change, and the items that fell and rose most. Nil
+-- and a reason when no session has that key.
+function Tracker:todayValues(key)
+  local stored = findStored(self.saved.history, key)
+  if not stored then
+    return nil, "That session is not in the history."
+  end
+  return ns.TodayValues.session(stored, ns.TodayValues.valuer(self:valuationContext()), (self:realValue()))
+end
+
+-- The history at today's item values and value of a Real by start zone,
+-- for `character` ("Name-Realm") or for every character when it is nil
+-- (see TodayValues.zones): { [zone] = { nowTotal, todayGph, faller, riser } },
+-- an unknown start zone under false.
+function Tracker:zoneTodayValues(character)
+  return ns.TodayValues.zones(self.saved.history, character, ns.TodayValues.valuer(self:valuationContext()),
+    (self:realValue()))
+end
+
+-- The item with this item ID's value per unit at stop in each stopped
+-- session that holds it, of every character, oldest first, the latest 10
+-- (see PriceHistory.of). The index behind it is kept until the history
+-- changes, as item tooltips ask on every hover.
+function Tracker:priceHistory(itemID)
+  local key = ns.PriceHistory.indexKey(self.saved.history)
+  if not self.priceIndex or self.priceIndex.key ~= key then
+    self.priceIndex = { key = key, index = ns.PriceHistory.index(self.saved.history) }
+  end
+  return ns.PriceHistory.of(self.priceIndex.index, itemID)
+end
+
+-- Drop data (#73; see Core/DropTables.lua): drop tables per mob and node
+-- yields over the history and the current sessions, each current session
+-- as one session more, with its active time now. Another character's
+-- session left running when it logged out is not running now: its run
+-- ends at its last save (as Tracker:gameLoaded will end it), or, with
+-- none on record, where it started. Every character's sessions: a
+-- caller that wants one character's filters them.
+function Tracker:sessionsWithCurrent()
+  local now = self.ports.clock.now()
+  local own = self:currentSession()
+  return ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions, function(session)
+    if session ~= own and session.state == RUNNING then
+      return activeTime(session, math.max(session.runStartedAt, session.lastSavedAt or session.runStartedAt))
+    end
+    return activeTime(session, now)
+  end)
+end
+
+-- The drop table of the mob with this NPC ID (DropTables.mob), with
+-- `overTime`, the mob over session time (SessionTime.mobBands; nil when
+-- no session kept it), nil when no session killed it.
+function Tracker:mobDropTable(npcID, character)
+  local sessions = self:sessionsWithCurrent()
+  local entry = ns.DropTables.mob(sessions, npcID, character)
+  if entry then
+    entry.overTime = ns.SessionTime.mobBands(sessions, npcID, character)
+  end
+  return entry
+end
+
+-- One row per kind of node opened, most opened first (DropTables.nodeRows).
+function Tracker:nodeStats(character)
+  return ns.DropTables.nodeRows(self:sessionsWithCurrent(), character)
+end
+
+-- The yields of the kind of node with this object ID (DropTables.node),
+-- nil when no session opened one.
+function Tracker:nodeDropTable(objectID, character)
+  return ns.DropTables.node(self:sessionsWithCurrent(), objectID, character)
+end
+
+-- The mob with this NPC ID over session time (SessionTime.mobBands): its
+-- kills and corpses with any drop per band of session time, and whether
+-- drops fall off late in sessions. Nil when no session kept it.
+function Tracker:mobOverTime(npcID, character)
+  return ns.SessionTime.mobBands(self:sessionsWithCurrent(), npcID, character)
+end
+
+-- Watched items (#74; see Core/Watch.lua), kept account-wide in
+-- KezanDB.watched, made on the first watch.
+
+-- Watches the item with this link. rate: a typed N of "1 in N", or nil
+-- for the player's own. npcID: the mob to count kills of, as from its
+-- drop table, or nil: then its sources are the mobs whose drop tables
+-- hold it over the history and the current sessions, else the last mob
+-- or boss the current session killed, else none until its first drop.
+-- An item already watched keeps its streak: a rate given replaces its
+-- rate, a mob given joins its sources. Returns { itemID, link, already,
+-- from, mobs, encounter }: already true when it was watched before, from
+-- where its sources came, "history", "lastKill", "mob" or nil (none
+-- yet), mobs the NPC IDs and encounter { encounterID, name } it starts
+-- with. Nil and a reason when the link holds no item or the rate is no
+-- number above 1.
+function Tracker:watch(link, rate, npcID)
+  local itemID = type(link) == "string" and ns.ItemLinks.itemID(link)
+  if not itemID then
+    return nil, "That is not an item link."
+  elseif rate ~= nil and (type(rate) ~= "number" or rate ~= rate or rate <= 1 or rate == math.huge) then
+    return nil, "A rate of 1 in N needs N above 1."
+  end
+  self.saved.watched = self.saved.watched or {}
+  local watch = self.saved.watched[itemID]
+  if watch then
+    watch.rate = rate or watch.rate
+    if npcID then
+      watch.sources = watch.sources or {}
+      watch.sources.mobs = watch.sources.mobs or {}
+      watch.sources.mobs[npcID] = true
+    end
+    return { itemID = itemID, link = watch.link, already = true }
+  end
+  local mobs, encounter, from
+  if npcID then
+    mobs, from = { npcID }, "mob"
+  else
+    mobs = ns.Watch.historySources(self:sessionsWithCurrent(), itemID)
+    from = #mobs > 0 and "history" or nil
+  end
+  local session = self:currentSession()
+  if not from and session then
+    local mob, boss = session.lastMobKill, session.lastBossKill
+    if boss and boss.encounterID == nil then
+      boss = nil
+    end
+    if boss and (not mob or boss.at >= mob.at) then
+      encounter, from = { encounterID = boss.encounterID, name = boss.name }, "lastKill"
+    elseif mob then
+      mobs, from = { mob.npcID }, "lastKill"
+    end
+  end
+  ns.Watch.add(self.saved.watched, itemID, link, self.ports.clock.now(), rate, mobs, encounter)
+  return { itemID = itemID, link = link, from = from, mobs = mobs, encounter = encounter }
+end
+
+-- Stops watching the item with this item ID. True, or nil and a reason
+-- when it was not watched.
+function Tracker:unwatch(itemID)
+  if not (self.saved.watched and self.saved.watched[itemID]) then
+    return nil, "That item is not watched."
+  end
+  self.saved.watched[itemID] = nil
+  return true
+end
+
+-- Whether any item is watched.
+function Tracker:hasWatched()
+  return self.saved.watched ~= nil and next(self.saved.watched) ~= nil
+end
+
+-- Whether the item with this item ID is watched.
+function Tracker:isWatched(itemID)
+  return self.saved.watched ~= nil and self.saved.watched[itemID] ~= nil
+end
+
+-- The kills since the watched item with this item ID last dropped, nil
+-- when it is not watched.
+function Tracker:dryKills(itemID)
+  local watch = self.saved.watched and self.saved.watched[itemID]
+  return watch and (watch.killsSince or 0)
+end
+
+-- The status of the watched item with this item ID (Watch.status), nil
+-- when it is not watched.
+function Tracker:watchStatus(itemID)
+  return ns.Watch.status(self.saved.watched, itemID, self:sessionsWithCurrent())
+end
+
+-- Every watched item's status, the first watched first (Watch.list).
+function Tracker:watchedItems()
+  if not self.saved.watched or next(self.saved.watched) == nil then
+    return {}
+  end
+  return ns.Watch.list(self.saved.watched, self:sessionsWithCurrent())
+end
+
+-- The status of the item watched first (Watch.first), nil when none is:
+-- the GPH frame shows it.
+function Tracker:firstWatchStatus()
+  local itemID = ns.Watch.first(self.saved.watched)
+  return itemID and self:watchStatus(itemID)
+end
+
+-- A drop the running session counted, of the item with this link, at
+-- `now`, credited as `credits` says (Kills.creditDrop): ends the streak
+-- of a watched item and adds its source (Watch.dropped). Returns the
+-- report, with the rate after the drop, `rate` and `typed`, for the chat
+-- line (Watch.dropText); nil when the item is not watched.
+function Tracker:watchedDrop(session, link, credits, now)
+  local itemID = ns.ItemLinks.itemID(link)
+  if not (itemID and self.saved.watched and self.saved.watched[itemID]) then
+    return nil
+  end
+  local source = ns.Watch.dropSource(credits, session.lastBossKill, now)
+  local report = ns.Watch.dropped(self.saved.watched, itemID, source, now)
+  report.rate, report.typed = ns.Watch.rate(self.saved.watched[itemID], itemID, self:sessionsWithCurrent())
+  return report
+end
+
 -- Raid nights (#49; see Core/Raid.lua). A running session records boss
 -- pulls and deaths; a raid night's detail shows them.
 
@@ -991,13 +1321,21 @@ end
 
 -- The boss pull ended (ENCOUNTER_END): as encounterStarted, and success,
 -- true for a kill, false for a wipe, nil when unknown. It ends the pull
--- running even while the session is paused.
+-- running even while the session is paused. A kill while the session
+-- runs raises the streaks of the items watched from that boss.
 function Tracker:encounterEnded(encounterID, name, difficultyID, groupSize, success)
   local session = self:currentSession()
   if session then
     ns.Raid.encounterEnded(session, self.ports.clock.now(), {
       encounterID = encounterID, name = name, difficultyID = difficultyID, groupSize = groupSize,
     }, success)
+    if success then
+      ns.Currency.bossKilled(session, encounterID, name, self.ports.clock.now())
+      if session.state == RUNNING then
+        ns.Watch.bossKilled(self.saved.watched, session, encounterID, self.ports.clock.now())
+      end
+    end
+    self:readCurrencies()
   end
 end
 
@@ -1058,9 +1396,25 @@ end
 -- reset in seconds since the epoch, nil when unknown. Starts, pauses or
 -- resumes a raid night with auto-start on (see Raid.instanceEntered), and
 -- returns what it did. The first notice after a login or reload starts
--- nothing: whether the player was in a raid before is unknown.
+-- nothing: whether the player was in a raid before is unknown. A notice
+-- whose instance type can't be read does nothing; the next one outside a
+-- raid ends a boss pull still open, since the player may have left one.
 function Tracker:instanceEntered(instanceType, name, nextReset)
   local wasInRaid = self.inRaid
+  local wasUnread = self.instanceUnread
+  if instanceType == nil then
+    -- Where the player is can't be told: no entry or exit, and the next
+    -- notice knows nothing of where they were.
+    self.inRaid, self.instanceUnread = nil, true
+    return nil
+  end
+  self.instanceUnread = nil
+  local session = self:currentSession()
+  if wasUnread and session and instanceType ~= ns.Raid.RAID_INSTANCE then
+    -- After a notice that couldn't be read the player may have left a
+    -- raid: a pull still open ends here, its end not seen.
+    ns.Raid.endOpenPull(session, self.ports.clock.now())
+  end
   self.inRaid = instanceType == ns.Raid.RAID_INSTANCE
   return ns.Raid.instanceEntered(self, instanceType, name, wasInRaid, self.ports.clock.now(), nextReset)
 end
@@ -1077,6 +1431,87 @@ end
 -- the next weekly reset, in seconds since the epoch, as the game says.
 function Tracker:raidWeeks(character, nextReset)
   return ns.Raid.weeks(self.saved.history, character, nextReset)
+end
+
+-- Personal records (#78; see Core/Records.lua), worked out from the
+-- history, never stored.
+
+-- The records of `character` ("Name-Realm"), or of every character when
+-- it is nil: its best sessions overall, per start zone and per mob, and
+-- its gold goals reached (see Records.list). The current session is not
+-- in it until it stops.
+function Tracker:records(character)
+  local goals = self.saved.goals
+  return ns.Records.list(self.saved.history, character, type(goals) == "table" and goals.list or nil)
+end
+
+-- The records of its character the stopped session with this key beat,
+-- at most three, each with the value it beat (see Records.beaten); an
+-- empty list when it beat none.
+function Tracker:recordsBeaten(key)
+  return ns.Records.beaten(self.saved.history, key)
+end
+
+-- Reals in a session's value (#77; see Core/Currency.lua).
+
+-- Reads the character's quantity of each currency a session counts
+-- through the currencies port, and counts the change into the running
+-- session. The in-game layer calls it on loot windows closing, bag
+-- updates and loading screens; the tracker itself at start, pause, resume,
+-- stop, refresh, boss kills, opened items and the game unloading, where
+-- it counts rises only (`risesOnly`): a quantity the game reads as it
+-- unloads may be wrong, and a fall there is left to the next run's
+-- baseline. With no session running, or no currencies port, it does
+-- nothing; nor does it while a session running from before this load
+-- waits for the game to load (Tracker:gameLoaded): its run then is still
+-- the one before the reload or logout, and the client may not have its
+-- currencies yet, so a read would count against that run's last quantity.
+-- The read after loading sets the new run's baseline (Currency.read).
+function Tracker:readCurrencies(risesOnly)
+  local session = self:runningSession()
+  local port = self.ports.currencies
+  if not session or not port or self.awaitingLoad then
+    return
+  end
+  local now = self.ports.clock.now()
+  for _, currencyID in ipairs(ns.Currency.WATCHED) do
+    ns.Currency.read(session, currencyID, port.quantity(currencyID), now, risesOnly)
+  end
+end
+
+-- The value in copper of a chat line, coin or a drop, as the session
+-- would count it now, for a crate's window: 0 when the line is not the
+-- player's loot, or is a share of split coin, which no crate holds.
+function Tracker:lineValue(kind, text)
+  if kind == "coin" then
+    local copper, share = self.lines:ownCoinCopper(text)
+    return (not share and copper) or 0
+  end
+  local link, quantity = self.lines:ownDrop(text)
+  if not link then
+    return 0
+  end
+  return quantity * self:itemValue(link, nil, true)
+end
+
+-- The value of a Real in whole copper, how it was found, "fixed" or
+-- "crates", and how many crates the crate rate comes from (see
+-- Currency.realValue). Nil, nil and the crates when it has no value.
+function Tracker:realValue()
+  return ns.Currency.realValue(self.saved)
+end
+
+-- Fixes the value of a Real, in whole copper (0 or more), kept in saved
+-- state (account-wide), or goes back to the crate rate when `copper` is
+-- nil. Re-values the current session at once; stopped sessions keep
+-- their values until re-priced. True, or nil and a reason.
+function Tracker:setRealPrice(copper)
+  if copper ~= nil and not ns.Currency.isPrice(copper) then
+    return nil, "A Real's value is a whole number of copper, 0 or more."
+  end
+  self.saved.realPrice = copper
+  self:refresh()
+  return true
 end
 
 ns.Tracker = Tracker

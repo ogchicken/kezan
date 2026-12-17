@@ -10,7 +10,7 @@ local _, ns = ...
 
 -- AHledger's own credit line is AHledgerAPI.CREDIT; this one stands in
 -- should a version lack it.
-local CREDIT = "Prices from AHledger (ahledger.com)"
+local CREDIT = "Prices from AHledger (ahledger.com)."
 
 local SECONDS_PER_DAY = 86400
 

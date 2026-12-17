@@ -14,19 +14,20 @@
 --   list, or to the section the detail was opened from, such as Raids.
 -- It reads nothing but the tracker's calls.
 --
--- Delete asks for confirmation first, the way the GPH frame's Stop does:
--- the detail's header swaps its buttons for a question naming the session's
--- character and start time, with Delete and Cancel. Confirming asks the
--- tracker to delete the session and goes back as Back does, the list
--- rebuilt; a refusal prints the tracker's reason. The question goes away
--- whenever the detail view hides: Back, another section, Escape or the
--- close button.
+-- Delete asks for confirmation first, in a dialog as Re-price does, naming
+-- the session's character and start time and what deleting it removes.
+-- Confirming asks the tracker to delete the session and goes back as Back
+-- does, the list rebuilt; a refusal prints the tracker's reason. The
+-- dialog goes away whenever the detail view hides (Back, another section,
+-- Escape or the close button) or shows another session.
 -- There is no "clear all".
 --
 -- Re-price asks for confirmation in a dialog, then asks the tracker to
 -- re-price the session at today's item values and settings (the Item
 -- values settings and item rules now) and shows its new detail, marked
--- with when it was re-priced; the list and the Zones table follow.
+-- with when it was re-priced; the list and the Zones table follow. Items
+-- the client has not loaded yet keep their values, and the chat says how
+-- many.
 --
 -- Copy opens the session detail view's copy box over the detail view.
 --
@@ -133,9 +134,6 @@ local scopeButtons = {}
 local scope = "all"
 -- The detail view, and its session detail view (SessionDetail.lua).
 local detailView, sessionDetail
--- The detail's header: its usual widgets, and those that ask whether to
--- delete, one set shown at a time.
-local headerWidgets, confirmWidgets, confirmText
 -- The session detail on screen, nil while the list is shown.
 local shownDetail
 -- The section Back returns to, or nil for the list.
@@ -171,21 +169,6 @@ local function rebuildList(startAtTop)
   noSessions:SetShown(#rows == 0)
 end
 
--- Shows the question whether to delete the shown session, or the header's
--- usual Back, title and buttons.
-local function setConfirmingDelete(confirming)
-  for _, widget in ipairs(headerWidgets) do
-    widget:SetShown(not confirming)
-  end
-  for _, widget in ipairs(confirmWidgets) do
-    widget:SetShown(confirming)
-  end
-  if confirming then
-    confirmText:SetText(("Delete %s's session started %s?"):format(
-      ns.characterText(shownDetail.character), ns.timestampText(shownDetail.startedAt)))
-  end
-end
-
 local function showList()
   shownDetail = nil
   backSection = nil
@@ -204,8 +187,13 @@ end
 
 local function showDetail(detail)
   ns.addSalesToDetail(detail)
+  -- A Re-price or Delete question asked of another session is dropped
+  -- with it, so that it never acts on a session no longer on screen.
+  if not shownDetail or shownDetail.key ~= detail.key then
+    StaticPopup_Hide("KEZAN_REPRICE_SESSION")
+    StaticPopup_Hide("KEZAN_DELETE_SESSION")
+  end
   shownDetail = detail
-  setConfirmingDelete(false)
   sessionDetail:show(detail)
   listView:Hide()
   detailView:Show()
@@ -214,9 +202,9 @@ end
 -- Re-prices the stopped session with this key once the player confirms,
 -- and shows its new detail if it is still on screen.
 local function reprice(key)
-  local detail, reason = ns.tracker:reprice(key)
+  local detail, result = ns.tracker:reprice(key)
   if not detail then
-    ns.print(reason)
+    ns.print(result)
     return
   end
   ns.refreshHistory()
@@ -225,11 +213,45 @@ local function reprice(key)
     showDetail(detail)
   end
   ns.print("Session re-priced at today's item values and settings.")
+  if result > 0 then
+    ns.print(result == 1 and "1 item is still loading; its value was kept."
+      or ("%d items are still loading; their values were kept."):format(result))
+  end
 end
 
+-- Deletes the stopped session with this key once the player confirms, and
+-- goes back from its detail if it is still on screen.
+local function deleteSession(key)
+  local deleted, reason = ns.tracker:deleteSession(key)
+  if deleted then
+    -- The Zones, Mobs and Nodes figures, and Zones' today's prices, drop it.
+    ns.refreshZones()
+  else
+    ns.print(reason)
+  end
+  ns.refreshHistory()
+  if shownDetail and shownDetail.key == key then
+    goBack()
+  end
+end
+
+-- The dialog's text names the session (%s, %s); its data is its key.
+StaticPopupDialogs.KEZAN_DELETE_SESSION = {
+  text = "Delete %s's session started %s? It leaves the history, Zones, Mobs, Nodes, Records and the drop"
+    .. " tables. This can't be undone.",
+  button1 = "Delete",
+  button2 = "Cancel",
+  OnAccept = function(_, key)
+    deleteSession(key)
+  end,
+  timeout = 0,
+  whileDead = true,
+  hideOnEscape = true,
+}
+
 StaticPopupDialogs.KEZAN_REPRICE_SESSION = {
-  text = "Re-price this session at today's item values and settings? Its item values from when it stopped"
-    .. " are replaced. Raw gold and spending don't change.",
+  text = "Re-price this session at today's item values, settings and value of a Real? Its values from when"
+    .. " it stopped are replaced. Raw gold, spending and quantities don't change.",
   button1 = "Re-price",
   button2 = "Cancel",
   OnAccept = function(_, key)
@@ -333,8 +355,7 @@ local function buildDetail()
   detailView:Hide()
 
   -- The header holds the detail's buttons: Back on the left, Copy,
-  -- Re-price and Delete on the right; while confirming, the question with
-  -- Delete and Cancel.
+  -- Re-price and Delete on the right.
   local detailHeader = CreateFrame("Frame", nil, detailView)
   detailHeader:SetPoint("TOPLEFT")
   detailHeader:SetPoint("TOPRIGHT")
@@ -356,7 +377,8 @@ local function buildDetail()
   title:SetText("Session detail")
 
   local delete = headerButton("Delete", function()
-    setConfirmingDelete(true)
+    StaticPopup_Show("KEZAN_DELETE_SESSION", ns.characterText(shownDetail.character),
+      ns.timestampText(shownDetail.startedAt), shownDetail.key)
   end)
   delete:SetPoint("RIGHT")
 
@@ -367,8 +389,9 @@ local function buildDetail()
   repriceButton:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Re-price")
-    GameTooltip:AddLine("Value this session's items and consumables used again at today's item values, with"
-      .. " your Item values settings and item rules as they are now. Raw gold and spending don't change.",
+    GameTooltip:AddLine("Value this session's items, consumables used and Reals again at today's item values"
+      .. " and value of a Real, with your Item values settings and item rules as they are now. Raw gold,"
+      .. " spending and quantities don't change.",
       1, 1, 1, true)
     GameTooltip:Show()
   end)
@@ -381,35 +404,11 @@ local function buildDetail()
   end)
   copy:SetPoint("RIGHT", repriceButton, "LEFT", -SECTION_GAP, 0)
 
-  local cancel = headerButton("Cancel", function()
-    setConfirmingDelete(false)
-  end)
-  cancel:SetPoint("RIGHT")
-
-  local confirm = headerButton("Delete", function()
-    local deleted, reason = ns.tracker:deleteSession(shownDetail.key)
-    if not deleted then
-      ns.print(reason)
-    end
-    rebuildList()
-    goBack()
-  end)
-  confirm:SetPoint("RIGHT", cancel, "LEFT", -SECTION_GAP, 0)
-
-  confirmText = detailHeader:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  confirmText:SetPoint("LEFT")
-  confirmText:SetPoint("RIGHT", confirm, "LEFT", -SECTION_GAP, 0)
-  confirmText:SetJustifyH("LEFT")
-  confirmText:SetWordWrap(false)
-
-  headerWidgets = { back, title, copy, repriceButton, delete }
-  confirmWidgets = { confirmText, confirm, cancel }
-  setConfirmingDelete(false)
-  -- Hiding the view, or the window or pane around it, drops the question,
-  -- so that it is never still up when the detail is next shown, and the
-  -- Re-price question with it.
+  -- Hiding the view, or the window or pane around it, drops the Delete and
+  -- Re-price questions, so that neither is still up when the detail is
+  -- next shown.
   detailView:SetScript("OnHide", function()
-    setConfirmingDelete(false)
+    StaticPopup_Hide("KEZAN_DELETE_SESSION")
     StaticPopup_Hide("KEZAN_REPRICE_SESSION")
   end)
 

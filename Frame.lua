@@ -23,8 +23,9 @@
 
 local addonName, ns = ...
 
--- The frame refreshes the tracker (re-valuing every item) and redraws this
--- often while shown; plan section 5 asks for at least every 5 seconds.
+-- The frame redraws this often while shown, and asks for a refresh of
+-- the tracker, which re-values every item at most every 10 seconds
+-- (ns.refreshTracker); plan section 5 asks for at least every 5 seconds.
 local UPDATE_SECONDS = 1
 
 local WIDTH = 240
@@ -70,22 +71,30 @@ local BUTTON_LABELS = {
 -- The figures shown, one row each, top to bottom: label and how the
 -- frame figures read. A row with a `group` is shown only while that group
 -- is (see ns.setFrameRowsShown), and one with `available` only while
--- available() is true. The compact layout shows only rows with `compact`
--- set, under its two lines; its tooltip shows them all.
+-- available(figures) is true, given the figures last shown (nil before
+-- the first). Every row's text is read, shown or not. The compact layout
+-- shows only rows with `compact` set, under its two lines; its tooltip
+-- shows them all.
 local ROWS = {
   { label = "Active time", text = function(f) return ns.activeTimeText(f.activeTime) end },
   { label = "Raw gold", text = function(f) return GetMoneyString(f.rawGold) end },
   { label = "Looted item value", text = function(f) return GetMoneyString(f.lootedItemValue) end },
-  { label = "Total", text = function(f) return GetMoneyString(f.total) end },
-  { label = "GPH", text = function(f) return GetMoneyString(f.gph) end },
+  -- Reals (Reals.lua), in the total, only while the session has any.
+  {
+    label = "Reals", group = "reals",
+    available = function(f) return f ~= nil and ns.Currency.hasReals(f) end,
+    text = function(f) return ns.Currency.hasReals(f) and ns.realsText(f) or "" end,
+  },
+  { label = "Total", text = function(f) return ns.signedMoneyText(f.total) end },
+  { label = "GPH", text = function(f) return ns.signedMoneyText(f.gph) end },
   -- The recent rate: GPH over the last 10 minutes of active time.
   {
     label = "Last 10 min", group = "recent",
-    text = function(f) return GetMoneyString(f.recentGph) end,
+    text = function(f) return ns.signedMoneyText(f.recentGph) end,
   },
   {
     label = "GPH w/o top drop", group = "withoutTop",
-    text = function(f) return GetMoneyString(f.gphWithoutTop) end,
+    text = function(f) return ns.signedMoneyText(f.gphWithoutTop) end,
   },
   -- Costs: spending and consumables used, so that Total less Costs is
   -- net gold.
@@ -103,6 +112,13 @@ local ROWS = {
     available = function() return ns.isGainingExperience() end,
     text = function(f) return ns.experienceText(f.activeTime) end,
   },
+  -- The first watched item's dry streak (Watch.lua), only while an item
+  -- is watched; cut short to the frame's width.
+  {
+    label = "Watched", group = "watched", fitted = true,
+    available = function() return ns.tracker ~= nil and ns.tracker:hasWatched() end,
+    text = function() return ns.watchedFrameText() end,
+  },
 }
 
 -- The optional row groups, each with the KezanDB.frame key that hides it.
@@ -112,15 +128,18 @@ local ROW_GROUPS = {
   withoutTop = "hideWithoutTop",
   recent = "hideRecent",
   xp = "hideExperience",
+  reals = "hideReals",
+  watched = "hideWatched",
 }
 
 -- KezanDB.frame: { shown, point, relativePoint, x, y, and hideSpending
--- (the costs rows), hideWithoutTop, hideRecent and hideExperience, true
--- when those rows are hidden, locked, true when the frame can't be
--- dragged, and layout, "compact" for the compact layout }. An optional
--- table, filled with defaults on first use; no schema change. A table
--- saved before the row toggles, the lock or the layouts has none of those
--- keys, so every row shows, the frame moves and its layout is Full.
+-- (the costs rows), hideWithoutTop, hideRecent, hideExperience,
+-- hideReals and hideWatched, true when those rows are hidden, locked,
+-- true when the frame can't be dragged, and layout, "compact" for the
+-- compact layout }. An optional table, filled with defaults on first
+-- use; no schema change. A table saved before the row toggles, the lock
+-- or the layouts has none of those keys, so every row shows, the frame
+-- moves and its layout is Full.
 local function frameLayout()
   return ns.savedTable("frame", DEFAULT_LAYOUT)
 end
@@ -137,7 +156,8 @@ local buttons = { full = {}, compact = {} }
 local fullRegions, compactRegions = {}, {}
 -- The compact layout's font strings.
 local compact = {}
--- True while the frame asks whether to stop.
+-- While the frame asks whether to stop: the startedAt of the session it
+-- asks about; false otherwise.
 local confirmingStop = false
 -- The figures last shown, for the compact layout's tooltip.
 local lastFigures
@@ -194,7 +214,7 @@ end
 -- Whether a row applies now, whatever the layout: its group is shown and
 -- it is available.
 local function isRowOn(row)
-  return isGroupShown(row.group) and (row.available == nil or row.available())
+  return isGroupShown(row.group) and (row.available == nil or row.available(lastFigures))
 end
 
 -- Whether a row is shown in the layout shown.
@@ -296,12 +316,20 @@ local layOutRows
 
 local function update()
   local tracker = ns.tracker
-  tracker:refresh()
+  -- No tracker when building it failed: that error was reported once, and
+  -- the frame doesn't repeat it at every update.
+  if not tracker then
+    return
+  end
+  ns.refreshTracker()
   local figures = tracker:frameFigures()
   lastFigures = figures
   updatePricedBy()
-  if figures.state == "none" then
-    -- The session was stopped some other way, such as /kz stop.
+  local session = tracker:currentSession()
+  if not session or session.startedAt ~= confirmingStop then
+    -- The session asked about was stopped some other way, such as
+    -- /kz stop, maybe with another started since: the question is not
+    -- about that one.
     confirmingStop = false
   end
   for index, row in ipairs(ROWS) do
@@ -332,10 +360,17 @@ end
 
 local function onButton(name)
   if name == "stop" then
-    confirmingStop = true
+    local session = ns.tracker:currentSession()
+    confirmingStop = session and session.startedAt or false
   elseif name == "confirmStop" then
+    -- Only the session asked about, should another have started since
+    -- the frame last updated.
+    local session = ns.tracker:currentSession()
+    local asked = session ~= nil and session.startedAt == confirmingStop
     confirmingStop = false
-    ns.stopSessionAndShowDetail()
+    if asked then
+      ns.stopSessionAndShowDetail()
+    end
   elseif name == "cancelStop" then
     confirmingStop = false
   else
@@ -428,13 +463,25 @@ local function showPricedByTooltip(owner)
   GameTooltip:SetOwner(owner, "ANCHOR_TOP")
   GameTooltip:SetText(owner.text:GetText())
   if priceSource == "none" then
-    GameTooltip:AddLine(noPriceAddon or "The price source is set to None.", 1, 1, 1, true)
+    GameTooltip:AddLine(noPriceAddon and ("%s Kezan reads %s."):format(noPriceAddon, ns.priceAddonNames())
+      or "The price source is set to None.", 1, 1, 1, true)
     GameTooltip:AddLine("Every item takes its vendor value.", 1, 1, 1, true)
   else
-    GameTooltip:AddLine(("AH values come from %s, net of the AH cut."):format(ns.priceSourceLabel(priceSource)),
-      1, 1, 1, true)
-    GameTooltip:AddLine("A stale price is an AH value last seen more than 3 days ago, or of unknown age.",
-      1, 1, 1, true)
+    local source, cut = ns.priceSourceLabel(priceSource), tracker:ahCut()
+    local text = ("AH values come from %s, with no AH cut taken."):format(source)
+    if cut > 0 then
+      text = ("AH values come from %s, net of the %d%% AH cut"):format(source, cut)
+      if tracker:consumableValue() == ns.Valuation.BUYING_PRICE then
+        text = text .. "; consumables used are valued at their buying price, with no cut"
+      end
+      text = text .. "."
+    end
+    GameTooltip:AddLine(text, 1, 1, 1, true)
+    GameTooltip:AddLine(ns.staleText, 1, 1, 1, true)
+    local credit = ns.priceSourceCredit(priceSource)
+    if credit then
+      GameTooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
+    end
   end
   GameTooltip:Show()
 end
@@ -464,7 +511,6 @@ local function build()
   openButton = CreateFrame("Button", nil, frame)
   openButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   openButton:SetNormalTexture(ns.kezanIcon)
-  openButton:GetNormalTexture():SetTexCoord(0.08, 0.92, 0.08, 0.92)
   openButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
   openButton:SetScript("OnClick", function(_, mouseButton)
     ns.onKezanClick(mouseButton)
@@ -494,7 +540,7 @@ local function build()
   warning:EnableMouse(true)
   warning:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(("%d loot lines couldn't be read."):format(self.unreadableLines or 0))
+    GameTooltip:SetText(("%s couldn't be read."):format(ns.countText(self.unreadableLines or 0, "loot line")))
     GameTooltip:AddLine("The totals may be low.", 1, 1, 1, true)
     GameTooltip:Show()
   end)
@@ -549,6 +595,11 @@ local function build()
     label:SetText(row.label)
     local value = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     value:SetJustifyH("RIGHT")
+    -- A fitted row's text ends in "..." rather than run over its label.
+    if row.fitted then
+      value:SetWidth(WIDTH - 2 * PADDING - label:GetStringWidth() - 6)
+      value:SetWordWrap(false)
+    end
     rowTexts[index] = { label = label, value = value }
   end
 
@@ -617,8 +668,9 @@ function ns.isFrameShown()
 end
 
 -- Shows or hides a group of the frame's optional rows, for the settings:
--- "costs" (Costs and Net GPH) or "withoutTop" (GPH w/o top drop). The
--- choice is saved. Call it after ADDON_LOADED.
+-- "costs" (Costs and Net GPH), "withoutTop" (GPH w/o top drop), "recent"
+-- (Last 10 min), "xp" (XP per hour), "reals" (Reals) or "watched"
+-- (Watched). The choice is saved. Call it after ADDON_LOADED.
 function ns.setFrameRowsShown(group, shown)
   frameLayout()[ROW_GROUPS[group]] = not shown or nil
   if frame then

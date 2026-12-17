@@ -1,10 +1,11 @@
 -- Valuation step: the per-unit item value of one item, how it was priced
 -- and why, by the rules of spec #3 ("Valuation rules"), spec #34 (item
 -- rules, the AH cut and stale prices), #38 (the disenchant value), #52
--- (sale rates and slow sellers) and #49 (the buying price of consumables
--- used).
--- Internal to the session core; the session's items and tracker:itemValue
--- call it.
+-- (sale rates and slow sellers), #49 (the buying price of consumables
+-- used) and #75 (the realised rule).
+-- Internal to the session core; the session's items (Core/Items.lua),
+-- tracker:itemValue, today's values (Core/TodayValues.lua) and, for a
+-- disenchant value's materials, Valuation.itemValue itself call it.
 
 local _, ns = ...
 
@@ -42,6 +43,7 @@ local POOR = 0
 
 -- An AH value older than this many whole days is stale.
 local FRESH_DAYS = 3
+Valuation.FRESH_DAYS = FRESH_DAYS
 
 -- A price addon's answer as whole copper, or nil when it is no AH value:
 -- not a number, not a positive finite one. Some addons answer with a
@@ -139,18 +141,55 @@ end
 
 -- The item's disenchant value (see Core/Disenchant.lua), each material
 -- valued in the same context but as no gear, or nil when the table does
--- not cover the item. Materials are not gear, so a material never asks for
--- a disenchant value of its own; the context is cleared of the gear value
--- policy all the same.
+-- not cover the item; and true when the client has not loaded the facts
+-- of one of its materials, which then counts as 0. Materials are not
+-- gear, so a material never asks for a disenchant value of its own; the
+-- context is cleared of the gear value policy all the same.
 local function disenchantValue(facts, context)
   local materialContext = {}
   for key, value in pairs(context) do
     materialContext[key] = value
   end
   materialContext.gearValue = nil
-  return ns.Disenchant.expectedValue(facts, function(itemID)
-    return (Valuation.itemValue(ns.Disenchant.materialLink(itemID), materialContext))
+  local materialsUnknown = false
+  local value = ns.Disenchant.expectedValue(facts, function(itemID)
+    local link = ns.Disenchant.materialLink(itemID)
+    if materialContext.itemFacts.lookup(link) == nil then
+      materialsUnknown = true
+    end
+    return (Valuation.itemValue(link, materialContext))
   end)
+  return value, materialsUnknown
+end
+
+-- The item value of an item no item rule applies to, by the rules of
+-- Valuation.itemValue below; facts, bound and sales as it reads them.
+local function unruledValue(link, facts, bound, sales, context)
+  if not facts then
+    return withSales(sales, 0, Valuation.UNPRICED, {})
+  end
+  if bound then
+    return vendorValue(facts)
+  end
+  if facts.quality == POOR then
+    return withSales(sales, vendorValue(facts))
+  end
+  local gearValue = not context.buyingPrice and context.gearValue or Valuation.GEAR_AH
+  local disenchant, materialsUnknown
+  if gearValue ~= Valuation.GEAR_AH then
+    disenchant, materialsUnknown = disenchantValue(facts, context)
+  end
+  local copper, pricing, detail
+  if disenchant and disenchant > 0 and gearValue == Valuation.GEAR_DISENCHANT then
+    copper, pricing, detail = disenchant, Valuation.DISENCHANT, {}
+  else
+    copper, pricing, detail = marketValue(link, facts, context, sales)
+    if disenchant and disenchant > copper then
+      copper, pricing, detail = disenchant, Valuation.DISENCHANT, {}
+    end
+  end
+  detail.materialsUnknown = materialsUnknown or nil
+  return withSales(sales, copper, pricing, detail)
 end
 
 -- link: the item link. context, read and never changed:
@@ -176,47 +215,56 @@ end
 -- Returns the item value in whole copper, how it was priced, and the
 -- detail: a new table of `source` (the price source id) and `ageDays` (the
 -- AH value's age in days, nil when unknown) when an AH value was used,
--- `rule` (the rule's kind) when an item rule applied, `slowSeller` (true)
--- when a slow seller took its vendor value, `buyingPrice` (true) when an
--- AH value was taken at the buying price, and `saleRate` and
--- `soldPerDay` when the sale-rate port knows them, whatever the pricing,
--- for any item that is not soulbound.
+-- `rule` (the rule's kind) when an item rule applied, with `rulePercent`
+-- for a realised rule, `slowSeller` (true) when a slow seller took its
+-- vendor value, `buyingPrice` (true) when an AH value was taken at the
+-- buying price, `saleRate` and `soldPerDay` when the sale-rate port
+-- knows them, whatever the pricing, for any item that is not soulbound,
+-- and `materialsUnknown` (true) when the gear value policy read the
+-- item's disenchant value while the client had not loaded the facts of
+-- one of its materials: the value can't be known yet (Valuation.knownNow).
 --
--- An item rule comes first. Without one, greys and soulbound items take
--- their vendor value: noisy AH prices for vendor trash, and gear that
--- can't be sold on the AH. Other items take their AH value, net of the AH
--- cut, falling back to the vendor value; a slow seller may take its
--- vendor value instead, as the player chooses. Tradable uncommon and rare
--- gear may take its disenchant value instead, as the gear value policy
--- says; a disenchant value of 0, when none of its materials has a value,
--- never does.
+-- An item rule comes first. A realised rule (#75) takes the value the item
+-- would have without a rule, times its percent, rounded down, and keeps
+-- that value's pricing and detail, so that an AH value stays one; its
+-- `rule` and `rulePercent` mark it. It says what the item sells for, not
+-- what buying it costs, so at the buying price it doesn't apply. Without a rule, greys and soulbound
+-- items take their vendor value: noisy AH prices for vendor trash, and
+-- gear that can't be sold on the AH. Other items take their AH value, net
+-- of the AH cut, falling back to the vendor value; a slow seller may take
+-- its vendor value instead, as the player chooses. Tradable uncommon and
+-- rare gear may take its disenchant value instead, as the gear value
+-- policy says; a disenchant value of 0, when none of its materials has a
+-- value, never does.
 function Valuation.itemValue(link, context)
   local facts = context.itemFacts.lookup(link)
   local bound = context.bound or (facts and facts.soulbound)
   local sales = not bound and ns.SaleRate.lookup(context.saleRates, link) or nil
   local rule = context.rules and context.rules[ns.ItemLinks.itemID(link)]
-  if rule then
+  if rule and rule.kind ~= ns.ItemRules.REALISED then
     return withSales(sales, ruled(rule, facts))
   end
-  if not facts then
-    return withSales(sales, 0, Valuation.UNPRICED, {})
+  local copper, pricing, detail = unruledValue(link, facts, bound, sales, context)
+  if rule and not context.buyingPrice then
+    local percent = rule.percent or 100
+    detail.rule, detail.rulePercent = rule.kind, percent
+    copper = math.floor(copper * percent / 100)
   end
-  if bound then
-    return vendorValue(facts)
+  return copper, pricing, detail
+end
+
+-- Whether the item value Valuation.itemValue gave the item with this
+-- link in `context`, with this pricing and detail, can be known now:
+-- not when the item is unpriced because the client has not loaded its
+-- facts, as for an item not seen since login, nor when its disenchant
+-- value read a material whose facts have not loaded (`materialsUnknown`).
+-- Re-pricing keeps an item's priced value from before, and today's prices
+-- its value at stop, when its value now can't be known.
+function Valuation.knownNow(link, context, pricing, detail)
+  if detail and detail.materialsUnknown then
+    return false
   end
-  if facts.quality == POOR then
-    return withSales(sales, vendorValue(facts))
-  end
-  local gearValue = not context.buyingPrice and context.gearValue or Valuation.GEAR_AH
-  local disenchant = gearValue ~= Valuation.GEAR_AH and disenchantValue(facts, context)
-  if disenchant and disenchant > 0 and gearValue == Valuation.GEAR_DISENCHANT then
-    return withSales(sales, disenchant, Valuation.DISENCHANT, {})
-  end
-  local copper, pricing, detail = marketValue(link, facts, context, sales)
-  if disenchant and disenchant > copper then
-    return withSales(sales, disenchant, Valuation.DISENCHANT, {})
-  end
-  return withSales(sales, copper, pricing, detail)
+  return not (pricing == Valuation.UNPRICED and context.itemFacts.lookup(link) == nil)
 end
 
 ns.Valuation = Valuation

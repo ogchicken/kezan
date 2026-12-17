@@ -36,6 +36,8 @@ local FRAME_LOCKED_VARIABLE = "KEZAN_FRAME_LOCKED"
 local FRAME_LAYOUT_VARIABLE = "KEZAN_FRAME_LAYOUT"
 local FRAME_RECENT_VARIABLE = "KEZAN_FRAME_RECENT"
 local FRAME_EXPERIENCE_VARIABLE = "KEZAN_FRAME_EXPERIENCE"
+local FRAME_REALS_VARIABLE = "KEZAN_FRAME_REALS"
+local FRAME_WATCHED_VARIABLE = "KEZAN_FRAME_WATCHED"
 local VALUABLE_DROPS_VARIABLE = "KEZAN_VALUABLE_DROPS"
 local VALUABLE_DROP_THRESHOLD_VARIABLE = "KEZAN_VALUABLE_DROP_THRESHOLD"
 local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
@@ -72,16 +74,18 @@ local function addPriceSource(category)
 
   local function options()
     local container = Settings.CreateControlTextContainer()
-    local current, reason = ns.tracker:priceSource()
+    local _, reason = ns.tracker:priceSource()
+    local loaded = ns.tracker:loadedPriceSources()
+    -- Automatic names what it would pick, not the player's choice.
     local automatic = "Automatic"
-    if current ~= "none" then
-      automatic = ("Automatic (%s)"):format(ns.priceSourceLabel(current))
+    if loaded[1] then
+      automatic = ("Automatic (%s)"):format(ns.priceSourceLabel(loaded[1]))
     end
     container:Add(AUTOMATIC, automatic)
     if reason then
       container:Add("none", ("None. %s"):format(reason))
     else
-      for _, id in ipairs(ns.tracker:loadedPriceSources()) do
+      for _, id in ipairs(loaded) do
         container:Add(id, ns.priceSourceLabel(id))
       end
       container:Add("none", "None")
@@ -95,7 +99,7 @@ local function addPriceSource(category)
       .. " every item takes its vendor value."
     local current, reason = ns.tracker:priceSource()
     if reason then
-      text = text .. "\n\n" .. reason
+      text = ("%s\n\n%s Kezan reads %s."):format(text, reason, ns.priceAddonNames())
     end
     local credit = ns.priceSourceCredit(current)
     if credit then
@@ -195,7 +199,7 @@ local function addStalePrices(category)
       ns.tracker:setStalePrices(policy)
     end,
     choices = { { "use", "Use them" }, { "vendor", "Use the vendor value" } },
-    tooltip = "An AH value last seen more than 3 days ago, or of unknown age, is stale."
+    tooltip = ns.staleText
       .. " Either use it, or value the item at its vendor value when it has one."
       .. " Stopped sessions keep their values.",
   })
@@ -285,7 +289,8 @@ local function addConsumableValue(category)
     choices = { { "buying", "Buying price (no AH cut)" }, { "selling", "Selling price (after AH cut)" } },
     tooltip = "What a potion, flask or arrow you use costs you. The buying price is what replacing it costs:"
       .. " its AH value, with no AH cut taken off, and slow sellers keep theirs. The selling price is the"
-      .. " value any item you loot takes. Item rules come first either way. Stopped sessions keep their values.",
+      .. " value any item you loot takes. Item rules come first either way, except a percent rule: it says what an"
+      .. " item sells for, so it applies only at the selling price. Stopped sessions keep their values.",
   })
 end
 
@@ -296,7 +301,9 @@ local function addTooltipValuesShown(category)
     Settings.VarType.Boolean, "Show values in item tooltips", Settings.Default.True,
     ns.areTooltipValuesShown, ns.setTooltipValuesShown)
   Settings.CreateCheckbox(category, setting,
-    "A line on item tooltips with the item's value as a session would give it now, and how it was found.")
+    "Lines on item tooltips with the item's value as a session would give it now and how it was found, how"
+      .. " fast it sells, your values at stop and how many this session looted. A watched item's dry streak"
+      .. " shows either way.")
 end
 
 -- The mob tooltip checkbox. Its value is KezanDB.mobTooltips, kept by
@@ -307,7 +314,8 @@ local function addMobTooltipsShown(category)
     ns.areMobTooltipsShown, ns.setMobTooltipsShown)
   Settings.CreateCheckbox(category, setting,
     "A line on a mob's tooltip with what one kill of it has been worth over your sessions, and how many you"
-      .. " killed. Not shown inside instances, where the game hides which mob it is.")
+      .. " killed, and a line with the three items it gives that are worth most per kill. Not shown inside"
+      .. " instances, where the game hides which mob it is.")
 end
 
 -- The frame checkbox. /kz show and /kz hide also go through
@@ -376,7 +384,8 @@ local function addResetPositions(layout)
     ns.resetPositions()
   end
   layout:AddInitializer(CreateSettingsButtonInitializer("Reset positions", "Reset", reset,
-    "Puts the frame and the main window back in their default places. /kz reset does the same.", true))
+    "Puts the frame and the main window back in their default places, and the main window back to its"
+      .. " default height. /kz reset does the same.", true))
 end
 
 -- The AFK auto-pause checkbox, kept by AfkPause.lua.
@@ -394,8 +403,9 @@ local function addRaidAutoStart(category)
     Settings.VarType.Boolean, "Start a raid night when I enter a raid", Settings.Default.False,
     ns.isRaidAutoStartOn, ns.setRaidAutoStart)
   Settings.CreateCheckbox(category, setting,
-    "Starts a raid night when you enter a raid with no session running, pauses it when you leave the raid,"
-      .. " and resumes it when you go back in within 12 hours.")
+    "Starts a raid night when you enter a raid while no session is running or paused, pauses it when you"
+      .. " leave the raid, and resumes it when you go back into the same raid within 12 hours, in the same raid"
+      .. " week; later or elsewhere, it stops that night and starts a new one.")
 end
 
 -- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,
@@ -510,6 +520,12 @@ ns.on("ADDON_LOADED", function(loadedName)
   addFrameRows(category, frameShownInitializer, FRAME_EXPERIENCE_VARIABLE, "xp", "Show XP per hour",
     "XP per hour: the experience gained while the session runs, per hour of active time, and the time"
       .. " to your next level at that rate. Hidden at the level cap.")
+  addFrameRows(category, frameShownInitializer, FRAME_REALS_VARIABLE, "reals", "Show Reals",
+    "Reals: the Tarnished Undermine Reals the session gained, less those spent, and about what they are"
+      .. " worth. They count in the total. Shown only while the session has any.")
+  addFrameRows(category, frameShownInitializer, FRAME_WATCHED_VARIABLE, "watched", "Show the watched item",
+    "Watched: the first item you watch with /kz watch, the kills since it last dropped and how often a"
+      .. " streak that long happens. Shown only while an item is watched.")
   addFrameLocked(category, frameShownInitializer)
   addResetPositions(layout)
 

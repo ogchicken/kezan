@@ -8,10 +8,16 @@
 -- {
 --   totals = { [character] = { [day] = { [category] = { gained = <copper>, spent = <copper> } } } },
 --   characters = { [character] = { money = <copper>, faction = <tag>, class = <token>, seenAt = <s> } },
+--   leftOut = { [character] = true }, optional: the characters the player
+--     left out of net worth (Ledger:leaveOut),
 -- }
 -- Totals are kept per day, never one entry per change, so the saved
--- variables stay small however much the player trades. `spent` is kept
--- as a positive amount.
+-- variables stay small however much the player trades; days more than
+-- KEEP_MONTHS months back are folded into one total per month, keyed
+-- "YYYY-MM", which sorts before every day of its month, so that years of
+-- play don't grow them without end. The periods the Ledger section shows
+-- (today, 7 and 30 days, all time) read the same either way. `spent` is
+-- kept as a positive amount.
 
 local _, ns = ...
 
@@ -25,6 +31,46 @@ Ledger.CATEGORIES = {
 }
 
 local OTHER = "other"
+
+-- Months of day totals kept before they are folded into month totals.
+Ledger.KEEP_MONTHS = 13
+
+-- A "YYYY-MM-DD" day's or a "YYYY-MM" month's count of months, or nil.
+local function monthNumber(key)
+  local year, month = tostring(key):match("^(%d%d%d%d)%-(%d%d)")
+  if not year then
+    return nil
+  end
+  return tonumber(year) * 12 + tonumber(month)
+end
+
+-- Folds a character's day totals more than KEEP_MONTHS months before
+-- `day` into their month's total.
+local function foldOldDays(days, day)
+  local now = monthNumber(day)
+  if not now then
+    return
+  end
+  local old = {}
+  for key in pairs(days) do
+    local number = #key == 10 and monthNumber(key)
+    if number and now - number > Ledger.KEEP_MONTHS then
+      table.insert(old, key)
+    end
+  end
+  for _, key in ipairs(old) do
+    local month = key:sub(1, 7)
+    local into = days[month] or {}
+    days[month] = into
+    for category, total in pairs(days[key]) do
+      local sum = into[category] or { gained = 0, spent = 0 }
+      into[category] = sum
+      sum.gained = sum.gained + (total.gained or 0)
+      sum.spent = sum.spent + (total.spent or 0)
+    end
+    days[key] = nil
+  end
+end
 
 local isCategory = {}
 for _, category in ipairs(Ledger.CATEGORIES) do
@@ -58,8 +104,13 @@ function Ledger:record(character, category, delta, day)
   end
   local days = self.saved.totals[character] or {}
   self.saved.totals[character] = days
-  local categories = days[day] or {}
-  days[day] = categories
+  local categories = days[day]
+  if not categories then
+    -- A new day: once a day, older days fold into months.
+    foldOldDays(days, day)
+    categories = {}
+    days[day] = categories
+  end
   local total = categories[category] or { gained = 0, spent = 0 }
   categories[category] = total
   if delta > 0 then
@@ -74,8 +125,16 @@ end
 -- seenAt }: whole copper, the faction's tag ("Alliance" or "Horde"), the
 -- class's token ("MAGE") and when, in seconds since the epoch. A field
 -- left out keeps what the character had, so that a value the game could
--- not read does not erase a known one.
+-- not read does not erase a known one. Only the character played is
+-- seen, so a character seen is no longer left out of net worth. A
+-- Syndicator name left out for it stays saved, but the net worth report
+-- keys the character by this key once Syndicator's record merges into
+-- it, so the name no longer leaves it out; another character of the same
+-- name, a row of its own, stays out.
 function Ledger:seen(character, info)
+  if self.saved.leftOut then
+    self.saved.leftOut[character] = nil
+  end
   local known = self.saved.characters[character] or {}
   self.saved.characters[character] = known
   for _, field in ipairs({ "money", "faction", "class", "seenAt" }) do
@@ -151,7 +210,8 @@ function Ledger:summary(filter)
 end
 
 -- The earliest day the ledger has a total for, of any character, as
--- "YYYY-MM-DD": the day it started counting. Nil before its first change.
+-- "YYYY-MM-DD": the day it started counting, or the first of its month
+-- once that month was folded. Nil before its first change.
 function Ledger:firstDay()
   local first
   for _, days in pairs(self.saved.totals) do
@@ -161,30 +221,68 @@ function Ledger:firstDay()
       end
     end
   end
+  if first and #first == 7 then
+    return first .. "-01"
+  end
   return first
+end
+
+-- Leaves a character out of net worth, as one deleted or renamed: the
+-- Net worth section and every character's gold (Ledger:characters) no
+-- longer count it, until it is brought back or played again. Its ledger
+-- totals stay, since its gains and spending were real. `character` is a
+-- key the Net worth section lists, Kezan's own or Syndicator's.
+function Ledger:leaveOut(character)
+  local leftOut = self.saved.leftOut or {}
+  self.saved.leftOut = leftOut
+  leftOut[character] = true
+end
+
+-- Counts a character left out of net worth again.
+function Ledger:bringBack(character)
+  if self.saved.leftOut then
+    self.saved.leftOut[character] = nil
+  end
+end
+
+-- The characters left out of net worth, as a set: { [character] = true }.
+-- A copy, so that a caller can't change what is saved.
+function Ledger:leftOut()
+  local copy = {}
+  for character in pairs(self.saved.leftOut or {}) do
+    copy[character] = true
+  end
+  return copy
 end
 
 -- Every character seen, with its money and the totals per faction, for
 -- the Net worth section. Returns { characters, factions, total }:
--- - characters: { character, money, faction, class, seenAt } each, the
---   richest first, then by key;
+-- - characters: { character, money, faction, class, seenAt, leftOut }
+--   each, the richest first, then by key; leftOut is true for a character
+--   left out of net worth (Ledger:leaveOut), which is still listed, for
+--   the report to know whose Syndicator data to leave out with it;
 -- - factions: { faction, money, characters } each, by faction tag. Totals
 --   per faction are kept apart, since each faction has its own auction
 --   house; a character whose faction is unknown is in no faction;
 -- - total: every character's money.
+-- Factions and the total leave out the characters left out.
 function Ledger:characters()
   local characters, byFaction, total = {}, {}, 0
+  local leftOut = self.saved.leftOut or {}
   for character, known in pairs(self.saved.characters) do
     local money = known.money or 0
     table.insert(characters, {
       character = character, money = money, faction = known.faction, class = known.class, seenAt = known.seenAt,
+      leftOut = leftOut[character] or nil,
     })
-    total = total + money
-    if known.faction then
-      local faction = byFaction[known.faction] or { faction = known.faction, money = 0, characters = 0 }
-      byFaction[known.faction] = faction
-      faction.money = faction.money + money
-      faction.characters = faction.characters + 1
+    if not leftOut[character] then
+      total = total + money
+      if known.faction then
+        local faction = byFaction[known.faction] or { faction = known.faction, money = 0, characters = 0 }
+        byFaction[known.faction] = faction
+        faction.money = faction.money + money
+        faction.characters = faction.characters + 1
+      end
     end
   end
   table.sort(characters, function(a, b)

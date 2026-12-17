@@ -41,18 +41,21 @@ function LootLines.new(strings)
   -- second amount too, and count only the units the first one lacks.
   -- `counted` is how many captures, from the first, are the player's.
   reader.ownCoin = {}
+  -- `share` marks the forms of a share of split coin.
   local coinForms = {
     { strings.YOU_LOOT_MONEY_GUILD, 1 },
-    { strings.LOOT_MONEY_SPLIT_GUILD, 1 },
+    { strings.LOOT_MONEY_SPLIT_GUILD, 1, true },
     { strings.YOU_LOOT_MONEY_MOD, 2 },
-    { strings.LOOT_MONEY_SPLIT_MOD, 2 },
+    { strings.LOOT_MONEY_SPLIT_MOD, 2, true },
     { strings.YOU_LOOT_MONEY, 1 },
-    { strings.LOOT_MONEY_SPLIT, 1 },
+    { strings.LOOT_MONEY_SPLIT, 1, true },
   }
   for _, form in ipairs(coinForms) do
     -- A client without one of the forms just never sends that line.
     if form[1] then
-      table.insert(reader.ownCoin, { pattern = patternFor(form[1]), counted = form[2] })
+      table.insert(reader.ownCoin, {
+        pattern = patternFor(form[1]), counted = form[2], share = form[3] or false,
+      })
     end
   end
   -- The multiple form is tried first: the single form's `(.-)` would take
@@ -79,11 +82,11 @@ function LootLines:copperIn(moneyText)
   return copper
 end
 
--- Reads a coin line. Returns the copper the player received, or nil when
--- the line is neither the player's own "You loot" line nor their share of
--- split coin. A groupmate's "loots" line is neither. Coin deposited to the
--- guild bank is not the player's, so it never counts; a bonus is, so it
--- does.
+-- Reads a coin line. Returns the copper the player received and whether
+-- it was their share of split coin, or nil when the line is neither the
+-- player's own "You loot" line nor their share of split coin. A
+-- groupmate's "loots" line is neither. Coin deposited to the guild bank
+-- is not the player's, so it never counts; a bonus is, so it does.
 function LootLines:ownCoinCopper(text)
   for _, form in ipairs(self.ownCoin) do
     local amounts = { text:match(form.pattern) }
@@ -92,7 +95,7 @@ function LootLines:ownCoinCopper(text)
       for index = 1, form.counted do
         copper = copper + self:copperIn(amounts[index])
       end
-      return copper
+      return copper, form.share
     end
   end
   return nil

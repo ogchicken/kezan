@@ -1,9 +1,13 @@
 -- In-game layer: Kezan's line on item tooltips (#38). It gives the item
 -- value a session would give the item now, and how it was found, in the
 -- words of the session detail's Priced column; a line under it says how
--- fast the item sells, when TradeSkillMaster knows (#52), and another how
--- many the current session has looted, when it has. Shown while the "Show
--- values in item tooltips" setting is ticked, as it is by default.
+-- fast the item sells, when TradeSkillMaster knows (#52), another the
+-- player's own values for it at stop, when 2 stopped sessions or more hold
+-- it (tracker:priceHistory, #75), "Your values at stop (9 sessions): 18g
+-- to 14g (-22%)", and another how many the current session has looted,
+-- when it has. Shown while the "Show values in item tooltips" setting is
+-- ticked, as it is by default. A watched item's dry streak (Watch.lua,
+-- ns.watchTooltipLine) shows whatever the setting.
 --
 -- An item in the bags or equipped that is already bound to the player,
 -- such as a bind-on-equip item once worn, can't be sold on the AH: it is
@@ -33,21 +37,29 @@ end
 -- the bags, else the data's hyperlink, else tooltip:GetItem(). Nil when
 -- none of them gives a readable item link.
 local function shownLink(tooltip, data)
+  -- Each read may come back secret, as for a loot window's item in an
+  -- instance: a secret link counts as none, before any comparison.
+  local function readable(value)
+    if ns.isSecret(value) or type(value) ~= "string" then
+      return nil
+    end
+    return value
+  end
   local link
   if type(data) == "table" then
     local guid = data.guid
     if not ns.isSecret(guid) and guid ~= nil then
-      link = C_Item.GetItemLinkByGUID(guid)
+      link = readable(C_Item.GetItemLinkByGUID(guid))
     end
     if link == nil then
-      link = data.hyperlink
+      link = readable(data.hyperlink)
     end
   end
   if link == nil and type(tooltip.GetItem) == "function" then
-    local _
-    _, link = tooltip:GetItem()
+    local _, itemLink = tooltip:GetItem()
+    link = readable(itemLink)
   end
-  if ns.isSecret(link) or type(link) ~= "string" or not ns.ItemLinks.itemID(link) then
+  if link == nil or not ns.ItemLinks.itemID(link) then
     return nil
   end
   return link
@@ -116,7 +128,11 @@ end
 -- names no item of the player's.
 local function isShownItemBound(tooltip)
   local shown = shownLocation(tooltip)
-  if not shown or not C_Item.DoesItemExist(shown) then
+  if not shown then
+    return false
+  end
+  local exists = C_Item.DoesItemExist(shown)
+  if ns.isSecret(exists) or not exists then
     return false
   end
   local bound = C_Item.IsBound(shown)
@@ -143,11 +159,11 @@ end
 -- stack's value when it holds more than one ("Kezan: 1g 20s each, 24g for
 -- 20 (Auctionator, 2d)"); "Kezan: 5g fixed" or "Kezan: ignored" when an
 -- item rule applies; "Kezan: unpriced" when the item has no value. Then
--- the price detail, for the sales line.
+-- the price detail, for the sales line, and how the item was priced.
 local function valueLine(link, count, bound)
   local copper, pricing, detail = itemValue(link, bound)
   if pricing == "ignored" or pricing == "unpriced" then
-    return "Kezan: " .. pricing, detail
+    return "Kezan: " .. pricing, detail, pricing
   end
   local text = GetMoneyString(copper) .. (pricing == "fixed" and " fixed" or " each")
   if count > 1 then
@@ -156,25 +172,106 @@ local function valueLine(link, count, bound)
   if pricing ~= "fixed" then
     text = ("%s (%s)"):format(text, ns.pricedText(pricing, detail))
   end
-  return "Kezan: " .. text, detail
+  return "Kezan: " .. text, detail, pricing
 end
 
-TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
-  if not ns.tracker or not isValuedTooltip(tooltip) or not ns.areTooltipValuesShown() then
-    return
+-- The credit lines the last valued tooltip was given, so that the session
+-- detail adds none twice: credits[text] is true for each.
+local lastCredits = { tooltip = nil, credits = {} }
+
+local function addCredit(tooltip, credit)
+  if credit and not lastCredits.credits[credit] then
+    tooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
+    lastCredits.credits[credit] = true
   end
-  local link = shownLink(tooltip, data)
-  if not link then
-    return
+end
+
+-- Forgets the credit lines added, before a tooltip is filled again.
+local function clearCredits()
+  lastCredits.tooltip = nil
+  for credit in pairs(lastCredits.credits) do
+    lastCredits.credits[credit] = nil
   end
-  local line, detail = valueLine(link, stackCount(tooltip), isShownItemBound(tooltip))
+end
+
+-- Whether `tooltip` was given `credit` in this filling.
+function ns.tooltipHasCredit(tooltip, credit)
+  return lastCredits.tooltip == tooltip and lastCredits.credits[credit] == true
+end
+
+-- The lines on Kezan's item values, under the setting, with the credit of
+-- each price addon whose data they show, when its terms ask for one: the
+-- price source's under the value line, TradeSkillMaster's under its sales.
+local function addValueLines(tooltip, link)
+  lastCredits.tooltip = tooltip
+  local line, detail, pricing = valueLine(link, stackCount(tooltip), isShownItemBound(tooltip))
   tooltip:AddLine(line)
+  addCredit(tooltip, ns.priceCredit(pricing, detail))
   local sales = ns.salesText(detail)
   if sales then
     tooltip:AddLine(sales)
+    addCredit(tooltip, ns.priceSourceCredit("tsm"))
   end
-  local looted = ns.tracker:lootedQuantity(ns.ItemLinks.itemID(link))
+  local itemID = ns.ItemLinks.itemID(link)
+  local history = ns.PriceHistory.line(ns.tracker:priceHistory(itemID), ns.shortMoneyText)
+  if history then
+    tooltip:AddLine(history)
+  end
+  local looted = ns.tracker:lootedQuantity(itemID)
   if looted > 0 then
     tooltip:AddLine(("This session: %d looted"):format(looted))
   end
+end
+
+-- The lines a Kezan list adds under an item's tooltip (ns.showItemTooltip):
+-- the frame that owns the tooltip, and the function that adds them.
+local extra = { owner = nil, addLines = nil, added = false }
+
+-- Adds the list's lines when the tooltip is the one it showed. An error in
+-- them is reported, and stops no other addon's lines.
+local function addExtraLines(tooltip)
+  if extra.addLines and tooltip == GameTooltip and tooltip:GetOwner() == extra.owner then
+    extra.added = true
+    local addLines = extra.addLines
+    xpcall(function()
+      addLines(tooltip)
+    end, geterrorhandler())
+  end
+end
+
+-- Shows an item's tooltip for a list row, `owner`, with the lines
+-- addLines(tooltip) adds under it. The game fills an item's tooltip again
+-- when its info arrives, which drops lines added after SetHyperlink, so
+-- the post call below adds them each time it fills the tooltip; should it
+-- not run, they are added here.
+function ns.showItemTooltip(owner, link, addLines)
+  extra.owner, extra.addLines, extra.added = owner, addLines, false
+  clearCredits()
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+  GameTooltip:SetHyperlink(link)
+  if addLines and not extra.added then
+    addLines(GameTooltip)
+  end
+  GameTooltip:Show()
+end
+
+TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+  if not ns.tracker or not isValuedTooltip(tooltip) then
+    return
+  end
+  clearCredits()
+  local valuesShown = ns.areTooltipValuesShown()
+  if valuesShown or ns.tracker:hasWatched() then
+    local link = shownLink(tooltip, data)
+    if link then
+      if valuesShown then
+        addValueLines(tooltip, link)
+      end
+      local watched = ns.watchTooltipLine(ns.ItemLinks.itemID(link))
+      if watched then
+        tooltip:AddLine(watched)
+      end
+    end
+  end
+  addExtraLines(tooltip)
 end)

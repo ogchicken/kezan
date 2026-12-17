@@ -1,9 +1,9 @@
 -- The items a session keeps: its looted items (session.items) and its
 -- consumables used (session.consumed), each one entry per distinct item,
 -- holding the quantity and the item value it was last given. Internal to
--- the session core; only the tracker and the history call it. Every
--- function takes the table of entries, so both kinds are kept the same
--- way.
+-- the session core: the tracker, the stored sessions (Core/StoredSession.lua)
+-- and re-pricing (Core/Repricing.lua) call it. Every function takes the
+-- table of entries, so both kinds are kept the same way.
 --
 -- An entry is keyed by the link the item was first seen with: a real
 -- link, which the session detail shows and the price source and item
@@ -19,6 +19,7 @@
 --   source = <id or nil>,    -- the price source an AH value came from
 --   ageDays = <n or nil>,    -- that AH value's age, nil when unknown
 --   rule = <kind or nil>,    -- the item rule applied, if any
+--   rulePercent = <n or nil>, -- a realised rule's percent
 --   slowSeller = <true or nil>, -- a slow seller valued at its vendor value
 --   buyingPrice = <true or nil>, -- an AH value taken at the buying price
 --   saleRate = <0..1 or nil>,   -- the share of its auctions that sell
@@ -37,14 +38,46 @@ local _, ns = ...
 
 local Items = {}
 
+-- The fields of an entry its valuation gives.
+local VALUE_FIELDS = {
+  "itemValue", "pricing", "source", "ageDays", "rule", "slowSeller", "saleRate", "soldPerDay", "buyingPrice",
+  "rulePercent",
+}
+
 -- Gives one item its item value and price detail (see Valuation.itemValue
--- for the context).
+-- for the context), each of VALUE_FIELDS.
+-- Returns the price detail.
 local function value(entry, link, context)
   local detail
   entry.itemValue, entry.pricing, detail = ns.Valuation.itemValue(link, context)
   entry.source, entry.ageDays, entry.rule = detail.source, detail.ageDays, detail.rule
   entry.slowSeller, entry.saleRate, entry.soldPerDay = detail.slowSeller, detail.saleRate, detail.soldPerDay
-  entry.buyingPrice = detail.buyingPrice
+  entry.buyingPrice, entry.rulePercent = detail.buyingPrice, detail.rulePercent
+  return detail
+end
+
+-- Re-values an entry that held a value. When the new one can't be known
+-- now (Valuation.knownNow), it keeps the value, pricing and price detail
+-- it held, if it held a priced one; an entry held unpriced takes the new
+-- value, unpriced or partial, as it has nothing better. Returns whether
+-- the new value can't be known now, then whether the entry's value stayed
+-- as it was: kept, or unpriced still.
+local function revalueKnown(entry, link, context)
+  local kept = {}
+  for _, field in ipairs(VALUE_FIELDS) do
+    kept[field] = entry[field]
+  end
+  local detail = value(entry, link, context)
+  if ns.Valuation.knownNow(link, context, entry.pricing, detail) then
+    return false, false
+  end
+  if kept.pricing ~= ns.Valuation.UNPRICED then
+    for _, field in ipairs(VALUE_FIELDS) do
+      entry[field] = kept[field]
+    end
+    return true, true
+  end
+  return true, entry.pricing == ns.Valuation.UNPRICED
 end
 
 -- The link `entries` hold the item under, or nil if they hold none.
@@ -62,9 +95,13 @@ local function heldLink(entries, link)
 end
 
 -- Adds `quantity` units of the item to `entries`, and values the item in
--- `context`. fromPurchase: how many of those units were bought during the
--- session, for consumables used; 0 when nil. Returns the link `entries`
--- hold the item under.
+-- `context`; an item they held already keeps its value when the new one
+-- can't be known now, as Items.refreshLoaded does. fromPurchase: how many
+-- of those units were bought during the session, for consumables used; 0
+-- when nil. Returns the link `entries` hold the item under, and true when
+-- the item's value can't be known now (Valuation.knownNow): it kept its
+-- last priced value, or it is unpriced until the client loads the item,
+-- or its value may change once a disenchant material loads.
 function Items.add(entries, link, quantity, context, fromPurchase)
   link = heldLink(entries, link) or link
   local entry = entries[link]
@@ -76,8 +113,14 @@ function Items.add(entries, link, quantity, context, fromPurchase)
   if fromPurchase and fromPurchase > 0 then
     entry.fromPurchase = (entry.fromPurchase or 0) + fromPurchase
   end
-  value(entry, link, context)
-  return link
+  local unknown
+  if entry.itemValue ~= nil then
+    unknown = revalueKnown(entry, link, context)
+  else
+    local detail = value(entry, link, context)
+    unknown = not ns.Valuation.knownNow(link, context, entry.pricing, detail)
+  end
+  return link, unknown
 end
 
 -- The units of an entry that count at its item value: all of them, less
@@ -87,20 +130,33 @@ function Items.valuedQuantity(entry)
 end
 
 -- Takes one unit of the item with this item ID out of `entries`, for an
--- opened item. An item whose quantity reaches 0 leaves them. Returns true
--- and the link they held it under if they held a unit, else false.
--- entries: nil holds nothing.
-function Items.remove(entries, itemID)
-  for link, entry in pairs(entries or {}) do
-    if ns.ItemLinks.itemID(link) == itemID and entry.quantity > 0 then
-      entry.quantity = entry.quantity - 1
-      if entry.quantity == 0 then
-        entries[link] = nil
+-- opened item. link, optional, is the opened item's own link: the unit
+-- comes from the entry of that item (ItemLinks.sameItemKey), so that
+-- opening "X of the Bear" never takes "X of the Eagle"; when they hold
+-- none of it, or link is nil, from any entry of the item ID. An item whose
+-- quantity reaches 0 leaves them. Returns true and the link they held it
+-- under if they held a unit, else false. entries: nil holds nothing.
+function Items.remove(entries, itemID, link)
+  entries = entries or {}
+  local held = link and heldLink(entries, link)
+  if not (held and ns.ItemLinks.itemID(held) == itemID and entries[held].quantity > 0) then
+    held = nil
+    for each, entry in pairs(entries) do
+      if ns.ItemLinks.itemID(each) == itemID and entry.quantity > 0 then
+        held = each
+        break
       end
-      return true, link
     end
   end
-  return false
+  if not held then
+    return false
+  end
+  local entry = entries[held]
+  entry.quantity = entry.quantity - 1
+  if entry.quantity == 0 then
+    entries[held] = nil
+  end
+  return true, held
 end
 
 -- The quantity of the item with this item ID in `entries`, every link of
@@ -115,12 +171,24 @@ function Items.quantity(entries, itemID)
   return quantity
 end
 
--- Re-values every item of `entries` in `context`. entries: nil holds
+-- Re-values every item of `entries` in `context`, but leaves an item
+-- whose value can't be known now (Valuation.knownNow) as it is, value,
+-- pricing and price detail: one unpriced because the client has not
+-- loaded its facts, as for an item not seen since login, or one whose
+-- disenchant value reads a material whose facts have not loaded. An item
+-- held unpriced takes what can be had now: unpriced still, or a value
+-- read without the missing material. Returns how many kept their value,
+-- or stayed unpriced, because it can't be known now. entries: nil holds
 -- nothing.
-function Items.refresh(entries, context)
+function Items.refreshLoaded(entries, context)
+  local left = 0
   for link, entry in pairs(entries or {}) do
-    value(entry, link, context)
+    local _, kept = revalueKnown(entry, link, context)
+    if kept then
+      left = left + 1
+    end
   end
+  return left
 end
 
 -- The sum over `entries` of quantity times item value: a session's looted

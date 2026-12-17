@@ -106,6 +106,12 @@ function ns.timestampText(seconds)
   return date("%Y-%m-%d %H:%M", seconds)
 end
 
+-- A count with its noun: "1 kill", "3 kills"; `plural` when the noun
+-- takes more than an s.
+function ns.countText(count, singular, plural)
+  return ("%d %s"):format(count, count == 1 and singular or (plural or singular .. "s"))
+end
+
 -- A moment for a table cell: "11-29 18:05" in the current year, the date
 -- alone, "2025-11-29", in an earlier one.
 function ns.shortTimestampText(seconds)
@@ -186,19 +192,21 @@ local function sourceExplanation(id)
 end
 
 -- An item rule as the player reads it (see Core/ItemRules.lua): "Vendor
--- value", "Fixed: 1g 20s" or "Ignored".
+-- value", "Fixed: 1g 20s", "Ignored" or "83% of its value".
 function ns.ruleText(rule)
   if rule.kind == "fixed" then
     return "Fixed: " .. GetMoneyString(rule.copper)
   elseif rule.kind == "ignore" then
     return "Ignored"
+  elseif rule.kind == "realised" then
+    return ("%d%% of its value"):format(rule.percent or 100)
   end
   return "Vendor value"
 end
 
 -- How an item was priced, in short, for a column: "Auctionator, 2d",
 -- "Auctionator, today", "TSM", "Vendor", "Slow seller", "Fixed",
--- "Ignored", "Unpriced" or "Disenchant" (Core/SessionText.lua).
+-- "Ignored", "Unpriced", "Disenchant" or "Rule 83%" (Core/SessionText.lua).
 -- pricing: as the tracker gives it; detail: a table with the price
 -- detail's source, ageDays and rule, such as a session detail's item. An
 -- item stored before price detail has no source and reads "AH".
@@ -257,9 +265,11 @@ local function ageText(ageDays)
   return ("seen %dd ago"):format(ageDays)
 end
 
--- How an item was priced, in full, for a tooltip line; arguments as
--- ns.pricedText.
-function ns.pricedExplanation(pricing, detail)
+-- How an item's value was found, in full, as ns.pricedExplanation says it
+-- for an item no realised rule applies to: a realised rule's share is
+-- said apart, so the rule here is a vendor, fixed or ignore rule.
+local function valueExplanation(pricing, detail)
+  local ruled = detail.rule ~= nil and detail.rule ~= "realised"
   if pricing == "ah" or pricing == "stale" then
     local text = pricing == "stale" and "Stale AH value" or "AH value"
     if detail.buyingPrice then
@@ -277,17 +287,38 @@ function ns.pricedExplanation(pricing, detail)
   elseif pricing == "vendor" and detail.slowSeller then
     return "Vendor value, as a slow seller: its sale rate is below your threshold."
   elseif pricing == "vendor" then
-    return detail.rule and "Vendor value, by your item rule." or "Vendor value."
+    return ruled and "Vendor value, by your item rule." or "Vendor value."
   elseif pricing == "fixed" then
     return "Fixed price, by your item rule."
   elseif pricing == "ignored" then
     return "Ignored by your item rule, so it counts as 0."
   elseif pricing == "disenchant" then
     return "Disenchant value: the materials it is expected to give, each at its own value."
-  elseif detail.rule then
+  elseif ruled then
     return "Unpriced: your item rule asks for the vendor value, and the item has none."
   end
   return "Unpriced: no AH value or vendor value."
+end
+
+-- How an item was priced, in full, for a tooltip line; arguments as
+-- ns.pricedText. A realised rule says its percent, then how the value it
+-- took its share of was found.
+function ns.pricedExplanation(pricing, detail)
+  local text = valueExplanation(pricing, detail)
+  if detail.rule == "realised" and detail.rulePercent then
+    return ("%d%% of its value, by your item rule. Without the rule: %s"):format(detail.rulePercent, text)
+  end
+  return text
+end
+
+-- The credit line of the price source an item's value came from, for a
+-- tooltip that shows that value: nil unless the value is an AH value from
+-- a source whose terms ask for credit (TradeSkillMaster, AHledger).
+function ns.priceCredit(pricing, detail)
+  if (pricing == "ah" or pricing == "stale") and detail and detail.source then
+    return ns.priceSourceCredit(detail.source)
+  end
+  return nil
 end
 
 -- How fast an item sells, for a tooltip line: "Sells 3.2/day · sale rate

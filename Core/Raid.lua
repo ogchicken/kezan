@@ -18,7 +18,8 @@
 -- with no deaths counted):
 --   kind = "raid" or nil,
 --   instance = <the raid instance's name, or nil when not yet known>,
---   deaths = <n or nil>, the player's deaths while it ran,
+--   deaths = <n or nil>, the player's deaths while it ran: 0 from its
+--     start since 0.5.0; before, nil until the first death,
 --   pulls = { {
 --     encounterID = <n or nil>, name = <text or nil>,
 --     difficultyID = <n or nil>, groupSize = <n or nil>,
@@ -272,13 +273,18 @@ end
 -- }
 -- Costs are spending and the value of consumables used, as a session's
 -- (GLOSSARY.md, costs); `repairs` is the part of spending that went on
--- repairs.
+-- repairs. A session stored before deaths were counted (#49), then marked
+-- a raid night, has deaths nil, the night's and between pulls'; one
+-- stored before spending was counted (#37) has its costs nil. A night
+-- with pulls was played since both pulls and deaths were counted, so no
+-- deaths stored there means none died.
 function Raid.summary(stored)
+  local costsKnown = type(stored.spent) == "number"
   local summary = {
     instance = stored.instance,
     pulls = 0, bossKills = 0, wipes = 0,
-    deaths = stored.deaths or 0,
-    cost = (stored.spent or 0) + (stored.consumedValue or 0),
+    deaths = stored.deaths or (stored.pulls ~= nil and 0 or nil),
+    cost = costsKnown and stored.spent + (stored.consumedValue or 0) or nil,
     pullList = {},
     encounters = {},
   }
@@ -331,15 +337,15 @@ function Raid.summary(stored)
     encounter.consumedValue = encounter.consumedValue + consumed
     encounter.cost = encounter.cost + spent + consumed
   end
-  local between = {
-    deaths = math.max(0, summary.deaths - inPulls.deaths),
-    spent = (stored.spent or 0) - inPulls.spent,
-    repairs = (stored.spending and stored.spending.repair or 0) - inPulls.repairs,
-    consumedValue = (stored.consumedValue or 0) - inPulls.consumedValue,
-  }
-  between.cost = between.spent + between.consumedValue
+  local between = { deaths = summary.deaths and math.max(0, summary.deaths - inPulls.deaths) }
+  if costsKnown then
+    between.spent = stored.spent - inPulls.spent
+    between.repairs = (stored.spending and stored.spending.repair or 0) - inPulls.repairs
+    between.consumedValue = (stored.consumedValue or 0) - inPulls.consumedValue
+    between.cost = between.spent + between.consumedValue
+  end
   summary.betweenPulls = between
-  if summary.bossKills > 0 then
+  if summary.bossKills > 0 and summary.cost then
     summary.costPerBoss = math.floor(summary.cost / summary.bossKills)
   end
   return summary
@@ -408,13 +414,16 @@ end
 -- nightList }; each night of nightList, newest first, is { key,
 -- character, instance (nil when unknown), startedAt, pulls, bossKills,
 -- wipes, deaths, consumedValue, repairs, otherSpending, cost }. A night
--- belongs to the week it started in.
+-- belongs to the week it started in. A night's deaths or costs are nil
+-- when unknown (see Raid.summary), and so is a week's when one of its
+-- nights' is.
 function Raid.weeks(history, character, nextReset)
   local weekByStart, weeks = {}, {}
   for _, stored in ipairs(history) do
     if Raid.isRaidNight(stored) and (character == nil or stored.character == character) then
       local summary = Raid.summary(stored)
-      local repairs = stored.spending and stored.spending.repair or 0
+      local costsKnown = summary.cost ~= nil
+      local repairs = costsKnown and (stored.spending and stored.spending.repair or 0) or nil
       local night = {
         key = ns.StoredSession.key(stored),
         character = stored.character,
@@ -422,9 +431,9 @@ function Raid.weeks(history, character, nextReset)
         startedAt = stored.startedAt,
         pulls = summary.pulls, bossKills = summary.bossKills, wipes = summary.wipes,
         deaths = summary.deaths,
-        consumedValue = stored.consumedValue or 0,
+        consumedValue = costsKnown and (stored.consumedValue or 0) or nil,
         repairs = repairs,
-        otherSpending = (stored.spent or 0) - repairs,
+        otherSpending = costsKnown and stored.spent - repairs or nil,
         cost = summary.cost,
       }
       local start = Raid.weekStart(stored.startedAt, nextReset)
@@ -440,7 +449,7 @@ function Raid.weeks(history, character, nextReset)
       week.nights = week.nights + 1
       for _, field in ipairs({ "pulls", "bossKills", "wipes", "deaths", "consumedValue", "repairs",
         "otherSpending", "cost" }) do
-        week[field] = week[field] + night[field]
+        week[field] = week[field] and night[field] and week[field] + night[field]
       end
       table.insert(week.nightList, night)
     end
@@ -501,8 +510,9 @@ end
 -- a raid before, nil when unknown, as after a login or reload; nextReset:
 -- the next weekly reset, nil when unknown. Returns what it did:
 -- "started", "resumed", "restarted" (a new night after stopping the old
--- one), "paused", "busy" (entering a raid while another session is
--- current, so none started) or nil.
+-- one; then the stopped session's detail, as Tracker:stop gives it),
+-- "paused", "busy" (entering a raid while another session is current, so
+-- none started) or nil.
 function Raid.instanceEntered(tracker, instanceType, name, wasInRaid, now, nextReset)
   local session = tracker:currentSession()
   local inRaid = instanceType == Raid.RAID_INSTANCE
@@ -536,9 +546,9 @@ function Raid.instanceEntered(tracker, instanceType, name, wasInRaid, now, nextR
       tracker:resume()
       return "resumed"
     end
-    tracker:stop()
+    local stopped = tracker:stop()
     tracker:start(name, Raid.RAID, name)
-    return "restarted"
+    return "restarted", stopped
   end
   return nil
 end
