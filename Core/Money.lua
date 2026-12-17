@@ -18,6 +18,9 @@ Money.MAX_COPPER = 2147483647
 local NOT_A_PRICE = "Type a price such as 1g20s, 1g 20s 5c or 1.5 (gold)."
 local TOO_MUCH = "A price is at most 214748g 36s 47c."
 local BELOW_COPPER = "A price below 1 copper can't be kept; type 0 for no value."
+-- The reason Money.parse gives for such a price, so that a caller that
+-- takes no 0 can say its own reason instead.
+Money.BELOW_COPPER = BELOW_COPPER
 
 -- The copper of an amount typed as gold, silver and copper ("1g20s", "1g
 -- 20s 5c"), each a whole number followed by g, s or c, in any order and

@@ -50,6 +50,7 @@ describe("a typed price", function()
       local copper, reason = Money.parse(text)
       assert.is_nil(copper, text)
       assert.matches("below 1 copper", reason, nil, true)
+      assert.are.equal(Money.BELOW_COPPER, reason, text)
     end
     assert.are.equal(0, Money.parse("0.0"))
     assert.are.equal(0, Money.parse("0g"))

@@ -110,6 +110,10 @@ ns.addCommand("alert", "show or set the valuable-drop alert, such as /kz alert 2
     return
   end
   local copper, reason = ns.Money.parse(rest)
+  -- An amount below 1 copper is no alert price either: the alert says why.
+  if reason == ns.Money.BELOW_COPPER then
+    copper = 0
+  end
   local ok
   if copper then
     ok, reason = ns.setValuableDrops(true, copper)

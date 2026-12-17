@@ -97,6 +97,8 @@ hooksecurefunc(C_Container, "PickupContainerItem", function(bag, slot)
   end
 end)
 
+local bagsUpdated -- counts the bags again; defined below
+
 local function deleted()
   local itemID = deleting
   if not itemID and pickedUp and GetTime() - pickedUp.at <= PICKUP_SECONDS then
@@ -105,6 +107,9 @@ local function deleted()
   deleting, pickedUp = nil, nil
   if itemID then
     watch:leaving(itemID)
+    -- Part of a stack deleted from the cursor changes no bag slot, so the
+    -- bags are counted now, while it is known to be leaving.
+    bagsUpdated()
   end
 end
 
@@ -170,7 +175,14 @@ local function countConsumables()
   return counts
 end
 
-local function bagsUpdated()
+-- A count is taken only while no consumable is on the cursor: part of a
+-- stack picked up has left its slot without being used. Putting it down,
+-- or deleting it, counts the bags again.
+function bagsUpdated()
+  local held = cursorItemID()
+  if held and isConsumable(held) then
+    return
+  end
   local counts = countConsumables()
   if not counts then
     return
