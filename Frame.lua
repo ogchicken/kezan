@@ -315,6 +315,11 @@ local layOutRows
 
 local function update()
   local tracker = ns.tracker
+  -- No tracker when building it failed: that error was reported once, and
+  -- the frame doesn't repeat it at every update.
+  if not tracker then
+    return
+  end
   ns.refreshTracker()
   local figures = tracker:frameFigures()
   lastFigures = figures

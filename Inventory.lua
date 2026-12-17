@@ -68,9 +68,7 @@ function ns.onInventoryChange(handler)
 end
 
 function ns.inventoryChanged()
-  for _, listener in ipairs(listeners) do
-    listener()
-  end
+  ns.callEach(listeners)
 end
 
 -- The containers' items as a holding, and how many slots they have; nil

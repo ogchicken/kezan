@@ -40,11 +40,13 @@ end
 
 -- Calls each handler in `list` with the payload. A handler that raises an
 -- error has it reported by the game's error handler, and the rest still run.
+-- Other files call their own listeners through it too.
 local function callEach(list, ...)
   for _, handler in ipairs(list) do
     xpcall(handler, geterrorhandler(), ...)
   end
 end
+ns.callEach = callEach
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
   callEach(handlers[event], ...)

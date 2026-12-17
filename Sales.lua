@@ -54,9 +54,7 @@ function ns.onSalesChange(handler)
 end
 
 local function changed()
-  for _, listener in ipairs(listeners) do
-    listener()
-  end
+  ns.callEach(listeners)
 end
 
 function ns.openListings(character)

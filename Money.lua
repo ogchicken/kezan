@@ -86,9 +86,7 @@ end
 
 local function record(category, delta)
   local recorded = ns.ledger:record(ns.characterKey(), category, delta, today())
-  for _, listener in ipairs(listeners) do
-    listener(recorded, delta)
-  end
+  ns.callEach(listeners, recorded, delta)
 end
 
 -- Changes waiting for their late check, each { delta, recorded }, so
@@ -195,9 +193,7 @@ local function windowChanged(window, isOpen)
       context:closed(window)
     end
   end
-  for _, listener in ipairs(windowListeners) do
-    listener(window, isOpen)
-  end
+  ns.callEach(windowListeners, window, isOpen)
 end
 
 ns.on("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(interactionType)

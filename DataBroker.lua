@@ -33,6 +33,9 @@ end
 
 local function feedText()
   local tracker = ns.tracker
+  if not tracker then
+    return "No session"
+  end
   ns.refreshTracker()
   local figures = tracker:frameFigures()
   if figures.state == "running" then

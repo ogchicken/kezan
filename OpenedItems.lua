@@ -28,9 +28,7 @@ function ns.onItemOpened(handler)
 end
 
 local function itemOpened(itemID)
-  for _, listener in ipairs(openedListeners) do
-    listener(itemID)
-  end
+  ns.callEach(openedListeners, itemID)
 end
 
 -- Item ID, and link, by GUID of every item seen in the bags since the UI

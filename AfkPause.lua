@@ -32,7 +32,7 @@ local function isAfk()
 end
 
 local function check()
-  if not ns.tracker:runningSession() then
+  if not ns.tracker or not ns.tracker:runningSession() then
     wasAfk = nil
     return
   end
