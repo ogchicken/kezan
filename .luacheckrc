@@ -17,13 +17,9 @@ stds.wow = {
   },
   read_globals = {
     "AddonCompartmentFrame",
-    "AHledgerAPI", -- AHledger's public API, not Blizzard's (ADR 0001)
-    "Auctionator",
     "AUCTION_EXPIRED_MAIL_SUBJECT",
     "AUCTION_REMOVED_MAIL_SUBJECT",
     "AUCTION_SOLD_MAIL_SUBJECT",
-    "AuctionMaster", -- AuctionMaster's public API is its API field, not Blizzard's (ADR 0001)
-    "AuxForeverAPI", -- auxForever's public API, not Blizzard's (ADR 0001)
     "BACKPACK_CONTAINER",
     "C_AddOns",
     "C_AuctionHouse",
@@ -70,7 +66,6 @@ stds.wow = {
     "GetZoneText",
     "GetTime",
     "GOLD_AMOUNT",
-    "GoldwrightAPI", -- Goldwright's public API, not Blizzard's (ADR 0001)
     "hooksecurefunc",
     "InCombatLockdown",
     "InRepairMode",
@@ -80,8 +75,6 @@ stds.wow = {
     "issecretvalue",
     "ItemLocation",
     "ItemRefTooltip",
-    -- From other addons, not the game: Integrations/DataBroker.lua checks it exists.
-    "LibStub",
     "LOOT_ITEM_SELF",
     "LOOT_ITEM_SELF_MULTIPLE",
     "LOOT_MONEY_SPLIT",
@@ -99,10 +92,8 @@ stds.wow = {
     "SOUNDKIT",
     "StaticPopup_Hide",
     "StaticPopup_Show",
-    "Syndicator", -- Syndicator's public API, not Blizzard's (ADR 0001)
     "time",
     "TooltipDataProcessor",
-    "TSM_API", -- TradeSkillMaster's public API, not Blizzard's (ADR 0001)
     "UIParent",
     "UISpecialFrames",
     "UnitClass",
@@ -132,6 +123,22 @@ stds.wow = {
   },
 }
 
+-- Other addons' public APIs (ADR 0001), not the game's. Only the files in
+-- Integrations/ may read them: a call to a price addon from anywhere else
+-- fails the lint.
+stds.addons = {
+  read_globals = {
+    "AHledgerAPI", -- AHledger
+    "Auctionator",
+    "AuctionMaster", -- its public API is its API field
+    "AuxForeverAPI", -- auxForever
+    "GoldwrightAPI", -- Goldwright
+    "LibStub", -- whichever addon embeds it; Integrations/DataBroker.lua checks it exists (ADR 0005)
+    "Syndicator",
+    "TSM_API", -- TradeSkillMaster
+  },
+}
+
 -- In-game layer: every file outside Core/ and spec/.
 std = "lua51+wow"
 -- .lua/, .luarocks/ and .install/ are where the CI actions install Lua and the rocks.
@@ -145,5 +152,8 @@ files["Core/"] = {
   std = "lua51",
   not_globals = { "debug", "dofile", "io", "loadfile", "module", "os", "package", "require" },
 }
+
+-- Integrations with other addons: the in-game layer's globals, and theirs.
+files["Integrations/"] = { std = "+addons" }
 
 files["spec/"] = { std = "lua51+busted" }

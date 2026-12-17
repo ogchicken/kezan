@@ -281,7 +281,7 @@ spec/                    busted tests of the session core, and their fakes (spec
 Media/                   Kezan's icon: Kezan.tga (the K coin in its frame) and KezanCoin.tga
                          (the coin alone, for the minimap button), 128 px
   source/                the SVGs they are drawn from; not shipped
-.luacheckrc              lint rules, including the session core's
+.luacheckrc              lint rules, including the session core's and Integrations/'s
 .pkgmeta                 release packaging: what the addon zip holds
 .github/workflows/       CI: luacheck and busted; release: the zip, on a v* tag
 CHANGELOG.md             what each milestone brought
