@@ -23,7 +23,8 @@
 --   ns.printRecordsBeaten(key) prints a line for each record the stopped
 --     session with this key beat, at most three, such as "New record: best
 --     net GPH in Felwood, 74g/h (was 61g/h)"; nothing when it beat none.
---     Commands.lua calls it at stop.
+--     Commands.lua calls it at stop, and Raid.lua when a raid restarts
+--     the session.
 
 local _, ns = ...
 
@@ -261,15 +262,24 @@ local function build()
   noRecords:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
 end
 
+-- Whether a record's new value and its old one read apart in moneyText.
+local function readApart(record, moneyText)
+  return Records.valueText(record, moneyText) ~= Records.valueText(record, moneyText, record.previous)
+end
+
 -- Each record the stopped session with this key beat, a line each, its
--- money with silver, so that 74g 10s beaten by 74g 50s doesn't read as
--- 74g against 74g; a record whose old and new values still read the same,
--- such as a longest session longer by seconds, says nothing.
+-- money short, or in full where short it would read the same, so that
+-- 120g 10s beaten by 120g 90s doesn't read as 120g against 120g; a record
+-- whose old and new values still read the same, such as a longest
+-- session longer by seconds, says nothing.
 function ns.printRecordsBeaten(key)
   for _, record in ipairs(ns.tracker:recordsBeaten(key)) do
-    local now = Records.valueText(record, ns.shortMoneyText)
-    if now ~= Records.valueText(record, ns.shortMoneyText, record.previous) then
-      ns.print(Records.beatenText(record, ns.shortMoneyText, ns.mobName))
+    local moneyText = ns.shortMoneyText
+    if not readApart(record, moneyText) then
+      moneyText = ns.signedMoneyText
+    end
+    if readApart(record, moneyText) then
+      ns.print(Records.beatenText(record, moneyText, ns.mobName))
     end
   end
 end

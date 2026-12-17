@@ -26,6 +26,9 @@
 --     Goals:list), or nil when none is pinned or before ADDON_LOADED. The
 --     frame shows it as one line (Frame.lua).
 --   ns.refreshGoals() rebuilds the list if the section is on screen.
+--   ns.checkGoals() says which goals are reached now and rebuilds the
+--     list, for a change of the gold goals count other than a change of
+--     money, as a character left out of net worth or brought back.
 
 local addonName, ns = ...
 
@@ -517,10 +520,12 @@ ns.on("ADDON_LOADED", function(loadedName)
   })
 end)
 
-ns.onMoneyChange(function()
+function ns.checkGoals()
   announceReached()
   ns.refreshGoals()
-end)
+end
+
+ns.onMoneyChange(ns.checkGoals)
 
 -- At login, once Money.lua has noted the character's gold: a goal can be
 -- reached by gold made on another character, or before Kezan counted.

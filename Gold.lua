@@ -236,11 +236,12 @@ local showDetail -- defined below; a row click opens it
 local rebuild -- defined below; leaving a character out or bringing one back rebuilds
 
 -- After a character is left out or brought back: the section, and the
--- Goals section's gold for all characters, read the new figures.
+-- goals of all characters, read the new figures; a character brought
+-- back can reach a goal.
 local function leftOutChanged()
   rebuild()
-  if ns.refreshGoals then
-    ns.refreshGoals()
+  if ns.checkGoals then
+    ns.checkGoals()
   end
 end
 
