@@ -159,8 +159,8 @@ local function labelOf(label)
 end
 
 -- What a stale price is, for the settings and the frame's tooltips.
-ns.staleText = ("An AH value is stale when last seen more than %d days ago, or when its price source"
-  .. " tracks ages and has none for it."):format(ns.Valuation.FRESH_DAYS)
+ns.staleText = ("An AH value is stale when last seen more than %d days ago, or when the price source"
+  .. " could tell its age and has none."):format(ns.Valuation.FRESH_DAYS)
 
 -- The label of a price source, or "None".
 function ns.priceSourceLabel(id)

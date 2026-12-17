@@ -465,7 +465,7 @@ local function showPricedByTooltip(owner)
     if cut > 0 then
       text = ("AH values come from %s, net of the %d%% AH cut"):format(source, cut)
       if tracker:consumableValue() == ns.Valuation.BUYING_PRICE then
-        text = text .. "; consumables used take none, at the buying price"
+        text = text .. "; consumables used are valued at their buying price, with no cut"
       end
       text = text .. "."
     end

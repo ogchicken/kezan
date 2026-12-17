@@ -175,21 +175,43 @@ local function valueLine(link, count, bound)
   return "Kezan: " .. text, detail, pricing
 end
 
--- The lines on Kezan's item values, under the setting, with the price
--- source's credit when its terms ask for one. The credit added is kept
--- with its tooltip (ns.lastCredit), so that the session detail adds it
--- only once.
+-- The credit lines the last valued tooltip was given, so that the session
+-- detail adds none twice: credits[text] is true for each.
+local lastCredits = { tooltip = nil, credits = {} }
+
+local function addCredit(tooltip, credit)
+  if credit and not lastCredits.credits[credit] then
+    tooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
+    lastCredits.credits[credit] = true
+  end
+end
+
+-- Forgets the credit lines added, before a tooltip is filled again.
+function ns.clearTooltipCredits()
+  lastCredits.tooltip = nil
+  for credit in pairs(lastCredits.credits) do
+    lastCredits.credits[credit] = nil
+  end
+end
+
+-- Whether `tooltip` was given `credit` since ns.clearTooltipCredits.
+function ns.tooltipHasCredit(tooltip, credit)
+  return lastCredits.tooltip == tooltip and lastCredits.credits[credit] == true
+end
+
+-- The lines on Kezan's item values, under the setting, with the credit of
+-- each price addon whose data they show, when its terms ask for one: the
+-- price source's under the value line, TradeSkillMaster's under its sales.
 local function addValueLines(tooltip, link)
+  ns.clearTooltipCredits()
+  lastCredits.tooltip = tooltip
   local line, detail, pricing = valueLine(link, stackCount(tooltip), isShownItemBound(tooltip))
   tooltip:AddLine(line)
-  local credit = ns.priceCredit(pricing, detail)
-  if credit then
-    tooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
-  end
-  ns.lastCredit = { tooltip = tooltip, text = credit }
+  addCredit(tooltip, ns.priceCredit(pricing, detail))
   local sales = ns.salesText(detail)
   if sales then
     tooltip:AddLine(sales)
+    addCredit(tooltip, ns.priceSourceCredit("tsm"))
   end
   local itemID = ns.ItemLinks.itemID(link)
   local history = ns.PriceHistory.line(ns.tracker:priceHistory(itemID), ns.shortMoneyText)

@@ -111,6 +111,7 @@ ns.addSessionDetailBlock({
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(("Days to sell: the units of each such item over how many sell a day across the"
           .. " region (TSM region), the slowest item's. %s is the slowest."):format(haul.slowest), 1, 1, 1, true)
+        GameTooltip:AddLine(ns.priceSourceCredit("tsm"), 0.6, 0.6, 0.6, true)
       end
     end)
   end,
