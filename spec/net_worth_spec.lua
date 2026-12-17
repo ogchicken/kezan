@@ -466,10 +466,29 @@ describe("net worth", function()
       assert.is_false(netWorth:snapshot(MAIN, TODAY, 5000, 5000, {}))
       assert.is_true(netWorth:snapshot(ALT, TODAY, 70, 70, {}))
 
+      -- The net worth by day as 0.4.0 keeps and reads it, the rest apart.
+      assert.are.same({ [MAIN] = { [TODAY] = 1000 }, [ALT] = { [TODAY] = 70 } }, savedState.netWorth)
       assert.are.same({
-        [MAIN] = { [TODAY] = { worth = 1000, gold = 400, items = {} } },
-        [ALT] = { [TODAY] = { worth = 70, gold = 70, items = {} } },
-      }, savedState.netWorth)
+        [MAIN] = { [TODAY] = { gold = 400, items = {} } },
+        [ALT] = { [TODAY] = { gold = 70, items = {} } },
+      }, savedState.netWorthDetail)
+    end)
+
+    it("splits a snapshot an early 0.5.0 build kept whole, so that 0.4.0 reads it again", function()
+      local items = { [SILK] = { count = 1, value = 2000 } }
+      local savedState = { netWorth = { [MAIN] = {
+        ["2026-12-03"] = { worth = 2100, gold = 100, items = items },
+        ["2026-12-04"] = 2200,
+        ["2026-12-05"] = { gold = 5 },
+      } } }
+      local netWorth = newNetWorth(savedState)
+
+      assert.are.equal(2400 - 2100, netWorth:change(MAIN, TODAY, 2400, 7))
+      netWorth:prune(TODAY)
+
+      assert.are.same({ [MAIN] = { ["2026-12-03"] = 2100, ["2026-12-04"] = 2200 } }, savedState.netWorth)
+      assert.are.same({ [MAIN] = { ["2026-12-03"] = { gold = 100, items = items } } }, savedState.netWorthDetail)
+      assert.are.same({ worth = 2100, gold = 100, items = items }, netWorth:baseSnapshot(MAIN, TODAY, 7))
     end)
 
     it("keeps a day's snapshot over one in the old shape", function()
@@ -494,9 +513,10 @@ describe("net worth", function()
       assert.are.equal(1, netWorth:keepSnapshots(report, TODAY))
       assert.are.equal(0, netWorth:keepSnapshots(report, TODAY))
 
+      assert.are.same({ [MAIN] = { [TODAY] = 2005 } }, savedState.netWorth)
       assert.are.same({
-        [MAIN] = { [TODAY] = { worth = 2005, gold = 5, items = { [SILK] = { count = 1, value = 2000 } } } },
-      }, savedState.netWorth)
+        [MAIN] = { [TODAY] = { gold = 5, items = { [SILK] = { count = 1, value = 2000 } } } },
+      }, savedState.netWorthDetail)
     end)
 
     it("keeps each item of a snapshot once, its units and value added up across its groups", function()
@@ -513,11 +533,12 @@ describe("net worth", function()
       netWorth:keepSnapshots(report, TODAY)
 
       -- One dagger bound at its vendor value, the other at its AH value.
+      assert.are.equal(70 + 6 * 2000 + 400 + 50000, savedState.netWorth[MAIN][TODAY])
       assert.are.same({
-        worth = 70 + 6 * 2000 + 400 + 50000, gold = 70,
+        gold = 70,
         items = { [SILK] = { count = 6, value = 6 * 2000 },
           [DAGGER] = { count = 2, value = 400 + 50000, bound = 1, boundValue = 400 } },
-      }, savedState.netWorth[MAIN][TODAY])
+      }, savedState.netWorthDetail[MAIN][TODAY])
     end)
 
     it("gives the change over 7 and 30 days from the latest snapshot on or before each, over missing days", function()
@@ -563,7 +584,8 @@ describe("net worth", function()
 
       netWorth:prune(TODAY)
 
-      assert.are.same({ [MAIN] = { ["2026-09-11"] = { worth = 2, gold = 2 } } }, savedState.netWorth)
+      assert.are.same({ [MAIN] = { ["2026-09-11"] = 2 } }, savedState.netWorth)
+      assert.are.same({ [MAIN] = { ["2026-09-11"] = { gold = 2 } } }, savedState.netWorthDetail)
     end)
 
     it("drops the items of snapshots more than 31 days old, keeping their net worth and gold", function()
@@ -575,10 +597,11 @@ describe("net worth", function()
 
       netWorth:prune(TODAY)
 
+      assert.are.same({ ["2026-11-08"] = 2100, ["2026-11-09"] = 2200 }, savedState.netWorth[MAIN])
       assert.are.same({
-        ["2026-11-08"] = { worth = 2100, gold = 100 },
-        ["2026-11-09"] = { worth = 2200, gold = 200, items = { [SILK] = { count = 1, value = 2000 } } },
-      }, savedState.netWorth[MAIN])
+        ["2026-11-08"] = { gold = 100 },
+        ["2026-11-09"] = { gold = 200, items = { [SILK] = { count = 1, value = 2000 } } },
+      }, savedState.netWorthDetail[MAIN])
     end)
 
     it("prunes snapshots in the old shape by age alone", function()
@@ -598,7 +621,8 @@ describe("net worth", function()
 
       netWorth:keepSnapshots(report, TODAY)
 
-      assert.are.same({ [MAIN] = { [TODAY] = { worth = 5, gold = 5, items = {} } } }, savedState.netWorth)
+      assert.are.same({ [MAIN] = { [TODAY] = 5 } }, savedState.netWorth)
+      assert.are.same({ [MAIN] = { [TODAY] = { gold = 5, items = {} } } }, savedState.netWorthDetail)
     end)
   end)
 

@@ -17,19 +17,21 @@
 --   count }, seenAt = <s> }: how many of each item the group held when it
 --   was last seen, how many of those were bound to the character, and
 --   when, in seconds since the epoch;
--- - KezanDB.netWorth = { [character] = { [day] = <snapshot> } }: each
+-- - KezanDB.netWorth = { [character] = { [day] = <copper> } }: each
 --   character's net worth, once a day, the day as "YYYY-MM-DD", kept for
---   KEEP_DAYS days. <snapshot> = { worth = <copper>, gold = <copper>,
+--   KEEP_DAYS days, in the shape 0.4.0 keeps and reads;
+-- - KezanDB.netWorthDetail = { [character] = { [day] = { gold = <copper>,
 --   items = { [itemID] = { count = <units>, value = <copper>,
---   bound = <units>, boundValue = <copper> } } }: its net worth, its gold,
---   and each item it held across its groups with the value of all its
---   units together, and of those bound to the character, which take their
---   vendor value (bound and boundValue only when some are; a snapshot
---   kept before they were has none, and reads as none bound). Items are
---   dropped from a
---   snapshot DETAIL_DAYS days on, so the saved size stays bounded. A
---   snapshot kept before Kezan noted gold and items is a number, the net
---   worth alone; both shapes are read.
+--   bound = <units>, boundValue = <copper> } } } } }, optional: the same
+--   snapshot's gold, and each item it held across its groups with the
+--   value of all its units together, and of those bound to the character,
+--   which take their vendor value (bound and boundValue only when some
+--   are; a snapshot kept before they were has none, and reads as none
+--   bound). Items are dropped DETAIL_DAYS days on, so the saved size stays
+--   bounded; a snapshot kept before Kezan noted gold and items has no
+--   detail. A build of 0.5.0 before its release kept the detail in the
+--   snapshot itself, { worth, gold, items }, which 0.4.0 can't read:
+--   NetWorth:prune splits such a snapshot in two.
 --
 -- An inventory's values are never stored: it is valued when a report is
 -- asked for, at the item values of that moment, so that item rules, the
@@ -222,19 +224,29 @@ local function dayNumber(day)
 end
 NetWorth.dayNumber = dayNumber
 
+-- A character's days in one of the saved tables, made on first use.
+local function daysOf(savedState, key, character)
+  local saved = savedState[key] or {}
+  savedState[key] = saved
+  local days = saved[character] or {}
+  saved[character] = days
+  return days
+end
+
 -- Keeps a character's snapshot for `day`, "YYYY-MM-DD", unless one is
 -- kept for that day already: the first of the day stands. `worth` and
 -- `gold` in copper; `items` as a snapshot keeps them, NetWorth.itemTotals
 -- of the report's items. Returns true when it kept this one.
+
 function NetWorth:snapshot(character, day, worth, gold, items)
-  local saved = self.savedState.netWorth or {}
-  self.savedState.netWorth = saved
-  local days = saved[character] or {}
-  saved[character] = days
+  local days = daysOf(self.savedState, "netWorth", character)
   if days[day] ~= nil then
     return false
   end
-  days[day] = { worth = worth, gold = gold, items = items }
+  days[day] = worth
+  if gold ~= nil or items ~= nil then
+    daysOf(self.savedState, "netWorthDetail", character)[day] = { gold = gold, items = items }
+  end
   return true
 end
 
@@ -330,26 +342,53 @@ function NetWorth.splitChange(base, now)
   return change, split
 end
 
+-- Splits each snapshot an early build of 0.5.0 kept whole, { worth,
+-- gold, items }, into its net worth and its detail, so that 0.4.0 can
+-- read it again. One with no net worth is dropped.
+local function splitWholeSnapshots(savedState)
+  for character, days in pairs(savedState.netWorth or {}) do
+    for day, snapshot in pairs(days) do
+      if type(snapshot) == "table" then
+        days[day] = type(snapshot.worth) == "number" and snapshot.worth or nil
+        if days[day] and (snapshot.gold ~= nil or snapshot.items ~= nil) then
+          daysOf(savedState, "netWorthDetail", character)[day] = { gold = snapshot.gold, items = snapshot.items }
+        end
+      end
+    end
+  end
+end
+
 -- Drops every snapshot more than KEEP_DAYS days before `today`, and the
--- characters left with none; and the items of every snapshot more than
--- DETAIL_DAYS days before it.
+-- characters left with none; the items of every snapshot more than
+-- DETAIL_DAYS days before it; and any detail left with no snapshot.
 function NetWorth:prune(today)
-  local saved = self.savedState.netWorth
   local todayNumber = dayNumber(today)
-  if not saved or not todayNumber then
+  if not todayNumber then
     return
   end
+  splitWholeSnapshots(self.savedState)
+  local saved, detail = self.savedState.netWorth or {}, self.savedState.netWorthDetail or {}
   for character, days in pairs(saved) do
-    for day, snapshot in pairs(days) do
+    for day in pairs(days) do
       local number = dayNumber(day)
       if not number or todayNumber - number > NetWorth.KEEP_DAYS then
         days[day] = nil
-      elseif type(snapshot) == "table" and todayNumber - number > NetWorth.DETAIL_DAYS then
-        snapshot.items = nil
       end
     end
     if next(days) == nil then
       saved[character] = nil
+    end
+  end
+  for character, days in pairs(detail) do
+    for day, kept in pairs(days) do
+      if not (saved[character] and saved[character][day]) or type(kept) ~= "table" then
+        days[day] = nil
+      elseif todayNumber - dayNumber(day) > NetWorth.DETAIL_DAYS then
+        kept.items = nil
+      end
+    end
+    if next(days) == nil then
+      detail[character] = nil
     end
   end
 end
@@ -358,7 +397,8 @@ end
 -- snapshot of `days` days before `today`. A day with no snapshot, as when
 -- the player didn't log in, takes the latest snapshot before it, up to
 -- `days` days earlier still; so a 7-day change reads from a snapshot 7 to
--- 14 days old. Nil when there is none.
+-- 14 days old. { worth, gold, items } where its detail was kept, else its
+-- net worth alone; nil when there is none.
 function NetWorth:baseSnapshot(character, today, days)
   local saved = self.savedState.netWorth
   local snapshots = saved and saved[character]
@@ -367,13 +407,18 @@ function NetWorth:baseSnapshot(character, today, days)
     return nil
   end
   local newest, oldest = todayNumber - days, todayNumber - 2 * days
-  local baseNumber, base
+  local baseNumber, base, baseDay
   for day, snapshot in pairs(snapshots) do
     local number = dayNumber(day)
     if number and number <= newest and number >= oldest and snapshotWorth(snapshot) ~= nil
       and (not baseNumber or number > baseNumber) then
-      baseNumber, base = number, snapshot
+      baseNumber, base, baseDay = number, snapshot, day
     end
+  end
+  local detail = self.savedState.netWorthDetail
+  local kept = detail and detail[character] and detail[character][baseDay]
+  if type(base) == "number" and type(kept) == "table" then
+    return { worth = base, gold = kept.gold, items = kept.items }
   end
   return base
 end

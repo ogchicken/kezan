@@ -45,7 +45,8 @@ local PLAN_X = 8
 local INPUT_HEIGHT = 20
 local BUTTON_HEIGHT = 22
 local SECTION_GAP = 8
--- Room for two lines of the intro, which wraps as the font allows.
+-- Room for three lines of the intro, which wraps to two or three as the
+-- font allows; the "Add a goal" row starts below it.
 local INTRO_HEIGHT = 40
 local NAME_BOX_WIDTH = 170
 local AMOUNT_BOX_WIDTH = 80
