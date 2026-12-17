@@ -46,7 +46,7 @@ local INPUT_HEIGHT = 20
 local BUTTON_HEIGHT = 22
 local SECTION_GAP = 8
 -- Room for two lines of the intro, which wraps as the font allows.
-local INTRO_HEIGHT = 28
+local INTRO_HEIGHT = 40
 local NAME_BOX_WIDTH = 170
 local AMOUNT_BOX_WIDTH = 80
 local SCOPE_WIDTH = 130
