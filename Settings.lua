@@ -199,7 +199,7 @@ local function addStalePrices(category)
       ns.tracker:setStalePrices(policy)
     end,
     choices = { { "use", "Use them" }, { "vendor", "Use the vendor value" } },
-    tooltip = "An AH value last seen more than 3 days ago, or of unknown age, is stale."
+    tooltip = ns.staleText
       .. " Either use it, or value the item at its vendor value when it has one."
       .. " Stopped sessions keep their values.",
   })

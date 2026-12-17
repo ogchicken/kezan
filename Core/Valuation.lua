@@ -43,6 +43,7 @@ local POOR = 0
 
 -- An AH value older than this many whole days is stale.
 local FRESH_DAYS = 3
+Valuation.FRESH_DAYS = FRESH_DAYS
 
 -- A price addon's answer as whole copper, or nil when it is no AH value:
 -- not a number, not a positive finite one. Some addons answer with a

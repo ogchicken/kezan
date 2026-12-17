@@ -461,10 +461,16 @@ local function showPricedByTooltip(owner)
     GameTooltip:AddLine("Every item takes its vendor value.", 1, 1, 1, true)
   else
     local source, cut = ns.priceSourceLabel(priceSource), tracker:ahCut()
-    GameTooltip:AddLine(cut > 0 and ("AH values come from %s, net of the %d%% AH cut."):format(source, cut)
-      or ("AH values come from %s, with no AH cut taken."):format(source), 1, 1, 1, true)
-    GameTooltip:AddLine("A stale price is an AH value last seen more than 3 days ago, or of unknown age."
-      .. " A source that can't tell an item's age marks no price stale.", 1, 1, 1, true)
+    local text = ("AH values come from %s, with no AH cut taken."):format(source)
+    if cut > 0 then
+      text = ("AH values come from %s, net of the %d%% AH cut"):format(source, cut)
+      if tracker:consumableValue() == ns.Valuation.BUYING_PRICE then
+        text = text .. "; consumables used take none, at the buying price"
+      end
+      text = text .. "."
+    end
+    GameTooltip:AddLine(text, 1, 1, 1, true)
+    GameTooltip:AddLine(ns.staleText, 1, 1, 1, true)
   end
   GameTooltip:Show()
 end
