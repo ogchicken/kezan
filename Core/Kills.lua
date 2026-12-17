@@ -58,9 +58,11 @@
 -- none:
 --   session.kills, session.nodes = <n>   -- totals
 --   session.hiddenLootWindows = <n>  -- windows whose source the game hid
---   session.lootedGuids = { [guid] = { at, gave } } -- each counted once;
---     at the time it was last read, gave true once a corpse gave its first
---     item, so that a corpse with any drop is counted once
+--   session.lootedGuids = { [guid] = { at, gave, seconds } } -- each
+--     counted once; at the time it was last read, gave true once a corpse
+--     gave its first item, so that a corpse with any drop is counted once,
+--     seconds the active time it was counted at (nil in entries kept
+--     before), so that its corpse goes in its quarter hour
 --   session.gaveItems = { [guid .. "\n" .. item key] = <time> } -- each mob
 --     or node that gave each item, so that a corpse looted again after its
 --     record expired is no second drop

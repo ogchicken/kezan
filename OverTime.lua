@@ -67,9 +67,11 @@ local function showRowTooltip(row)
   GameTooltip:AddLine(("Loot worth %s in %s of active time: %s an hour"):format(GetMoneyString(shown.value),
     ns.activeTimeText(shown.activeTime), GetMoneyString(shown.gph)), 1, 1, 1, true)
   if shown.kills > 0 then
+    -- A session kept before corpses went with their kills can hold more.
+    local corpses = math.min(shown.corpses, shown.kills)
     GameTooltip:AddLine(shown.kills == 1
-      and ("1 kill, which %s"):format(shown.corpses > 0 and "gave an item" or "gave no item")
-      or ("%s, %d of them gave an item"):format(killsText(shown.kills), shown.corpses), 1, 1, 1)
+      and ("1 kill, which %s"):format(corpses > 0 and "gave an item" or "gave no item")
+      or ("%s, %d of them gave an item"):format(killsText(shown.kills), corpses), 1, 1, 1)
   end
   GameTooltip:AddLine("Drops/100 kills: corpses that gave any item, per 100 kills. Items are valued at the"
     .. " session's item values.", 0.6, 0.6, 0.6, true)
