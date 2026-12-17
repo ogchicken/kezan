@@ -42,6 +42,10 @@
 --     load.
 --   ns.onSalesChange(handler) calls handler() after a posting, sale or
 --     return is recorded.
+--   ns.saleInvoice(index) gives the seller's invoice of the inbox's mail
+--     at `index`, { name, quantity, bid, buyout, ... }, read now or kept
+--     from an earlier read of the same mail, or nil when it is no sale or
+--     none was ever given; for net worth's mail gold (Inventory.lua).
 
 local addonName, ns = ...
 
@@ -363,6 +367,11 @@ local function invoiceAt(index)
     consignment = readable(consignment),
     quantity = readable(count) or 1,
   }
+end
+
+function ns.saleInvoice(index)
+  local mail = header(index)
+  return mail and (invoiceAt(index) or invoices[signature(mail)]) or nil
 end
 
 -- A sale taken from the mail at `index`, as the sales record takes it.

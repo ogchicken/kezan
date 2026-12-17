@@ -239,13 +239,13 @@ local function mailGoldAt(index)
   if type(money) ~= "number" or money <= 0 then
     return nil
   end
-  if type(GetInboxInvoiceInfo) == "function" then
-    local invoice = { pcall(GetInboxInvoiceInfo, index) }
-    local invoiceType, name, bid, buyout, count = invoice[2], invoice[3], invoice[5], invoice[6], invoice[12]
-    if invoice[1] and not isSecret(invoiceType) and invoiceType == "seller" and not isSecret(name)
-      and type(name) == "string" and not isSecret(count) and not isSecret(bid) and not isSecret(buyout) then
-      return money, { name = name, units = count, bid = bid, buyout = buyout }
-    end
+  -- The invoice as the sales record reads it, kept from an earlier read
+  -- of the same mail when the client gives none now (Sales.lua).
+  local read, invoice = pcall(function()
+    return ns.saleInvoice and ns.saleInvoice(index)
+  end)
+  if read and type(invoice) == "table" and type(invoice.name) == "string" then
+    return money, { name = invoice.name, units = invoice.quantity, bid = invoice.bid, buyout = invoice.buyout }
   end
   return money
 end
@@ -300,7 +300,10 @@ ns.onWindow(function(window, isOpen)
     mailOpen = isOpen
   end
 end)
-ns.on("MAIL_INBOX_UPDATE", readMailGold)
+-- A frame later, so that Sales.lua has kept this update's invoices.
+ns.on("MAIL_INBOX_UPDATE", function()
+  C_Timer.After(0, readMailGold)
+end)
 
 -- The day it is in the player's time, as snapshots are keyed.
 local function today()
