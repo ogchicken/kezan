@@ -283,6 +283,7 @@ Media/                   Kezan's icon: Kezan.tga (the K coin in its frame) and K
   source/                the SVGs they are drawn from; not shipped
 .luacheckrc              lint rules, including the session core's and Integrations/'s
 .pkgmeta                 release packaging: what the addon zip holds
+.editorconfig            indentation and line endings for editors
 .github/workflows/       CI: luacheck and busted; release: the zip, on a v* tag
 CHANGELOG.md             what each milestone brought
 AGENTS.md, CLAUDE.md     instructions for coding agents
