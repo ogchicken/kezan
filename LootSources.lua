@@ -271,23 +271,27 @@ ns.on("LOOT_READY", function()
     return
   end
   local sources, guids, hidden = readWindow()
-  if not sources then
-    return
-  end
-  if window and next(guids) ~= nil and next(window.guids) ~= nil and not overlaps(guids, window.guids) then
+  if window and guids and next(guids) ~= nil and next(window.guids) ~= nil
+    and not overlaps(guids, window.guids) then
     window = nil
   end
   if not window then
-    window = { how = windowHow(guids), guids = {} }
+    -- The window takes the cast, and the item opened, that came before it,
+    -- even while it is empty, so that neither marks a later window.
+    local fromItem = lastItemOpenedAt ~= nil and GetTime() - lastItemOpenedAt <= ITEM_WINDOW_SECONDS
+    lastItemOpenedAt = nil
+    window = { how = windowHow(guids or {}), guids = {}, fromItem = fromItem }
+  end
+  if not sources then
+    return
   end
   for guid in pairs(guids) do
     window.guids[guid] = true
   end
   tracker:lootSources(window.how, sources)
-  local fromItem = lastItemOpenedAt and GetTime() - lastItemOpenedAt <= ITEM_WINDOW_SECONDS
-  local how = window.how
-  if hidden and not window.hiddenReported and how ~= ns.Kills.PICK_POCKET and how ~= ns.Kills.FISHING
-    and not fromItem then
+  -- Only a corpse's window can hide a kill: a window a cast opened, or an
+  -- opened item's, holds none.
+  if hidden and not window.hiddenReported and window.how == nil and not window.fromItem then
     window.hiddenReported = true
     tracker:hiddenLootWindow()
   end

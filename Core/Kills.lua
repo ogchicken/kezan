@@ -259,15 +259,29 @@ local function findRecord(pending, guid, waitsFor, income)
   return nil
 end
 
+-- The income source of a window a cast opened, whatever its source:
+-- Pick Pocket, Skinning, Herb Gathering and Mining tell it themselves.
+local INCOME_BY_CAST = {
+  [Kills.PICK_POCKET] = "pickpocket",
+  [Kills.SKINNING] = "skinning",
+  [Kills.HERBALISM] = "herbalism",
+  [Kills.MINING] = "mining",
+}
+
 -- Where a source read in a window gives its loot: the key of its records
 -- (its GUID), the kind and ID of its tally (kind nil when none) and its
--- income source; nil when it gives none, as an opened item's.
+-- income source; nil when it gives none, as an opened item's. A source the
+-- game hid (guid nil) in a window one of those casts opened gives its
+-- loot to the cast's income source, with no tally.
 local function sortOut(session, how, source, killed, now)
   if how == Kills.FISHING then
     return FISHING_KEY, nil, nil, "fishing"
   end
   local kind, id = Kills.source(source.guid)
   if not kind then
+    if source.guid == nil and INCOME_BY_CAST[how] then
+      return "hidden\n" .. how, nil, nil, INCOME_BY_CAST[how]
+    end
     return nil
   end
   local tallyKind, income = count(session, kind, id, source.guid, how, killed, now)

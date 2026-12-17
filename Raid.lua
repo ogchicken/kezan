@@ -122,7 +122,8 @@ local AUTO_START_MESSAGES = {
   started = "Raid night started: you entered %s.",
   resumed = "Raid night resumed: you are back in %s.",
   restarted = "Raid night started: you entered %s. The last one is stopped and in the history.",
-  paused = "Raid night paused: you left the raid. It resumes if you go back in within 12 hours.",
+  paused = "Raid night paused: you left the raid. It resumes if you go back into the same raid within 12 hours,"
+    .. " in the same raid week.",
   busy = "A session is already running, so no raid night started. Stop it, or mark it with /kz raid.",
   busyPaused = "A session is paused, so no raid night started. Stop it, or resume it and mark it with /kz raid.",
 }

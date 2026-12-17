@@ -288,6 +288,28 @@ describe("income by source", function()
     assert.are.equal(3, detail.nodes)
   end)
 
+  it("credits loot whose source the game hid to the cast that opened its window", function()
+    local tracker = newTracker()
+    tracker:start()
+
+    tracker:lootSources("pickpocket", { { link = POTION, quantity = 1 }, { coin = true, quantity = 7 } })
+    loot(tracker, POTION)
+    tracker:chatLine("coin", "You loot 7 Copper")
+    tracker:lootSources("skinning", { { link = LEATHER, quantity = 1 } })
+    loot(tracker, LEATHER)
+    -- A corpse the game hid: no cast tells its source.
+    tracker:lootSources(nil, { { link = LINEN, quantity = 1 } })
+    loot(tracker, LINEN)
+
+    local detail = tracker:currentDetail()
+    assert.are.same({
+      pickpocket = { value = 27, coin = 7, itemValue = 20 },
+      skinning = { value = 25, coin = 0, itemValue = 25 },
+      other = { value = 10, coin = 0, itemValue = 10 },
+    }, sourcesOf(detail))
+    assert.are.equal(0, detail.kills)
+  end)
+
   it("keeps other last, and gives each source its share of the total", function()
     local tracker = newTracker()
     tracker:start()

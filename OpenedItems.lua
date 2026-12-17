@@ -213,6 +213,8 @@ ns.on("LOOT_READY", function()
   if kind == "item" then
     local itemID = itemIDFor(guid)
     if itemID then
+      -- This window is the recent use's, if any: it names no later one.
+      takeRecentUse()
       tracker:lootWindowOpened(itemID, linkFor(guid))
     else
       tracker:lootWindowOpened(takeRecentUse())
