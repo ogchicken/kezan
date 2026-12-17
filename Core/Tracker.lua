@@ -805,8 +805,9 @@ function Tracker:chatLine(kind, text)
       local credits = ns.Kills.creditDrop(session, self.pendingLoot, link, held, quantity, now)
       for _, credit in ipairs(credits) do
         if credit.kind == "mob" and credit.source == "mobs" then
-          ns.SessionTime.addCorpseDrop(session, session.mobs[credit.id], seconds, held, credit.newDrop,
-            credit.newCorpse)
+          -- In the kill's quarter hour, which its chat line may follow.
+          ns.SessionTime.addCorpseDrop(session, session.mobs[credit.id], credit.killedAt or seconds, held,
+            credit.newDrop, credit.newCorpse)
         end
       end
       local entry = session.items[held]
@@ -873,7 +874,7 @@ function Tracker:lootSources(how, sources)
   end
   local now = self.ports.clock.now()
   local seconds = activeTime(session, now)
-  local kills = ns.Kills.read(session, self.pendingLoot, how, sources, now)
+  local kills = ns.Kills.read(session, self.pendingLoot, how, sources, now, seconds)
   local bossWatches = #kills > 0 and ns.Watch.bossCorpse(session, kills, now) or nil
   for _, npcID in ipairs(kills) do
     ns.SessionTime.addKill(session, session.mobs[npcID], seconds)

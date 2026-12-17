@@ -253,7 +253,7 @@ local function per100(corpses, kills)
   if kills <= 0 then
     return nil
   end
-  return corpses * 100 / kills
+  return math.min(corpses, kills) * 100 / kills
 end
 
 -- A rate per 100 kills as read: "62.5"; "—" with no kills.
@@ -355,6 +355,11 @@ function SessionTime.test(first, last)
   if not first or not last or first.kills < SessionTime.MIN_KILLS or last.kills < SessionTime.MIN_KILLS then
     return SessionTime.TOO_FEW, nil
   end
+  -- A band can hold a corpse whose kill fell in the band before: sessions
+  -- kept before corpses went with their kills filed one when its chat
+  -- line came. No band counts more corpses than kills.
+  first = { kills = first.kills, corpses = math.min(first.corpses, first.kills) }
+  last = { kills = last.kills, corpses = math.min(last.corpses, last.kills) }
   local p1, p2 = first.corpses / first.kills, last.corpses / last.kills
   local pooled = (first.corpses + last.corpses) / (first.kills + last.kills)
   local variance = pooled * (1 - pooled) * (1 / first.kills + 1 / last.kills)

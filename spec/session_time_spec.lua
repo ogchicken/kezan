@@ -49,6 +49,20 @@ local function currentOf(savedState)
 end
 
 describe("a session's quarter hours", function()
+  it("files a corpse in its kill's quarter hour, though its chat line comes in the next", function()
+    local savedState, clock = {}, support.fakeClock(0)
+    local tracker = newTracker({ savedState = savedState, clock = clock })
+    tracker:start()
+    clock.set(899)
+    tracker:lootSources(nil, { item(creature(BANDIT, "A1"), LINEN, 1) })
+    clock.set(901)
+    loot(tracker, LINEN)
+
+    local buckets = currentOf(savedState).mobs[BANDIT].timeBuckets
+    assert.are.same({ kills = 1, corpses = 1 }, { kills = buckets[1].kills, corpses = buckets[1].corpses })
+    assert.is_nil(buckets[2])
+  end)
+
   it("keeps kills, coin, drops and corpses by active time, across a pause and a reload", function()
     local savedState, clock = {}, support.fakeClock(0)
     local tracker = newTracker({ savedState = savedState, clock = clock })
@@ -289,6 +303,13 @@ describe("a mob over session time", function()
     assert.is_true(math.abs(z + 0.708) < 0.001)
     assert.are.equal(SessionTime.NO_CHANGE,
       SessionTime.test({ kills = 60, corpses = 60 }, { kills = 60, corpses = 60 }))
+  end)
+
+  it("counts no band's corpses past its kills, as an older session's can be", function()
+    assert.are.equal(SessionTime.NO_CHANGE,
+      SessionTime.test({ kills = 60, corpses = 55 }, { kills = 50, corpses = 51 }))
+    assert.are.equal(SessionTime.FEWER_LATE,
+      SessionTime.test({ kills = 51, corpses = 52 }, { kills = 500, corpses = 400 }))
   end)
 
   it("lets the exact test decide when either band expects under 5 corpses with, or without, a drop", function()

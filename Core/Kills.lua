@@ -198,10 +198,11 @@ local function forgetOld(session, now)
 end
 
 -- Counts a GUID read in a window at `now` as a kill or a node, once per
--- session; a new kill's NPC ID goes on `killed`. Returns the kind of
--- tally its loot goes to, "mob", "node" or nil when none, and its income
--- source.
-local function count(session, kind, id, guid, how, killed, now)
+-- session; a new kill's NPC ID goes on `killed`, and the session's active
+-- time then (`seconds`, nil when not given) is kept with it, so that its
+-- corpse goes in the kill's quarter hour. Returns the kind of tally its
+-- loot goes to, "mob", "node" or nil when none, and its income source.
+local function count(session, kind, id, guid, how, killed, now, seconds)
   session.lootedGuids = session.lootedGuids or {}
   local seen = session.lootedGuids[guid]
   if kind == "mob" then
@@ -217,7 +218,7 @@ local function count(session, kind, id, guid, how, killed, now)
   if seen then
     seen.at = now
   else
-    session.lootedGuids[guid] = { at = now }
+    session.lootedGuids[guid] = { at = now, seconds = seconds }
     local tally = tallyOf(session, kind, id)
     if kind == "mob" then
       tally.kills = tally.kills + 1
@@ -273,7 +274,7 @@ local INCOME_BY_CAST = {
 -- income source; nil when it gives none, as an opened item's. A source the
 -- game hid (guid nil) in a window one of those casts opened gives its
 -- loot to the cast's income source, with no tally.
-local function sortOut(session, how, source, killed, now)
+local function sortOut(session, how, source, killed, now, seconds)
   if how == Kills.FISHING then
     return FISHING_KEY, nil, nil, "fishing"
   end
@@ -284,7 +285,7 @@ local function sortOut(session, how, source, killed, now)
     end
     return nil
   end
-  local tallyKind, income = count(session, kind, id, source.guid, how, killed, now)
+  local tallyKind, income = count(session, kind, id, source.guid, how, killed, now, seconds)
   return source.guid, tallyKind, tallyKind and id, income
 end
 
@@ -298,9 +299,10 @@ end
 -- when it is coin (coin true) or could not be read; quantity the units,
 -- or the copper, that source gave, nil when unknown. A window may hold
 -- several sources, each slot's credited to its own; a fishing window's
--- are one. Returns the NPC IDs of the kills it counted, one per kill, in
--- the order read.
-function Kills.read(session, pending, how, sources, now)
+-- are one. seconds, optional: the session's active time now, kept with
+-- each kill (see count). Returns the NPC IDs of the kills it counted, one
+-- per kill, in the order read.
+function Kills.read(session, pending, how, sources, now, seconds)
   prune(pending, session, now)
   forgetOld(session, now)
   local killed = {}
@@ -311,7 +313,7 @@ function Kills.read(session, pending, how, sources, now)
   -- credits the read's coin as one (Kills.creditCoin).
   local token = {}
   for _, source in ipairs(sources) do
-    local guid, kind, id, income = sortOut(session, how, source, killed, now)
+    local guid, kind, id, income = sortOut(session, how, source, killed, now, seconds)
     if guid then
       local waitsFor = source.coin and COIN or (source.link and ns.ItemLinks.sameItemKey(source.link))
       if waitsFor then
@@ -378,7 +380,8 @@ end
 -- id, source, newDrop, newCorpse } per record, kind and id its tally's
 -- (nil when none), source its income source, newDrop true on the
 -- record's first credit, newCorpse true when a corpse killed gave its
--- first item (from its own loot, income source "mobs").
+-- first item (from its own loot, income source "mobs"), and killedAt the
+-- active time its kill was counted at, when kept.
 function Kills.creditDrop(session, pending, link, heldLink, quantity, now)
   local credits = {}
   local itemKey = ns.ItemLinks.sameItemKey(link)
@@ -393,14 +396,14 @@ function Kills.creditDrop(session, pending, link, heldLink, quantity, now)
       session.gaveItems[key] = now
     end
     local newCorpse = false
-    local looted = session.lootedGuids and session.lootedGuids[record.guid]
+    local looted = session.lootedGuids and record.guid and session.lootedGuids[record.guid]
     if record.kind == "mob" and record.source == "mobs" and type(looted) == "table" and not looted.gave then
       looted.gave = true
       newCorpse = true
     end
     table.insert(credits, {
       kind = record.kind, id = record.id, source = record.source, newDrop = newDrop,
-      newCorpse = newCorpse,
+      newCorpse = newCorpse, killedAt = type(looted) == "table" and looted.seconds or nil,
     })
     if tally then
       tally.items[heldLink] = (tally.items[heldLink] or 0) + taken
