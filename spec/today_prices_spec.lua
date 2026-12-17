@@ -485,6 +485,27 @@ describe("an item's price history", function()
     assert.are.same({ 100, 101 }, { tracker:priceHistory(4306)[1].value, tracker:priceHistory(4306)[2].value })
   end)
 
+  it("averages a session's links of one item by their units, with its value at stop first", function()
+    local ns = support.loadCore()
+    local function link(itemID, bonus)
+      return ("|cff1eff00|Hitem:%d::::::::60::::%s|h[Item]|h|r"):format(itemID, bonus)
+    end
+    local history = {
+      { stoppedAt = 10, character = "A-R", startZone = "Z", items = {
+        [link(4306, "1")] = { quantity = 1, itemValue = 100 },
+        [link(4306, "2")] = { quantity = 3, itemValue = 200 },
+        [link(14047, "")] = { quantity = 2, itemValue = 7 },
+      } },
+      { stoppedAt = 20, character = "A-R", startZone = "Z", repricedAt = 30,
+        stopValues = { [4306] = { value = 90, quantity = 3 } },
+        items = { [link(4306, "")] = { quantity = 3, itemValue = 500 } } },
+    }
+
+    local index = ns.PriceHistory.index(history)
+    assert.are.same({ 175, 30 }, { index[4306][1].value, index[4306][2].value })
+    assert.are.same({ 7 }, { index[14047][1].value, index[14047][2] })
+  end)
+
   it("reads as one line from its first value to its last, with 2 values or more", function()
     local ns = support.loadCore()
     local money = function(copper)

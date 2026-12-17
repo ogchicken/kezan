@@ -15,37 +15,31 @@ local PriceHistory = {}
 -- How many values the history of one item gives: the latest.
 PriceHistory.LIMIT = 10
 
--- The item's value per unit at stop in one stored session, whole copper,
--- rounded: its units' value over its units. Nil when the session holds
--- none of it.
-local function unitValueAtStop(stored, itemID)
-  local atStop = stored.stopValues and stored.stopValues[itemID]
-  if atStop and atStop.quantity and atStop.quantity > 0 then
-    return math.floor(atStop.value / atStop.quantity + 0.5)
-  end
-  local value, quantity = 0, 0
+-- Each item's value per unit at stop in one stored session, whole
+-- copper, rounded: its units' value over its units, { [itemID] = value }
+-- for every item the session holds. One pass over the session's items,
+-- so that an index of a long history stays quick to build.
+local function unitValuesAtStop(stored)
+  local sums = {}
   for link, entry in pairs(stored.items or {}) do
-    if ns.ItemLinks.itemID(link) == itemID then
-      value = value + entry.quantity * entry.itemValue
-      quantity = quantity + entry.quantity
-    end
-  end
-  if quantity == 0 then
-    return nil
-  end
-  return math.floor(value / quantity + 0.5)
-end
-
--- Every item ID a stored session holds, once each.
-local function itemIDs(stored)
-  local ids = {}
-  for link in pairs(stored.items or {}) do
     local itemID = ns.ItemLinks.itemID(link)
     if itemID then
-      ids[itemID] = true
+      local sum = sums[itemID] or { value = 0, quantity = 0 }
+      sums[itemID] = sum
+      sum.value = sum.value + entry.quantity * entry.itemValue
+      sum.quantity = sum.quantity + entry.quantity
     end
   end
-  return ids
+  local values = {}
+  for itemID, sum in pairs(sums) do
+    local atStop = stored.stopValues and stored.stopValues[itemID]
+    if atStop and atStop.quantity and atStop.quantity > 0 then
+      values[itemID] = math.floor(atStop.value / atStop.quantity + 0.5)
+    elseif sum.quantity > 0 then
+      values[itemID] = math.floor(sum.value / sum.quantity + 0.5)
+    end
+  end
+  return values
 end
 
 -- Oldest stop first; sessions stopped in the same second keep the order
@@ -60,7 +54,7 @@ end
 -- An index of `history` (KezanDB's history, see Core/StoredSession.lua)
 -- by item ID: { [itemID] = { { stoppedAt, value, character, startZone,
 -- position }, ... } }, oldest stop first, value being the item's value per
--- unit at stop (see unitValueAtStop) and position the session's in the
+-- unit at stop (see unitValuesAtStop) and position the session's in the
 -- history, sessions whose values at stop are unknown left out. Every
 -- character's sessions are in it: item values are
 -- account-wide. Built in one pass, so that a tooltip can ask about any
@@ -68,19 +62,16 @@ end
 function PriceHistory.index(history)
   local byItem = {}
   for position, stored in ipairs(history) do
-    local ids = ns.StoredSession.stopValuesKnown(stored) and itemIDs(stored) or {}
-    for itemID in pairs(ids) do
-      local value = unitValueAtStop(stored, itemID)
-      if value then
-        byItem[itemID] = byItem[itemID] or {}
-        table.insert(byItem[itemID], {
-          stoppedAt = stored.stoppedAt,
-          value = value,
-          character = stored.character,
-          startZone = stored.startZone,
-          position = position,
-        })
-      end
+    local values = ns.StoredSession.stopValuesKnown(stored) and unitValuesAtStop(stored) or {}
+    for itemID, value in pairs(values) do
+      byItem[itemID] = byItem[itemID] or {}
+      table.insert(byItem[itemID], {
+        stoppedAt = stored.stoppedAt,
+        value = value,
+        character = stored.character,
+        startZone = stored.startZone,
+        position = position,
+      })
     end
   end
   for _, list in pairs(byItem) do
