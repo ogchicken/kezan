@@ -64,7 +64,7 @@ local _, ns = ...
 local Watch = {}
 
 Watch.MAX_STREAKS = 50
--- How long after a boss kill a drop no mob or node was credited with is the
+-- How long after a boss kill a drop credited to nothing is the
 -- boss's, in seconds.
 Watch.BOSS_SECONDS = 180
 -- Past this, a streak's 1 in K reads as more than a million.
