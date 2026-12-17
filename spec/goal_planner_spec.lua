@@ -152,7 +152,7 @@ describe("the goal planner", function()
       })
 
       assert.are.same({}, entry.farms)
-      assert.are.equal("no zone farmed 30 minutes in the last 30 days", Goals.farmsText(entry))
+      assert.are.equal("no zone farmed 30 minutes at a profit in the last 30 days", Goals.farmsText(entry))
     end)
 
     it("counts the goal's character alone, or every character for a goal of all", function()
@@ -222,6 +222,25 @@ describe("the goal planner", function()
 
       assert.is_nil(entry.weekly.weeks)
       assert.are.equal("raids cost more than you farm (180g a week against 120g)", Goals.weeksText(entry, goldText))
+    end)
+
+    it("reads an amount under 1 gold as it is, equal costs as equal, and a far plan as over 10 years", function()
+      local Goals = support.loadCore().Goals
+      local function copperText(copper)
+        return copper .. "c"
+      end
+      local function weekly(fields)
+        return Goals.weeksText({ weekly = fields }, copperText)
+      end
+
+      assert.are.equal("you farm 5000c a week · over 10 years",
+        weekly({ farmedPerWeek = 5000, weeks = 1000 }))
+      assert.are.equal("raids cost you 5000c a week · about 2 weeks",
+        weekly({ farmedPerWeek = 20000, raidCostPerWeek = 5000, weeks = 2 }))
+      assert.are.equal("raids cost as much as you farm (1000000c a week)",
+        weekly({ farmedPerWeek = 100 * GOLD, raidCostPerWeek = 100 * GOLD }))
+      assert.are.equal("raids cost more than you farm (1000000c a week against -5000c)",
+        weekly({ farmedPerWeek = -5000, raidCostPerWeek = 100 * GOLD }))
     end)
 
     it("leaves out sessions stopped more than 28 days ago", function()

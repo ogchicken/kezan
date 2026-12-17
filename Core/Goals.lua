@@ -515,7 +515,8 @@ function Goals.farmsText(entry)
   if not entry.farms then
     return nil
   elseif #entry.farms == 0 then
-    return ("no zone farmed %d minutes in the last %d days"):format(Goals.FARM_MIN_SECONDS / 60, Goals.FARM_DAYS)
+    return ("no zone farmed %d minutes at a profit in the last %d days"):format(Goals.FARM_MIN_SECONDS / 60,
+      Goals.FARM_DAYS)
   end
   local parts = {}
   for _, farm in ipairs(entry.farms) do
@@ -528,10 +529,16 @@ function Goals.farmsText(entry)
   return table.concat(parts, ", ") .. " or " .. last
 end
 
--- Weeks as read: "under a week", "about 1 week", "about 3 weeks".
+-- Past this many weeks, a plan reads "over 10 years".
+local MAX_WEEKS = 520
+
+-- Weeks as read: "under a week", "about 1 week", "about 3 weeks", "over
+-- 10 years".
 local function weeksPhrase(weeks)
   if weeks < 1 then
     return "under a week"
+  elseif weeks > MAX_WEEKS then
+    return "over 10 years"
   end
   local whole = math.floor(weeks + 0.5)
   return ("about %d week%s"):format(whole, whole == 1 and "" or "s")
@@ -548,16 +555,24 @@ function Goals.weeksText(entry, moneyText)
   if not weekly then
     return nil
   end
-  local farmed = moneyText(signedWholeGold(weekly.farmedPerWeek))
+  -- Whole gold from 1 gold up; a smaller amount as it is, not as 0g.
+  local function amount(copper)
+    if math.abs(copper) < COPPER_PER_GOLD then
+      return moneyText(copper)
+    end
+    return moneyText(signedWholeGold(copper))
+  end
+  local farmed = amount(weekly.farmedPerWeek)
+  local raidCost = weekly.raidCostPerWeek
   if weekly.weeks then
-    if weekly.raidCostPerWeek then
-      return ("raids cost you %s a week · %s"):format(moneyText(signedWholeGold(weekly.raidCostPerWeek)),
-        weeksPhrase(weekly.weeks))
+    if raidCost then
+      return ("raids cost you %s a week · %s"):format(amount(raidCost), weeksPhrase(weekly.weeks))
     end
     return ("you farm %s a week · %s"):format(farmed, weeksPhrase(weekly.weeks))
-  elseif weekly.raidCostPerWeek and weekly.raidCostPerWeek > 0 then
-    return ("raids cost more than you farm (%s a week against %s)"):format(
-      moneyText(signedWholeGold(weekly.raidCostPerWeek)), farmed)
+  elseif raidCost and raidCost > 0 and raidCost == weekly.farmedPerWeek then
+    return ("raids cost as much as you farm (%s a week)"):format(farmed)
+  elseif raidCost and raidCost > 0 then
+    return ("raids cost more than you farm (%s a week against %s)"):format(amount(raidCost), farmed)
   end
   return ("no net gold farmed in the last %d days"):format(Goals.WEEK_DAYS)
 end

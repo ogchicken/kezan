@@ -59,6 +59,9 @@ SessionTime.MORE_LATE = "moreLate"
 
 -- |z| below this is no sign of a change.
 local Z_THRESHOLD = 2
+-- The fewest corpses with, or without, a drop either band must expect
+-- for the test to tell anything (see SessionTime.test).
+local MIN_EXPECTED = 5
 
 local VERDICT_TEXT = {
   [SessionTime.TOO_FEW] = "too few kills to tell",
@@ -301,7 +304,10 @@ end
 
 -- The two-proportion z-test of `first` against `last`, each { kills,
 -- corpses }: the verdict and z (nil when too few kills to tell). Too few
--- when either has under MIN_KILLS kills. A positive z means more corpses
+-- when either has under MIN_KILLS kills, or when either would expect
+-- under MIN_EXPECTED corpses with a drop, or without one, at the rate of
+-- both together: the test can't be trusted on so few, as 4 of 50 against
+-- 0 of 50, or 50 of 50 against 46 of 50. A positive z means more corpses
 -- with a drop in `last`.
 function SessionTime.test(first, last)
   if not first or not last or first.kills < SessionTime.MIN_KILLS or last.kills < SessionTime.MIN_KILLS then
@@ -312,6 +318,10 @@ function SessionTime.test(first, last)
   local variance = pooled * (1 - pooled) * (1 / first.kills + 1 / last.kills)
   if variance <= 0 then
     return SessionTime.NO_CHANGE, 0
+  end
+  local fewest = math.min(first.kills, last.kills) * math.min(pooled, 1 - pooled)
+  if fewest < MIN_EXPECTED then
+    return SessionTime.TOO_FEW, nil
   end
   local z = (p2 - p1) / math.sqrt(variance)
   if math.abs(z) < Z_THRESHOLD then
@@ -332,9 +342,11 @@ end
 -- { bands, verdict, z, compared }, bands four rows { label, kills,
 -- corpses, per100 } for 0–15, 15–30, 30–60 and 60+ minutes of a session,
 -- per100 its corpses with any drop per 100 kills (nil with no kills);
--- the verdict of the first band against the last band with kills (see
--- SessionTime.test), compared the place of that band (nil when there is
--- none). Nil when no session kept its kills over time, as before #74.
+-- the verdict of the first band against the last band with at least
+-- MIN_KILLS kills, else the last with any (see SessionTime.test), compared
+-- the place of that band (nil when there is none), so that a short stint
+-- past an hour doesn't hide what the earlier bands tell. Nil when no
+-- session kept its kills over time, as before #74.
 function SessionTime.mobBands(sessions, npcID, character)
   local bands = {}
   for place, band in ipairs(BANDS) do
@@ -357,9 +369,16 @@ function SessionTime.mobBands(sessions, npcID, character)
   end
   local compared
   for place = #bands, 2, -1 do
-    if bands[place].kills > 0 then
+    if bands[place].kills >= SessionTime.MIN_KILLS then
       compared = place
       break
+    end
+  end
+  for place = #bands, 2, -1 do
+    if compared then
+      break
+    elseif bands[place].kills > 0 then
+      compared = place
     end
   end
   for _, band in ipairs(bands) do

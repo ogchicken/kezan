@@ -291,6 +291,15 @@ describe("a mob over session time", function()
       SessionTime.test({ kills = 60, corpses = 60 }, { kills = 60, corpses = 60 }))
   end)
 
+  it("says too few to tell when either band expects under 5 corpses with, or without, a drop", function()
+    assert.are.equal(SessionTime.TOO_FEW,
+      SessionTime.test({ kills = 50, corpses = 4 }, { kills = 50, corpses = 0 }))
+    assert.are.equal(SessionTime.TOO_FEW,
+      SessionTime.test({ kills = 50, corpses = 50 }, { kills = 50, corpses = 46 }))
+    assert.are.equal(SessionTime.FEWER_LATE,
+      SessionTime.test({ kills = 500, corpses = 495 }, { kills = 500, corpses = 400 }))
+  end)
+
   it("says fewer or more drops late in sessions when |z| is 2 or more", function()
     local verdict, z = SessionTime.test({ kills = 100, corpses = 50 }, { kills = 100, corpses = 20 })
     assert.are.equal(SessionTime.FEWER_LATE, verdict)
@@ -352,6 +361,19 @@ describe("a mob over session time", function()
     assert.are.equal(100, overTime.bands[1].per100)
     assert.are.equal(SessionTime.TOO_FEW, overTime.verdict)
     assert.is_nil(tracker:mobDropTable(BANDIT, "Nobody-Realm"))
+  end)
+
+  it("compares with the last band of 50 kills or more, not a short stint after it", function()
+    local history = {
+      stored("Farmer-Realm", {
+        [1] = { kills = 500, drops = {}, corpses = 495 },
+        [3] = { kills = 500, drops = {}, corpses = 400 },
+        [5] = { kills = 3, drops = {}, corpses = 3 },
+      }),
+    }
+    local overTime = newTracker({ savedState = { history = history } }):mobOverTime(BANDIT)
+    assert.are.equal(3, overTime.compared)
+    assert.are.equal(SessionTime.FEWER_LATE, overTime.verdict)
   end)
 
   it("compares with an earlier band when no later one has kills", function()

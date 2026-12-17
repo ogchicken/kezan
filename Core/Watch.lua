@@ -79,7 +79,10 @@ end
 -- A number as a chance reads it: one decimal under 10 ("2.5", "2" for
 -- 2.0), else whole ("38").
 local function numberText(number)
-  if number < 10 then
+  if number < 1.1 then
+    local text = ("%.2f"):format(number)
+    return (text:gsub("%.?0+$", ""))
+  elseif number < 10 then
     local text = ("%.1f"):format(number)
     return (text:gsub("%.0$", ""))
   end

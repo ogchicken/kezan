@@ -10,7 +10,8 @@
 --   block: across the sessions it shows, the corpses that gave any item
 --   per 100 kills in the bands 0–15, 15–30, 30–60 and 60+ minutes of a
 --   session, with the kills behind each, and a verdict: the first band
---   against the last band with kills, by a two-proportion z-test. It
+--   against the last band with 50 kills or more (else the last with any),
+--   by a two-proportion z-test. It
 --   counts corpses, not value, so that a price move can't fake a
 --   decline. Hovering the block says so.
 -- It reads nothing but the tracker's session details and drop tables.
@@ -113,7 +114,8 @@ local function showBlockTooltip(frame)
   GameTooltip:AddLine("Drops/100 kills: corpses that gave any item, per 100 kills, by how long the session"
     .. " had run. Corpses are counted, not value, so price moves can't fake a decline.", 1, 1, 1, true)
   if overTime and overTime.compared then
-    GameTooltip:AddLine(("The verdict compares %s with %s: under 50 kills in either is too few to tell."):format(
+    GameTooltip:AddLine(("The verdict compares %s with %s: under 50 kills in either, or too few corpses with or"
+      .. " without a drop to tell, is too few to tell."):format(
       overTime.bands[1].label, overTime.bands[overTime.compared].label), 0.6, 0.6, 0.6, true)
   end
   GameTooltip:Show()

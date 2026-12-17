@@ -42,8 +42,13 @@ function DropTables.mark(drops)
   return "Solid"
 end
 
--- A number of one decimal at most, "2.5", "1" for 1.0.
+-- A number of one decimal at most, "2.5", "1" for 1.0; two under 1.1, so
+-- that 1.04 (25 corpses of 26) doesn't read as a sure 1 in 1.
 local function shortNumber(number)
+  if number < 1.1 then
+    local text = ("%.2f"):format(number)
+    return (text:gsub("%.?0+$", ""))
+  end
   local text = ("%.1f"):format(number)
   return (text:gsub("%.0$", ""))
 end
