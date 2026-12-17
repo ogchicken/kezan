@@ -24,9 +24,9 @@
 -- slot whose source can't be read is passed with no GUID, so that a
 -- fishing window's loot is credited whatever the game gives. A window
 -- whose sources the game hid (secret GUIDs, as inside instances) is
--- reported once with tracker:hiddenLootWindow, unless it was a Pick
--- Pocket, fishing or came from an item the player just opened
--- (OpenedItems.lua).
+-- reported once with tracker:hiddenLootWindow when it can be a corpse's:
+-- not when a cast opened it, nor when it came from an item the player
+-- just opened (OpenedItems.lua).
 --
 -- Mob names: when the player targets or mouses over a mob, its name is
 -- kept by NPC ID in KezanDB.mobNames, an optional table made on first use
@@ -260,10 +260,37 @@ local function overlaps(a, b)
   return false
 end
 
--- The open window: { how, guids, hiddenReported }, nil when none. A new
--- window can open before LOOT_CLOSED, so a read none of whose GUIDs the
--- last one had starts a new window.
+-- The open window: { how, decided, cast, guids, fromItem, at,
+-- hiddenReported }, nil when none. A new window can open before
+-- LOOT_CLOSED, so a read none of whose GUIDs the last one had starts a new
+-- window; one whose reads gave no GUID yet is kept only for a moment, and
+-- not past a newer marking cast.
 local window
+
+-- Whether the open window stands for the read now, its GUIDs `guids`.
+local function isSameWindow(guids)
+  if next(window.guids) ~= nil then
+    return guids == nil or next(guids) == nil or overlaps(guids, window.guids)
+  end
+  local newerCast = lastCast ~= nil and lastCast.at > window.at
+  return not newerCast and GetTime() - window.at <= CAST_WINDOW_SECONDS
+end
+
+-- A new window takes the item opened just before it, and a cast other
+-- than Fishing made just before it, even while it is empty, so that
+-- neither marks a later window. Fishing, which needs the window's GUIDs,
+-- is told at its first read with slots.
+local function newWindow()
+  local fromItem = lastItemOpenedAt ~= nil and GetTime() - lastItemOpenedAt <= ITEM_WINDOW_SECONDS
+  lastItemOpenedAt = nil
+  local cast = lastCast
+  if cast and cast.how ~= ns.Kills.FISHING and GetTime() - cast.at <= CAST_WINDOW_SECONDS then
+    lastCast = nil
+  else
+    cast = nil
+  end
+  return { guids = {}, cast = cast, fromItem = fromItem, at = GetTime() }
+end
 
 ns.on("LOOT_READY", function()
   local tracker = ns.tracker
@@ -271,19 +298,18 @@ ns.on("LOOT_READY", function()
     return
   end
   local sources, guids, hidden = readWindow()
-  if window and guids and next(guids) ~= nil and next(window.guids) ~= nil
-    and not overlaps(guids, window.guids) then
+  if window and not isSameWindow(guids) then
     window = nil
   end
   if not window then
-    -- The window takes the cast, and the item opened, that came before it,
-    -- even while it is empty, so that neither marks a later window.
-    local fromItem = lastItemOpenedAt ~= nil and GetTime() - lastItemOpenedAt <= ITEM_WINDOW_SECONDS
-    lastItemOpenedAt = nil
-    window = { how = windowHow(guids or {}), guids = {}, fromItem = fromItem }
+    window = newWindow()
   end
   if not sources then
     return
+  end
+  if not window.decided then
+    window.decided = true
+    window.how = window.cast and window.cast.how or windowHow(guids)
   end
   for guid in pairs(guids) do
     window.guids[guid] = true
