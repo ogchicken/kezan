@@ -33,7 +33,7 @@ The session core (`Core/`) is plain Lua 5.1 that runs outside the game under bus
 
 ### In-game checks of milestones 1 to 4
 
-Milestones 1 to 4 were built with their in-game checks deferred to the owner's verification passes: #28 (milestones 1 and 2), #40 (milestone 3) and #55 (milestone 4). The owner reported #28 and #40 done on 10 December 2026 and #55 done on 11 December 2026, and all three are closed. Milestone 5 (spec #72) was built the same way: its in-game checks are listed in verification pass #79 and are pending until the owner reports them. Apart from those, a pull request that changes the in-game layer or the UI states what was checked in game. Never record an in-game result as confirmed unless the owner reports it.
+Milestones 1 to 4 were built with their in-game checks deferred to the owner's verification passes: #28 (milestones 1 and 2), #40 (milestone 3) and #55 (milestone 4). The owner reported #28 and #40 done on 10 December 2026 and #55 done on 11 December 2026, and all three are closed. Milestone 5 (spec #72) was built the same way: its in-game checks are listed in verification pass #79. On 17 December 2026 the owner reported that the testing so far looks good and closed the pass; anything found later comes back as follow-up pull requests. Apart from those, a pull request that changes the in-game layer or the UI states what was checked in game. Never record an in-game result as confirmed unless the owner reports it.
 
 ## Price addons
 
