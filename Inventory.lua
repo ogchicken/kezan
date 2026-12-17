@@ -16,6 +16,11 @@
 -- empty, in case the client has let go of its items by then. Only item
 -- IDs and counts are kept, with how many are bound.
 --
+-- While the mailbox is open, Kezan also reads the gold its inbox holds,
+-- sales' money included, at every inbox update: the gold of every mail
+-- the inbox shows (the client shows at most 50 at a time), as the
+-- character's mail gold. A read with a secret value in it is dropped.
+--
 -- The report adds, when they are there, Syndicator's characters
 -- (SyndicatorInventory.lua) and each character's AH listings still up from
 -- the sales store, which Kezan reads through ns.openListings(character):
@@ -210,6 +215,39 @@ end)
 ns.on("BANKFRAME_CLOSED", function()
   bankChanged(false)
 end)
+
+-- The mailbox, open or not, and the gold its inbox holds.
+local mailOpen = false
+
+local function readMailGold()
+  if not mailOpen or not ns.netWorth or type(GetInboxNumItems) ~= "function"
+    or type(GetInboxHeaderInfo) ~= "function" then
+    return
+  end
+  local ok, numItems = pcall(GetInboxNumItems)
+  if not ok or isSecret(numItems) or type(numItems) ~= "number" then
+    return
+  end
+  local copper = 0
+  for index = 1, numItems do
+    local fetched, _, _, _, _, money = pcall(GetInboxHeaderInfo, index)
+    if not fetched or isSecret(money) then
+      return
+    end
+    if type(money) == "number" and money > 0 then
+      copper = copper + money
+    end
+  end
+  ns.netWorth:seenMailGold(ns.characterKey(), copper, time())
+  ns.inventoryChanged()
+end
+
+ns.onWindow(function(window, isOpen)
+  if window == "mail" then
+    mailOpen = isOpen
+  end
+end)
+ns.on("MAIL_INBOX_UPDATE", readMailGold)
 
 -- The day it is in the player's time, as snapshots are keyed.
 local function today()

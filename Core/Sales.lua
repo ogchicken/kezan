@@ -1112,7 +1112,8 @@ end
 
 -- Every open posting whose auction has ended, sold, expired or cancelled,
 -- and whose mail the player has not taken yet, shaped as openListings'.
--- Not in net worth: what it became is in the mail, as money or items.
+-- Not in net worth as a listing: what it became is in the mail, as money,
+-- which net worth counts once Kezan sees the inbox, or items.
 function Sales:awaitingMail(character)
   return openPostings(self, character, false)
 end

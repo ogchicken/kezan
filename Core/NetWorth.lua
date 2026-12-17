@@ -1,6 +1,7 @@
 -- Session core (ADR 0003): net worth. What each character holds, valued at
--- Kezan's item values: its gold, its bags, its bank and, where Kezan has
--- them, its mail and its AH listings; and a daily snapshot of each
+-- Kezan's item values: its gold, its bags, its bank, the gold its mail
+-- held when Kezan last saw it and, where Kezan has them, its mail's items
+-- and its AH listings; and a daily snapshot of each
 -- character's net worth, for its change over 7 and 30 days, split into
 -- its gold, new goods and price moves. Plain Lua 5.1
 -- that reads no WoW global: Inventory.lua tells it what the bags and the
@@ -10,20 +11,23 @@
 -- so it needs no schema change:
 -- - KezanDB.inventory, the inventory snapshots Kezan took itself:
 --   {
---     characters = { [character] = { bags = <group>, bank = <group> } },
+--     characters = { [character] = { bags = <group>, bank = <group>,
+--       mailGold = { copper = <copper>, seenAt = <s> } } },
 --     accountBank = <group>, -- only where the client shows an account bank
 --   }
 --   where <group> = { items = { [itemID] = count }, bound = { [itemID] =
 --   count }, seenAt = <s> }: how many of each item the group held when it
 --   was last seen, how many of those were bound to the character, and
---   when, in seconds since the epoch;
+--   when, in seconds since the epoch; mailGold the gold the character's
+--   inbox held the last time Kezan saw it open, sales' money included
+--   (a key of its own, which 0.4.0 doesn't read);
 -- - KezanDB.netWorth = { [character] = { [day] = <copper> } }: each
 --   character's net worth, once a day, the day as "YYYY-MM-DD", kept for
 --   KEEP_DAYS days, in the shape 0.4.0 keeps and reads;
 -- - KezanDB.netWorthDetail = { [character] = { [day] = { gold = <copper>,
 --   items = { [itemID] = { count = <units>, value = <copper>,
 --   bound = <units>, boundValue = <copper> } } } } }, optional: the same
---   snapshot's gold, and each item it held across its groups with the
+--   snapshot's gold, on the character and in its mail, and each item it held across its groups with the
 --   value of all its units together, and of those bound to the character,
 --   which take their vendor value (bound and boundValue only when some
 --   are; a snapshot kept before they were has none, and reads as none
@@ -132,6 +136,18 @@ function NetWorth:seen(character, group, holding, seenAt)
   local groups = characters[character] or {}
   characters[character] = groups
   groups[group] = storedGroup(holding, seenAt)
+end
+
+-- Notes the gold a character's inbox holds now, `copper`, seen with the
+-- mailbox open. A count that isn't a whole amount of copper is ignored.
+function NetWorth:seenMailGold(character, copper, seenAt)
+  if type(copper) ~= "number" or copper < 0 or copper % 1 ~= 0 then
+    return
+  end
+  local characters = self:inventory(true).characters
+  local groups = characters[character] or {}
+  characters[character] = groups
+  groups.mailGold = { copper = copper, seenAt = seenAt }
 end
 
 -- Notes what the account bank holds now, for a client that shows one.
@@ -524,6 +540,9 @@ local function oldestSeen(row)
   if row.known and row.moneySeenAt and not row.syndicator then
     oldest = { group = "gold", seenAt = row.moneySeenAt }
   end
+  if row.mailGold and (not oldest or row.mailGold.seenAt < oldest.seenAt) then
+    oldest = { group = "mailGold", seenAt = row.mailGold.seenAt }
+  end
   for _, group in ipairs(NetWorth.GROUPS) do
     local valued = row.groups[group]
     if valued and valued.seenAt and (not oldest or valued.seenAt < oldest.seenAt) then
@@ -531,6 +550,13 @@ local function oldestSeen(row)
     end
   end
   return oldest
+end
+
+-- A report row's gold as a snapshot keeps it: on the character and in
+-- its mail, so that taking the mail's gold moves nothing between gold and
+-- goods in the change split.
+local function goldOf(entry)
+  return entry.money + (entry.mailGold and entry.mailGold.value or 0)
 end
 
 local function byValue(a, b)
@@ -587,11 +613,14 @@ end
 -- Returns { characters, factions, total, accountBank, hasMail,
 -- hasListings, pending, leftOut }:
 -- - characters: each { character, faction, class, money, groups, worth,
---   oldest, fromSyndicator, pending, items, change, split, loading }, the
---   richest first:
---   groups by group name as { value, seenAt, fromSyndicator }; worth its
---   money plus every group's value; oldest as { group, seenAt }, the
---   oldest data Kezan saw itself, nil when all of it is Syndicator's;
+--   oldest, fromSyndicator, pending, items, change, split, loading,
+--   mailGold }, the richest first:
+--   groups by group name as { value, seenAt, fromSyndicator }; mailGold
+--   { value, seenAt }, the gold its inbox held when Kezan last saw it,
+--   nil when Kezan never did or it held none; worth its money plus its
+--   mail gold and every group's value; oldest as { group, seenAt }, the
+--   oldest data Kezan saw itself ("mailGold" for the mail gold), nil when
+--   all of it is Syndicator's;
 --   items every item it holds, each { itemID, link, count, value, bound,
 --   boundValue, group } (see NetWorth.valueHolding), most valuable first; change by period, nil where unknown; split by
 --   period as NetWorth.splitChange's, nil where its snapshot from then
@@ -691,12 +720,19 @@ function NetWorth:report(input)
         end
       end
     end
+    local mailGold = own.mailGold
+    if type(mailGold) == "table" and type(mailGold.copper) == "number" and mailGold.copper > 0
+      and type(mailGold.seenAt) == "number" then
+      entry.mailGold = { value = mailGold.copper, seenAt = mailGold.seenAt }
+      entry.worth = entry.worth + mailGold.copper
+      report.hasMail = true
+    end
     entry.worth = entry.worth + entry.money
     entry.oldest = oldestSeen(entry)
     table.sort(entry.items, byValue)
     entry.change, entry.split, entry.loading = {}, {}, {}
     if input.today then
-      local now = { worth = entry.worth, gold = entry.money, items = NetWorth.itemTotals(entry.items) }
+      local now = { worth = entry.worth, gold = goldOf(entry), items = NetWorth.itemTotals(entry.items) }
       -- A character Kezan has come to know since Syndicator alone did was
       -- snapshotted under Syndicator's name for it until then.
       local otherName = entry.syndicator and entry.syndicator.name ~= character and entry.syndicator.name
@@ -763,7 +799,7 @@ function NetWorth:keepSnapshots(report, today)
   local kept = 0
   for _, entry in ipairs(report.characters) do
     if entry.pending == 0
-      and self:snapshot(entry.character, today, entry.worth, entry.money, NetWorth.itemTotals(entry.items)) then
+      and self:snapshot(entry.character, today, entry.worth, goldOf(entry), NetWorth.itemTotals(entry.items)) then
       kept = kept + 1
     end
   end

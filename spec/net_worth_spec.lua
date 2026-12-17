@@ -212,6 +212,59 @@ describe("net worth", function()
     end)
   end)
 
+  describe("mail gold", function()
+    it("counts the gold the inbox held when Kezan last saw it, as the oldest data where it is", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { SILK, 1 } }), NOW)
+      netWorth:seenMailGold(MAIN, 50000, NOW - 86400)
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 100, seenAt = NOW } }, itemValue = itemValue,
+      })
+
+      local main = report.characters[1]
+      assert.are.same({ value = 50000, seenAt = NOW - 86400 }, main.mailGold)
+      assert.are.equal(100 + 2000 + 50000, main.worth)
+      assert.are.equal(100, main.money)
+      assert.is_true(report.hasMail)
+      assert.are.same({ group = "mailGold", seenAt = NOW - 86400 }, main.oldest)
+    end)
+
+    it("leaves out an inbox seen empty, and ignores an amount that isn't whole copper", function()
+      local netWorth, itemValue = newNetWorth()
+      netWorth:seenMailGold(MAIN, 0, NOW)
+      netWorth:seenMailGold(ALT, 70, NOW)
+      netWorth:seenMailGold(ALT, 1.5, NOW)
+      netWorth:seenMailGold(ALT, -5, NOW)
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 100 }, { character = ALT, money = 1 } }, itemValue = itemValue,
+      })
+
+      local rows = byCharacter(report)
+      assert.is_nil(rows[MAIN].mailGold)
+      assert.are.equal(70, rows[ALT].mailGold.value)
+      assert.are.equal(71, rows[ALT].worth)
+    end)
+
+    it("counts as gold in a snapshot, so that taking it moves nothing between gold and goods", function()
+      local savedState = {}
+      local netWorth, itemValue = newNetWorth(savedState)
+      netWorth:seenMailGold(MAIN, 5000, NOW)
+      local before = netWorth:report({ known = { { character = MAIN, money = 100 } }, itemValue = itemValue })
+      netWorth:keepSnapshots(before, "2026-12-03")
+      assert.are.equal(5100, savedState.netWorthDetail[MAIN]["2026-12-03"].gold)
+
+      netWorth:seenMailGold(MAIN, 0, NOW + 60)
+      local after = netWorth:report({
+        known = { { character = MAIN, money = 5100 } }, itemValue = itemValue, today = TODAY,
+      })
+
+      assert.are.equal(0, after.characters[1].change[7])
+      assert.are.same({ gold = 0, goods = 0, priceMoves = 0, newGoods = 0 }, after.characters[1].split[7])
+    end)
+  end)
+
   describe("with Syndicator", function()
     it("takes Syndicator's groups over Kezan's own for a character it knows, group by group", function()
       local netWorth, itemValue, _, NetWorth = newNetWorth()

@@ -3,7 +3,8 @@
 -- every character Kezan or Syndicator knows, totalled per faction and
 -- overall, then every character in a ScrollBox list, the richest first:
 -- its gold, the value of its bags, its bank and, when Kezan has them, its
--- mail (from Syndicator) and its AH listings (from the sales store), its
+-- mail (its items from Syndicator, its gold as Kezan last saw the inbox)
+-- and its AH listings (from the sales store), its
 -- net worth, and how that changed over 7 and 30 days. Totals per faction
 -- are kept apart: each faction has its own auction house, and a total
 -- that lumped them together would mislead. The account bank, where the
@@ -46,7 +47,9 @@ local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosi
 local FACTION_TEXT = { Alliance = "Alliance", Horde = "Horde" }
 
 -- How each group, and the gold, reads.
-local GROUP_TEXT = { gold = "Gold", bags = "Bags", bank = "Bank", mail = "Mail", listings = "Listings" }
+local GROUP_TEXT = {
+  gold = "Gold", bags = "Bags", bank = "Bank", mail = "Mail", listings = "Listings", mailGold = "Mail gold",
+}
 
 local function factionText(faction)
   if not faction then
@@ -144,6 +147,16 @@ local function groupCell(group)
   end
 end
 
+-- The Mail cell: the mail's items and its gold, "—" when Kezan has
+-- neither.
+local function mailCell(entry)
+  local items, gold = entry.groups.mail, entry.mailGold
+  if not items and not gold then
+    return "—"
+  end
+  return ns.wholeMoneyText((items and items.value or 0) + (gold and gold.value or 0))
+end
+
 -- The list's columns, left to right, as ListView.lua's, and `shownIf`: a
 -- report field that must be true for the column to show. The cells are
 -- compact, to fit the pane's 550 pixels with every column shown: money in
@@ -156,7 +169,7 @@ local COLUMNS = {
   },
   { heading = "Bags", width = 52, justify = "RIGHT", text = groupCell("bags") },
   { heading = "Bank", width = 52, justify = "RIGHT", text = groupCell("bank") },
-  { heading = "Mail", width = 48, justify = "RIGHT", text = groupCell("mail"), shownIf = "hasMail" },
+  { heading = "Mail", width = 48, justify = "RIGHT", text = mailCell, shownIf = "hasMail" },
   { heading = "Listings", width = 52, justify = "RIGHT", text = groupCell("listings"), shownIf = "hasListings" },
   {
     heading = "Net worth", width = 60, justify = "RIGHT",
@@ -221,6 +234,10 @@ local function showRowTooltip(row)
       GameTooltip:AddDoubleLine(("%s (%s)"):format(GROUP_TEXT[group], seenText(valued)),
         GetMoneyString(valued.value), nil, nil, nil, 1, 1, 1)
     end
+  end
+  if entry.mailGold then
+    GameTooltip:AddDoubleLine(("Mail gold (seen %s)"):format(agoText(entry.mailGold.seenAt)),
+      GetMoneyString(entry.mailGold.value), nil, nil, nil, 1, 1, 1)
   end
   GameTooltip:AddDoubleLine("Net worth", GetMoneyString(entry.worth), nil, nil, nil, 1, 1, 1)
   addChangeLines(entry)
@@ -496,7 +513,7 @@ end
 
 -- The figures of the detail: a label and a value each, in two columns.
 local DETAIL_FIGURES = {
-  { "gold", "bags", "bank", "mail", "listings" },
+  { "gold", "bags", "bank", "mail", "mailGold", "listings" },
   { "worth", "change7", "change30", "oldest" },
 }
 local FIGURE_LABELS = {
@@ -514,6 +531,11 @@ local function figureText(entry, figure)
     return changeText(entry.change[30], true)
   elseif figure == "oldest" then
     return oldestText(entry)
+  elseif figure == "mailGold" then
+    if not entry.mailGold then
+      return "—"
+    end
+    return ("%s  |cff999999seen %s|r"):format(GetMoneyString(entry.mailGold.value), agoText(entry.mailGold.seenAt))
   end
   local valued = entry.groups[figure]
   if not valued then

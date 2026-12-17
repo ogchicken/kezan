@@ -279,8 +279,8 @@ local TOOLTIP_LINES = {
     return "Not seen listed since it was posted. Open the auction house's Auctions tab to check."
   end,
   awaiting = function()
-    return "Its auction has ended: sold, expired or cancelled. It counts when you take its mail,"
-      .. " and is not in net worth meanwhile."
+    return "Its auction has ended: sold, expired or cancelled. It counts when you take its mail;"
+      .. " net worth counts its gold once you open the mailbox."
   end,
   items = function()
     return "Sell-through: sold over sold plus expired. Sold at: what a unit brought, net of the AH cut."
