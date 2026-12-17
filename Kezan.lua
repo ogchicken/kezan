@@ -195,7 +195,7 @@ function ns.priceSourceLabel(id)
   return labelOf(source.label)
 end
 
--- The price addons Kezan reads, by label, as "A, B and C", for when none
+-- The price addons Kezan reads, by label, as "A, B or C", for when none
 -- is loaded.
 function ns.priceAddonNames()
   local names = {}

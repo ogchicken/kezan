@@ -14,13 +14,12 @@
 --   list, or to the section the detail was opened from, such as Raids.
 -- It reads nothing but the tracker's calls.
 --
--- Delete asks for confirmation first, the way the GPH frame's Stop does:
--- the detail's header swaps its buttons for a question naming the session's
--- character and start time, with Delete and Cancel. Confirming asks the
--- tracker to delete the session and goes back as Back does, the list
--- rebuilt; a refusal prints the tracker's reason. The question goes away
--- whenever the detail view hides: Back, another section, Escape or the
--- close button.
+-- Delete asks for confirmation first, in a dialog as Re-price does, naming
+-- the session's character and start time and what deleting it removes.
+-- Confirming asks the tracker to delete the session and goes back as Back
+-- does, the list rebuilt; a refusal prints the tracker's reason. The
+-- dialog goes away whenever the detail view hides (Back, another section,
+-- Escape or the close button) or shows another session.
 -- There is no "clear all".
 --
 -- Re-price asks for confirmation in a dialog, then asks the tracker to
@@ -356,8 +355,7 @@ local function buildDetail()
   detailView:Hide()
 
   -- The header holds the detail's buttons: Back on the left, Copy,
-  -- Re-price and Delete on the right; while confirming, the question with
-  -- Delete and Cancel.
+  -- Re-price and Delete on the right.
   local detailHeader = CreateFrame("Frame", nil, detailView)
   detailHeader:SetPoint("TOPLEFT")
   detailHeader:SetPoint("TOPRIGHT")
