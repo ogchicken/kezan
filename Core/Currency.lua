@@ -349,7 +349,8 @@ end
 -- A session's Reals as one line: "13 (about 17g) · 9 an hour", the Reals
 -- earned per hour last (see Currency.amountText).
 function Currency.text(figures, moneyText)
-  return ("%s · %d an hour"):format(Currency.amountText(figures, moneyText), figures.realsPerHour)
+  return ("%s · %s an hour"):format(Currency.amountText(figures, moneyText),
+    ns.Money.rateText(figures.realsPerHour, figures.realsEarned))
 end
 
 local COPPER_PER_GOLD = 10000

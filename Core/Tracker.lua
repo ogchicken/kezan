@@ -390,11 +390,12 @@ function Tracker:runningSession()
 end
 
 -- Active time is the seconds accumulated before the current run plus the
--- time since the current run started.
+-- time since the current run started; a clock set back counts no run time
+-- rather than less than none.
 local function activeTime(session, now)
   local seconds = session.accumulatedSeconds
   if session.state == RUNNING then
-    seconds = seconds + (now - session.runStartedAt)
+    seconds = seconds + math.max(0, now - session.runStartedAt)
   end
   return seconds
 end

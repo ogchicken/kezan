@@ -80,7 +80,7 @@ end
 local KILL_FIGURES = {
   {
     { label = "Kills", text = function(d) return tostring(d.kills) end },
-    { label = "Kills/h", text = function(d) return tostring(d.killsPerHour) end },
+    { label = "Kills/h", text = function(d) return ns.Money.rateText(d.killsPerHour, d.kills) end },
   },
   {
     { label = "Nodes", text = function(d) return tostring(d.nodes) end },

@@ -235,8 +235,8 @@ end
 function SessionText.killsLine(detail)
   local parts = {}
   if (detail.kills or 0) > 0 then
-    table.insert(parts, ("Kills: %d (%d/h), %s per kill"):format(detail.kills, detail.killsPerHour or 0,
-      moneyText(detail.valuePerKill)))
+    table.insert(parts, ("Kills: %d (%s/h), %s per kill"):format(detail.kills,
+      ns.Money.rateText(detail.killsPerHour, detail.kills), moneyText(detail.valuePerKill)))
   end
   if (detail.nodes or 0) > 0 then
     table.insert(parts, ("Nodes: %d"):format(detail.nodes))

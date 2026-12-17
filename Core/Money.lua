@@ -83,6 +83,16 @@ function Money.perHour(copper, seconds)
   return whole
 end
 
+-- A count's rate per hour as text (Money.perHour rounds it toward zero):
+-- "<1" while some were counted but fewer than one an hour, so that kills
+-- or Reals that happened never read as 0 an hour.
+function Money.rateText(perHour, count)
+  if perHour == 0 and (count or 0) > 0 then
+    return "<1"
+  end
+  return tostring(perHour or 0)
+end
+
 -- Money as plain text, without coin textures, for text the player copies
 -- out of the game: "12g 34s 5c", coins that are 0 left out, "0c" for
 -- nothing and a minus sign for a loss.
