@@ -241,6 +241,7 @@ describe("the goal planner", function()
         weekly({ farmedPerWeek = 100 * GOLD, raidCostPerWeek = 100 * GOLD }))
       assert.are.equal("raids cost more than you farm (1000000c a week against -5000c)",
         weekly({ farmedPerWeek = -5000, raidCostPerWeek = 100 * GOLD }))
+      assert.are.equal("you lost 5000c a week in the last 28 days", weekly({ farmedPerWeek = -5000 }))
     end)
 
     it("leaves out sessions stopped more than 28 days ago", function()

@@ -255,7 +255,7 @@ The player's overrule of how one item, by item ID, is valued: at its vendor valu
 _Avoid_: override, filter
 
 **realised rule**:
-An item rule that values an item at a percent, from 1 to 100, of the value it would have without a rule, such as 83%: the share of Kezan's estimate it really sells for. The Sales section offers it once at least 3 units sold with an estimate have sold, on average, below it, at what such a unit sold for over its estimate; `/kz value` sets any percent. Its item reads "Rule 83%".
+An item rule that values an item at a percent, from 1 to 100, of the value it would have without a rule, such as 83%: the share of Kezan's estimate it really sells for. The Sales section offers it once at least 3 units sold with an estimate have sold, on average, below their estimate without item rules, at what such a unit sold for over that estimate, unless the item has that rule already; `/kz value` sets any percent. Its item reads "Rule 83%".
 _Avoid_: discount
 
 **price history**:

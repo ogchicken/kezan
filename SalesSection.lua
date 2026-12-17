@@ -19,10 +19,12 @@
 --
 -- Hovering a row with an item shows the item's tooltip. Right-clicking an
 -- Items row whose item has sold at least 3 units with an estimate, on
--- average below it, offers a realised rule (#75): "Value at what it sells for (83%)",
--- the percent being what such a unit sold for over its estimate with no
--- item rule (ItemRules.realisedPercent), set through ns.setItemRule
--- (Values.lua).
+-- average below its estimate with no item rule, offers a realised rule
+-- (#75): "Value at what it sells for (83%)", the percent being what such
+-- a unit sold for over that estimate (ItemRules.realisedPercent), set
+-- through ns.setItemRule (Values.lua); not when the item has that rule
+-- already. The tooltip says so, naming that estimate where a rule makes
+-- the Estimate column differ.
 --
 -- For other modules:
 --   ns.addSalesToDetail(detail) adds estimated versus sold to a session
@@ -321,13 +323,28 @@ local function rebuild(keepScroll)
 end
 
 -- The realised rule an Items row offers, its item ID and percent, or nil
--- when it offers none.
+-- when it offers none, or when the item has that rule already.
 local function offeredRule(row)
   local percent = row.itemID and ns.ItemRules.realisedPercent(row)
   if not percent then
     return nil
   end
+  local rule = ns.tracker:itemRule(row.itemID)
+  if rule and rule.kind == ns.ItemRules.REALISED and rule.percent == percent then
+    return nil
+  end
   return row.itemID, percent
+end
+
+-- The offer's line in an Items row's tooltip. The percent is of the
+-- item's value with no item rule, which the Estimate column shows only
+-- when the item has none: with a rule, that value is named.
+local function offerLine(row, percent)
+  local line = ("It sold at %d%% of Kezan's value"):format(percent)
+  if ns.tracker:itemRule(row.itemID) then
+    line = ("%s without item rules (%s a unit)"):format(line, ns.shortMoneyText(row.baseEstimateUnit))
+  end
+  return line .. ". Right-click to value it at that."
 end
 
 -- The right-click menu of an Items row: the realised rule it offers, if
@@ -377,8 +394,12 @@ local function rowInitializer(entry)
             tooltip:AddLine(" ")
             tooltip:AddLine(line(shown), 0.6, 0.6, 0.6, true)
           end
-          if entry.id == "items" and offeredRule(shown) then
-            tooltip:AddLine("Right-click to value it at what it sells for.", 0.6, 0.6, 0.6)
+          local percent
+          if entry.id == "items" then
+            percent = select(2, offeredRule(shown))
+          end
+          if percent then
+            tooltip:AddLine(offerLine(shown, percent), 0.6, 0.6, 0.6, true)
           end
         end)
       end)

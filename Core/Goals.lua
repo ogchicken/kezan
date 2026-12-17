@@ -547,7 +547,8 @@ end
 -- A goal's weeks while raiding as a phrase: "raids cost you 180g a week ·
 -- about 3 weeks", "you farm 300g a week · about 3 weeks" with no raid
 -- nights in the last WEEK_DAYS days, "raids cost more than you farm (180g
--- a week against 120g)", or "no net gold farmed in the last 28 days". Nil
+-- a week against 120g)", "you lost 50g a week in the last 28 days" with
+-- no raid nights, or "no net gold farmed in the last 28 days". Nil
 -- for a goal with no plan. moneyText(copper) formats the amounts, each in
 -- whole gold, as the in-game layer shows money.
 function Goals.weeksText(entry, moneyText)
@@ -573,6 +574,8 @@ function Goals.weeksText(entry, moneyText)
     return ("raids cost as much as you farm (%s a week)"):format(farmed)
   elseif raidCost and raidCost > 0 then
     return ("raids cost more than you farm (%s a week against %s)"):format(amount(raidCost), farmed)
+  elseif weekly.farmedPerWeek < 0 then
+    return ("you lost %s a week in the last %d days"):format(amount(-weekly.farmedPerWeek), Goals.WEEK_DAYS)
   end
   return ("no net gold farmed in the last %d days"):format(Goals.WEEK_DAYS)
 end

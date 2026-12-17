@@ -452,8 +452,9 @@ ns.addMainWindowSection("goals", "Goals", function(builtPane)
   intro:SetHeight(INTRO_HEIGHT)
   intro:SetJustifyH("LEFT")
   intro:SetJustifyV("TOP")
-  intro:SetText(("A goal's ETA is worked out from your net GPH: the running session's, else that of your"
-    .. " sessions of the last %d days. Pin a goal to show it on the frame."):format(Goals.RECENT_DAYS))
+  intro:SetText(("A goal's ETA uses your net GPH: the running session's after %d minutes, else your sessions'"
+    .. " of the last %d days, raid nights left out. Pin a goal to show it on the frame."):format(
+    Goals.MIN_SESSION_SECONDS / 60, Goals.RECENT_DAYS))
   buildAddRow(-INTRO_HEIGHT - SECTION_GAP)
   buildList(-INTRO_HEIGHT - SECTION_GAP - HEADING_HEIGHT - INPUT_HEIGHT - 2 * SECTION_GAP)
   pane:SetScript("OnShow", function()
