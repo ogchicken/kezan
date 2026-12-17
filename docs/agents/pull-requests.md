@@ -11,7 +11,9 @@ CI (`.github/workflows/ci.yml`) runs luacheck and busted on every pull
 request. Merge only after `gh pr checks <number> --watch` reports every
 check passing. A pull request that changes the in-game layer, the UI or the
 TOC also states what was checked in game, on which build, and that no Lua
-error appeared with `/console scriptErrors 1`.
+error appeared with `/console scriptErrors 1`. CI's "Test zip" job builds
+the zip a release of the pull request would be: its run's artifact unpacks
+into `Interface\AddOns` for those checks.
 
 Milestones 1 to 4 deferred their in-game checks to the owner's
 verification passes, #28, #40 and #55, and listed them under "In game:

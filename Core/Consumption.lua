@@ -1,5 +1,5 @@
 -- Session core (ADR 0003): the consumption watch. It finds consumables
--- used from the counts of consumables in the bags: Spending.lua counts
+-- used from the counts of consumables in the bags: Game/Spending.lua counts
 -- them after every bag update and passes the counts here, and each fall in
 -- a count is a consumable used, unless the item left the bags some other
 -- way. Plain Lua 5.1 that reads no WoW global.

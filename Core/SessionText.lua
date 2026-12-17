@@ -167,7 +167,7 @@ local function costs(detail)
 end
 
 -- A character key as the player reads it: "Name-Realm", or the name alone
--- when the realm is empty (see Text.lua, ns.characterText).
+-- when the realm is empty (see UI/Text.lua, ns.characterText).
 local function characterText(character)
   return (character:gsub("%-$", ""))
 end

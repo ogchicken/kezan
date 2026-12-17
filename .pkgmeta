@@ -18,9 +18,10 @@ ignore:
   - spec
   - docs
   - research
-  # CI, lint and git settings, and this file.
+  # CI, lint, editor and git settings, and this file.
   - .github
   - .luacheckrc
+  - .editorconfig
   - .gitattributes
   - .gitignore
   - .pkgmeta

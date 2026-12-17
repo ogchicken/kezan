@@ -13,12 +13,22 @@ local function readFile(path)
   return text
 end
 
-local function luaFiles(directory, prefix)
-  local files = {}
+-- The folders that hold no addon file: the specs, and where the rocks
+-- install. Names that start with a period are skipped too: CI installs Lua
+-- into a .lua directory in the root.
+local NOT_ADDON = { spec = true, lua_modules = true }
+
+-- Every .lua file under `directory`, in every folder below it, as a path
+-- from the root with forward slashes, sorted.
+local function luaFiles(directory, files)
+  files = files or {}
   for name in lfs.dir(directory) do
-    -- Files only: CI installs Lua into a .lua directory in the root.
-    if name:match("^[^%.].*%.lua$") and lfs.attributes(directory .. "/" .. name, "mode") == "file" then
-      table.insert(files, prefix .. name)
+    local path = directory == "." and name or directory .. "/" .. name
+    local mode = not name:match("^%.") and lfs.attributes(path, "mode")
+    if mode == "file" and name:match("%.lua$") then
+      table.insert(files, path)
+    elseif mode == "directory" and not (directory == "." and NOT_ADDON[name]) then
+      luaFiles(path, files)
     end
   end
   table.sort(files)
@@ -101,8 +111,14 @@ local function assertListed(ids, list, listName)
 end
 
 describe("the addon's files", function()
-  local rootFiles = luaFiles(".", "")
-  local coreFiles = luaFiles("Core", "Core\\")
+  local addonFiles = luaFiles(".")
+  -- The in-game layer: every addon file outside the session core.
+  local inGameFiles = {}
+  for _, path in ipairs(addonFiles) do
+    if not path:match("^Core/") then
+      table.insert(inGameFiles, path)
+    end
+  end
 
   it("are each listed in Kezan.toc, and the TOC lists no file that is missing", function()
     local toc = readFile("Kezan.toc")
@@ -112,12 +128,10 @@ describe("the addon's files", function()
         listed[line:match("^%s*(.-)%s*$")] = true
       end
     end
+    -- The TOC writes paths with backslashes.
     local present = {}
-    for _, path in ipairs(rootFiles) do
-      present[path] = true
-    end
-    for _, path in ipairs(coreFiles) do
-      present[path] = true
+    for _, path in ipairs(addonFiles) do
+      present[(path:gsub("/", "\\"))] = true
     end
     for path in pairs(present) do
       assert.is_true(listed[path] == true, path .. " is not in Kezan.toc")
@@ -128,22 +142,22 @@ describe("the addon's files", function()
   end)
 
   it("register every section, block, tab, column and command in its order list", function()
-    local mainWindow = readFile("MainWindow.lua")
-    local sessionDetail = readFile("SessionDetail.lua")
-    local dropTable = readFile("DropTable.lua")
+    local mainWindow = readFile("UI/MainWindow.lua")
+    local sessionDetail = readFile("UI/SessionDetail.lua")
+    local dropTable = readFile("UI/DropTable.lua")
     local kezan = readFile("Kezan.lua")
 
-    assertListed(registeredEverywhere(rootFiles, "ns.addMainWindowSection"),
+    assertListed(registeredEverywhere(inGameFiles, "ns.addMainWindowSection"),
       orderList(mainWindow, "SECTION_ORDER"), "SECTION_ORDER")
-    assertListed(registeredEverywhere(rootFiles, "ns.addSessionDetailBlock"),
-      orderList(sessionDetail, "BLOCK_ORDER"), "SessionDetail.lua's BLOCK_ORDER")
-    assertListed(registeredEverywhere(rootFiles, "ns.addSessionDetailTab"),
+    assertListed(registeredEverywhere(inGameFiles, "ns.addSessionDetailBlock"),
+      orderList(sessionDetail, "BLOCK_ORDER"), "UI/SessionDetail.lua's BLOCK_ORDER")
+    assertListed(registeredEverywhere(inGameFiles, "ns.addSessionDetailTab"),
       orderList(sessionDetail, "TAB_ORDER"), "TAB_ORDER")
-    assertListed(registeredEverywhere(rootFiles, "ns.addDropDetailBlock"),
-      orderList(dropTable, "BLOCK_ORDER"), "DropTable.lua's BLOCK_ORDER")
-    assertListed(registeredEverywhere(rootFiles, "ns.addDropDetailColumn"),
+    assertListed(registeredEverywhere(inGameFiles, "ns.addDropDetailBlock"),
+      orderList(dropTable, "BLOCK_ORDER"), "UI/DropTable.lua's BLOCK_ORDER")
+    assertListed(registeredEverywhere(inGameFiles, "ns.addDropDetailColumn"),
       orderList(dropTable, "COLUMN_ORDER"), "COLUMN_ORDER")
-    assertListed(registeredEverywhere(rootFiles, "ns.addCommand", "sessionCommand"),
+    assertListed(registeredEverywhere(inGameFiles, "ns.addCommand", "sessionCommand"),
       orderList(kezan, "HELP_ORDER"), "HELP_ORDER")
   end)
 end)

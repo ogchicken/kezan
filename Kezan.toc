@@ -9,6 +9,13 @@
 ## X-License: MIT
 ## X-Website: https://github.com/ogchicken/kezan
 
+# The files load in this order, and the order is load order, not grouping:
+# a file may use at load what an earlier one defined. Where several files
+# register into one list, the list's order is written in code, never read
+# from here (CODING_STANDARDS.md). What each folder holds is in AGENTS.md.
+
+# The session core: plain Lua 5.1, no WoW global (ADR 0003). The specs load
+# these lines, in this order, outside the game.
 Core\LootLines.lua
 Core\ItemLinks.lua
 Core\Money.lua
@@ -42,54 +49,56 @@ Core\NetWorth.lua
 Core\Sales.lua
 Core\Goals.lua
 Core\Records.lua
+
+# The in-game layer: the entry point, then Game\, Integrations\ and UI\.
 Kezan.lua
-Text.lua
-Windows.lua
-Lifecycle.lua
-Chat.lua
-Money.lua
-ItemFacts.lua
-Tooltip.lua
-AuctionatorPrices.lua
-TsmPrices.lua
-GoldwrightPrices.lua
-AhledgerPrices.lua
-AuxForeverPrices.lua
-AuctionMasterPrices.lua
-OpenedItems.lua
-LootSources.lua
-Spending.lua
-Inventory.lua
-SyndicatorInventory.lua
-Sales.lua
-Commands.lua
-AfkPause.lua
-Experience.lua
-Alerts.lua
-Frame.lua
-MinimapButton.lua
-Settings.lua
-MainWindow.lua
-ListView.lua
-SortableTable.lua
-SessionDetail.lua
-Raid.lua
-Reals.lua
-Session.lua
-History.lua
-Values.lua
-Zones.lua
-DropTable.lua
-Mobs.lua
-Nodes.lua
-OverTime.lua
-Watch.lua
-IncomeSources.lua
-RaidsSection.lua
-Gold.lua
-Goals.lua
-RecordsSection.lua
-Ledger.lua
-SalesSection.lua
-TodayPrices.lua
-DataBroker.lua
+UI\Text.lua
+UI\Windows.lua
+Game\Lifecycle.lua
+Game\Chat.lua
+Game\Money.lua
+Game\ItemFacts.lua
+UI\Tooltip.lua
+Integrations\AuctionatorPrices.lua
+Integrations\TsmPrices.lua
+Integrations\GoldwrightPrices.lua
+Integrations\AhledgerPrices.lua
+Integrations\AuxForeverPrices.lua
+Integrations\AuctionMasterPrices.lua
+Game\OpenedItems.lua
+Game\LootSources.lua
+Game\Spending.lua
+Game\Inventory.lua
+Integrations\SyndicatorInventory.lua
+Game\Sales.lua
+UI\Commands.lua
+Game\AfkPause.lua
+Game\Experience.lua
+UI\Alerts.lua
+UI\Frame.lua
+UI\MinimapButton.lua
+UI\Settings.lua
+UI\MainWindow.lua
+UI\ListView.lua
+UI\SortableTable.lua
+UI\SessionDetail.lua
+UI\Raid.lua
+UI\Reals.lua
+UI\Sections\Session.lua
+UI\Sections\History.lua
+UI\Sections\ItemRules.lua
+UI\Sections\Zones.lua
+UI\DropTable.lua
+UI\Sections\Mobs.lua
+UI\Sections\Nodes.lua
+UI\OverTime.lua
+UI\Watch.lua
+UI\IncomeSources.lua
+UI\Sections\Raids.lua
+UI\Sections\NetWorth.lua
+UI\Sections\Goals.lua
+UI\Sections\Records.lua
+UI\Sections\Ledger.lua
+UI\Sections\Sales.lua
+UI\TodayPrices.lua
+Integrations\DataBroker.lua

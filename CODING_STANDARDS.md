@@ -16,7 +16,7 @@ A value the game may make secret, such as a unit's GUID or name, a chat line, an
 
 ## Orders are explicit, never the TOC's
 
-Where several files register into one list, its order is written down in one place: the sidebar's sections (`SECTION_ORDER`, MainWindow.lua), the session detail's blocks and tabs (`BLOCK_ORDER` and `TAB_ORDER`, SessionDetail.lua), the drop table's blocks and columns (`BLOCK_ORDER` and `COLUMN_ORDER`, DropTable.lua) and `/kz help` (`HELP_ORDER`, Kezan.lua). `spec/registries_spec.lua` checks that every registered id is in its list. A new section, block, tab or command is added to its list; an entry missing from it falls to the end.
+Where several files register into one list, its order is written down in one place: the sidebar's sections (`SECTION_ORDER`, UI/MainWindow.lua), the session detail's blocks and tabs (`BLOCK_ORDER` and `TAB_ORDER`, UI/SessionDetail.lua), the drop table's blocks and columns (`BLOCK_ORDER` and `COLUMN_ORDER`, UI/DropTable.lua) and `/kz help` (`HELP_ORDER`, Kezan.lua). `spec/registries_spec.lua` checks that every registered id is in its list. A new section, block, tab or command is added to its list; an entry missing from it falls to the end.
 
 ## One global namespace
 
@@ -28,7 +28,7 @@ Store, add and compare money as whole copper. Convert to gold, silver and copper
 
 ## Price addons are guarded and never bundled
 
-Every call into a price addon (Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever, AuctionMaster) first checks that its API table and the function called exist, goes through `pcall`, passes `"Kezan"` as the caller id where the API asks for one, and treats a nil or non-number price as "no data", not zero. No file from any of them is copied into this repository (ADR 0001 and its amendments).
+Every call into a price addon (Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever, AuctionMaster) first checks that its API table and the function called exist, goes through `pcall`, passes `"Kezan"` as the caller id where the API asks for one, and treats a nil or non-number price as "no data", not zero. No file from any of them is copied into this repository (ADR 0001 and its amendments). Those calls live in `Integrations/`: luacheck allows other addons' globals in no other folder.
 
 ## Saved variables are migrated, not reset
 

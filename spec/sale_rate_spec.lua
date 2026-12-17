@@ -396,7 +396,7 @@ describe("the slow-seller rule", function()
   end)
 end)
 
--- How fast an item sells, as text (Text.lua's ns.salesText calls it), and
+-- How fast an item sells, as text (UI/Text.lua's ns.salesText calls it), and
 -- a slow seller in the Priced column.
 describe("sales as text", function()
   local SessionText = support.loadCore().SessionText
