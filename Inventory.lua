@@ -153,8 +153,10 @@ local function readNow(closing)
   end
   local character, now = ns.characterKey(), time()
   local changed = false
-  local bags = readContainers(bagContainers())
-  if bags then
+  -- The backpack always has slots once the client has loaded the bags: a
+  -- read with none, as just after login, keeps the last one.
+  local bags, slots = readContainers(bagContainers())
+  if bags and slots > 0 then
     ns.netWorth:seen(character, "bags", bags, now)
     changed = true
   end
