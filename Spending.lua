@@ -175,19 +175,20 @@ local function countConsumables()
   return counts
 end
 
--- A count is taken only while no consumable is on the cursor: part of a
--- stack picked up has left its slot without being used. Putting it down,
--- or deleting it, counts the bags again.
+-- A consumable on the cursor keeps its last count (Consumption:
+-- bagsCounted): part of a stack picked up has left its slot without being
+-- used. Deleting it counts the bags at once; it is counted again at the
+-- next bag update after it is put down.
 function bagsUpdated()
-  local held = cursorItemID()
-  if held and isConsumable(held) then
-    return
-  end
   local counts = countConsumables()
   if not counts then
     return
   end
-  local used, bought = watch:bagsCounted(counts)
+  local held = cursorItemID()
+  if held and not isConsumable(held) then
+    held = nil
+  end
+  local used, bought = watch:bagsCounted(counts, held)
   if ns.tracker then
     for _, purchase in ipairs(bought) do
       ns.tracker:bought(purchase.link, purchase.quantity)

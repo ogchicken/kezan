@@ -150,6 +150,28 @@ describe("the consumption watch", function()
     assert.are.same({ { link = POTION, quantity = 1 } }, watch:bagsCounted(counts(4, 200, 10)))
   end)
 
+  it("keeps the last count of a consumable on the cursor, and counts every other item", function()
+    local watch = newWatch()
+
+    -- 2 potions split onto the cursor while a bread is eaten.
+    assert.are.same({ { link = BREAD, quantity = 1 } }, watch:bagsCounted(counts(3, 200, 9), 929))
+    -- Put down in another slot: nothing used.
+    assert.are.same({}, watch:bagsCounted(counts(5, 200, 9)))
+    -- Split again, one drunk from the stack, then put down: 1 used.
+    watch:bagsCounted(counts(2, 200, 9), 929)
+    assert.are.same({ { link = POTION, quantity = 1 } }, watch:bagsCounted(counts(4, 200, 9)))
+  end)
+
+  it("judges a sale made while a consumable is held while the merchant is open", function()
+    local watch, clock = newWatch()
+    watch:opened("merchant")
+
+    assert.are.same({}, watch:bagsCounted(counts(3, 200, 0), 929))
+    watch:closed("merchant")
+    clock.set(110)
+    assert.are.same({}, watch:bagsCounted(counts(5, 200, 0)))
+  end)
+
   it("ignores a fall of an item leaving the bags otherwise, such as deleted, for a moment", function()
     local watch, clock = newWatch()
     watch:leaving(929)

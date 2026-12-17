@@ -113,9 +113,15 @@ end
 -- bags hold and the link of one of them. Returns the consumables used
 -- since the last count, then those bought, each a list of { link,
 -- quantity }; the first count only sets the base. An item gone from the
--- bags keeps the link it was last counted with.
-function Consumption:bagsCounted(counts)
+-- bags keeps the link it was last counted with. heldItemID, optional: a
+-- consumable on the cursor, part of whose stack may have left its slot
+-- unused; it keeps its last count until it is put down or deleted, and
+-- every other item is counted as usual.
+function Consumption:bagsCounted(counts, heldItemID)
   local last = self.last
+  if last and heldItemID and last[heldItemID] then
+    counts[heldItemID] = { count = last[heldItemID].count, link = last[heldItemID].link }
+  end
   self.last = counts
   local used, bought = {}, {}
   if not last then
