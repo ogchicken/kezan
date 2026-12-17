@@ -472,7 +472,8 @@ ns.addMainWindowSection("goals", "Goals", function(builtPane)
 end)
 
 -- The gold of a character as the ledger last saw it, or of every
--- character when character is nil; nil for a character never seen.
+-- character when character is nil, those left out of net worth aside
+-- (Ledger:characters); nil for a character never seen.
 local function money(character)
   local characters = ns.ledger:characters()
   if character == nil then

@@ -519,7 +519,7 @@ end
 
 -- Every character's net worth, for the Net worth section. input:
 -- - known: Kezan's own characters, as ledger:characters().characters gives
---   them: { character, money, faction, class, seenAt } each;
+--   them: { character, money, faction, class, seenAt, leftOut } each;
 -- - syndicator, optional: the characters Syndicator knows, { name, money,
 --   faction, class, bags, bank, mail } each, the groups as holdings (nil
 --   when Syndicator has none of that group);
@@ -537,8 +537,13 @@ end
 -- it has them. Kezan's money, faction and class stand where Kezan knows
 -- the character, since the ledger notes them at every change of money.
 --
+-- A character left out of net worth (Ledger:leaveOut), by its key here,
+-- Kezan's or Syndicator's, is in none of the figures and gets no
+-- snapshot: a known one's flag, or `input.leftOut`, { [character] = true },
+-- says so. Syndicator's data of a Kezan character left out goes with it.
+--
 -- Returns { characters, factions, total, accountBank, hasMail,
--- hasListings, pending }:
+-- hasListings, pending, leftOut }:
 -- - characters: each { character, faction, class, money, groups, worth,
 --   oldest, fromSyndicator, pending, items, change, split, loading }, the
 --   richest first:
@@ -560,7 +565,8 @@ end
 -- - total: the same as a faction's over every character, without the
 --   faction, the account bank's value in worth but in no change;
 -- - accountBank: { value, seenAt }, or nil when Kezan never saw one;
--- - pending: how many items were not valued yet, across the report.
+-- - pending: how many items were not valued yet, across the report;
+-- - leftOut: { character, class } of each character left out, by key.
 function NetWorth:report(input)
   if input.today then
     self:prune(input.today)
@@ -577,8 +583,15 @@ function NetWorth:report(input)
     return rows[character]
   end
 
+  local leftOut = {}
+  for character in pairs(input.leftOut or {}) do
+    leftOut[character] = true
+  end
   for _, known in ipairs(input.known or {}) do
     fillKnown(row(known.character), known)
+    if known.leftOut then
+      leftOut[known.character] = true
+    end
   end
   for character in pairs(ownGroups) do
     row(character)
@@ -603,10 +616,21 @@ function NetWorth:report(input)
 
   local report = {
     characters = {}, factions = {}, total = newTotals({}),
-    hasMail = false, hasListings = false, pending = 0,
+    hasMail = false, hasListings = false, pending = 0, leftOut = {},
   }
-  local byFaction = {}
+  local counted = {}
   for _, character in ipairs(order) do
+    if leftOut[character] then
+      table.insert(report.leftOut, { character = character, class = rows[character].class })
+    else
+      table.insert(counted, character)
+    end
+  end
+  table.sort(report.leftOut, function(a, b)
+    return a.character < b.character
+  end)
+  local byFaction = {}
+  for _, character in ipairs(counted) do
     local entry = rows[character]
     local syndicator = entry.syndicator
     local own = ownGroups[character] or {}

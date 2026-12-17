@@ -273,6 +273,7 @@ function ns.netWorthReport()
   local day = today()
   local report = ns.netWorth:report({
     known = ns.ledger:characters().characters,
+    leftOut = ns.ledger:leftOut(),
     syndicator = ns.syndicatorCharacters and ns.syndicatorCharacters() or nil,
     listings = type(ns.openListings) == "function" and listingsOf or nil,
     itemValue = itemValue,

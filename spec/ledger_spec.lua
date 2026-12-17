@@ -324,6 +324,50 @@ describe("the ledger's characters", function()
     assert.are.equal(7000, characters.total)
   end)
 
+  it("leaves a character left out of net worth out of the total and its faction, still listing it", function()
+    local savedState = {}
+    local ledger = support.newLedger(savedState)
+    ledger:seen(MAIN, { money = 5000, faction = "Horde", seenAt = 1 })
+    ledger:seen(ALT, { money = 2000, faction = "Horde", seenAt = 1 })
+    ledger:record(ALT, "loot", 300, TODAY)
+
+    ledger:leaveOut(ALT)
+
+    local characters = ledger:characters()
+    assert.are.same({ { faction = "Horde", money = 5000, characters = 1 } }, characters.factions)
+    assert.are.equal(5000, characters.total)
+    assert.are.same({
+      { character = MAIN, money = 5000, faction = "Horde", seenAt = 1 },
+      { character = ALT, money = 2000, faction = "Horde", seenAt = 1, leftOut = true },
+    }, characters.characters)
+    assert.are.same({ [ALT] = true }, support.newLedger(savedState):leftOut())
+    -- Its gains and spending were real: the ledger's totals keep them.
+    assert.are.equal(300, ledger:summary({}).gained)
+  end)
+
+  it("counts a character left out again once it is brought back or played", function()
+    local ledger = support.newLedger()
+    ledger:seen(MAIN, { money = 5000, seenAt = 1 })
+    ledger:seen(ALT, { money = 2000, seenAt = 1 })
+
+    ledger:leaveOut(MAIN)
+    ledger:leaveOut(ALT)
+    ledger:bringBack(MAIN)
+    ledger:seen(ALT, { money = 2100, seenAt = 2 })
+
+    assert.are.same({}, ledger:leftOut())
+    assert.are.equal(7100, ledger:characters().total)
+  end)
+
+  it("gives a copy of the characters left out", function()
+    local ledger = support.newLedger()
+    ledger:leaveOut(ALT)
+
+    ledger:leftOut()[MAIN] = true
+
+    assert.are.same({ [ALT] = true }, ledger:leftOut())
+  end)
+
   it("lists nobody before any character is seen", function()
     local characters = support.newLedger():characters()
 

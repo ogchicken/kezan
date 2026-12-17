@@ -21,7 +21,7 @@ Where a change of money came from or went: loot, merchant (vendor sales and purc
 _Avoid_: source (said of price sources)
 
 **net worth**:
-What a character is worth: its gold plus the item value now of everything it holds in its bags, its bank and, where Kezan has them, its mail (from Syndicator) and its AH listings still up (postings awaiting mail are left out: what they became is in the mail). The Net worth section shows it per character, totalled per faction and overall; an account bank, where the game has one, counts in the overall total only. Once a day Kezan keeps a snapshot of each character's net worth and gold, for 90 days, and of the items it holds with their values, for 31 days, to show its change over 7 and 30 days. A change splits into gold (gold now less gold then) and goods (the rest: what the items held are worth now against then), and of the goods, price moves; the rest of the goods are new goods, items sold off included. A change read from a snapshot without its items, one older than 31 days or kept before items were, is not split. A faction's total, or the overall one, splits only when every character in it with a change can.
+What a character is worth: its gold plus the item value now of everything it holds in its bags, its bank and, where Kezan has them, its mail (from Syndicator) and its AH listings still up (postings awaiting mail are left out: what they became is in the mail). The Net worth section shows it per character, totalled per faction and overall; an account bank, where the game has one, counts in the overall total only. Once a day Kezan keeps a snapshot of each character's net worth and gold, for 90 days, and of the items it holds with their values, for 31 days, to show its change over 7 and 30 days. A change splits into gold (gold now less gold then) and goods (the rest: what the items held are worth now against then), and of the goods, price moves; the rest of the goods are new goods, items sold off included. A change read from a snapshot without its items, one older than 31 days or kept before items were, is not split. A faction's total, or the overall one, splits only when every character in it with a change can. A character the player left out of net worth, as one deleted or renamed, counts in none of it, nor in a goal's gold of all characters, and gets no snapshot, until the player brings it back or logs in to it; its ledger totals stay.
 _Avoid_: wealth, total gold
 
 **price moves**:
@@ -205,7 +205,7 @@ _Avoid_: best (said of a zone's best GPH alone)
 ### Goals
 
 **gold goal**:
-A sum of gold the player saves toward, such as 1,000 g for epic riding, for one character or for all characters. Its progress is that character's gold as last seen, or every character's together. Once its progress first reaches the sum it is reached, and stays reached until the player removes it, even after the gold is spent. The frame can show one, the pinned goal.
+A sum of gold the player saves toward, such as 1,000 g for epic riding, for one character or for all characters. Its progress is that character's gold as last seen, or every character's together, those left out of net worth aside. Once its progress first reaches the sum it is reached, and stays reached until the player removes it, even after the gold is spent. The frame can show one, the pinned goal.
 _Avoid_: savings goal, target (said of the sum alone)
 
 **ETA**:

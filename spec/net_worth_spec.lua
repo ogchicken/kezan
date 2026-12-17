@@ -306,6 +306,54 @@ describe("net worth", function()
     end)
   end)
 
+  describe("characters left out", function()
+    it("leaves out a character left out, with the Syndicator data matched to it, and keeps no snapshot", function()
+      local savedState = {}
+      local netWorth, itemValue, _, NetWorth = newNetWorth(savedState)
+      netWorth:seen(ALT, "bags", holding(NetWorth, { { PEACEBLOOM, 10 } }), NOW)
+
+      local report = netWorth:report({
+        known = {
+          { character = MAIN, money = 100, faction = "Horde", seenAt = NOW },
+          { character = ALT, money = 700, faction = "Horde", class = "MAGE", seenAt = NOW, leftOut = true },
+        },
+        syndicator = { { name = "Fizzle-PvP", money = 900, faction = "Horde", mail = holding(NetWorth, {
+          { DAGGER, 1 },
+        }) } },
+        itemValue = itemValue,
+        today = TODAY,
+      })
+
+      assert.are.equal(1, #report.characters)
+      assert.are.equal(MAIN, report.characters[1].character)
+      assert.are.equal(100, report.total.worth)
+      assert.are.equal(1, report.total.characters)
+      assert.are.equal(1, report.factions[1].characters)
+      assert.is_false(report.hasMail)
+      assert.are.same({ { character = ALT, class = "MAGE" } }, report.leftOut)
+      assert.are.equal(1, netWorth:keepSnapshots(report, TODAY))
+      assert.is_nil(savedState.netWorth[ALT])
+    end)
+
+    it("leaves out a character only Syndicator knows, by Syndicator's name for it", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 100, faction = "Horde", seenAt = NOW } },
+        syndicator = {
+          { name = "Banky-PvP", money = 5000, faction = "Horde", bank = holding(NetWorth, { { SILK, 1 } }) },
+          { name = "Zappo-PvP", money = 300, faction = "Horde", class = "ROGUE" },
+        },
+        leftOut = { ["Banky-PvP"] = true },
+        itemValue = itemValue,
+      })
+
+      assert.are.same({ "Zappo-PvP", MAIN }, { report.characters[1].character, report.characters[2].character })
+      assert.are.equal(400, report.total.worth)
+      assert.are.same({ { character = "Banky-PvP" } }, report.leftOut)
+    end)
+  end)
+
   describe("listings", function()
     it("has no listings without the sales store", function()
       local netWorth, itemValue = newNetWorth()

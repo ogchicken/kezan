@@ -8,6 +8,8 @@
 -- {
 --   totals = { [character] = { [day] = { [category] = { gained = <copper>, spent = <copper> } } } },
 --   characters = { [character] = { money = <copper>, faction = <tag>, class = <token>, seenAt = <s> } },
+--   leftOut = { [character] = true }, optional: the characters the player
+--     left out of net worth (Ledger:leaveOut),
 -- }
 -- Totals are kept per day, never one entry per change, so the saved
 -- variables stay small however much the player trades; days more than
@@ -123,8 +125,12 @@ end
 -- seenAt }: whole copper, the faction's tag ("Alliance" or "Horde"), the
 -- class's token ("MAGE") and when, in seconds since the epoch. A field
 -- left out keeps what the character had, so that a value the game could
--- not read does not erase a known one.
+-- not read does not erase a known one. Only the character played is
+-- seen, so a character seen is no longer left out of net worth.
 function Ledger:seen(character, info)
+  if self.saved.leftOut then
+    self.saved.leftOut[character] = nil
+  end
   local known = self.saved.characters[character] or {}
   self.saved.characters[character] = known
   for _, field in ipairs({ "money", "faction", "class", "seenAt" }) do
@@ -217,27 +223,62 @@ function Ledger:firstDay()
   return first
 end
 
+-- Leaves a character out of net worth, as one deleted or renamed: the
+-- Net worth section and every character's gold (Ledger:characters) no
+-- longer count it, until it is brought back or played again. Its ledger
+-- totals stay, since its gains and spending were real. `character` is a
+-- key the Net worth section lists, Kezan's own or Syndicator's.
+function Ledger:leaveOut(character)
+  local leftOut = self.saved.leftOut or {}
+  self.saved.leftOut = leftOut
+  leftOut[character] = true
+end
+
+-- Counts a character left out of net worth again.
+function Ledger:bringBack(character)
+  if self.saved.leftOut then
+    self.saved.leftOut[character] = nil
+  end
+end
+
+-- The characters left out of net worth, as a set: { [character] = true }.
+-- A copy, so that a caller can't change what is saved.
+function Ledger:leftOut()
+  local copy = {}
+  for character in pairs(self.saved.leftOut or {}) do
+    copy[character] = true
+  end
+  return copy
+end
+
 -- Every character seen, with its money and the totals per faction, for
 -- the Net worth section. Returns { characters, factions, total }:
--- - characters: { character, money, faction, class, seenAt } each, the
---   richest first, then by key;
+-- - characters: { character, money, faction, class, seenAt, leftOut }
+--   each, the richest first, then by key; leftOut is true for a character
+--   left out of net worth (Ledger:leaveOut), which is still listed, for
+--   the report to know whose Syndicator data to leave out with it;
 -- - factions: { faction, money, characters } each, by faction tag. Totals
 --   per faction are kept apart, since each faction has its own auction
 --   house; a character whose faction is unknown is in no faction;
 -- - total: every character's money.
+-- Factions and the total leave out the characters left out.
 function Ledger:characters()
   local characters, byFaction, total = {}, {}, 0
+  local leftOut = self.saved.leftOut or {}
   for character, known in pairs(self.saved.characters) do
     local money = known.money or 0
     table.insert(characters, {
       character = character, money = money, faction = known.faction, class = known.class, seenAt = known.seenAt,
+      leftOut = leftOut[character] or nil,
     })
-    total = total + money
-    if known.faction then
-      local faction = byFaction[known.faction] or { faction = known.faction, money = 0, characters = 0 }
-      byFaction[known.faction] = faction
-      faction.money = faction.money + money
-      faction.characters = faction.characters + 1
+    if not leftOut[character] then
+      total = total + money
+      if known.faction then
+        local faction = byFaction[known.faction] or { faction = known.faction, money = 0, characters = 0 }
+        byFaction[known.faction] = faction
+        faction.money = faction.money + money
+        faction.characters = faction.characters + 1
+      end
     end
   end
   table.sort(characters, function(a, b)

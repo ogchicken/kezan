@@ -69,7 +69,7 @@ local NO_SUCH_GOAL = "That goal is not in the list."
 --   added by default.
 -- - money(character): a character's gold in copper as last seen, or nil
 --   when it has never been seen; with character nil, the sum over every
---   character seen.
+--   character seen, those left out of net worth aside.
 -- - history(): the stopped sessions, as KezanDB.history keeps them (see
 --   Core/StoredSession.lua).
 -- - runningSession(): { character, activeTime, net, raidNight } of the

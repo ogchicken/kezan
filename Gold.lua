@@ -16,7 +16,9 @@
 --   shows each of the character's groups with when Kezan saw it, the
 --   oldest, and its change over 7 and 30 days split into gold, goods and
 --   price moves; hovering a faction's total, or every character's, shows
---   the same split added up; clicking a row opens
+--   the same split added up; right-clicking a row offers to leave the
+--   character out of net worth, as one deleted or renamed, and a "Left
+--   out" line, while any are, brings one back; clicking a row opens
 -- - the detail view: the character's figures, then every item it holds,
 --   the most valuable first, with where it is. Back returns to the list.
 --
@@ -224,10 +226,54 @@ local function showRowTooltip(row)
   addChangeLines(entry)
   GameTooltip:AddLine(oldestText(entry), 0.6, 0.6, 0.6)
   GameTooltip:AddLine("Click for its most valuable items.", 0.6, 0.6, 0.6)
+  if entry.character ~= ns.characterKey() then
+    GameTooltip:AddLine("Right-click to leave it out of net worth.", 0.6, 0.6, 0.6)
+  end
   GameTooltip:Show()
 end
 
 local showDetail -- defined below; a row click opens it
+local rebuild -- defined below; leaving a character out or bringing one back rebuilds
+
+-- After a character is left out or brought back: the section, and the
+-- Goals section's gold for all characters, read the new figures.
+local function leftOutChanged()
+  rebuild()
+  if ns.refreshGoals then
+    ns.refreshGoals()
+  end
+end
+
+-- The dialog's text names the character (%s); its data is its key.
+StaticPopupDialogs.KEZAN_LEAVE_OUT_CHARACTER = {
+  text = "Leave %s out of net worth?\n\nIts gold and items will no longer count in any total, or in goals for all "
+    .. "characters. Its money stays in the Ledger. Logging in to it brings it back.",
+  button1 = "Leave out",
+  button2 = "Cancel",
+  OnAccept = function(_, character)
+    ns.ledger:leaveOut(character)
+    leftOutChanged()
+  end,
+  timeout = 0,
+  whileDead = true,
+  hideOnEscape = true,
+}
+
+-- A row's right-click menu: leave the character out of net worth. The
+-- character played can't be: it would be back at its next change of
+-- money.
+local function openRowMenu(row)
+  local entry = row.entry
+  if entry.character == ns.characterKey() then
+    return
+  end
+  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
+    rootDescription:CreateTitle(characterName(entry))
+    rootDescription:CreateButton("Leave out of net worth", function()
+      StaticPopup_Show("KEZAN_LEAVE_OUT_CHARACTER", characterName(entry), nil, entry.character)
+    end)
+  end)
+end
 
 -- Fills a list row from a character. The ScrollBox recycles row frames,
 -- so a frame gets its cells and scripts the first time it is used, and is
@@ -236,8 +282,13 @@ local function initRow(row, entry)
   if not row.cells then
     row.cells = ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
     ns.addRowHighlight(row)
-    row:SetScript("OnClick", function(self)
-      showDetail(self.entry.character)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", function(self, button)
+      if button == "RightButton" then
+        openRowMenu(self)
+      else
+        showDetail(self.entry.character)
+      end
     end)
     row:SetScript("OnEnter", showRowTooltip)
     row:SetScript("OnLeave", function()
@@ -296,6 +347,10 @@ end
 -- A total line's tooltip: its gold and net worth, and their change over
 -- 7 and 30 days split as a row's, for the line's totals.
 local function showTotalsTooltip(hover)
+  if hover.tooltip then
+    hover.tooltip(hover)
+    return
+  end
   local totals = hover.totals
   if not totals then
     return
@@ -331,6 +386,11 @@ local function totalLine(index)
     line.hover:SetPoint("TOPRIGHT", 0, y)
     line.hover:SetHeight(FIGURE_HEIGHT)
     line.hover:SetScript("OnEnter", showTotalsTooltip)
+    line.hover:SetScript("OnMouseUp", function(self)
+      if self.onClick then
+        self.onClick(self)
+      end
+    end)
     line.hover:SetScript("OnLeave", function()
       GameTooltip:Hide()
     end)
@@ -358,9 +418,45 @@ local function worthLine(label, totals)
   }
 end
 
+-- The Left out line's tooltip.
+local function showLeftOutTooltip(hover)
+  GameTooltip:SetOwner(hover, "ANCHOR_RIGHT")
+  GameTooltip:SetText("Left out of net worth")
+  for _, entry in ipairs(report.leftOut) do
+    GameTooltip:AddLine(characterName(entry), 1, 1, 1)
+  end
+  GameTooltip:AddLine("Their gold and items count in no total, nor in goals for all characters. Logging in to one "
+    .. "brings it back.", 0.6, 0.6, 0.6, true)
+  GameTooltip:AddLine("Click to bring one back.", 0.6, 0.6, 0.6)
+  GameTooltip:Show()
+end
+
+-- The Left out line's menu: bring a character back.
+local function openLeftOutMenu(hover)
+  MenuUtil.CreateContextMenu(hover, function(_, rootDescription)
+    rootDescription:CreateTitle("Bring back to net worth")
+    for _, entry in ipairs(report.leftOut) do
+      rootDescription:CreateButton(characterName(entry), function()
+        ns.ledger:bringBack(entry.character)
+        leftOutChanged()
+      end)
+    end
+  end)
+end
+
+-- The Left out line's value: the characters left out, by name.
+local function leftOutText()
+  local names = {}
+  for _, entry in ipairs(report.leftOut) do
+    table.insert(names, characterName(entry))
+  end
+  return table.concat(names, ", ")
+end
+
 -- Shows a line per faction, one for the account bank where there is one,
--- one for every character and a note while items load. Returns how far
--- below the top the list goes.
+-- one for every character, one for the characters left out where there
+-- are any, and a note while items load. Returns how far below the top
+-- the list goes.
 local function showTotals()
   local lines = {}
   for _, faction in ipairs(report.factions) do
@@ -373,6 +469,11 @@ local function showTotals()
     })
   end
   table.insert(lines, worthLine("All characters", report.total))
+  if #report.leftOut > 0 then
+    table.insert(lines, {
+      label = "Left out", value = leftOutText(), tooltip = showLeftOutTooltip, onClick = openLeftOutMenu,
+    })
+  end
   if report.pending > 0 then
     table.insert(lines, { label = "", value = "|cff999999Some items are still loading; they count 0 for now.|r" })
   end
@@ -381,7 +482,8 @@ local function showTotals()
     line.label:SetText(text.label)
     line.value:SetText(text.value)
     line.hover.label, line.hover.totals = text.label, text.totals
-    line.hover:EnableMouse(text.totals ~= nil)
+    line.hover.tooltip, line.hover.onClick = text.tooltip, text.onClick
+    line.hover:EnableMouse(text.totals ~= nil or text.tooltip ~= nil)
   end
   for index = #lines + 1, #totalLines do
     totalLines[index].label:Hide()
@@ -467,7 +569,7 @@ end
 
 -- The list keeps its scroll position, since it is rebuilt at every change
 -- of money or inventory while the player may be scrolling it.
-local function rebuild()
+function rebuild()
   rebuildPending = false
   report = ns.netWorthReport()
   if not report then
