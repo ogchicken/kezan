@@ -315,8 +315,19 @@ local function listingsOf(character)
   if not ok or type(listings) ~= "table" then
     return nil
   end
-  -- Units whose sale money waits in the mail are sold: not listed.
+  -- Units whose sale money waits in the mail are sold: not listed. They
+  -- are matched to the character's ended postings of the item first, which
+  -- they most likely came from, and only the rest to postings still up.
   local soldInMail = ns.netWorth:mailSoldUnits(character)
+  local fetched, ended = pcall(function()
+    return ns.sales and ns.sales:awaitingMail(character) or {}
+  end)
+  for _, posting in ipairs(fetched and ended or {}) do
+    local sold = soldInMail[posting.name]
+    if sold and type(posting.quantity) == "number" then
+      soldInMail[posting.name] = math.max(0, sold - posting.quantity)
+    end
+  end
   local holding = ns.NetWorth.newHolding()
   for _, listing in ipairs(listings) do
     if type(listing) == "table" and type(listing.quantity) == "number" then
