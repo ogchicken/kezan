@@ -277,6 +277,9 @@ Watch.lua                in-game layer: /kz watch, the drop line, the Dry column
 OverTime.lua             in-game layer: the detail's Over time tab and a drop table's Over session time
 DataBroker.lua           in-game layer: the LibDataBroker feed
 spec/                    busted tests of the session core, and their fakes (spec/support/)
+Media/                   Kezan's icon: Kezan.tga (the K coin in its frame) and KezanCoin.tga
+                         (the coin alone, for the minimap button), 128 px
+  source/                the SVGs they are drawn from; not shipped
 .luacheckrc              lint rules, including the session core's
 .pkgmeta                 release packaging: what the addon zip holds
 .github/workflows/       CI: luacheck and busted; release: the zip, on a v* tag

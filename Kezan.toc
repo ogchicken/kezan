@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## Title: Kezan
 ## Notes: Gold per hour, raid-night cost and what your loot sold for, on WoW Forever.
+## IconTexture: Interface\AddOns\Kezan\Media\Kezan
 ## Author: ogchicken
 ## Version: 0.5.0
 ## SavedVariables: KezanDB
