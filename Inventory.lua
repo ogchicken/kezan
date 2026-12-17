@@ -224,10 +224,6 @@ end)
 -- The mailbox, open or not, and the gold its inbox holds.
 local mailOpen = false
 
--- The mails whose gold was taken since the last read, by inbox index, so
--- that a take asked for twice comes off once.
-local takenSinceRead = {}
-
 -- The gold of the mail at `index`, and when it is a sale's money, the
 -- sale, { name, units, bid, buyout }, as its invoice says: nil, or false
 -- when a value came back secret.
@@ -259,32 +255,29 @@ local function readMailGold()
   if not ok or isSecret(numItems) or type(numItems) ~= "number" or isSecret(totalItems) then
     return
   end
-  local copper, sales = 0, {}
+  local mails = {}
   for index = 1, numItems do
     local money, sale = mailGoldAt(index)
     if money == false then
       return
-    elseif money then
-      copper = copper + money
-      table.insert(sales, sale)
     end
+    mails[index] = money and { copper = money, sale = sale } or nil
   end
-  takenSinceRead = {}
   local partial = type(totalItems) == "number" and totalItems > numItems
-  ns.netWorth:seenMailGold(ns.characterKey(), copper, time(), sales, partial)
-  ns.inventoryChanged()
+  if ns.netWorth:seenInbox(ns.characterKey(), mails, numItems, time(), partial) then
+    ns.inventoryChanged()
+  end
 end
 
--- A take of the mail's money: it comes off the mail gold at once. The mail
--- is still in the inbox when the hook runs; the server answers later.
+-- A take of the mail's money: it comes off the mail gold at once, once
+-- until the next read (Core/NetWorth.lua). The mail is still in the
+-- inbox when the hook runs; the server answers later.
 local function mailGoldTaken(index)
-  if not ns.netWorth or takenSinceRead[index] or type(GetInboxHeaderInfo) ~= "function" then
+  if not ns.netWorth or type(GetInboxHeaderInfo) ~= "function" then
     return
   end
   local money, sale = mailGoldAt(index)
-  if money then
-    takenSinceRead[index] = true
-    ns.netWorth:mailGoldTaken(ns.characterKey(), money, sale)
+  if money and ns.netWorth:inboxTaken(ns.characterKey(), index, money, sale) then
     ns.inventoryChanged()
   end
 end

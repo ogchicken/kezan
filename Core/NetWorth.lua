@@ -75,6 +75,10 @@ local SPLIT_PARTS = { "gold", "goods", "priceMoves", "newGoods" }
 function NetWorth.new(ports)
   local netWorth = setmetatable({}, NetWorth)
   netWorth.savedState = ports.savedState
+  -- The inbox indexes whose gold was taken since each character's inbox
+  -- was last read, so that a take asked for twice comes off once. Not
+  -- saved: a reload reads the inbox again before anything is taken.
+  netWorth.takenSinceRead = {}
   return netWorth
 end
 
@@ -181,6 +185,32 @@ function NetWorth:seenMailGold(character, copper, seenAt, sales, partial)
   groups.mailGold = { copper = copper, seenAt = seenAt, sales = kept[1] and kept or nil, partial = partial or nil }
 end
 
+-- Notes the inbox as the in-game layer read it with the mailbox open:
+-- `mails[index]`, for index 1 to `count`, is { copper, sale } for a mail
+-- holding gold (`sale` as seenMailGold takes it, optional), nil for one
+-- holding none, or false for one whose gold came back unreadable, in
+-- which case the whole read is dropped and the mail gold seen before
+-- stays. Returns true when the read was kept. A kept read starts the
+-- takes over: every index can come off once again.
+function NetWorth:seenInbox(character, mails, count, seenAt, partial)
+  if type(mails) ~= "table" or type(count) ~= "number" then
+    return false
+  end
+  local copper, sales = 0, {}
+  for index = 1, count do
+    local mail = mails[index]
+    if mail == false then
+      return false
+    elseif type(mail) == "table" and isWholeCopper(mail.copper) and mail.copper > 0 then
+      copper = copper + mail.copper
+      table.insert(sales, mail.sale)
+    end
+  end
+  self.takenSinceRead[character] = {}
+  self:seenMailGold(character, copper, seenAt, sales, partial)
+  return true
+end
+
 -- The character's mail gold as saved, or nil.
 local function mailGoldOf(netWorth, character)
   local inventory = netWorth:inventory(false)
@@ -217,6 +247,22 @@ function NetWorth:mailGoldTaken(character, copper, sale)
       record.sales = nil
     end
   end
+end
+
+-- The gold of the inbox mail at `index` taken, `copper`, and `sale`,
+-- optional, the sale its money was: it comes off as mailGoldTaken says,
+-- once per index until the inbox is read again, as the client may be
+-- asked to take the same mail twice before the server answers. Returns
+-- true when it came off.
+function NetWorth:inboxTaken(character, index, copper, sale)
+  local taken = self.takenSinceRead[character] or {}
+  self.takenSinceRead[character] = taken
+  if index == nil or taken[index] or not isWholeCopper(copper) or copper <= 0 then
+    return false
+  end
+  taken[index] = true
+  self:mailGoldTaken(character, copper, sale)
+  return true
 end
 
 -- Whether a sale's money fits a posting's unit price: its sale price or

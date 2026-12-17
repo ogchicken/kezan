@@ -213,6 +213,39 @@ describe("net worth", function()
   end)
 
   describe("mail gold", function()
+    it("reads the inbox mail by mail, and drops a read with a mail it couldn't read", function()
+      local netWorth = newNetWorth()
+      local silk = { name = "Silk Cloth", units = 3, buyout = 6000 }
+
+      assert.is_true(netWorth:seenInbox(MAIN, { { copper = 6000, sale = silk }, nil, { copper = 300 } }, 3, NOW, true))
+      assert.are.same({ silk }, netWorth:mailSales(MAIN))
+      assert.are.same({ copper = 6300, seenAt = NOW, sales = { silk }, partial = true },
+        netWorth.savedState.inventory.characters[MAIN].mailGold)
+
+      assert.is_false(netWorth:seenInbox(MAIN, { { copper = 100 }, false }, 2, NOW + 60))
+      assert.are.equal(6300, netWorth.savedState.inventory.characters[MAIN].mailGold.copper)
+
+      assert.is_true(netWorth:seenInbox(MAIN, {}, 0, NOW + 120))
+      assert.are.same({ copper = 0, seenAt = NOW + 120 }, netWorth.savedState.inventory.characters[MAIN].mailGold)
+    end)
+
+    it("takes a mail's gold off once until the inbox is read again", function()
+      local netWorth = newNetWorth()
+      local silk = { name = "Silk Cloth", units = 3, buyout = 6000 }
+      netWorth:seenInbox(MAIN, { { copper = 6000, sale = silk }, { copper = 300 } }, 2, NOW)
+
+      assert.is_true(netWorth:inboxTaken(MAIN, 1, 6000, silk))
+      assert.is_false(netWorth:inboxTaken(MAIN, 1, 6000, silk))
+      assert.are.same({}, netWorth:mailSales(MAIN))
+      assert.is_false(netWorth:inboxTaken(MAIN, 2, 0))
+      assert.is_true(netWorth:inboxTaken(MAIN, 2, 300))
+      assert.are.equal(0, netWorth.savedState.inventory.characters[MAIN].mailGold.copper)
+
+      netWorth:seenInbox(MAIN, { { copper = 500 } }, 1, NOW + 60)
+      assert.is_true(netWorth:inboxTaken(MAIN, 1, 200))
+      assert.are.equal(300, netWorth.savedState.inventory.characters[MAIN].mailGold.copper)
+    end)
+
     it("counts the gold the inbox held when Kezan last saw it, as the oldest data where it is", function()
       local netWorth, itemValue, _, NetWorth = newNetWorth()
       netWorth:seen(MAIN, "bags", holding(NetWorth, { { SILK, 1 } }), NOW)
