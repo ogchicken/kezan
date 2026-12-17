@@ -28,7 +28,16 @@ ns.on("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
   end
   loaded = true
   local secret = isSecret(isInitialLogin) or isSecret(isReloadingUi)
+  local before = tracker:currentSession()
+  local wasRunning = before ~= nil and before.state == "running"
   tracker:gameLoaded((not secret and not isInitialLogin and isReloadingUi) and "reload" or "login")
+  -- A login pauses a running session, so that the time logged out
+  -- doesn't count; say so, as the frame may be hidden.
+  local after = tracker:currentSession()
+  if wasRunning and after and after.state == "paused" then
+    ns.print("Your session is paused, as you logged out. /kz resume continues it; /kz stop keeps it in"
+      .. " the history.")
+  end
 end)
 
 -- The last event before the client writes the saved variables, on logout,

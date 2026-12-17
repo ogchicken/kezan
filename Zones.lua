@@ -168,9 +168,10 @@ local function initRow(row, entry)
       GameTooltip:AddDoubleLine("Net GPH", ns.signedMoneyText(self.entry.netGph), 1, 0.82, 0, 1, 1, 1)
       GameTooltip:AddLine("Net GPH: net gold, after spending and consumables used, per hour. Deaths leave"
         .. " out raid nights.", 0.6, 0.6, 0.6, true)
+      GameTooltip:AddLine("Today: the GPH of these sessions at today's item values, not today's own GPH.",
+        0.6, 0.6, 0.6, true)
       if self.faller or self.riser then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Today: the GPH of these sessions at today's item values.", 1, 1, 1, true)
         for _, change in ipairs({ { label = "Biggest faller", item = self.faller },
           { label = "Biggest riser", item = self.riser } }) do
           if change.item then

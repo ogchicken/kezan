@@ -76,15 +76,25 @@ local function watch(link, rate, npcID)
   elseif result.already then
     ns.print(ns.Watch.listText(ns.tracker:watchStatus(result.itemID)))
   else
-    ns.print(watchedText(result, rate))
+    local text = watchedText(result, rate)
+    if not ns.tracker:runningSession() then
+      text = text .. " Kills count only while a session runs: /kz start."
+    end
+    ns.print(text)
   end
   ns.refreshMobs()
   return true
 end
 
 local function unwatch(itemID, link)
+  local kills = ns.tracker:dryKills(itemID)
   local ok, reason = ns.tracker:unwatch(itemID)
-  ns.print(ok and ("No longer watching %s."):format(link) or reason)
+  if ok and kills and kills > 0 then
+    ns.print(("No longer watching %s. Its dry streak of %d kills and its longest streak are forgotten.")
+      :format(link, kills))
+  else
+    ns.print(ok and ("No longer watching %s."):format(link) or reason)
+  end
   ns.refreshMobs()
 end
 
@@ -158,7 +168,9 @@ function ns.openDropRowMenu(row, element, entry)
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
     rootDescription:CreateTitle(name)
     if ns.tracker:isWatched(element.itemID) then
-      rootDescription:CreateButton("Unwatch", function()
+      local kills = ns.tracker:dryKills(element.itemID)
+      local label = (kills and kills > 0) and ("Unwatch (forgets its %d-kill streak)"):format(kills) or "Unwatch"
+      rootDescription:CreateButton(label, function()
         unwatch(element.itemID, element.link)
       end)
     else

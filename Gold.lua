@@ -233,6 +233,8 @@ local function showRowTooltip(row)
     if valued then
       GameTooltip:AddDoubleLine(("%s (%s)"):format(GROUP_TEXT[group], seenText(valued)),
         GetMoneyString(valued.value), nil, nil, nil, 1, 1, 1)
+    elseif group == "bank" then
+      GameTooltip:AddLine("Bank: not seen yet. Open the bank on this character to count it.", 0.6, 0.6, 0.6)
     end
   end
   if entry.mailGold then

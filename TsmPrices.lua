@@ -162,6 +162,12 @@ ns.addCommand("tsm", "show or set TradeSkillMaster's price string, such as /kz t
   end
   ns.setTsmPriceString(rest)
   ns.print(("TradeSkillMaster's price string is now %s."):format(rest))
+  if not isLoaded() then
+    print("  TradeSkillMaster is not loaded; the string applies once it is.")
+  elseif (ns.tracker:priceSource()) ~= "tsm" then
+    print(("  Your price source is %s; choose TradeSkillMaster in the settings for the string to apply.")
+      :format(ns.priceSourceLabel((ns.tracker:priceSource()))))
+  end
   local problem = priceStringProblem(rest)
   if problem then
     print("  TradeSkillMaster says: " .. problem)

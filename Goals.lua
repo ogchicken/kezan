@@ -233,9 +233,10 @@ local function removeGoal(id)
   ns.refreshGoals()
 end
 
--- The dialog's text names the goal (%s); its data is the goal's id.
+-- The dialog's text names the goal (%s) and, for a goal reached, what
+-- else it removes (%s); its data is the goal's id.
 StaticPopupDialogs.KEZAN_REMOVE_GOAL = {
-  text = "Remove the goal %s?",
+  text = "Remove the goal %s?%s",
   button1 = "Remove",
   button2 = "Cancel",
   OnAccept = function(_, id)
@@ -248,7 +249,8 @@ StaticPopupDialogs.KEZAN_REMOVE_GOAL = {
 
 -- Asks whether to remove a goal, and removes it if the player confirms.
 local function confirmRemoveGoal(entry)
-  StaticPopup_Show("KEZAN_REMOVE_GOAL", entry.name, nil, entry.id)
+  local also = entry.reached and " It also leaves Records' Goals reached. This can't be undone." or ""
+  StaticPopup_Show("KEZAN_REMOVE_GOAL", entry.name, also, entry.id)
 end
 
 -- Pins the goal to the frame, or unpins it when it is the pinned one.
