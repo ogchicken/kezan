@@ -105,7 +105,7 @@ describe("money as plain text", function()
 end)
 
 -- How an item was priced, in short, for the session detail's Priced column
--- and the copied text (Text.lua's ns.pricedText calls it).
+-- and the copied text (UI/Text.lua's ns.pricedText calls it).
 describe("how an item was priced, in short", function()
   it("names the source and the age of an AH value", function()
     assert.are.equal("Auctionator, 2d",

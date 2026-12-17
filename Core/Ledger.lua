@@ -1,7 +1,7 @@
 -- Session core (ADR 0003): the ledger. Every change of a character's
 -- money, totalled per character, day and money category, whether or not
 -- a session runs, and each character's money as last seen. Plain Lua 5.1
--- that reads no WoW global; Money.lua tells it what happened.
+-- that reads no WoW global; Game/Money.lua tells it what happened.
 --
 -- Its state is KezanDB.ledger, an optional table made on first use, so
 -- it needs no schema change:

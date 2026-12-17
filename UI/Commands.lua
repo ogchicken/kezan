@@ -1,0 +1,134 @@
+-- In-game layer: the session commands of /kz. Each calls the tracker and
+-- prints the result, or the reason the tracker refused it. The frame's
+-- buttons run the same commands through ns.sessionCommands, and the
+-- Session section's through those and ns.confirmDiscardSession.
+
+local _, ns = ...
+
+-- ns.sessionCommands[name](), name as in the tracker's frame figures
+-- (`commands`): runs the command, prints what happened and returns true,
+-- or prints the tracker's reason and returns nil.
+ns.sessionCommands = {}
+
+local function sessionCommand(name, help, run)
+  ns.sessionCommands[name] = run
+  ns.addCommand(name, help, run)
+end
+
+-- A session started in a raid is a raid night (UI/Raid.lua), and so is one
+-- started with /kz start raid.
+sessionCommand("start", "start a session; /kz start raid starts a raid night", function(rest)
+  local kind = (rest or ""):lower()
+  if kind ~= "" and kind ~= "raid" then
+    ns.print("/kz start starts a session; /kz start raid starts a raid night.")
+    return nil
+  end
+  local instance = ns.raidInstance()
+  local isRaidNight = instance ~= nil or kind == "raid"
+  local ok, reason = ns.tracker:start(ns.currentZone(), isRaidNight and "raid" or nil, instance)
+  ns.print(ok and (isRaidNight and "Raid night started." or "Session started.") or reason)
+  return ok
+end)
+
+sessionCommand("pause", "pause the session; loot while paused doesn't count", function()
+  local ok, reason = ns.tracker:pause()
+  ns.print(ok and "Session paused." or reason)
+  return ok
+end)
+
+sessionCommand("resume", "resume the paused session", function()
+  local ok, reason = ns.tracker:resume()
+  ns.print(ok and "Session resumed." or reason)
+  return ok
+end)
+
+-- One figure of a stopped session's chat summary: an indented line with
+-- its label in the game's label yellow, so each figure reads at a glance.
+local STOP_FIGURE = "  |cffffd100%s:|r %s"
+
+-- Stops the session, prints what it earned and each record it beat
+-- (UI/Sections/Records.lua), rebuilds the History list or the Zones table if
+-- the main window shows it, and opens the main window on the session's
+-- detail (UI/Sections/History.lua). Returns true, or prints the tracker's reason and
+-- returns nil. /kz stop and the frame's confirmed Stop both run it.
+function ns.stopSessionAndShowDetail()
+  local stopped, reason = ns.tracker:stop()
+  if not stopped then
+    ns.print(reason)
+    return nil
+  end
+  ns.refreshHistory()
+  ns.refreshZones()
+  ns.print(("Session stopped after %s of active time."):format(ns.activeTimeText(stopped.activeTime)))
+  local figures = {
+    { "Raw gold", GetMoneyString(stopped.rawGold) },
+    { "Looted item value", GetMoneyString(stopped.lootedItemValue) },
+    { "Total", ns.signedMoneyText(stopped.total) },
+    { "GPH", ns.signedMoneyText(stopped.gph) },
+    { "Net GPH", ns.signedMoneyText(stopped.netGph) },
+  }
+  -- Reals (UI/Reals.lua) are in the total, so they show before it.
+  if ns.Currency.hasReals(stopped) then
+    table.insert(figures, 3, { "Reals", ns.realsText(stopped) })
+  end
+  for _, figure in ipairs(figures) do
+    print(STOP_FIGURE:format(figure[1], figure[2]))
+  end
+  ns.printRecordsBeaten(stopped.key)
+  ns.openSessionDetail(stopped)
+  return true
+end
+
+sessionCommand("stop", "stop the session and show what it earned", ns.stopSessionAndShowDetail)
+
+StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
+  text = "Discard the current session? Its loot and costs won't be kept in the history.",
+  button1 = "Discard",
+  button2 = "Cancel",
+  OnAccept = function()
+    local ok, reason = ns.tracker:discard()
+    ns.print(ok and "Session discarded. It isn't in the history." or reason)
+    ns.refreshSessionSection()
+    -- The Mobs and Nodes sections count the current session.
+    ns.refreshZones()
+  end,
+  timeout = 0,
+  whileDead = true,
+  hideOnEscape = true,
+}
+
+-- Asks whether to discard the current session, in a dialog, and discards
+-- it if the player confirms: /kz discard and the Session section's
+-- Discard. With no session it says so instead.
+function ns.confirmDiscardSession()
+  if not ns.tracker:currentSession() then
+    ns.print("There is no session to discard.")
+    return
+  end
+  StaticPopup_Show("KEZAN_DISCARD_SESSION")
+end
+
+ns.addCommand("discard", "end the session without keeping it in the history, after asking", function()
+  ns.confirmDiscardSession()
+end)
+
+ns.addCommand("note", "give the session a short note; /kz note alone clears it", function(rest)
+  local ok, note = ns.tracker:setNote(rest)
+  if not ok then
+    ns.print(note)
+  elseif note then
+    ns.print(("Note set: %s"):format(note))
+  else
+    ns.print("Note cleared.")
+  end
+  ns.refreshSessionSection()
+end)
+
+ns.addCommand("last", "show your latest session's detail again", function()
+  local detail, reason = ns.tracker:latestDetail()
+  if detail then
+    ns.openSessionDetail(detail)
+  else
+    ns.print(reason)
+  end
+end)

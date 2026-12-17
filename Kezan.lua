@@ -237,15 +237,15 @@ ns.on("ADDON_LOADED", function(loadedName)
   ns.db = KezanDB
   ns.tracker = ns.Tracker.new({
     clock = clock,
-    itemFacts = ns.itemFacts, -- ItemFacts.lua, loaded before ADDON_LOADED fires
+    itemFacts = ns.itemFacts, -- Game/ItemFacts.lua, loaded before ADDON_LOADED fires
     -- Every registered price source; the tracker asks each whether it is
     -- loaded when it needs a price, so an addon that loads late counts.
     priceSources = ns.priceSources,
     priceSourceOrder = ns.priceSourceOrder,
-    -- Sale rates from TradeSkillMaster's region data (TsmPrices.lua),
+    -- Sale rates from TradeSkillMaster's region data (Integrations/TsmPrices.lua),
     -- whatever the price source.
     saleRates = ns.tsmSaleRates,
-    -- The character's Reals (Reals.lua), for the session's value.
+    -- The character's Reals (UI/Reals.lua), for the session's value.
     currencies = ns.currencies,
     lootStrings = lootStrings,
     savedState = KezanDB,

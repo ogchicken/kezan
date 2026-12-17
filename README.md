@@ -231,51 +231,52 @@ Core/                    session core: plain Lua 5.1, no WoW globals
   Goals.lua              gold goals, their ETA and plan
   Records.lua            personal records
 Kezan.lua                in-game layer: entry point; event, command and price-source registries
-Text.lua, Windows.lua    in-game layer: shared text helpers and window style
-Lifecycle.lua            in-game layer: login, reload and logout
-Chat.lua                 in-game layer: chat-event adapters
-Money.lua                in-game layer: changes of money, for the ledger and the session
-ItemFacts.lua            in-game layer: item facts from the game
-Tooltip.lua              in-game layer: Kezan's value on item tooltips
-*Prices.lua              in-game layer: price-source adapters, one per price addon
+Game/                    in-game layer: reads the game and tells the tracker
+  Lifecycle.lua          login, reload and logout
+  Chat.lua               chat-event adapters
+  Money.lua              changes of money, for the ledger and the session
+  ItemFacts.lua          item facts from the game
+  OpenedItems.lua        which item a loot window was opened from
+  LootSources.lua        where each loot window's loot came from, and mob names
+  Spending.lua           a session's spending and consumables used
+  Inventory.lua          bag and bank snapshots, and the net worth report
+  Sales.lua              postings, sales and returns at the AH and the mailbox
+  AfkPause.lua           AFK auto-pause, off by default
+  Experience.lua         XP per hour
+Integrations/            in-game layer: the only files that read another addon (ADR 0001)
+  *Prices.lua            price-source adapters, one per price addon
                          (Auctionator, Tsm, Goldwright, Ahledger, AuxForever, AuctionMaster)
-OpenedItems.lua          in-game layer: which item a loot window was opened from
-LootSources.lua          in-game layer: where each loot window's loot came from, and mob names
-Spending.lua             in-game layer: a session's spending and consumables used
-Inventory.lua            in-game layer: bag and bank snapshots, and the net worth report
-SyndicatorInventory.lua  in-game layer: other characters' inventories from Syndicator
-Sales.lua                in-game layer: postings, sales and returns at the AH and the mailbox
-Commands.lua             in-game layer: the /kz session commands, discard, note and last
-AfkPause.lua             in-game layer: AFK auto-pause, off by default
-Experience.lua           in-game layer: XP per hour
-Alerts.lua               in-game layer: the valuable-drop alert and /kz alert
-Frame.lua                in-game layer: the GPH frame, Full and Compact
-MinimapButton.lua        in-game layer: minimap button and addon compartment entry
-Settings.lua             in-game layer: the Settings panel
-MainWindow.lua           in-game layer: the main window and its sidebar
-ListView.lua             in-game layer: the tables the main window's sections share
-SortableTable.lua        in-game layer: a table its headings sort, for the Zones, Mobs and Nodes sections and drop tables
-SessionDetail.lua        in-game layer: the session detail view the Session and History sections share
-Raid.lua                 in-game layer: raid nights, auto-start, /kz raid and the detail's raid tabs
-Reals.lua                in-game layer: reading Reals, the detail's Reals block and /kz real
-Session.lua              in-game layer: the Session section
-History.lua              in-game layer: the History section
-Values.lua               in-game layer: the Item rules section and /kz value
-Zones.lua                in-game layer: the Zones section
-DropTable.lua            in-game layer: the drop table drill-down the Mobs and Nodes sections share
-Mobs.lua                 in-game layer: the Mobs section, kill figures and mob tooltips
-Nodes.lua                in-game layer: the Nodes section
-IncomeSources.lua        in-game layer: the session detail's Sources tab
-RaidsSection.lua         in-game layer: the Raids section
-Gold.lua                 in-game layer: the Net worth section
-Goals.lua                in-game layer: the Goals section, the frame's goal line and /kz goal
-RecordsSection.lua       in-game layer: the Records section and the records a stopped session beat
-Ledger.lua               in-game layer: the Ledger section
-SalesSection.lua         in-game layer: the Sales section and the detail's sold line
-TodayPrices.lua          in-game layer: the detail's lines on today's prices and the safe share
-Watch.lua                in-game layer: /kz watch, the drop line, the Dry column and the Watched row
-OverTime.lua             in-game layer: the detail's Over time tab and a drop table's Over session time
-DataBroker.lua           in-game layer: the LibDataBroker feed
+  SyndicatorInventory.lua
+                         other characters' inventories from Syndicator
+  DataBroker.lua         the LibDataBroker feed
+UI/                      in-game layer: what the player sees and types
+  Text.lua, Windows.lua  shared text helpers and window style
+  Tooltip.lua            Kezan's value on item tooltips
+  Commands.lua           the /kz session commands, discard, note and last
+  Alerts.lua             the valuable-drop alert and /kz alert
+  Frame.lua              the GPH frame, Full and Compact
+  MinimapButton.lua      minimap button and addon compartment entry
+  Settings.lua           the Settings panel
+  MainWindow.lua         the main window and its sidebar
+  ListView.lua           the tables the main window's sections share
+  SortableTable.lua      a table its headings sort, for the Zones, Mobs and Nodes sections and drop tables
+  SessionDetail.lua      the session detail view the Session and History sections share
+  DropTable.lua          the drop table drill-down the Mobs and Nodes sections share
+  Raid.lua               raid nights, auto-start, /kz raid and the detail's raid tabs
+  Reals.lua              reading Reals, the detail's Reals block and /kz real
+  IncomeSources.lua      the session detail's Sources tab
+  TodayPrices.lua        the detail's lines on today's prices and the safe share
+  Watch.lua              /kz watch, the drop line, the Dry column and the Watched row
+  OverTime.lua           the detail's Over time tab and a drop table's Over session time
+  Sections/              the main window's sections, one file each, named after its section
+    Session.lua, History.lua, Zones.lua, Raids.lua, Ledger.lua
+    ItemRules.lua        the Item rules section and /kz value
+    Mobs.lua             the Mobs section, kill figures and mob tooltips
+    Nodes.lua            the Nodes section
+    Sales.lua            the Sales section and the detail's sold line
+    NetWorth.lua         the Net worth section
+    Goals.lua            the Goals section, the frame's goal line and /kz goal
+    Records.lua          the Records section and the records a stopped session beat
 spec/                    busted tests of the session core, and their fakes (spec/support/)
 Media/                   Kezan's icon: Kezan.tga (the K coin in its frame) and KezanCoin.tga
                          (the coin alone, for the minimap button), 128 px

@@ -1,7 +1,7 @@
 -- Session core (ADR 0003, ADR 0007): estimated versus sold. The player's
 -- own auction house postings and what became of them, sold, expired or
 -- cancelled, tied back to the sessions that looted the items. Plain Lua
--- 5.1 that reads no WoW global; Sales.lua tells it what the player posted,
+-- 5.1 that reads no WoW global; Game/Sales.lua tells it what the player posted,
 -- what the player took from the mailbox and how the money changed.
 --
 -- Kezan stays passive: it is told of postings and mails, and never asks
@@ -892,7 +892,7 @@ end
 -- A change in the character's money: a fall at the auction house may be
 -- a post's deposit; a rise may be a sale's money, taken from the mailbox.
 -- delta: whole copper, positive when gained. category: the money category
--- Money.lua gave it. Returns the posting a deposit was tied to, or the
+-- Game/Money.lua gave it. Returns the posting a deposit was tied to, or the
 -- sale recorded, or nil.
 function Sales:moneyChanged(character, delta, category)
   local now = self.ports.clock.now()

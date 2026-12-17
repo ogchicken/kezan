@@ -6,7 +6,7 @@
 -- item's sale rate, the share of its auctions that sell, as a fraction
 -- from 0 to 1, and its sales per day, how many units sell a day across
 -- the region; each nil when unknown. The in-game layer reads them from
--- TradeSkillMaster's region data (TsmPrices.lua).
+-- TradeSkillMaster's region data (Integrations/TsmPrices.lua).
 
 local _, ns = ...
 

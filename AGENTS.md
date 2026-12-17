@@ -31,6 +31,17 @@ Kezan targets World of Warcraft: Forever (patch 1.60.1, `## Interface: 16001`), 
 
 The session core (`Core/`) is plain Lua 5.1 that runs outside the game under busted and is linted by luacheck (ADR 0003). Run `busted` and `luacheck .` before pushing; the README says how to install them. The in-game layer and the UI run only in the client: a change to either states in its pull request what was checked in game and on which build.
 
+### Where a file goes
+
+The README's "Repository layout" lists every file. A new in-game file goes in the first folder that fits:
+
+1. `Integrations/` if it reads another addon. luacheck allows other addons' globals only here.
+2. `UI/Sections/` if it adds a main-window section. Name it after the section.
+3. `UI/` if it adds anything the player sees or types: a session detail block or tab, a drop table block or column, a `/kz` command, a frame, a tooltip line or an alert.
+4. `Game/` otherwise: it reads the game and tells the tracker.
+
+`Core/` holds the session core. In-game files call it, and it reaches the game only through the ports the in-game layer hands it (ADR 0003). A new file also needs a line in `Kezan.toc`, where its position sets its load order, and `spec/registries_spec.lua` fails until that line is there. Refer to an in-game file by its path from the root, such as `Game/Sales.lua`: three files are called `Sales.lua`.
+
 ### In-game checks of milestones 1 to 4
 
 Milestones 1 to 4 were built with their in-game checks deferred to the owner's verification passes: #28 (milestones 1 and 2), #40 (milestone 3) and #55 (milestone 4). The owner reported #28 and #40 done on 10 December 2026 and #55 done on 11 December 2026, and all three are closed. Milestone 5 (spec #72) was built the same way: its in-game checks are listed in verification pass #79. On 17 December 2026 the owner reported that the testing so far looks good and closed the pass; anything found later comes back as follow-up pull requests. Apart from those, a pull request that changes the in-game layer or the UI states what was checked in game. Never record an in-game result as confirmed unless the owner reports it.

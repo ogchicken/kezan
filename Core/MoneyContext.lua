@@ -1,7 +1,7 @@
 -- Session core (ADR 0003): the money context. It puts each change of the
 -- player's money in a money category from what was open when the change
 -- came, or what the player had just done (ADR 0006). Plain Lua 5.1 that
--- reads no WoW global; Money.lua tells it about windows, hooks and chat
+-- reads no WoW global; Game/Money.lua tells it about windows, hooks and chat
 -- lines as they happen and asks it about each change.
 --
 -- Two kinds of evidence, the more precise first:

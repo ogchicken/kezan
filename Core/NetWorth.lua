@@ -4,7 +4,7 @@
 -- and its AH listings; and a daily snapshot of each
 -- character's net worth, for its change over 7 and 30 days, split into
 -- its gold, new goods and price moves. Plain Lua 5.1
--- that reads no WoW global: Inventory.lua tells it what the bags and the
+-- that reads no WoW global: Game/Inventory.lua tells it what the bags and the
 -- bank hold, and the Net worth section asks it for a report.
 --
 -- Its state is two optional tables of KezanDB, each made on first write,
