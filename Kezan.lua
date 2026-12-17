@@ -137,7 +137,8 @@ end
 --   it; the label when there is none;
 -- - isLoaded(): whether the addon's public API can be called now;
 -- - ahValue(itemLink): the AH value in copper or nil, its age in days or
---   nil, and true when the source can't tell ages at all;
+--   nil, and true when the source can't tell this value's age (it is then
+--   never marked stale);
 -- - credit, optional: a line the settings panel shows under the choice,
 --   or a function returning it, for sources whose terms ask for credit.
 -- Sources are preferred in the order they register (the TOC order).

@@ -545,9 +545,15 @@ local function buildTabs(view)
     end
     local empty = emptyText(frame, "")
     empty:SetPoint("TOPLEFT", 0, -HEADING_HEIGHT - 4)
-    view.tables[tab.id] = {
-      frame = frame, columns = columns, scrollBox = scrollList(frame, -HEADING_HEIGHT, initRow), empty = empty,
-    }
+    -- The list view holds slots, not elements, so that a refresh that
+    -- reads the same can give each slot its new element (rebindRows).
+    local shown = { frame = frame, columns = columns, empty = empty, initRow = initRow, rows = {} }
+    shown.scrollBox = scrollList(frame, -HEADING_HEIGHT, function(row, slot)
+      shown.rows[row] = true
+      row.detailSlot = slot
+      initRow(row, slot.element)
+    end)
+    view.tables[tab.id] = shown
   end
 
   -- How the current session's items are ordered: "newest" until the
@@ -630,9 +636,29 @@ local function tableText(elements, columns)
   return table.concat(texts, "\n")
 end
 
+-- Gives each slot of a table its element from `elements`, which reads the
+-- same as the rows shown, and fills the rows on screen again from them,
+-- so that their tooltips show the new figures; a row whose tooltip is up
+-- shows it again.
+local function rebindRows(shown, elements)
+  for index, slot in ipairs(shown.slots) do
+    slot.element = elements[index]
+  end
+  for row in pairs(shown.rows) do
+    if row:IsShown() and row.detailSlot then
+      shown.initRow(row, row.detailSlot.element)
+      local onEnter = row:GetScript("OnEnter")
+      if onEnter and GameTooltip:IsOwned(row) then
+        onEnter(row)
+      end
+    end
+  end
+end
+
 -- Fills the table of the tab chosen from the detail shown. A refresh
--- (keepScroll) that would show the same cells leaves the rows as they
--- are, so that a row's tooltip stays up under the mouse.
+-- (keepScroll) that would show the same cells keeps the rows where they
+-- are, so that a row's tooltip stays up under the mouse, and only hands
+-- them their new elements.
 function View:fillTable(keepScroll)
   local detail = self.detail
   for _, tab in ipairs(tabs) do
@@ -644,8 +670,15 @@ function View:fillTable(keepScroll)
         elements = ns.StoredSession.newestFirst(elements, detail.lootOrder)
       end
       local text = tableText(elements, shown.columns)
-      if not (keepScroll and text == shown.text) then
-        shown.scrollBox:SetDataProvider(CreateDataProvider(elements), keepScroll and RETAIN_SCROLL or nil)
+      if keepScroll and text == shown.text and shown.slots and #shown.slots == #elements then
+        rebindRows(shown, elements)
+      else
+        local slots = {}
+        for index, element in ipairs(elements) do
+          slots[index] = { element = element }
+        end
+        shown.slots = slots
+        shown.scrollBox:SetDataProvider(CreateDataProvider(slots), keepScroll and RETAIN_SCROLL or nil)
       end
       -- Only this table is filled: another's text is stale once it is
       -- hidden.
