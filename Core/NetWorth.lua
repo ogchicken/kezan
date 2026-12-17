@@ -12,8 +12,8 @@
 -- - KezanDB.inventory, the inventory snapshots Kezan took itself:
 --   {
 --     characters = { [character] = { bags = <group>, bank = <group>,
---       mailGold = { copper = <copper>, seenAt = <s>, sold = { [name] =
---         <units> } or nil, partial = true or nil } } },
+--       mailGold = { copper = <copper>, seenAt = <s>, sales = { { name,
+--         units, bid, buyout }, ... } or nil, partial = true or nil } } },
 --     accountBank = <group>, -- only where the client shows an account bank
 --   }
 --   where <group> = { items = { [itemID] = count }, bound = { [itemID] =
@@ -21,9 +21,9 @@
 --   was last seen, how many of those were bound to the character, and
 --   when, in seconds since the epoch; mailGold the gold the character's
 --   inbox held the last time Kezan saw it open, sales' money included,
---   less what was taken since: `sold` the units, by item name, whose sale
---   money it holds, `partial` true when the inbox showed only some of its
---   mails (a key of its own, which 0.4.0 doesn't read);
+--   less what was taken since: `sales` the sales whose money it holds, as
+--   their invoices say, `partial` true when the inbox showed only some
+--   of its mails (a key of its own, which 0.4.0 doesn't read);
 -- - KezanDB.netWorth = { [character] = { [day] = <copper> } }: each
 --   character's net worth, once a day, the day as "YYYY-MM-DD", kept for
 --   KEEP_DAYS days, in the shape 0.4.0 keeps and reads;
@@ -145,25 +145,40 @@ local function isWholeCopper(copper)
   return type(copper) == "number" and copper >= 0 and copper % 1 == 0
 end
 
+-- A sale whose money a mail holds, as kept: { name, units, bid, buyout },
+-- or nil when it can't be read.
+local function keptSale(sale)
+  if type(sale) ~= "table" or type(sale.name) ~= "string" then
+    return nil
+  end
+  local units = type(sale.units) == "number" and sale.units > 0 and sale.units or 1
+  return {
+    name = sale.name, units = units,
+    bid = isWholeCopper(sale.bid) and sale.bid or nil, buyout = isWholeCopper(sale.buyout) and sale.buyout or nil,
+  }
+end
+
 -- Notes the gold a character's inbox holds now, `copper`, seen with the
--- mailbox open: `sold`, optional, the units by item name whose sale money
--- it holds, which are sold and no longer listed; `partial` true when the
--- inbox showed only some of its mails. A count that isn't a whole amount
--- of copper is ignored.
-function NetWorth:seenMailGold(character, copper, seenAt, sold, partial)
+-- mailbox open: `sales`, optional, the sales whose money it holds, {
+-- name, units, bid, buyout } each as the seller's invoices say, which are
+-- sold and no longer listed; `partial` true when the inbox showed only
+-- some of its mails. A count that isn't a whole amount of copper is
+-- ignored.
+function NetWorth:seenMailGold(character, copper, seenAt, sales, partial)
   if not isWholeCopper(copper) then
     return
   end
-  local units = {}
-  for name, count in pairs(sold or {}) do
-    if type(name) == "string" and type(count) == "number" and count > 0 then
-      units[name] = count
+  local kept = {}
+  for _, sale in ipairs(sales or {}) do
+    local one = keptSale(sale)
+    if one then
+      table.insert(kept, one)
     end
   end
   local characters = self:inventory(true).characters
   local groups = characters[character] or {}
   characters[character] = groups
-  groups.mailGold = { copper = copper, seenAt = seenAt, sold = next(units) and units or nil, partial = partial or nil }
+  groups.mailGold = { copper = copper, seenAt = seenAt, sales = kept[1] and kept or nil, partial = partial or nil }
 end
 
 -- The character's mail gold as saved, or nil.
@@ -174,10 +189,15 @@ local function mailGoldOf(netWorth, character)
   return type(record) == "table" and isWholeCopper(record.copper) and record or nil
 end
 
--- A mail's gold taken, `copper`, and when it was a sale's money, its
--- item's name and units: the mail gold seen drops by as much, so that it
--- holds true should the mailbox close before the inbox is read again.
-function NetWorth:mailGoldTaken(character, copper, name, units)
+local function sameSale(a, b)
+  return a.name == b.name and a.units == b.units and a.bid == b.bid and a.buyout == b.buyout
+end
+
+-- A mail's gold taken, `copper`, and `sale`, optional, the sale its money
+-- was, as seenMailGold takes them: the mail gold seen drops by as much,
+-- and loses that sale, so that it holds true should the mailbox close
+-- before the inbox is read again.
+function NetWorth:mailGoldTaken(character, copper, sale)
   local record = mailGoldOf(self, character)
   if not record then
     return
@@ -185,46 +205,84 @@ function NetWorth:mailGoldTaken(character, copper, name, units)
   if isWholeCopper(copper) then
     record.copper = math.max(0, record.copper - copper)
   end
-  if record.sold and type(name) == "string" and record.sold[name] then
-    local left = record.sold[name] - (type(units) == "number" and units or 1)
-    record.sold[name] = left > 0 and left or nil
-    if next(record.sold) == nil then
-      record.sold = nil
+  local taken = keptSale(sale)
+  if taken and type(record.sales) == "table" then
+    for index, kept in ipairs(record.sales) do
+      if type(kept) == "table" and sameSale(kept, taken) then
+        table.remove(record.sales, index)
+        break
+      end
+    end
+    if not record.sales[1] then
+      record.sales = nil
     end
   end
+end
+
+-- Whether a sale's money fits a posting's unit price: its sale price or
+-- buyout for its units, within a copper a unit, as the sales store
+-- matches a sale's mail (Core/Sales.lua). A posting with no unit price
+-- fits none.
+local function priceFits(posting, sale)
+  if type(posting.unitPrice) ~= "number" then
+    return false
+  end
+  -- Each of the two may be missing: an ipairs over them would stop at a
+  -- missing bid and never try the buyout.
+  local function fits(total)
+    return type(total) == "number" and math.abs(total - posting.unitPrice * sale.units) <= sale.units
+  end
+  return fits(sale.bid) or fits(sale.buyout)
+end
+
+-- Takes a sale's units off the postings in `queue`, { posting, open } each,
+-- in order: those of its item whose price fits it, or with `anyPrice`,
+-- any of its item. Returns the units it couldn't place.
+local function placeSale(queue, sale, units, anyPrice)
+  for _, entry in ipairs(queue) do
+    if units == 0 then
+      break
+    end
+    local posting = entry.posting
+    if entry.open > 0 and posting.name == sale.name and (anyPrice or priceFits(posting, sale)) then
+      local off = math.min(units, entry.open)
+      entry.open, units = entry.open - off, units - off
+    end
+  end
+  return units
 end
 
 -- A character's AH listings still up as a holding, less the units whose
 -- sale money its mail holds: those are sold, though their postings stay
 -- open until the mail is taken. `listings` and `ended` are the sales
 -- store's postings up and ended (Sales:openListings, Sales:awaitingMail),
--- { itemID, name, quantity, link } each; `soldInMail` the units by item
--- name (NetWorth:mailSoldUnits). The sold units are matched to the
--- ended postings of the item first, which they most likely came from,
--- and only the rest to the listings, the newest first, as listed. Nil
--- when nothing is left listed.
-function NetWorth.listingsHolding(listings, ended, soldInMail)
-  local sold = {}
-  for name, units in pairs(soldInMail or {}) do
-    sold[name] = units
-  end
-  for _, posting in ipairs(ended or {}) do
-    local units = type(posting) == "table" and sold[posting.name]
-    if units and type(posting.quantity) == "number" then
-      sold[posting.name] = math.max(0, units - posting.quantity)
+-- { itemID, name, quantity, unitPrice, link } each; `sales` the sales in
+-- the mail (NetWorth:mailSales). Each sale's units come off the postings
+-- of its item whose price fits it, the ended ones first, which it most
+-- likely came from, then the listings, the newest first, as listed; only
+-- units no posting's price fits come off any of its item, in that order.
+-- Nil when nothing is left listed.
+function NetWorth.listingsHolding(listings, ended, sales)
+  local queue, listed = {}, {}
+  for _, postings in ipairs({ ended or {}, listings or {} }) do
+    for _, posting in ipairs(postings) do
+      if type(posting) == "table" and type(posting.quantity) == "number" then
+        local entry = { posting = posting, open = posting.quantity }
+        table.insert(queue, entry)
+        if postings == listings then
+          table.insert(listed, entry)
+        end
+      end
     end
+  end
+  for _, sale in ipairs(sales or {}) do
+    local left = placeSale(queue, sale, sale.units, false)
+    placeSale(queue, sale, left, true)
   end
   local holding = NetWorth.newHolding()
-  for _, listing in ipairs(listings or {}) do
-    if type(listing) == "table" and type(listing.quantity) == "number" then
-      local units = listing.quantity
-      local soldUnits = type(listing.name) == "string" and sold[listing.name]
-      if soldUnits then
-        local off = math.min(soldUnits, units)
-        units, sold[listing.name] = units - off, soldUnits - off
-      end
-      NetWorth.addStack(holding, listing.itemID, units, false, type(listing.link) == "string" and listing.link or nil)
-    end
+  for _, entry in ipairs(listed) do
+    local link = entry.posting.link
+    NetWorth.addStack(holding, entry.posting.itemID, entry.open, false, type(link) == "string" and link or nil)
   end
   if next(holding.items) == nil then
     return nil
@@ -232,15 +290,18 @@ function NetWorth.listingsHolding(listings, ended, soldInMail)
   return holding
 end
 
--- The units, by item name, whose sale money the character's mail held
--- when Kezan last saw it: sold, so out of its listings. A copy.
-function NetWorth:mailSoldUnits(character)
+-- The sales whose money the character's mail held when Kezan last saw
+-- it, less those taken since: sold, so out of its listings. Copies.
+function NetWorth:mailSales(character)
   local record = mailGoldOf(self, character)
-  local units = {}
-  for name, count in pairs(record and record.sold or {}) do
-    units[name] = count
+  local sales = {}
+  for _, sale in ipairs(record and type(record.sales) == "table" and record.sales or {}) do
+    local one = keptSale(sale)
+    if one then
+      table.insert(sales, one)
+    end
   end
-  return units
+  return sales
 end
 
 -- Notes what the account bank holds now, for a client that shows one.

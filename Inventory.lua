@@ -229,7 +229,8 @@ local mailOpen = false
 local takenSinceRead = {}
 
 -- The gold of the mail at `index`, and when it is a sale's money, the
--- sold item's name and units: nil, or false when a value came back secret.
+-- sale, { name, units, bid, buyout }, as its invoice says: nil, or false
+-- when a value came back secret.
 local function mailGoldAt(index)
   local fetched, _, _, _, _, money = pcall(GetInboxHeaderInfo, index)
   if not fetched or isSecret(money) then
@@ -240,10 +241,10 @@ local function mailGoldAt(index)
   end
   if type(GetInboxInvoiceInfo) == "function" then
     local invoice = { pcall(GetInboxInvoiceInfo, index) }
-    local invoiceType, name, count = invoice[2], invoice[3], invoice[12]
+    local invoiceType, name, bid, buyout, count = invoice[2], invoice[3], invoice[5], invoice[6], invoice[12]
     if invoice[1] and not isSecret(invoiceType) and invoiceType == "seller" and not isSecret(name)
-      and type(name) == "string" and not isSecret(count) then
-      return money, name, type(count) == "number" and count > 0 and count or 1
+      and type(name) == "string" and not isSecret(count) and not isSecret(bid) and not isSecret(buyout) then
+      return money, { name = name, units = count, bid = bid, buyout = buyout }
     end
   end
   return money
@@ -258,21 +259,19 @@ local function readMailGold()
   if not ok or isSecret(numItems) or type(numItems) ~= "number" or isSecret(totalItems) then
     return
   end
-  local copper, sold = 0, {}
+  local copper, sales = 0, {}
   for index = 1, numItems do
-    local money, name, units = mailGoldAt(index)
+    local money, sale = mailGoldAt(index)
     if money == false then
       return
     elseif money then
       copper = copper + money
-      if name then
-        sold[name] = (sold[name] or 0) + units
-      end
+      table.insert(sales, sale)
     end
   end
   takenSinceRead = {}
   local partial = type(totalItems) == "number" and totalItems > numItems
-  ns.netWorth:seenMailGold(ns.characterKey(), copper, time(), sold, partial)
+  ns.netWorth:seenMailGold(ns.characterKey(), copper, time(), sales, partial)
   ns.inventoryChanged()
 end
 
@@ -282,10 +281,10 @@ local function mailGoldTaken(index)
   if not ns.netWorth or takenSinceRead[index] or type(GetInboxHeaderInfo) ~= "function" then
     return
   end
-  local money, name, units = mailGoldAt(index)
+  local money, sale = mailGoldAt(index)
   if money then
     takenSinceRead[index] = true
-    ns.netWorth:mailGoldTaken(ns.characterKey(), money, name, units)
+    ns.netWorth:mailGoldTaken(ns.characterKey(), money, sale)
     ns.inventoryChanged()
   end
 end
@@ -319,7 +318,7 @@ local function listingsOf(character)
   local fetched, ended = pcall(function()
     return ns.sales and ns.sales:awaitingMail(character) or {}
   end)
-  return ns.NetWorth.listingsHolding(listings, fetched and ended or {}, ns.netWorth:mailSoldUnits(character))
+  return ns.NetWorth.listingsHolding(listings, fetched and ended or {}, ns.netWorth:mailSales(character))
 end
 
 -- The value port: the item value the tracker gives, by the item's link,

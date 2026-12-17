@@ -249,14 +249,18 @@ describe("net worth", function()
 
     it("drops by a take, keeps the units whose sale money it holds, and totals per faction and overall", function()
       local netWorth, itemValue = newNetWorth()
-      netWorth:seenMailGold(MAIN, 9000, NOW, { ["Silk Cloth"] = 3, ["Bad"] = 0, [7] = 2 }, true)
+      local silk = { name = "Silk Cloth", units = 3, buyout = 6000 }
+      local single = { name = "Silk Cloth", units = 1, bid = 2000 }
+      netWorth:seenMailGold(MAIN, 9000, NOW, { silk, { name = 7 }, single }, true)
 
-      assert.are.same({ ["Silk Cloth"] = 3 }, netWorth:mailSoldUnits(MAIN))
-      netWorth:mailSoldUnits(MAIN)["Silk Cloth"] = 99
-      netWorth:mailGoldTaken(MAIN, 4000, "Silk Cloth", 2)
-      assert.are.same({ ["Silk Cloth"] = 1 }, netWorth:mailSoldUnits(MAIN))
-      netWorth:mailGoldTaken(MAIN, 9999, "Silk Cloth", 1)
-      assert.are.same({}, netWorth:mailSoldUnits(MAIN))
+      assert.are.same({ silk, { name = "Silk Cloth", units = 1, bid = 2000 } }, netWorth:mailSales(MAIN))
+      netWorth:mailSales(MAIN)[1].units = 99
+      netWorth:mailGoldTaken(MAIN, 6000, { name = "Silk Cloth", units = 3, buyout = 9999 })
+      assert.are.equal(2, #netWorth:mailSales(MAIN))
+      netWorth:mailGoldTaken(MAIN, 1000, { name = "Silk Cloth", units = 3, buyout = 6000 })
+      assert.are.same({ { name = "Silk Cloth", units = 1, bid = 2000 } }, netWorth:mailSales(MAIN))
+      netWorth:mailGoldTaken(MAIN, 9999, { name = "Silk Cloth", units = 1, bid = 2000 })
+      assert.are.same({}, netWorth:mailSales(MAIN))
       netWorth:mailGoldTaken(ALT, 100)
       netWorth:seenMailGold(ALT, 300, NOW)
 
@@ -273,22 +277,42 @@ describe("net worth", function()
       assert.are.same({ 300, 300 }, { report.total.mailGold, report.factions[1].mailGold })
     end)
 
-    it("takes the units sold into the mail off the item's ended postings first, then its listings", function()
+    it("takes a sale in the mail off the posting whose price fits it, the ended ones first", function()
       local _, _, _, NetWorth = newNetWorth()
-      local ended = { { itemID = SILK, name = "Silk Cloth", quantity = 5 } }
+      -- 5 Silk came back unsold at 10s; 20 are up at 20s and 4 at 10s.
+      local ended = { { itemID = SILK, name = "Silk Cloth", quantity = 5, unitPrice = 1000 } }
       local listings = {
-        { itemID = SILK, name = "Silk Cloth", quantity = 20, link = "item:" .. SILK },
-        { itemID = SILK, name = "Silk Cloth", quantity = 4 },
-        { itemID = DAGGER, name = "Dagger", quantity = 1 },
+        { itemID = SILK, name = "Silk Cloth", quantity = 20, unitPrice = 2000, link = "item:" .. SILK },
+        { itemID = SILK, name = "Silk Cloth", quantity = 4, unitPrice = 1000 },
+        { itemID = DAGGER, name = "Dagger", quantity = 1, unitPrice = 50000 },
+      }
+      local function listed(sales)
+        local left = NetWorth.listingsHolding(listings, ended, sales)
+        return left and left.items
+      end
+
+      -- Sold at 20s: off the 20 up at 20s, not the ended posting at 10s.
+      assert.are.same({ [SILK] = 15 + 4, [DAGGER] = 1 }, listed({ { name = "Silk Cloth", units = 5, buyout = 10000 } }))
+      -- Sold at 10s: off the ended posting at 10s first, then the 4 up at 10s.
+      assert.are.same({ [SILK] = 20 + 2, [DAGGER] = 1 }, listed({ { name = "Silk Cloth", units = 7, bid = 7000 } }))
+      -- No price fits: off the item's postings in order, ended first.
+      assert.are.same({ [SILK] = 18 + 4, [DAGGER] = 1 }, listed({ { name = "Silk Cloth", units = 7, buyout = 1 } }))
+      assert.are.equal("item:" .. SILK, NetWorth.listingsHolding(listings, ended, {}).links[SILK])
+      -- Selling out what is listed leaves nothing; no sales leave it all.
+      assert.is_nil(NetWorth.listingsHolding({ listings[3] }, {}, { { name = "Dagger", units = 3, buyout = 150000 } }))
+      assert.are.same({ [DAGGER] = 1 }, NetWorth.listingsHolding({ listings[3] }, nil, nil).items)
+    end)
+
+    it("takes a sale no price fits off the newest listing first", function()
+      local _, _, _, NetWorth = newNetWorth()
+      local listings = {
+        { itemID = SILK, name = "Silk Cloth", quantity = 20, unitPrice = 2000 },
+        { itemID = PEACEBLOOM, name = "Silk Cloth", quantity = 4, unitPrice = 1000 },
       }
 
-      -- 5 sold came off the ended posting; 8 more off the newest listing.
-      local listed = NetWorth.listingsHolding(listings, ended, { ["Silk Cloth"] = 13, ["Dagger"] = 1 })
-      assert.are.same({ [SILK] = 12 + 4 }, listed.items)
-      assert.are.equal("item:" .. SILK, listed.links[SILK])
-      -- Selling out what is listed leaves nothing; no sales leave it all.
-      assert.is_nil(NetWorth.listingsHolding({ listings[3] }, {}, { ["Dagger"] = 3 }))
-      assert.are.same({ [DAGGER] = 1 }, NetWorth.listingsHolding({ listings[3] }, nil, nil).items)
+      local left = NetWorth.listingsHolding(listings, {}, { { name = "Silk Cloth", units = 2, buyout = 1 } })
+
+      assert.are.same({ [SILK] = 18, [PEACEBLOOM] = 4 }, left.items)
     end)
 
     it("says when the inbox showed only some of its mails", function()

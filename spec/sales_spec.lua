@@ -256,6 +256,19 @@ describe("estimated versus sold", function()
   end)
 
   describe("sales", function()
+    it("matches a sale whose invoice has no readable sale price by its buyout", function()
+      local sales = newSales()
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 70))
+      local wanted = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      local mail = support.saleMail("Silk Cloth", 20, 1200)
+      mail.bid = nil
+
+      local sale = support.collect(sales, MAIN, mail)
+
+      assert.are.equal(20, sale.matched)
+      assert.are.equal(20, wanted.sold)
+    end)
+
     it("matches a sale to the posting by character, item name and unit price", function()
       local sales = newSales()
       support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 70))

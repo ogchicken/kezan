@@ -556,12 +556,12 @@ end
 -- Whether a sale's money fits the posting's unit price: the sale price or
 -- the buyout, for the units sold, within a copper a unit for rounding.
 local function priceFits(posting, mail)
-  for _, total in ipairs({ mail.bid, mail.buyout }) do
-    if type(total) == "number" and math.abs(total - posting.unitPrice * mail.quantity) <= mail.quantity then
-      return true
-    end
+  -- Each of the two may be missing: an ipairs over them would stop at a
+  -- missing bid and never try the buyout.
+  local function fits(total)
+    return type(total) == "number" and math.abs(total - posting.unitPrice * mail.quantity) <= mail.quantity
   end
-  return false
+  return fits(mail.bid) or fits(mail.buyout)
 end
 
 local function markSettled(posting, now)
