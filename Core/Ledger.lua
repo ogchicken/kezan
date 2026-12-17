@@ -121,24 +121,19 @@ function Ledger:record(character, category, delta, day)
   return category
 end
 
--- The name part of a character key, "Name" of "Name-Realm".
-local function namePart(character)
-  return (character:match("^([^-]*)")) or character
-end
-
 -- Notes a character's money now, from info = { money, faction, class,
 -- seenAt }: whole copper, the faction's tag ("Alliance" or "Horde"), the
 -- class's token ("MAGE") and when, in seconds since the epoch. A field
 -- left out keeps what the character had, so that a value the game could
 -- not read does not erase a known one. Only the character played is
--- seen, so a character seen is no longer left out of net worth, by its
--- key or by a Syndicator name with the same name part, as the net worth
--- report matches them (NetWorth.matchCharacter).
+-- seen, so a character seen is no longer left out of net worth. A
+-- Syndicator name left out for it stays saved, but the net worth report
+-- keys the character by this key once Syndicator's record merges into
+-- it, so the name no longer leaves it out; another character of the same
+-- name, a row of its own, stays out.
 function Ledger:seen(character, info)
-  for key in pairs(self.saved.leftOut or {}) do
-    if key == character or namePart(key) == namePart(character) then
-      self.saved.leftOut[key] = nil
-    end
+  if self.saved.leftOut then
+    self.saved.leftOut[character] = nil
   end
   local known = self.saved.characters[character] or {}
   self.saved.characters[character] = known

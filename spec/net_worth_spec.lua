@@ -335,6 +335,24 @@ describe("net worth", function()
       assert.is_nil(savedState.netWorth[ALT])
     end)
 
+    it("counts a character Kezan knows whose Syndicator name was left out before Kezan saw it played", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+
+      local report = netWorth:report({
+        known = { { character = ALT, money = 700, faction = "Horde", seenAt = NOW } },
+        syndicator = {
+          { name = "Fizzle-PvP", money = 900, faction = "Horde", bags = holding(NetWorth, { { PEACEBLOOM, 3 } }) },
+        },
+        leftOut = { ["Fizzle-PvP"] = true },
+        itemValue = itemValue,
+      })
+
+      assert.are.equal(1, #report.characters)
+      assert.are.equal(ALT, report.characters[1].character)
+      assert.are.equal(1000, report.total.worth)
+      assert.are.same({}, report.leftOut)
+    end)
+
     it("leaves out a character only Syndicator knows, by Syndicator's name for it", function()
       local netWorth, itemValue, _, NetWorth = newNetWorth()
 

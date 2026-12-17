@@ -359,16 +359,6 @@ describe("the ledger's characters", function()
     assert.are.equal(7100, ledger:characters().total)
   end)
 
-  it("brings back a character left out by Syndicator's name for it once Kezan sees it played", function()
-    local ledger = support.newLedger()
-    ledger:leaveOut("Fizzle-PvP")
-    ledger:leaveOut("Banky-PvP")
-
-    ledger:seen("Fizzle-", { money = 100, seenAt = 1 })
-
-    assert.are.same({ ["Banky-PvP"] = true }, ledger:leftOut())
-  end)
-
   it("gives a copy of the characters left out", function()
     local ledger = support.newLedger()
     ledger:leaveOut(ALT)
