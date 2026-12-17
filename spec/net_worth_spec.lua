@@ -279,9 +279,10 @@ describe("net worth", function()
 
     it("matches a character by its full key, else by a name only one of Kezan's characters has", function()
       local _, _, _, NetWorth = newNetWorth()
-      local keys = { "Fizzle-", "Grimble-Old", "Grimble-New", "Zap-PvP" }
+      local keys = { "Fizzle-", "Grimble-Old", "Grimble-New", "Grimble-Zed", "Zap-PvP" }
 
       assert.are.equal("Zap-PvP", NetWorth.matchCharacter(keys, "Zap-PvP"))
+      assert.are.equal("Grimble-Zed", NetWorth.matchCharacter(keys, "Grimble-Zed"))
       assert.are.equal("Fizzle-", NetWorth.matchCharacter(keys, "Fizzle-PvP"))
       assert.is_nil(NetWorth.matchCharacter(keys, "Grimble-PvP"))
       assert.is_nil(NetWorth.matchCharacter(keys, "Nobody-PvP"))

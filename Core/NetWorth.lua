@@ -191,19 +191,16 @@ end
 -- GetRealmName(), which is empty on Forever, while Syndicator names it its
 -- own way. Nil when none matches, or more than one does by name alone.
 function NetWorth.matchCharacter(keys, name)
-  local byName
+  local byName, count = nil, 0
   for _, key in ipairs(keys) do
     if key == name then
       return key
     end
     if namePart(key) == namePart(name) then
-      if byName then
-        return nil
-      end
-      byName = key
+      byName, count = key, count + 1
     end
   end
-  return byName
+  return count == 1 and byName or nil
 end
 
 -- "YYYY-MM-DD" as a count of days since 1970-01-01, by the proleptic
