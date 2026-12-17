@@ -93,7 +93,7 @@ An item the player asked Kezan to watch with `/kz watch`, shared by all the play
 _Avoid_: tracked item
 
 **dry streak**:
-The kills of a watched item's sources since it last dropped. Its luck is how often a streak that long happens at its rate: about 1 streak in K, K being 1 over the chance of that many kills in a row without it. Under the average streak, the rate's N, it is said to be under the average instead.
+The kills of a watched item's sources since it last dropped. A streak the item ended counts the kill that dropped it, so "dropped after 61 kills" means on the 61st, and the longest streak is the most kills a drop took; a running streak counts the dry kills so far, so it passes the longest only once it reaches it. Its luck is how often a streak that long happens at its rate: about 1 streak in K, K being 1 over the chance of that many kills in a row without it. Under the average streak, the rate's N, it is said to be under the average instead.
 _Avoid_: bad luck protection (the game's own)
 
 **quarter hour**:
