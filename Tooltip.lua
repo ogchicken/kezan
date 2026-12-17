@@ -159,11 +159,11 @@ end
 -- stack's value when it holds more than one ("Kezan: 1g 20s each, 24g for
 -- 20 (Auctionator, 2d)"); "Kezan: 5g fixed" or "Kezan: ignored" when an
 -- item rule applies; "Kezan: unpriced" when the item has no value. Then
--- the price detail, for the sales line.
+-- the price detail, for the sales line, and how the item was priced.
 local function valueLine(link, count, bound)
   local copper, pricing, detail = itemValue(link, bound)
   if pricing == "ignored" or pricing == "unpriced" then
-    return "Kezan: " .. pricing, detail
+    return "Kezan: " .. pricing, detail, pricing
   end
   local text = GetMoneyString(copper) .. (pricing == "fixed" and " fixed" or " each")
   if count > 1 then
@@ -172,13 +172,21 @@ local function valueLine(link, count, bound)
   if pricing ~= "fixed" then
     text = ("%s (%s)"):format(text, ns.pricedText(pricing, detail))
   end
-  return "Kezan: " .. text, detail
+  return "Kezan: " .. text, detail, pricing
 end
 
--- The lines on Kezan's item values, under the setting.
+-- The lines on Kezan's item values, under the setting, with the price
+-- source's credit when its terms ask for one. The credit added is kept
+-- with its tooltip (ns.lastCredit), so that the session detail adds it
+-- only once.
 local function addValueLines(tooltip, link)
-  local line, detail = valueLine(link, stackCount(tooltip), isShownItemBound(tooltip))
+  local line, detail, pricing = valueLine(link, stackCount(tooltip), isShownItemBound(tooltip))
   tooltip:AddLine(line)
+  local credit = ns.priceCredit(pricing, detail)
+  if credit then
+    tooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
+  end
+  ns.lastCredit = { tooltip = tooltip, text = credit }
   local sales = ns.salesText(detail)
   if sales then
     tooltip:AddLine(sales)

@@ -471,6 +471,10 @@ local function showPricedByTooltip(owner)
     end
     GameTooltip:AddLine(text, 1, 1, 1, true)
     GameTooltip:AddLine(ns.staleText, 1, 1, 1, true)
+    local credit = ns.priceSourceCredit(priceSource)
+    if credit then
+      GameTooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
+    end
   end
   GameTooltip:Show()
 end

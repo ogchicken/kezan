@@ -312,9 +312,16 @@ local function initItemRow(row, item)
       end
       local color = PRICING_COLORS[shown.pricing]
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      ns.lastCredit = nil
       GameTooltip:SetHyperlink(shown.link)
       GameTooltip:AddLine(" ")
       GameTooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
+      -- The item tooltip's own value lines may carry the same credit.
+      local credit = ns.priceCredit(shown.pricing, shown)
+      local added = ns.lastCredit and ns.lastCredit.tooltip == GameTooltip and ns.lastCredit.text
+      if credit and credit ~= added then
+        GameTooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
+      end
       if shown.fromPurchase and shown.fromPurchase > 0 then
         local one = shown.fromPurchase == 1
         GameTooltip:AddLine(("%d of the %d used %s bought during the session. %s cost is in Vendor"

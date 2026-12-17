@@ -311,6 +311,16 @@ function ns.pricedExplanation(pricing, detail)
   return text
 end
 
+-- The credit line of the price source an item's value came from, for a
+-- tooltip that shows that value: nil unless the value is an AH value from
+-- a source whose terms ask for credit (TradeSkillMaster, AHledger).
+function ns.priceCredit(pricing, detail)
+  if (pricing == "ah" or pricing == "stale") and detail and detail.source then
+    return ns.priceSourceCredit(detail.source)
+  end
+  return nil
+end
+
 -- How fast an item sells, for a tooltip line: "Sells 3.2/day · sale rate
 -- 12% (TSM region)", or nil when its sales are unknown. detail: a table
 -- with the price detail's saleRate and soldPerDay. They come from
