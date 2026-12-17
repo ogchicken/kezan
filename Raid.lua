@@ -189,6 +189,8 @@ local function markDetail(detail, isRaidNight)
     ns.print(reason)
     return nil
   end
+  -- Raids, and every table that leaves raid nights out, change with it.
+  ns.refreshZones()
   local marked = ns.tracker:sessionDetail(detail.key)
   if marked then
     ns.openSessionDetail(marked)
