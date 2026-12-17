@@ -291,11 +291,17 @@ describe("a mob over session time", function()
       SessionTime.test({ kills = 60, corpses = 60 }, { kills = 60, corpses = 60 }))
   end)
 
-  it("says too few to tell when either band expects under 5 corpses with, or without, a drop", function()
-    assert.are.equal(SessionTime.TOO_FEW,
+  it("lets the exact test decide when either band expects under 5 corpses with, or without, a drop", function()
+    -- Fisher's two-sided p is 0.117 for both: no change, though |z| > 2.
+    assert.are.equal(SessionTime.NO_CHANGE,
       SessionTime.test({ kills = 50, corpses = 4 }, { kills = 50, corpses = 0 }))
-    assert.are.equal(SessionTime.TOO_FEW,
+    assert.are.equal(SessionTime.NO_CHANGE,
       SessionTime.test({ kills = 50, corpses = 50 }, { kills = 50, corpses = 46 }))
+    -- Lopsided bands: 99% of 2000 against 90% of 100 (p 5e-7) and 80% of 50.
+    assert.are.equal(SessionTime.FEWER_LATE,
+      SessionTime.test({ kills = 2000, corpses = 1980 }, { kills = 100, corpses = 90 }))
+    assert.are.equal(SessionTime.FEWER_LATE,
+      SessionTime.test({ kills = 2000, corpses = 1980 }, { kills = 50, corpses = 40 }))
     assert.are.equal(SessionTime.FEWER_LATE,
       SessionTime.test({ kills = 500, corpses = 495 }, { kills = 500, corpses = 400 }))
   end)

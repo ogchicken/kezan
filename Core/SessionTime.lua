@@ -60,8 +60,49 @@ SessionTime.MORE_LATE = "moreLate"
 -- |z| below this is no sign of a change.
 local Z_THRESHOLD = 2
 -- The fewest corpses with, or without, a drop either band must expect
--- for the test to tell anything (see SessionTime.test).
+-- for the z-test to be trusted; under it the exact test decides (see
+-- SessionTime.test).
 local MIN_EXPECTED = 5
+-- The exact test's two-sided p under which it calls a change: that of
+-- |z| = 2.
+local P_THRESHOLD = 0.0455
+
+-- log(n!), kept as it is worked out.
+local logFactorials = { [0] = 0 }
+local logFactorialsUpTo = 0
+
+local function logFactorial(n)
+  for k = logFactorialsUpTo + 1, n do
+    logFactorials[k] = logFactorials[k - 1] + math.log(k)
+  end
+  if n > logFactorialsUpTo then
+    logFactorialsUpTo = n
+  end
+  return logFactorials[n]
+end
+
+-- Fisher's exact test, two-sided, of `first` against `last`: the chance,
+-- were drops as likely in both, of corpses with a drop split between them
+-- no more likely than they are.
+local function fisherP(first, last)
+  local n1, total = first.kills, first.kills + last.kills
+  local withDrop = first.corpses + last.corpses
+  local base = logFactorial(withDrop) + logFactorial(total - withDrop) + logFactorial(n1)
+    + logFactorial(total - n1) - logFactorial(total)
+  local function logP(a)
+    return base - logFactorial(a) - logFactorial(withDrop - a) - logFactorial(n1 - a)
+      - logFactorial(total - withDrop - n1 + a)
+  end
+  local observed = logP(first.corpses)
+  local p = 0
+  for a = math.max(0, n1 - (total - withDrop)), math.min(n1, withDrop) do
+    local logA = logP(a)
+    if logA <= observed + 1e-7 then
+      p = p + math.exp(logA)
+    end
+  end
+  return math.min(1, p)
+end
 
 local VERDICT_TEXT = {
   [SessionTime.TOO_FEW] = "too few kills to tell",
@@ -302,13 +343,14 @@ local function bandOf(index)
   return #BANDS
 end
 
--- The two-proportion z-test of `first` against `last`, each { kills,
--- corpses }: the verdict and z (nil when too few kills to tell). Too few
--- when either has under MIN_KILLS kills, or when either would expect
--- under MIN_EXPECTED corpses with a drop, or without one, at the rate of
--- both together: the test can't be trusted on so few, as 4 of 50 against
--- 0 of 50, or 50 of 50 against 46 of 50. A positive z means more corpses
--- with a drop in `last`.
+-- The test of `first` against `last`, each { kills, corpses }: the
+-- verdict and z (nil when too few kills to tell). Too few when either has
+-- under MIN_KILLS kills. A two-proportion z-test, |z| of Z_THRESHOLD or
+-- more calling a change; when either band would expect under
+-- MIN_EXPECTED corpses with a drop, or without one, at the rate of both
+-- together, the z-test can't be trusted (4 of 50 against 0 of 50 gives
+-- |z| over 2), so Fisher's exact test decides instead, at the p of
+-- |z| = 2. A positive z means more corpses with a drop in `last`.
 function SessionTime.test(first, last)
   if not first or not last or first.kills < SessionTime.MIN_KILLS or last.kills < SessionTime.MIN_KILLS then
     return SessionTime.TOO_FEW, nil
@@ -319,12 +361,14 @@ function SessionTime.test(first, last)
   if variance <= 0 then
     return SessionTime.NO_CHANGE, 0
   end
-  local fewest = math.min(first.kills, last.kills) * math.min(pooled, 1 - pooled)
-  if fewest < MIN_EXPECTED then
-    return SessionTime.TOO_FEW, nil
-  end
   local z = (p2 - p1) / math.sqrt(variance)
-  if math.abs(z) < Z_THRESHOLD then
+  local changed
+  if math.min(first.kills, last.kills) * math.min(pooled, 1 - pooled) < MIN_EXPECTED then
+    changed = fisherP(first, last) < P_THRESHOLD
+  else
+    changed = math.abs(z) >= Z_THRESHOLD
+  end
+  if not changed then
     return SessionTime.NO_CHANGE, z
   elseif z < 0 then
     return SessionTime.FEWER_LATE, z
