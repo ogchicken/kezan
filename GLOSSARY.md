@@ -89,7 +89,7 @@ How far to trust a drop table's chance, by the corpses or nodes that gave the it
 _Avoid_: confidence
 
 **watched item**:
-An item the player asked Kezan to watch with `/kz watch`, shared by all the player's characters. Kezan counts its dry streak while a session runs and says how lucky it is, at the player's own rate of the item or a rate the player typed, such as 1 in 400. Its kills are those of its sources: the mobs whose drop tables hold it, and the bosses it dropped from (a drop credited to nothing, within three minutes of a boss kill). A boss that is both, by its corpse and by its kill, counts each kill once: the first corpse window with a new kill, or hidden window, opened within three minutes of a boss kill decides it: a corpse window holding that one kill is the boss's corpse, while a hidden window or one with several kills names none.
+An item the player asked Kezan to watch with `/kz watch`, shared by all the player's characters. Kezan counts its dry streak while a session runs and says how lucky it is, at the player's own rate of the item or a rate the player typed, such as 1 in 400. Its kills are those of its sources: the mobs whose drop tables hold it, and the bosses it dropped from (a drop credited to nothing, within three minutes of a boss kill). A boss that is both, by its corpse and by its kill, counts each kill once: the first corpse window with a new kill, or hidden corpse window, opened within three minutes of a boss kill decides it: a corpse window holding that one kill is the boss's corpse, while a hidden corpse window or one with several kills names none.
 _Avoid_: tracked item
 
 **dry streak**:

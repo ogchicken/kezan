@@ -31,7 +31,7 @@
 -- streak: its kills go on `streaks` (a streak of 0, a second drop from
 -- the same kill, is not kept) and `longest`, killsSince goes back to 0
 -- and its source joins the watch's: the mob the drop was credited to,
--- or, for a drop no mob or node was credited with (a hidden window in an
+-- or, for a drop credited to nothing (a hidden window in an
 -- instance) within BOSS_SECONDS of a boss kill, that encounter.
 --
 -- A boss can be both: its NPC a source mob and its encounter a source,
