@@ -227,11 +227,15 @@ end
 -- the frame that owns the tooltip, and the function that adds them.
 local extra = { owner = nil, addLines = nil, added = false }
 
--- Adds the list's lines when the tooltip is the one it showed.
+-- Adds the list's lines when the tooltip is the one it showed. An error in
+-- them is reported, and stops no other addon's lines.
 local function addExtraLines(tooltip)
   if extra.addLines and tooltip == GameTooltip and tooltip:GetOwner() == extra.owner then
-    extra.addLines(tooltip)
     extra.added = true
+    local addLines = extra.addLines
+    xpcall(function()
+      addLines(tooltip)
+    end, geterrorhandler())
   end
 end
 
@@ -242,6 +246,7 @@ end
 -- not run, they are added here.
 function ns.showItemTooltip(owner, link, addLines)
   extra.owner, extra.addLines, extra.added = owner, addLines, false
+  clearCredits()
   GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
   GameTooltip:SetHyperlink(link)
   if addLines and not extra.added then
