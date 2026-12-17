@@ -273,6 +273,24 @@ describe("net worth", function()
       assert.are.same({ 300, 300 }, { report.total.mailGold, report.factions[1].mailGold })
     end)
 
+    it("takes the units sold into the mail off the item's ended postings first, then its listings", function()
+      local _, _, _, NetWorth = newNetWorth()
+      local ended = { { itemID = SILK, name = "Silk Cloth", quantity = 5 } }
+      local listings = {
+        { itemID = SILK, name = "Silk Cloth", quantity = 20, link = "item:" .. SILK },
+        { itemID = SILK, name = "Silk Cloth", quantity = 4 },
+        { itemID = DAGGER, name = "Dagger", quantity = 1 },
+      }
+
+      -- 5 sold came off the ended posting; 8 more off the newest listing.
+      local listed = NetWorth.listingsHolding(listings, ended, { ["Silk Cloth"] = 13, ["Dagger"] = 1 })
+      assert.are.same({ [SILK] = 12 + 4 }, listed.items)
+      assert.are.equal("item:" .. SILK, listed.links[SILK])
+      -- Selling out what is listed leaves nothing; no sales leave it all.
+      assert.is_nil(NetWorth.listingsHolding({ listings[3] }, {}, { ["Dagger"] = 3 }))
+      assert.are.same({ [DAGGER] = 1 }, NetWorth.listingsHolding({ listings[3] }, nil, nil).items)
+    end)
+
     it("says when the inbox showed only some of its mails", function()
       local netWorth, itemValue = newNetWorth()
       netWorth:seenMailGold(MAIN, 500, NOW, nil, true)

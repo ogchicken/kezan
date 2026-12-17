@@ -194,6 +194,44 @@ function NetWorth:mailGoldTaken(character, copper, name, units)
   end
 end
 
+-- A character's AH listings still up as a holding, less the units whose
+-- sale money its mail holds: those are sold, though their postings stay
+-- open until the mail is taken. `listings` and `ended` are the sales
+-- store's postings up and ended (Sales:openListings, Sales:awaitingMail),
+-- { itemID, name, quantity, link } each; `soldInMail` the units by item
+-- name (NetWorth:mailSoldUnits). The sold units are matched to the
+-- ended postings of the item first, which they most likely came from,
+-- and only the rest to the listings, the newest first, as listed. Nil
+-- when nothing is left listed.
+function NetWorth.listingsHolding(listings, ended, soldInMail)
+  local sold = {}
+  for name, units in pairs(soldInMail or {}) do
+    sold[name] = units
+  end
+  for _, posting in ipairs(ended or {}) do
+    local units = type(posting) == "table" and sold[posting.name]
+    if units and type(posting.quantity) == "number" then
+      sold[posting.name] = math.max(0, units - posting.quantity)
+    end
+  end
+  local holding = NetWorth.newHolding()
+  for _, listing in ipairs(listings or {}) do
+    if type(listing) == "table" and type(listing.quantity) == "number" then
+      local units = listing.quantity
+      local soldUnits = type(listing.name) == "string" and sold[listing.name]
+      if soldUnits then
+        local off = math.min(soldUnits, units)
+        units, sold[listing.name] = units - off, soldUnits - off
+      end
+      NetWorth.addStack(holding, listing.itemID, units, false, type(listing.link) == "string" and listing.link or nil)
+    end
+  end
+  if next(holding.items) == nil then
+    return nil
+  end
+  return holding
+end
+
 -- The units, by item name, whose sale money the character's mail held
 -- when Kezan last saw it: sold, so out of its listings. A copy.
 function NetWorth:mailSoldUnits(character)

@@ -315,36 +315,11 @@ local function listingsOf(character)
   if not ok or type(listings) ~= "table" then
     return nil
   end
-  -- Units whose sale money waits in the mail are sold: not listed. They
-  -- are matched to the character's ended postings of the item first, which
-  -- they most likely came from, and only the rest to postings still up.
-  local soldInMail = ns.netWorth:mailSoldUnits(character)
+  -- Units whose sale money waits in the mail are sold: not listed.
   local fetched, ended = pcall(function()
     return ns.sales and ns.sales:awaitingMail(character) or {}
   end)
-  for _, posting in ipairs(fetched and ended or {}) do
-    local sold = soldInMail[posting.name]
-    if sold and type(posting.quantity) == "number" then
-      soldInMail[posting.name] = math.max(0, sold - posting.quantity)
-    end
-  end
-  local holding = ns.NetWorth.newHolding()
-  for _, listing in ipairs(listings) do
-    if type(listing) == "table" and type(listing.quantity) == "number" then
-      local link = type(listing.link) == "string" and listing.link or nil
-      local units = listing.quantity
-      local sold = type(listing.name) == "string" and soldInMail[listing.name]
-      if sold then
-        local off = math.min(sold, units)
-        units, soldInMail[listing.name] = units - off, sold - off
-      end
-      ns.NetWorth.addStack(holding, listing.itemID, units, false, link)
-    end
-  end
-  if next(holding.items) == nil then
-    return nil
-  end
-  return holding
+  return ns.NetWorth.listingsHolding(listings, fetched and ended or {}, ns.netWorth:mailSoldUnits(character))
 end
 
 -- The value port: the item value the tracker gives, by the item's link,
