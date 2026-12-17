@@ -23,8 +23,9 @@
 
 local addonName, ns = ...
 
--- The frame refreshes the tracker (re-valuing every item) and redraws this
--- often while shown; plan section 5 asks for at least every 5 seconds.
+-- The frame redraws this often while shown, and asks for a refresh of
+-- the tracker, which re-values every item at most every 10 seconds
+-- (ns.refreshTracker); plan section 5 asks for at least every 5 seconds.
 local UPDATE_SECONDS = 1
 
 local WIDTH = 240

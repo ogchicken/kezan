@@ -92,12 +92,20 @@ function ns.refreshTracker(force)
   end
 end
 
+-- A drop the session counted before its value could be known (a drop's
+-- `pending`, Tracker:chatLine): the next item info to arrive refreshes
+-- the tracker at once.
+function ns.dropWaitsForInfo()
+  waitingForInfo = true
+end
+
 -- Item info has arrived: the tracker is refreshed at once when its last
--- refresh left items waiting for item info, or the session holds an item
--- looted unpriced since, and in its own time else. Browsing the auction
--- house brings item info in bursts that matter nothing to the session.
+-- refresh left items waiting for item info, or a drop has waited for it
+-- since, and in its own time else. Browsing the auction house brings item
+-- info in bursts that matter nothing to the session; an item that loaded
+-- with no value, such as a quest item, waits for nothing.
 function ns.itemInfoArrived()
-  ns.refreshTracker(waitingForInfo or (ns.tracker:pricingCounts().unpriced or 0) > 0)
+  ns.refreshTracker(waitingForInfo)
 end
 
 -- Ports for the session core (ADR 0003).

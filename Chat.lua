@@ -57,6 +57,9 @@ local function chatAdapter(kind)
       -- alert (Alerts.lua).
       local drop = tracker:chatLine(kind, text)
       if drop then
+        if drop.pending then
+          ns.dropWaitsForInfo()
+        end
         ns.dropLooted(drop)
       end
     end
