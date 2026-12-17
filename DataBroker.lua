@@ -14,8 +14,7 @@ local _, ns = ...
 
 -- How often the feed's text is refreshed. The tracker re-values the
 -- session's items on each refresh, and has nothing to do without one; a
--- refresh another display ran within the last second serves
--- (ns.refreshTracker).
+-- recent refresh another display ran serves (ns.refreshTracker).
 local UPDATE_SECONDS = 5
 
 local COPPER_PER_SILVER = 100

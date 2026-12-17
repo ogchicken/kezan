@@ -46,7 +46,7 @@ local refreshPending = false
 local function refreshNow()
   refreshPending = false
   if ns.tracker then
-    ns.refreshTracker(true)
+    ns.itemInfoArrived()
   end
 end
 

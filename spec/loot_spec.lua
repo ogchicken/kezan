@@ -176,9 +176,10 @@ describe("the value of looted items with no price source", function()
     clock.set(1800)
 
     assert.are.equal(0, tracker:frameFigures().lootedItemValue)
+    assert.are.equal(1, tracker:refresh())
 
     itemFacts.load(LINEN, { itemID = 2589, quality = 1, soulbound = false, vendorValue = 13 })
-    tracker:refresh()
+    assert.are.equal(0, tracker:refresh())
 
     local figures = tracker:frameFigures()
     assert.are.equal(52, figures.lootedItemValue)
@@ -189,6 +190,7 @@ describe("the value of looted items with no price source", function()
 
   it("stores an item whose facts never loaded before stop as unpriced", function()
     local tracker = support.newTracker()
+    assert.are.equal(0, tracker:refresh())
     tracker:start()
     tracker:chatLine("loot", "You receive loot: " .. LINEN .. "x4")
     tracker:refresh()

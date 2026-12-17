@@ -6,7 +6,7 @@
 -- - Reads on events Kezan already handles, LOOT_CLOSED,
 --   BAG_UPDATE_DELAYED and PLAYER_ENTERING_WORLD; it registers none of
 --   its own. The tracker also reads at start, resume and stop, at every
---   refresh (the frame's, each second), when a boss pull ends
+--   refresh (ns.refreshTracker, every 10 seconds), when a boss pull ends
 --   (ENCOUNTER_END, Raid.lua) and when an item is opened.
 -- - The session detail's Reals block (SessionDetail.lua), under the kill
 --   figures, when the session gained or spent any: its net Reals, their

@@ -460,9 +460,10 @@ end
 -- has not loaded again keeps its value, on the frame and at stop, and one
 -- held unpriced takes what value can be had now.
 local function refreshSession(session, context, consumedContext, realValue)
-  ns.Items.refreshLoaded(session.items, context)
-  ns.Items.refreshLoaded(session.consumed, consumedContext)
+  local waiting = ns.Items.refreshLoaded(session.items, context)
+    + ns.Items.refreshLoaded(session.consumed, consumedContext)
   ns.Currency.refresh(session, realValue)
+  return waiting
 end
 
 -- Commands return a true value on success, or nil and a reason the slash
@@ -1031,13 +1032,16 @@ end
 
 -- Re-values every item of the current session from the ports: item facts
 -- that have loaded since, and prices that have changed. Called by the frame
--- and when late item info arrives.
+-- and when late item info arrives. Returns how many of its items, looted
+-- or used, wait for item info to be valued (see Items.refreshLoaded): 0
+-- when none do, or with no current session.
 function Tracker:refresh()
   local session = self:currentSession()
-  if session then
-    self:readCurrencies()
-    refreshSession(session, self:valuationContext(), self:consumedContext(), self:realValue())
+  if not session then
+    return 0
   end
+  self:readCurrencies()
+  return refreshSession(session, self:valuationContext(), self:consumedContext(), self:realValue())
 end
 
 -- How many of the current session's looted items are priced each way now,

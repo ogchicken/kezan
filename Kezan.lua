@@ -72,18 +72,32 @@ end)
 
 -- Refreshes the tracker's values, unless a refresh ran within the last
 -- REFRESH_SECONDS: the frame, the Session section, the broker feed and the
--- minimap tooltip each refresh on their own timers, and one refresh a
--- second serves them all. `force` refreshes whatever the time, for a
--- change of prices. Call it after ADDON_LOADED.
-local REFRESH_SECONDS = 1
+-- minimap tooltip each refresh on their own timers, and one refresh every
+-- REFRESH_SECONDS serves them all. A refresh re-values every item the
+-- session holds, which with a price addon costs a few calls an item, so
+-- it runs no oftener: an item is valued when it is looted, and what
+-- changes an item's value later (an AH scan, item info arriving) can
+-- wait a few seconds. `force` refreshes whatever the time, for a change
+-- of prices. Call it after ADDON_LOADED.
+local REFRESH_SECONDS = 10
 local lastRefreshAt
+-- Whether the last refresh left items waiting for item info.
+local waitingForInfo = false
 
 function ns.refreshTracker(force)
   local now = GetTime()
   if force or not lastRefreshAt or now - lastRefreshAt >= REFRESH_SECONDS then
     lastRefreshAt = now
-    ns.tracker:refresh()
+    waitingForInfo = (ns.tracker:refresh() or 0) > 0
   end
+end
+
+-- Item info has arrived: the tracker is refreshed at once when its last
+-- refresh left items waiting for item info, or the session holds an item
+-- looted unpriced since, and in its own time else. Browsing the auction
+-- house brings item info in bursts that matter nothing to the session.
+function ns.itemInfoArrived()
+  ns.refreshTracker(waitingForInfo or (ns.tracker:pricingCounts().unpriced or 0) > 0)
 end
 
 -- Ports for the session core (ADR 0003).
