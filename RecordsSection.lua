@@ -261,9 +261,16 @@ local function build()
   noRecords:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
 end
 
+-- Each record the stopped session with this key beat, a line each, its
+-- money with silver, so that 74g 10s beaten by 74g 50s doesn't read as
+-- 74g against 74g; a record whose old and new values still read the same,
+-- such as a longest session longer by seconds, says nothing.
 function ns.printRecordsBeaten(key)
   for _, record in ipairs(ns.tracker:recordsBeaten(key)) do
-    ns.print(Records.beatenText(record, ns.wholeMoneyText, ns.mobName))
+    local now = Records.valueText(record, ns.shortMoneyText)
+    if now ~= Records.valueText(record, ns.shortMoneyText, record.previous) then
+      ns.print(Records.beatenText(record, ns.shortMoneyText, ns.mobName))
+    end
   end
 end
 

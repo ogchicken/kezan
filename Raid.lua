@@ -133,7 +133,7 @@ ns.on("PLAYER_ENTERING_WORLD", function()
     return
   end
   local instanceType, name = instanceNow()
-  local did = ns.tracker:instanceEntered(instanceType, name, ns.nextWeeklyReset())
+  local did, stopped = ns.tracker:instanceEntered(instanceType, name, ns.nextWeeklyReset())
   if did == "busy" and ns.tracker:currentSession().state == "paused" then
     did = "busyPaused"
   end
@@ -143,6 +143,9 @@ ns.on("PLAYER_ENTERING_WORLD", function()
     if did == "restarted" then
       ns.refreshHistory()
       ns.refreshZones()
+      if stopped then
+        ns.printRecordsBeaten(stopped.key)
+      end
     end
   end
 end)

@@ -784,9 +784,12 @@ describe("auto-start", function()
     tracker:instanceEntered("none", "Burning Steppes")
     clock.set(HOUR + 12 * HOUR + 1)
 
-    assert.are.equal("restarted", tracker:instanceEntered("raid", "Molten Core"))
+    local did, stopped = tracker:instanceEntered("raid", "Molten Core")
+    assert.are.equal("restarted", did)
 
     assert.are.equal(1, #tracker:history())
+    -- The stopped night, so that the records it beat can be said.
+    assert.are.equal(tracker:history()[1].key, stopped.key)
     assert.are.equal("raid", tracker:sessionDetail(tracker:history()[1].key).kind)
     assert.are.equal(HOUR, tracker:history()[1].activeTime)
     local current = tracker:currentSession()

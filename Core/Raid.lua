@@ -507,8 +507,9 @@ end
 -- a raid before, nil when unknown, as after a login or reload; nextReset:
 -- the next weekly reset, nil when unknown. Returns what it did:
 -- "started", "resumed", "restarted" (a new night after stopping the old
--- one), "paused", "busy" (entering a raid while another session is
--- current, so none started) or nil.
+-- one; then the stopped session's detail, as Tracker:stop gives it),
+-- "paused", "busy" (entering a raid while another session is current, so
+-- none started) or nil.
 function Raid.instanceEntered(tracker, instanceType, name, wasInRaid, now, nextReset)
   local session = tracker:currentSession()
   local inRaid = instanceType == Raid.RAID_INSTANCE
@@ -542,9 +543,9 @@ function Raid.instanceEntered(tracker, instanceType, name, wasInRaid, now, nextR
       tracker:resume()
       return "resumed"
     end
-    tracker:stop()
+    local stopped = tracker:stop()
     tracker:start(name, Raid.RAID, name)
-    return "restarted"
+    return "restarted", stopped
   end
   return nil
 end
