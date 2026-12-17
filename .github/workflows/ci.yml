@@ -34,3 +34,33 @@ jobs:
 
       - name: busted
         run: busted
+
+  # The zip a release of this pull request would be, built as release.yml
+  # builds it, for installing in the game to check the change. Pull
+  # requests only: release.yml calls this workflow and builds its own.
+  test-zip:
+    name: Test zip
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tags, from which the packager reads the version.
+          fetch-depth: 0
+
+      # -d: build the zip, upload it nowhere.
+      - uses: BigWigsMods/packager@v2
+        with:
+          args: -d
+
+      - name: Find the zip
+        id: zip
+        run: echo "path=$(ls .release/*.zip)" >> "$GITHUB_OUTPUT"
+
+      # Uploaded as the zip itself, so that it unpacks straight into
+      # Interface\AddOns.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.zip.outputs.path }}
+          archive: false
+          retention-days: 14
