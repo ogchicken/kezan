@@ -18,8 +18,13 @@
 --
 -- While the mailbox is open, Kezan also reads the gold its inbox holds,
 -- sales' money included, at every inbox update: the gold of every mail
--- the inbox shows (the client shows at most 50 at a time), as the
--- character's mail gold. A read with a secret value in it is dropped.
+-- the inbox shows (the client shows at most 50 at a time, which the
+-- figure then says), as the character's mail gold, with the units whose
+-- sale money it holds, by the seller's invoices. Taking a mail's gold
+-- takes it off at once, should the mailbox close before the next read. A
+-- read with a secret value in it is dropped. The listings leave out the
+-- units whose sale money is in the mail: they are sold, though their
+-- postings stay open until the mail is taken.
 --
 -- The report adds, when they are there, Syndicator's characters
 -- (SyndicatorInventory.lua) and each character's AH listings still up from
@@ -219,27 +224,76 @@ end)
 -- The mailbox, open or not, and the gold its inbox holds.
 local mailOpen = false
 
+-- The mails whose gold was taken since the last read, by inbox index, so
+-- that a take asked for twice comes off once.
+local takenSinceRead = {}
+
+-- The gold of the mail at `index`, and when it is a sale's money, the
+-- sold item's name and units: nil, or false when a value came back secret.
+local function mailGoldAt(index)
+  local fetched, _, _, _, _, money = pcall(GetInboxHeaderInfo, index)
+  if not fetched or isSecret(money) then
+    return false
+  end
+  if type(money) ~= "number" or money <= 0 then
+    return nil
+  end
+  if type(GetInboxInvoiceInfo) == "function" then
+    local invoice = { pcall(GetInboxInvoiceInfo, index) }
+    local invoiceType, name, count = invoice[2], invoice[3], invoice[12]
+    if invoice[1] and not isSecret(invoiceType) and invoiceType == "seller" and not isSecret(name)
+      and type(name) == "string" and not isSecret(count) then
+      return money, name, type(count) == "number" and count > 0 and count or 1
+    end
+  end
+  return money
+end
+
 local function readMailGold()
   if not mailOpen or not ns.netWorth or type(GetInboxNumItems) ~= "function"
     or type(GetInboxHeaderInfo) ~= "function" then
     return
   end
-  local ok, numItems = pcall(GetInboxNumItems)
-  if not ok or isSecret(numItems) or type(numItems) ~= "number" then
+  local ok, numItems, totalItems = pcall(GetInboxNumItems)
+  if not ok or isSecret(numItems) or type(numItems) ~= "number" or isSecret(totalItems) then
     return
   end
-  local copper = 0
+  local copper, sold = 0, {}
   for index = 1, numItems do
-    local fetched, _, _, _, _, money = pcall(GetInboxHeaderInfo, index)
-    if not fetched or isSecret(money) then
+    local money, name, units = mailGoldAt(index)
+    if money == false then
       return
-    end
-    if type(money) == "number" and money > 0 then
+    elseif money then
       copper = copper + money
+      if name then
+        sold[name] = (sold[name] or 0) + units
+      end
     end
   end
-  ns.netWorth:seenMailGold(ns.characterKey(), copper, time())
+  takenSinceRead = {}
+  local partial = type(totalItems) == "number" and totalItems > numItems
+  ns.netWorth:seenMailGold(ns.characterKey(), copper, time(), sold, partial)
   ns.inventoryChanged()
+end
+
+-- A take of the mail's money: it comes off the mail gold at once. The mail
+-- is still in the inbox when the hook runs; the server answers later.
+local function mailGoldTaken(index)
+  if not ns.netWorth or takenSinceRead[index] or type(GetInboxHeaderInfo) ~= "function" then
+    return
+  end
+  local money, name, units = mailGoldAt(index)
+  if money then
+    takenSinceRead[index] = true
+    ns.netWorth:mailGoldTaken(ns.characterKey(), money, name, units)
+    ns.inventoryChanged()
+  end
+end
+
+for _, take in ipairs({ "TakeInboxMoney", "AutoLootMailItem" }) do
+  if type(_G[take]) == "function" then
+    hooksecurefunc(take, mailGoldTaken)
+  end
 end
 
 ns.onWindow(function(window, isOpen)
@@ -261,11 +315,19 @@ local function listingsOf(character)
   if not ok or type(listings) ~= "table" then
     return nil
   end
+  -- Units whose sale money waits in the mail are sold: not listed.
+  local soldInMail = ns.netWorth:mailSoldUnits(character)
   local holding = ns.NetWorth.newHolding()
   for _, listing in ipairs(listings) do
-    if type(listing) == "table" then
+    if type(listing) == "table" and type(listing.quantity) == "number" then
       local link = type(listing.link) == "string" and listing.link or nil
-      ns.NetWorth.addStack(holding, listing.itemID, listing.quantity, false, link)
+      local units = listing.quantity
+      local sold = type(listing.name) == "string" and soldInMail[listing.name]
+      if sold then
+        local off = math.min(sold, units)
+        units, soldInMail[listing.name] = units - off, sold - off
+      end
+      ns.NetWorth.addStack(holding, listing.itemID, units, false, link)
     end
   end
   if next(holding.items) == nil then

@@ -236,8 +236,9 @@ local function showRowTooltip(row)
     end
   end
   if entry.mailGold then
-    GameTooltip:AddDoubleLine(("Mail gold (seen %s)"):format(agoText(entry.mailGold.seenAt)),
-      GetMoneyString(entry.mailGold.value), nil, nil, nil, 1, 1, 1)
+    local label = ("Mail gold (seen %s%s)"):format(agoText(entry.mailGold.seenAt),
+      entry.mailGold.partial and ", first 50 mails" or "")
+    GameTooltip:AddDoubleLine(label, GetMoneyString(entry.mailGold.value), nil, nil, nil, 1, 1, 1)
   end
   GameTooltip:AddDoubleLine("Net worth", GetMoneyString(entry.worth), nil, nil, nil, 1, 1, 1)
   addChangeLines(entry)
@@ -376,6 +377,9 @@ local function showTotalsTooltip(hover)
   GameTooltip:SetOwner(hover, "ANCHOR_RIGHT")
   GameTooltip:SetText(hover.label)
   GameTooltip:AddDoubleLine("Gold", GetMoneyString(totals.money), nil, nil, nil, 1, 1, 1)
+  if totals.mailGold > 0 then
+    GameTooltip:AddDoubleLine("Mail gold", GetMoneyString(totals.mailGold), nil, nil, nil, 1, 1, 1)
+  end
   GameTooltip:AddDoubleLine("Net worth", GetMoneyString(totals.worth), nil, nil, nil, 1, 1, 1)
   addChangeLines(totals, totals.characters)
   if not totals.faction and report.accountBank then
@@ -535,7 +539,8 @@ local function figureText(entry, figure)
     if not entry.mailGold then
       return "—"
     end
-    return ("%s  |cff999999seen %s|r"):format(GetMoneyString(entry.mailGold.value), agoText(entry.mailGold.seenAt))
+    return ("%s  |cff999999seen %s%s|r"):format(GetMoneyString(entry.mailGold.value), agoText(entry.mailGold.seenAt),
+      entry.mailGold.partial and ", first 50 mails" or "")
   end
   local valued = entry.groups[figure]
   if not valued then

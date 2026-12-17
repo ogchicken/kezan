@@ -280,7 +280,7 @@ local TOOLTIP_LINES = {
   end,
   awaiting = function()
     return "Its auction has ended: sold, expired or cancelled. It counts when you take its mail;"
-      .. " net worth counts its gold once you open the mailbox."
+      .. " net worth counts a sale's gold once you open the mailbox."
   end,
   items = function()
     return "Sell-through: sold over sold plus expired. Sold at: what a unit brought, net of the AH cut."

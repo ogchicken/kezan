@@ -223,7 +223,7 @@ describe("net worth", function()
       })
 
       local main = report.characters[1]
-      assert.are.same({ value = 50000, seenAt = NOW - 86400 }, main.mailGold)
+      assert.are.same({ value = 50000, seenAt = NOW - 86400, partial = false }, main.mailGold)
       assert.are.equal(100 + 2000 + 50000, main.worth)
       assert.are.equal(100, main.money)
       assert.is_true(report.hasMail)
@@ -245,6 +245,41 @@ describe("net worth", function()
       assert.is_nil(rows[MAIN].mailGold)
       assert.are.equal(70, rows[ALT].mailGold.value)
       assert.are.equal(71, rows[ALT].worth)
+    end)
+
+    it("drops by a take, keeps the units whose sale money it holds, and totals per faction and overall", function()
+      local netWorth, itemValue = newNetWorth()
+      netWorth:seenMailGold(MAIN, 9000, NOW, { ["Silk Cloth"] = 3, ["Bad"] = 0, [7] = 2 }, true)
+
+      assert.are.same({ ["Silk Cloth"] = 3 }, netWorth:mailSoldUnits(MAIN))
+      netWorth:mailSoldUnits(MAIN)["Silk Cloth"] = 99
+      netWorth:mailGoldTaken(MAIN, 4000, "Silk Cloth", 2)
+      assert.are.same({ ["Silk Cloth"] = 1 }, netWorth:mailSoldUnits(MAIN))
+      netWorth:mailGoldTaken(MAIN, 9999, "Silk Cloth", 1)
+      assert.are.same({}, netWorth:mailSoldUnits(MAIN))
+      netWorth:mailGoldTaken(ALT, 100)
+      netWorth:seenMailGold(ALT, 300, NOW)
+
+      local report = netWorth:report({
+        known = {
+          { character = MAIN, money = 1, faction = "Horde" }, { character = ALT, money = 1, faction = "Horde" },
+        },
+        itemValue = itemValue,
+      })
+
+      local rows = byCharacter(report)
+      assert.is_nil(rows[MAIN].mailGold)
+      assert.are.same({ value = 300, seenAt = NOW, partial = false }, rows[ALT].mailGold)
+      assert.are.same({ 300, 300 }, { report.total.mailGold, report.factions[1].mailGold })
+    end)
+
+    it("says when the inbox showed only some of its mails", function()
+      local netWorth, itemValue = newNetWorth()
+      netWorth:seenMailGold(MAIN, 500, NOW, nil, true)
+
+      local report = netWorth:report({ known = { { character = MAIN, money = 1 } }, itemValue = itemValue })
+
+      assert.is_true(report.characters[1].mailGold.partial)
     end)
 
     it("counts as gold in a snapshot, so that taking it moves nothing between gold and goods", function()
@@ -488,12 +523,12 @@ describe("net worth", function()
       })
 
       assert.are.same({
-        { faction = "Alliance", money = 200, worth = 1200, characters = 1, change = {}, split = {}, counted = {},
-          loading = {} },
-        { faction = "Horde", money = 100, worth = 2100, characters = 1, change = {}, split = {}, counted = {},
-          loading = {} },
+        { faction = "Alliance", money = 200, mailGold = 0, worth = 1200, characters = 1, change = {}, split = {},
+          counted = {}, loading = {} },
+        { faction = "Horde", money = 100, mailGold = 0, worth = 2100, characters = 1, change = {}, split = {},
+          counted = {}, loading = {} },
       }, report.factions)
-      assert.are.same({ money = 600, worth = 3600, characters = 3, change = {}, split = {}, counted = {},
+      assert.are.same({ money = 600, mailGold = 0, worth = 3600, characters = 3, change = {}, split = {}, counted = {},
         loading = {} }, report.total)
       assert.are.same({ MAIN, ALT, "Mystery-" }, {
         report.characters[1].character, report.characters[2].character, report.characters[3].character,

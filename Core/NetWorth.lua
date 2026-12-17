@@ -12,15 +12,18 @@
 -- - KezanDB.inventory, the inventory snapshots Kezan took itself:
 --   {
 --     characters = { [character] = { bags = <group>, bank = <group>,
---       mailGold = { copper = <copper>, seenAt = <s> } } },
+--       mailGold = { copper = <copper>, seenAt = <s>, sold = { [name] =
+--         <units> } or nil, partial = true or nil } } },
 --     accountBank = <group>, -- only where the client shows an account bank
 --   }
 --   where <group> = { items = { [itemID] = count }, bound = { [itemID] =
 --   count }, seenAt = <s> }: how many of each item the group held when it
 --   was last seen, how many of those were bound to the character, and
 --   when, in seconds since the epoch; mailGold the gold the character's
---   inbox held the last time Kezan saw it open, sales' money included
---   (a key of its own, which 0.4.0 doesn't read);
+--   inbox held the last time Kezan saw it open, sales' money included,
+--   less what was taken since: `sold` the units, by item name, whose sale
+--   money it holds, `partial` true when the inbox showed only some of its
+--   mails (a key of its own, which 0.4.0 doesn't read);
 -- - KezanDB.netWorth = { [character] = { [day] = <copper> } }: each
 --   character's net worth, once a day, the day as "YYYY-MM-DD", kept for
 --   KEEP_DAYS days, in the shape 0.4.0 keeps and reads;
@@ -138,16 +141,68 @@ function NetWorth:seen(character, group, holding, seenAt)
   groups[group] = storedGroup(holding, seenAt)
 end
 
+local function isWholeCopper(copper)
+  return type(copper) == "number" and copper >= 0 and copper % 1 == 0
+end
+
 -- Notes the gold a character's inbox holds now, `copper`, seen with the
--- mailbox open. A count that isn't a whole amount of copper is ignored.
-function NetWorth:seenMailGold(character, copper, seenAt)
-  if type(copper) ~= "number" or copper < 0 or copper % 1 ~= 0 then
+-- mailbox open: `sold`, optional, the units by item name whose sale money
+-- it holds, which are sold and no longer listed; `partial` true when the
+-- inbox showed only some of its mails. A count that isn't a whole amount
+-- of copper is ignored.
+function NetWorth:seenMailGold(character, copper, seenAt, sold, partial)
+  if not isWholeCopper(copper) then
     return
+  end
+  local units = {}
+  for name, count in pairs(sold or {}) do
+    if type(name) == "string" and type(count) == "number" and count > 0 then
+      units[name] = count
+    end
   end
   local characters = self:inventory(true).characters
   local groups = characters[character] or {}
   characters[character] = groups
-  groups.mailGold = { copper = copper, seenAt = seenAt }
+  groups.mailGold = { copper = copper, seenAt = seenAt, sold = next(units) and units or nil, partial = partial or nil }
+end
+
+-- The character's mail gold as saved, or nil.
+local function mailGoldOf(netWorth, character)
+  local inventory = netWorth:inventory(false)
+  local groups = inventory and inventory.characters and inventory.characters[character]
+  local record = groups and groups.mailGold
+  return type(record) == "table" and isWholeCopper(record.copper) and record or nil
+end
+
+-- A mail's gold taken, `copper`, and when it was a sale's money, its
+-- item's name and units: the mail gold seen drops by as much, so that it
+-- holds true should the mailbox close before the inbox is read again.
+function NetWorth:mailGoldTaken(character, copper, name, units)
+  local record = mailGoldOf(self, character)
+  if not record then
+    return
+  end
+  if isWholeCopper(copper) then
+    record.copper = math.max(0, record.copper - copper)
+  end
+  if record.sold and type(name) == "string" and record.sold[name] then
+    local left = record.sold[name] - (type(units) == "number" and units or 1)
+    record.sold[name] = left > 0 and left or nil
+    if next(record.sold) == nil then
+      record.sold = nil
+    end
+  end
+end
+
+-- The units, by item name, whose sale money the character's mail held
+-- when Kezan last saw it: sold, so out of its listings. A copy.
+function NetWorth:mailSoldUnits(character)
+  local record = mailGoldOf(self, character)
+  local units = {}
+  for name, count in pairs(record and record.sold or {}) do
+    units[name] = count
+  end
+  return units
 end
 
 -- Notes what the account bank holds now, for a client that shows one.
@@ -456,7 +511,7 @@ end
 -- split, `noDetail` one some character could not split for want of items
 -- from then; both are dropped once the report is built.
 local function newTotals(totals)
-  totals.money, totals.worth, totals.characters = 0, 0, 0
+  totals.money, totals.mailGold, totals.worth, totals.characters = 0, 0, 0, 0
   totals.change, totals.split, totals.counted, totals.loading = {}, {}, {}, {}
   totals.unsplit, totals.noDetail = {}, {}
   return totals
@@ -616,8 +671,9 @@ end
 --   oldest, fromSyndicator, pending, items, change, split, loading,
 --   mailGold }, the richest first:
 --   groups by group name as { value, seenAt, fromSyndicator }; mailGold
---   { value, seenAt }, the gold its inbox held when Kezan last saw it,
---   nil when Kezan never did or it held none; worth its money plus its
+--   { value, seenAt, partial }, the gold its inbox held when Kezan last
+--   saw it, less what was taken since, partial when the inbox showed only
+--   some of its mails, nil when Kezan never saw it or it held none; worth its money plus its
 --   mail gold and every group's value; oldest as { group, seenAt }, the
 --   oldest data Kezan saw itself ("mailGold" for the mail gold), nil when
 --   all of it is Syndicator's;
@@ -627,8 +683,8 @@ end
 --   has no items, or while some of its items are still loading; loading
 --   true by period where only the items still loading keep it from a
 --   split;
--- - factions: { faction, money, worth, characters, change, split,
---   counted, loading } each, by faction tag; a character whose faction is
+-- - factions: { faction, money, mailGold, worth, characters, change,
+--   split, counted, loading } each, by faction tag; a character whose faction is
 --   unknown is in none. change and split by period add up the
 --   characters', of those with a change, `counted` by period; split is nil
 --   unless each of them has one, and loading true where each of them
@@ -723,7 +779,7 @@ function NetWorth:report(input)
     local mailGold = own.mailGold
     if type(mailGold) == "table" and type(mailGold.copper) == "number" and mailGold.copper > 0
       and type(mailGold.seenAt) == "number" then
-      entry.mailGold = { value = mailGold.copper, seenAt = mailGold.seenAt }
+      entry.mailGold = { value = mailGold.copper, seenAt = mailGold.seenAt, partial = mailGold.partial == true }
       entry.worth = entry.worth + mailGold.copper
       report.hasMail = true
     end
@@ -751,7 +807,9 @@ function NetWorth:report(input)
     entry.known, entry.syndicator, entry.moneySeenAt = nil, nil, nil
     table.insert(report.characters, entry)
 
+    local inMail = entry.mailGold and entry.mailGold.value or 0
     report.total.money = report.total.money + entry.money
+    report.total.mailGold = report.total.mailGold + inMail
     report.total.worth = report.total.worth + entry.worth
     report.total.characters = report.total.characters + 1
     addChange(report.total, entry)
@@ -760,6 +818,7 @@ function NetWorth:report(input)
       local faction = byFaction[entry.faction] or newTotals({ faction = entry.faction })
       byFaction[entry.faction] = faction
       faction.money = faction.money + entry.money
+      faction.mailGold = faction.mailGold + inMail
       faction.worth = faction.worth + entry.worth
       faction.characters = faction.characters + 1
       addChange(faction, entry)
