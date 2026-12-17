@@ -477,21 +477,19 @@ local function shortened(name, size)
   return ns.SessionNote.firstCharacters(name, size - 1) .. "…"
 end
 
--- The frame's Watched row: "Pattern X: dry 61 · 1 in 5", the name at
--- most `nameSize` characters; "· avg 38" under the average streak;
--- nothing after the streak with no rate; "Pattern X: no drop yet" while
--- it has no source.
+-- The frame's Watched row: "Pattern X: dry 61 · avg 38", the streak
+-- beside the average one (the rate's 1 in N), the name at most
+-- `nameSize` characters; nothing after the streak with no rate; "Pattern
+-- X: no drop yet" while it has no source. Not "1 in 5" for how lucky the
+-- streak is, which would read as a drop chance in so short a line.
 function Watch.frameText(status, nameSize)
   local name = shortened(status.name, nameSize or 18)
   if status.waiting then
     return name .. ": no drop yet"
   end
   local text = ("%s: dry %d"):format(name, status.killsSince)
-  local luck = status.luck
-  if luck and luck.under then
+  if status.luck and status.rate then
     return ("%s · avg %s"):format(text, numberText(status.rate))
-  elseif luck then
-    return ("%s · 1 in %s"):format(text, luck.oneIn >= MAX_ONE_IN and "1M+" or tostring(luck.oneIn))
   end
   return text
 end

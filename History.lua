@@ -135,9 +135,6 @@ local scopeButtons = {}
 local scope = "all"
 -- The detail view, and its session detail view (SessionDetail.lua).
 local detailView, sessionDetail
--- The detail's header: its usual widgets, and those that ask whether to
--- delete, one set shown at a time.
-local headerWidgets, confirmWidgets, confirmText
 -- The session detail on screen, nil while the list is shown.
 local shownDetail
 -- The section Back returns to, or nil for the list.
@@ -173,21 +170,6 @@ local function rebuildList(startAtTop)
   noSessions:SetShown(#rows == 0)
 end
 
--- Shows the question whether to delete the shown session, or the header's
--- usual Back, title and buttons.
-local function setConfirmingDelete(confirming)
-  for _, widget in ipairs(headerWidgets) do
-    widget:SetShown(not confirming)
-  end
-  for _, widget in ipairs(confirmWidgets) do
-    widget:SetShown(confirming)
-  end
-  if confirming then
-    confirmText:SetText(("Delete %s's session started %s?"):format(
-      ns.characterText(shownDetail.character), ns.timestampText(shownDetail.startedAt)))
-  end
-end
-
 local function showList()
   shownDetail = nil
   backSection = nil
@@ -206,13 +188,13 @@ end
 
 local function showDetail(detail)
   ns.addSalesToDetail(detail)
-  -- A Re-price question asked of another session is dropped with it, so
-  -- that it never re-prices a session no longer on screen.
+  -- A Re-price or Delete question asked of another session is dropped
+  -- with it, so that it never acts on a session no longer on screen.
   if not shownDetail or shownDetail.key ~= detail.key then
     StaticPopup_Hide("KEZAN_REPRICE_SESSION")
+    StaticPopup_Hide("KEZAN_DELETE_SESSION")
   end
   shownDetail = detail
-  setConfirmingDelete(false)
   sessionDetail:show(detail)
   listView:Hide()
   detailView:Show()
@@ -237,6 +219,36 @@ local function reprice(key)
       or ("%d items are still loading; their values were kept."):format(result))
   end
 end
+
+-- Deletes the stopped session with this key once the player confirms, and
+-- goes back from its detail if it is still on screen.
+local function deleteSession(key)
+  local deleted, reason = ns.tracker:deleteSession(key)
+  if deleted then
+    -- The Zones, Mobs and Nodes figures, and Zones' today's prices, drop it.
+    ns.refreshZones()
+  else
+    ns.print(reason)
+  end
+  ns.refreshHistory()
+  if shownDetail and shownDetail.key == key then
+    goBack()
+  end
+end
+
+-- The dialog's text names the session (%s, %s); its data is its key.
+StaticPopupDialogs.KEZAN_DELETE_SESSION = {
+  text = "Delete %s's session started %s? It leaves the history, Zones, Mobs, Nodes, Records and the drop"
+    .. " tables. This can't be undone.",
+  button1 = "Delete",
+  button2 = "Cancel",
+  OnAccept = function(_, key)
+    deleteSession(key)
+  end,
+  timeout = 0,
+  whileDead = true,
+  hideOnEscape = true,
+}
 
 StaticPopupDialogs.KEZAN_REPRICE_SESSION = {
   text = "Re-price this session at today's item values, settings and value of a Real? Its values from when"
@@ -367,7 +379,8 @@ local function buildDetail()
   title:SetText("Session detail")
 
   local delete = headerButton("Delete", function()
-    setConfirmingDelete(true)
+    StaticPopup_Show("KEZAN_DELETE_SESSION", ns.characterText(shownDetail.character),
+      ns.timestampText(shownDetail.startedAt), shownDetail.key)
   end)
   delete:SetPoint("RIGHT")
 
@@ -393,38 +406,11 @@ local function buildDetail()
   end)
   copy:SetPoint("RIGHT", repriceButton, "LEFT", -SECTION_GAP, 0)
 
-  local cancel = headerButton("Cancel", function()
-    setConfirmingDelete(false)
-  end)
-  cancel:SetPoint("RIGHT")
-
-  local confirm = headerButton("Delete", function()
-    local deleted, reason = ns.tracker:deleteSession(shownDetail.key)
-    if deleted then
-      -- The Zones, Mobs and Nodes figures, and Zones' today's prices, drop it.
-      ns.refreshZones()
-    else
-      ns.print(reason)
-    end
-    rebuildList()
-    goBack()
-  end)
-  confirm:SetPoint("RIGHT", cancel, "LEFT", -SECTION_GAP, 0)
-
-  confirmText = detailHeader:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  confirmText:SetPoint("LEFT")
-  confirmText:SetPoint("RIGHT", confirm, "LEFT", -SECTION_GAP, 0)
-  confirmText:SetJustifyH("LEFT")
-  confirmText:SetWordWrap(false)
-
-  headerWidgets = { back, title, copy, repriceButton, delete }
-  confirmWidgets = { confirmText, confirm, cancel }
-  setConfirmingDelete(false)
-  -- Hiding the view, or the window or pane around it, drops the question,
-  -- so that it is never still up when the detail is next shown, and the
-  -- Re-price question with it.
+  -- Hiding the view, or the window or pane around it, drops the Delete and
+  -- Re-price questions, so that neither is still up when the detail is
+  -- next shown.
   detailView:SetScript("OnHide", function()
-    setConfirmingDelete(false)
+    StaticPopup_Hide("KEZAN_DELETE_SESSION")
     StaticPopup_Hide("KEZAN_REPRICE_SESSION")
   end)
 

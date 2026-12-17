@@ -488,6 +488,20 @@ describe("gold goals", function()
       assert.are.same({}, goals:checkReached())
     end)
 
+    it("is in Records' Goals reached only when reached after it was added", function()
+      local goals, state, _, _, clock = newGoals({ gold = { [MAIN] = 1500 * GOLD } })
+      goals:add({ name = "Already there", target = 1000 * GOLD })
+      goals:add({ name = "Epic riding", target = 2000 * GOLD })
+      goals:checkReached()
+      clock.set(NOW + HOUR)
+      state.gold[MAIN] = 2000 * GOLD
+      goals:checkReached()
+
+      local list = goals:list()
+      assert.are.same({ true, false }, { list[1].reached, list[1].inRecords })
+      assert.are.same({ true, true }, { list[2].reached, list[2].inRecords })
+    end)
+
     it("stays reached after the gold is spent, until the goal is removed", function()
       local goals, state = newGoals({ gold = { [MAIN] = 1000 * GOLD } })
       local goal = goals:add({ name = "Epic riding", target = 1000 * GOLD })

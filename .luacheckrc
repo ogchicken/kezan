@@ -125,6 +125,7 @@ stds.wow = {
         KEZAN_LEAVE_OUT_CHARACTER = { read_only = false },
         KEZAN_REMOVE_GOAL = { read_only = false },
         KEZAN_REPRICE_SESSION = { read_only = false },
+        KEZAN_DELETE_SESSION = { read_only = false },
         KEZAN_STOP_SESSION = { read_only = false },
       },
     },

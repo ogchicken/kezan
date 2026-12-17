@@ -195,6 +195,19 @@ function ns.priceSourceLabel(id)
   return labelOf(source.label)
 end
 
+-- The price addons Kezan reads, by label, as "A, B and C", for when none
+-- is loaded.
+function ns.priceAddonNames()
+  local names = {}
+  for _, id in ipairs(ns.priceSourceOrder) do
+    table.insert(names, ns.priceSourceLabel(id))
+  end
+  if #names < 2 then
+    return names[1] or ""
+  end
+  return table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names]
+end
+
 -- The short label of a price source: its shortLabel, else its label.
 function ns.priceSourceShortLabel(id)
   local source = ns.priceSources[id]

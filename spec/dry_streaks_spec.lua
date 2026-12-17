@@ -611,19 +611,19 @@ describe("a streak's luck", function()
     assert.are.equal("Kezan: dry for 1 kill · no rate until it drops", Watch.tooltipText(status(1, nil)))
     assert.are.equal("Kezan: watched, its kills count from its first drop",
       Watch.tooltipText({ waiting = true, killsSince = 0 }))
-    assert.are.equal("Pattern X: dry 61 · 1 in 5", Watch.frameText(status(61, 38)))
+    assert.are.equal("Pattern X: dry 61 · avg 38", Watch.frameText(status(61, 38)))
     assert.are.equal("Pattern X: dry 12 · avg 38", Watch.frameText(status(12, 38)))
     assert.are.equal("Pattern X: dry 12", Watch.frameText(status(12, nil)))
     local long = status(61, 38)
     long.name = "Pattern: Runecloth Bag"
-    assert.are.equal("Pattern: Runeclot…: dry 61 · 1 in 5", Watch.frameText(long))
+    assert.are.equal("Pattern: Runeclot…: dry 61 · avg 38", Watch.frameText(long))
     -- A name of letters of several bytes is cut by characters, not bytes.
     long.name = "Patron : sac en étoffe runique"
-    assert.are.equal("Patron : sac en é…: dry 61 · 1 in 5", Watch.frameText(long))
+    assert.are.equal("Patron : sac en é…: dry 61 · avg 38", Watch.frameText(long))
     long.name = "Выкройка: сумка из рунической ткани"
-    assert.are.equal("Выкройка: сумка и…: dry 61 · 1 in 5", Watch.frameText(long))
+    assert.are.equal("Выкройка: сумка и…: dry 61 · avg 38", Watch.frameText(long))
     long.name = "Выкройка: сумка"
-    assert.are.equal("Выкройка: сумка: dry 61 · 1 in 5", Watch.frameText(long))
+    assert.are.equal("Выкройка: сумка: dry 61 · avg 38", Watch.frameText(long))
     long.name = "Pattern: Runecloth Bag"
     long.longest = 140
     assert.are.equal("[P]: dry for 61 kills, longest 140 · your rate 1 in 38 · about 1 streak in 5 lasts this long",

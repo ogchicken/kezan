@@ -463,7 +463,8 @@ local function showPricedByTooltip(owner)
   GameTooltip:SetOwner(owner, "ANCHOR_TOP")
   GameTooltip:SetText(owner.text:GetText())
   if priceSource == "none" then
-    GameTooltip:AddLine(noPriceAddon or "The price source is set to None.", 1, 1, 1, true)
+    GameTooltip:AddLine(noPriceAddon and ("%s Kezan reads %s."):format(noPriceAddon, ns.priceAddonNames())
+      or "The price source is set to None.", 1, 1, 1, true)
     GameTooltip:AddLine("Every item takes its vendor value.", 1, 1, 1, true)
   else
     local source, cut = ns.priceSourceLabel(priceSource), tracker:ahCut()

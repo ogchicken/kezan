@@ -18,7 +18,7 @@
 --   rate 1 in 38 · about 1 streak in 5 lasts this long" (Tooltip.lua
 --   asks ns.watchTooltipLine), whatever the item value setting;
 -- - the GPH frame's Watched row (Frame.lua, ns.watchedFrameText) shows
---   the first watched item: "Pattern X: dry 61 · 1 in 5".
+--   the first watched item: "Pattern X: dry 61 · avg 38".
 
 local _, ns = ...
 
@@ -77,7 +77,9 @@ local function watch(link, rate, npcID)
     ns.print(ns.Watch.listText(ns.tracker:watchStatus(result.itemID)))
   else
     local text = watchedText(result, rate)
-    if not ns.tracker:runningSession() then
+    if ns.tracker:currentSession() and not ns.tracker:runningSession() then
+      text = text .. " Kills count only while the session runs: /kz resume."
+    elseif not ns.tracker:currentSession() then
       text = text .. " Kills count only while a session runs: /kz start."
     end
     ns.print(text)
@@ -86,12 +88,18 @@ local function watch(link, rate, npcID)
   return true
 end
 
+-- Whether unwatching the item forgets streaks: its dry streak so far or
+-- its longest.
+local function hasStreaks(itemID)
+  local status = ns.tracker:watchStatus(itemID)
+  return status ~= nil and ((status.killsSince or 0) > 0 or (status.longest or 0) > 0)
+end
+
 local function unwatch(itemID, link)
-  local kills = ns.tracker:dryKills(itemID)
+  local streaks = hasStreaks(itemID)
   local ok, reason = ns.tracker:unwatch(itemID)
-  if ok and kills and kills > 0 then
-    ns.print(("No longer watching %s. Its dry streak of %d kills and its longest streak are forgotten.")
-      :format(link, kills))
+  if ok and streaks then
+    ns.print(("No longer watching %s. Its dry streak and its longest streak are forgotten."):format(link))
   else
     ns.print(ok and ("No longer watching %s."):format(link) or reason)
   end
@@ -168,8 +176,7 @@ function ns.openDropRowMenu(row, element, entry)
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
     rootDescription:CreateTitle(name)
     if ns.tracker:isWatched(element.itemID) then
-      local kills = ns.tracker:dryKills(element.itemID)
-      local label = (kills and kills > 0) and ("Unwatch (forgets its %d-kill streak)"):format(kills) or "Unwatch"
+      local label = hasStreaks(element.itemID) and "Unwatch (forgets its streaks)" or "Unwatch"
       rootDescription:CreateButton(label, function()
         unwatch(element.itemID, element.link)
       end)

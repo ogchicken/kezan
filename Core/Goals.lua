@@ -413,6 +413,9 @@ local function progressOf(goals, goal, pinnedID)
     remaining = remaining,
     percent = percent,
     reached = reached,
+    -- Whether Records' Goals reached holds it: reached after it was added.
+    inRecords = type(goal.reachedAt) == "number" and type(goal.addedAt) == "number"
+      and goal.reachedAt > goal.addedAt,
     rate = rate,
     rateFrom = rateFrom,
     etaSeconds = etaSeconds,

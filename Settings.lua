@@ -99,11 +99,7 @@ local function addPriceSource(category)
       .. " every item takes its vendor value."
     local current, reason = ns.tracker:priceSource()
     if reason then
-      local names = {}
-      for _, id in ipairs(ns.priceSourceOrder) do
-        table.insert(names, ns.priceSourceLabel(id))
-      end
-      text = ("%s\n\n%s Kezan reads %s."):format(text, reason, table.concat(names, ", "))
+      text = ("%s\n\n%s Kezan reads %s."):format(text, reason, ns.priceAddonNames())
     end
     local credit = ns.priceSourceCredit(current)
     if credit then

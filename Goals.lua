@@ -249,7 +249,7 @@ StaticPopupDialogs.KEZAN_REMOVE_GOAL = {
 
 -- Asks whether to remove a goal, and removes it if the player confirms.
 local function confirmRemoveGoal(entry)
-  local also = entry.reached and " It also leaves Records' Goals reached. This can't be undone." or ""
+  local also = entry.inRecords and " It also leaves Records' Goals reached. This can't be undone." or ""
   StaticPopup_Show("KEZAN_REMOVE_GOAL", entry.name, also, entry.id)
 end
 
