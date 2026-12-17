@@ -10,8 +10,8 @@
 --   frame shows the bank as the containers of C_Bank's purchased bank
 --   tabs, and so does Kezan; the account bank too, only where
 --   C_Bank.CanViewBank says the client has one.
--- A read with a secret value in it, or a bank read that finds no slot at
--- all, is dropped, so what was last seen stands; so is a read as the bank
+-- A read with a secret value in it, or a bag or bank read that finds no
+-- slot at all, as before the client has loaded them, is dropped, so what was last seen stands; so is a read as the bank
 -- closes that finds it empty, in case the client has let go of its items
 -- by then. Only item IDs and counts are kept, with how many are bound.
 --

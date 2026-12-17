@@ -140,6 +140,7 @@ ns.on("PLAYER_ENTERING_WORLD", function()
   if did then
     ns.print(AUTO_START_MESSAGES[did]:format(name or "the raid"))
     ns.refreshSessionSection()
+    ns.refreshRaids()
     if did == "restarted" then
       ns.refreshHistory()
       ns.refreshZones()

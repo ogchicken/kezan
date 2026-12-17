@@ -20,7 +20,13 @@
 -- Session section, as the empty table says.
 --
 -- The table is rebuilt whenever the pane is shown (the section selected
--- or the window opened). It reads nothing but the tracker's calls.
+-- or the window opened) and, while it is on screen, whenever the Zones
+-- table would be (ns.refreshZones: a session stopped, discarded, deleted
+-- or marked) and when a raid starts, pauses or restarts a session. It
+-- reads nothing but the tracker's calls.
+--
+-- For other modules:
+--   ns.refreshRaids() rebuilds the table if the section is on screen.
 
 local _, ns = ...
 
@@ -215,6 +221,16 @@ local function build()
   noNights = ns.ListView.emptyText(pane, "")
   noNights:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
 end
+
+function ns.refreshRaids()
+  if pane and pane:IsVisible() then
+    rebuild(true)
+  end
+end
+
+hooksecurefunc(ns, "refreshZones", function()
+  ns.refreshRaids()
+end)
 
 ns.addMainWindowSection("raids", "Raids", function(builtPane)
   pane = builtPane

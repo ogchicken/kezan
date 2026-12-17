@@ -126,6 +126,7 @@ describe("the session detail", function()
       spending = {},
       kills = 0,
       killsPerHour = 0,
+      deaths = 0,
       nodes = 0,
       hiddenLootWindows = 0,
       mobs = {},

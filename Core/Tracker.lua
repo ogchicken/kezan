@@ -488,6 +488,7 @@ function Tracker:start(zone, kind, instance)
     accumulatedSeconds = 0,
     rawGold = 0,
     unreadableLines = 0,
+    deaths = 0,
     items = {},
     spending = {},
     consumed = {},

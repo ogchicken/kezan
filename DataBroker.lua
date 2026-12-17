@@ -24,10 +24,11 @@ local COPPER_PER_SILVER = 100
 -- silver up, and shortened further from 100 gold (ns.shortMoneyText), since
 -- copper would change the width of a panel every few seconds.
 local function gphText(gph)
-  if gph >= COPPER_PER_SILVER then
-    gph = gph - gph % COPPER_PER_SILVER
+  local size = math.abs(gph)
+  if size >= COPPER_PER_SILVER then
+    size = size - size % COPPER_PER_SILVER
   end
-  return ns.shortMoneyText(gph) .. "/h"
+  return ns.shortMoneyText(gph < 0 and -size or size) .. "/h"
 end
 
 local function feedText()

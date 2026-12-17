@@ -112,6 +112,37 @@ describe("a raid night", function()
       assert.are.equal(1, shown.raid.bossKills)
     end
   end)
+
+  it("counts no deaths as 0, not unknown, live, at stop and in its week", function()
+    local tracker, _, clock = raidNight()
+    assert.are.equal(0, tracker:currentDetail().raid.deaths)
+    pull(tracker, LUCIFRON)
+    clock.set(90)
+    endPull(tracker, LUCIFRON, true)
+    clock.set(HOUR)
+
+    local stopped = tracker:stop()
+
+    assert.are.equal(0, stopped.deaths)
+    assert.are.equal(0, stopped.raid.deaths)
+    assert.are.equal(0, stopped.raid.betweenPulls.deaths)
+    assert.are.equal(0, tracker:raidWeeks(nil, 7 * DAY)[1].deaths)
+  end)
+
+  it("reads no deaths stored on a night with pulls, stored before deaths started at 0, as 0", function()
+    local savedState = {}
+    local tracker, _, clock = raidNight({ savedState = savedState })
+    pull(tracker, LUCIFRON)
+    clock.set(90)
+    endPull(tracker, LUCIFRON, true)
+    clock.set(HOUR)
+    tracker:stop()
+    savedState.history[1].deaths = nil
+
+    local later = newTracker({ savedState = savedState })
+
+    assert.are.equal(0, later:sessionDetail(later:history()[1].key).raid.deaths)
+  end)
 end)
 
 describe("pulls", function()

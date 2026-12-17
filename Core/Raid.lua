@@ -18,7 +18,8 @@
 -- with no deaths counted):
 --   kind = "raid" or nil,
 --   instance = <the raid instance's name, or nil when not yet known>,
---   deaths = <n or nil>, the player's deaths while it ran,
+--   deaths = <n or nil>, the player's deaths while it ran: 0 from its
+--     start since 0.5.0; before, nil until the first death,
 --   pulls = { {
 --     encounterID = <n or nil>, name = <text or nil>,
 --     difficultyID = <n or nil>, groupSize = <n or nil>,
@@ -274,13 +275,15 @@ end
 -- (GLOSSARY.md, costs); `repairs` is the part of spending that went on
 -- repairs. A session stored before deaths were counted (#49), then marked
 -- a raid night, has deaths nil, the night's and between pulls'; one
--- stored before spending was counted (#37) has its costs nil.
+-- stored before spending was counted (#37) has its costs nil. A night
+-- with pulls was played since both pulls and deaths were counted, so no
+-- deaths stored there means none died.
 function Raid.summary(stored)
   local costsKnown = type(stored.spent) == "number"
   local summary = {
     instance = stored.instance,
     pulls = 0, bossKills = 0, wipes = 0,
-    deaths = stored.deaths,
+    deaths = stored.deaths or (stored.pulls ~= nil and 0 or nil),
     cost = costsKnown and stored.spent + (stored.consumedValue or 0) or nil,
     pullList = {},
     encounters = {},
