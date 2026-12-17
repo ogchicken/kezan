@@ -371,17 +371,16 @@ local function rowInitializer(entry)
         if not shown.link then
           return
         end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetHyperlink(shown.link)
-        local line = TOOLTIP_LINES[entry.id]
-        if line then
-          GameTooltip:AddLine(" ")
-          GameTooltip:AddLine(line(shown), 0.6, 0.6, 0.6, true)
-        end
-        if entry.id == "items" and offeredRule(shown) then
-          GameTooltip:AddLine("Right-click to value it at what it sells for.", 0.6, 0.6, 0.6)
-        end
-        GameTooltip:Show()
+        ns.showItemTooltip(self, shown.link, function(tooltip)
+          local line = TOOLTIP_LINES[entry.id]
+          if line then
+            tooltip:AddLine(" ")
+            tooltip:AddLine(line(shown), 0.6, 0.6, 0.6, true)
+          end
+          if entry.id == "items" and offeredRule(shown) then
+            tooltip:AddLine("Right-click to value it at what it sells for.", 0.6, 0.6, 0.6)
+          end
+        end)
       end)
       row:SetScript("OnLeave", function()
         GameTooltip:Hide()

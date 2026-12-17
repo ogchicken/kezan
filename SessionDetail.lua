@@ -311,31 +311,29 @@ local function initItemRow(row, item)
         return
       end
       local color = PRICING_COLORS[shown.pricing]
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      ns.clearTooltipCredits()
-      GameTooltip:SetHyperlink(shown.link)
-      GameTooltip:AddLine(" ")
-      GameTooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
-      -- The item tooltip's own value lines may carry the same credit.
-      local credit = ns.priceCredit(shown.pricing, shown)
-      if credit and not ns.tooltipHasCredit(GameTooltip, credit) then
-        GameTooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
-      end
-      if shown.fromPurchase and shown.fromPurchase > 0 then
-        local one = shown.fromPurchase == 1
-        GameTooltip:AddLine(("%d of the %d used %s bought during the session. %s cost is in Vendor"
-          .. " purchases, so %s 0 here."):format(shown.fromPurchase, shown.quantity, one and "was" or "were",
-          one and "Its" or "Their", one and "it counts" or "they count"), 1, 1, 1, true)
-      end
-      if shown.sold then
-        local looted = shown.soldOf or shown.quantity
-        GameTooltip:AddLine(looted > shown.quantity
-          and ("%d of the %d looted sold at the auction house, this item's other versions included."):format(
-            shown.sold, looted)
-          or ("%d of the %d looted sold at the auction house."):format(shown.sold, looted), 1, 1, 1, true)
-      end
-      GameTooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
-      GameTooltip:Show()
+      ns.showItemTooltip(self, shown.link, function(tooltip)
+        tooltip:AddLine(" ")
+        tooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
+        -- The item tooltip's own value lines may carry the same credit.
+        local credit = ns.priceCredit(shown.pricing, shown)
+        if credit and not ns.tooltipHasCredit(tooltip, credit) then
+          tooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
+        end
+        if shown.fromPurchase and shown.fromPurchase > 0 then
+          local one = shown.fromPurchase == 1
+          tooltip:AddLine(("%d of the %d used %s bought during the session. %s cost is in Vendor"
+            .. " purchases, so %s 0 here."):format(shown.fromPurchase, shown.quantity, one and "was" or "were",
+            one and "Its" or "Their", one and "it counts" or "they count"), 1, 1, 1, true)
+        end
+        if shown.sold then
+          local looted = shown.soldOf or shown.quantity
+          tooltip:AddLine(looted > shown.quantity
+            and ("%d of the %d looted sold at the auction house, this item's other versions included."):format(
+              shown.sold, looted)
+            or ("%d of the %d looted sold at the auction house."):format(shown.sold, looted), 1, 1, 1, true)
+        end
+        tooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
+      end)
     end)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()

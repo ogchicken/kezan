@@ -187,14 +187,14 @@ local function addCredit(tooltip, credit)
 end
 
 -- Forgets the credit lines added, before a tooltip is filled again.
-function ns.clearTooltipCredits()
+local function clearCredits()
   lastCredits.tooltip = nil
   for credit in pairs(lastCredits.credits) do
     lastCredits.credits[credit] = nil
   end
 end
 
--- Whether `tooltip` was given `credit` since ns.clearTooltipCredits.
+-- Whether `tooltip` was given `credit` in this filling.
 function ns.tooltipHasCredit(tooltip, credit)
   return lastCredits.tooltip == tooltip and lastCredits.credits[credit] == true
 end
@@ -203,7 +203,6 @@ end
 -- each price addon whose data they show, when its terms ask for one: the
 -- price source's under the value line, TradeSkillMaster's under its sales.
 local function addValueLines(tooltip, link)
-  ns.clearTooltipCredits()
   lastCredits.tooltip = tooltip
   local line, detail, pricing = valueLine(link, stackCount(tooltip), isShownItemBound(tooltip))
   tooltip:AddLine(line)
@@ -224,23 +223,50 @@ local function addValueLines(tooltip, link)
   end
 end
 
+-- The lines a Kezan list adds under an item's tooltip (ns.showItemTooltip):
+-- the frame that owns the tooltip, and the function that adds them.
+local extra = { owner = nil, addLines = nil, added = false }
+
+-- Adds the list's lines when the tooltip is the one it showed.
+local function addExtraLines(tooltip)
+  if extra.addLines and tooltip == GameTooltip and tooltip:GetOwner() == extra.owner then
+    extra.addLines(tooltip)
+    extra.added = true
+  end
+end
+
+-- Shows an item's tooltip for a list row, `owner`, with the lines
+-- addLines(tooltip) adds under it. The game fills an item's tooltip again
+-- when its info arrives, which drops lines added after SetHyperlink, so
+-- the post call below adds them each time it fills the tooltip; should it
+-- not run, they are added here.
+function ns.showItemTooltip(owner, link, addLines)
+  extra.owner, extra.addLines, extra.added = owner, addLines, false
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+  GameTooltip:SetHyperlink(link)
+  if addLines and not extra.added then
+    addLines(GameTooltip)
+  end
+  GameTooltip:Show()
+end
+
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
   if not ns.tracker or not isValuedTooltip(tooltip) then
     return
   end
+  clearCredits()
   local valuesShown = ns.areTooltipValuesShown()
-  if not valuesShown and not ns.tracker:hasWatched() then
-    return
+  if valuesShown or ns.tracker:hasWatched() then
+    local link = shownLink(tooltip, data)
+    if link then
+      if valuesShown then
+        addValueLines(tooltip, link)
+      end
+      local watched = ns.watchTooltipLine(ns.ItemLinks.itemID(link))
+      if watched then
+        tooltip:AddLine(watched)
+      end
+    end
   end
-  local link = shownLink(tooltip, data)
-  if not link then
-    return
-  end
-  if valuesShown then
-    addValueLines(tooltip, link)
-  end
-  local watched = ns.watchTooltipLine(ns.ItemLinks.itemID(link))
-  if watched then
-    tooltip:AddLine(watched)
-  end
+  addExtraLines(tooltip)
 end)

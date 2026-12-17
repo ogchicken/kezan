@@ -250,27 +250,27 @@ DropDetail.__index = DropDetail
 function DropDetail:showRowTooltip(row)
   local shown, entry, each = row.element, self.entry, EACH[self.kind]
   local count = self.kind == "mob" and entry.kills or entry.opened
-  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  GameTooltip:SetHyperlink(shown.link)
-  GameTooltip:AddLine(" ")
-  GameTooltip:AddLine(("%d looted from %d of %s (%s per %s)"):format(shown.units, shown.drops,
-    ns.countText(count, each), ns.DropTables.unitsText(shown.unitsEach), each), 1, 1, 1)
-  local chance = ns.DropTables.chanceText(shown)
-  if chance then
-    local color = MARK_COLORS[shown.mark]
-    GameTooltip:AddLine(("Chance per %s: %s (%s)"):format(each, chance, shown.mark), color.r, color.g, color.b)
-  end
-  GameTooltip:AddLine(("Worth %s per %s, %s in all"):format(GetMoneyString(shown.valueEach), each,
-    GetMoneyString(shown.value)), 1, 1, 1)
-  if shown.estimated then
-    GameTooltip:AddLine("Some sessions are from before Kezan counted each one that gave it: their units"
-      .. " stand in.", 0.6, 0.6, 0.6, true)
-  end
-  if self.kind == "mob" and ns.openDropRowMenu then
-    GameTooltip:AddLine(ns.tracker:isWatched(shown.itemID) and "Right-click to stop watching it."
-      or "Right-click to watch it: count the kills since it last dropped.", 0.6, 0.6, 0.6, true)
-  end
-  GameTooltip:Show()
+  local kind = self.kind
+  ns.showItemTooltip(row, shown.link, function(tooltip)
+    tooltip:AddLine(" ")
+    tooltip:AddLine(("%d looted from %d of %s (%s per %s)"):format(shown.units, shown.drops,
+      ns.countText(count, each), ns.DropTables.unitsText(shown.unitsEach), each), 1, 1, 1)
+    local chance = ns.DropTables.chanceText(shown)
+    if chance then
+      local color = MARK_COLORS[shown.mark]
+      tooltip:AddLine(("Chance per %s: %s (%s)"):format(each, chance, shown.mark), color.r, color.g, color.b)
+    end
+    tooltip:AddLine(("Worth %s per %s, %s in all"):format(GetMoneyString(shown.valueEach), each,
+      GetMoneyString(shown.value)), 1, 1, 1)
+    if shown.estimated then
+      tooltip:AddLine("Some sessions are from before Kezan counted each one that gave it: their units"
+        .. " stand in.", 0.6, 0.6, 0.6, true)
+    end
+    if kind == "mob" and ns.openDropRowMenu then
+      tooltip:AddLine(ns.tracker:isWatched(shown.itemID) and "Right-click to stop watching it."
+        or "Right-click to watch it: count the kills since it last dropped.", 0.6, 0.6, 0.6, true)
+    end
+  end)
 end
 
 function DropDetail:initRow(row, element)
