@@ -162,14 +162,24 @@ describe("the consumption watch", function()
     assert.are.same({ { link = POTION, quantity = 1 } }, watch:bagsCounted(counts(4, 200, 9)))
   end)
 
-  it("judges a sale made while a consumable is held while the merchant is open", function()
-    local watch, clock = newWatch()
+  it("counts a held consumable it hasn't counted before as read", function()
+    local ns = support.loadCore()
+    local watch = ns.Consumption.new({ clock = support.fakeClock(100) })
+    watch:bagsCounted(counts(0, 200, 10))
+
+    -- Potions new to the bags, part of them on the cursor: nothing to keep.
+    assert.are.same({}, watch:bagsCounted(counts(3, 200, 10), 929))
+    assert.are.same({ { link = POTION, quantity = 1 } }, watch:bagsCounted(counts(2, 200, 10)))
+  end)
+
+  it("judges more of a held consumable bought while it is held when it is put down", function()
+    local watch = newWatch()
     watch:opened("merchant")
 
-    assert.are.same({}, watch:bagsCounted(counts(3, 200, 0), 929))
-    watch:closed("merchant")
-    clock.set(110)
-    assert.are.same({}, watch:bagsCounted(counts(5, 200, 0)))
+    -- 2 potions held, 5 bought: the purchase waits for the put-down.
+    assert.are.same({ {}, {} }, { watch:bagsCounted(counts(8, 200, 10), 929) })
+    local _, bought = watch:bagsCounted(counts(10, 200, 10))
+    assert.are.same({ { link = POTION, quantity = 5 } }, bought)
   end)
 
   it("ignores a fall of an item leaving the bags otherwise, such as deleted, for a moment", function()

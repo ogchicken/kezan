@@ -116,7 +116,10 @@ end
 -- bags keeps the link it was last counted with. heldItemID, optional: a
 -- consumable on the cursor, part of whose stack may have left its slot
 -- unused; it keeps its last count until it is put down or deleted, and
--- every other item is counted as usual.
+-- every other item is counted as usual. The size of the part held isn't
+-- known, so the whole item waits: more of it bought or sold while it is
+-- held is judged when it is put down, by the windows open then. A held
+-- item not counted before is counted as read.
 function Consumption:bagsCounted(counts, heldItemID)
   local last = self.last
   if last and heldItemID and last[heldItemID] then
