@@ -33,8 +33,10 @@
 --     (doubted). What a session is worth takes a price from a source that
 --     tells no ages as fresh; advice doesn't;
 -- 12. a Self-Found character can't use the auction house: no Auction
---     answers, and an item with no AH value is no puzzle. It is judged as if
---     bound: it can't buy its gear, so it may want to wear it;
+--     answers, and an item with no AH value is no puzzle. Nor can it sell
+--     what disenchanting gives, so the materials' prices count for nothing.
+--     Uncommon or better gear is Look, bound or not: it can't buy its gear,
+--     so it may want to wear it, or the materials for itself;
 -- 13. anything of white quality or better that isn't gear, such as
 --     consumables, recipes, trade goods and the things turned in to
 --     someone, is Look rather than Vendor: the player may need it.
@@ -384,7 +386,9 @@ local function answerFor(row, facts, rule, context, selfFound, canDisenchant)
   end
 
   local answer, reason
-  if row.bound or selfFound then
+  if selfFound and facts.quality >= UNCOMMON and isGear(facts) then
+    return LOOK, "selfFound"
+  elseif row.bound or selfFound then
     answer, reason = otherWay(row, canDisenchant, row.bound and "bound" or "selfFound", NO_PRICE)
     if answer == VENDOR and facts.quality >= UNCOMMON and isGear(facts) then
       return LOOK, reason
@@ -476,7 +480,8 @@ end
 -- { pricing, ageDays, stale, unpriced }, as auction's, unpriced true when a
 -- material has no price; or { untold = true } when what it disenchants into
 -- isn't known. Every amount is whole
--- copper for the whole stack, nil when that way pays nothing. auction is
+-- copper for the whole stack, nil when that way pays nothing, as
+-- disenchanting does for a Self-Found character. auction is
 -- nil when it can't be auctioned or has no AH value, else { net, worth,
 -- deposit, depositAbout, duration, hours, chance, needed, sold, finished,
 -- saleRate, pricing, source, ageDays, stale, cut }: net after the cut; stale
@@ -503,7 +508,9 @@ function BagPlan.judge(item, context)
   row.bound = facts.soulbound or item.bound
   row.bindOnEquip = row.bound == false and facts.bindType == BIND_ON_EQUIP
   row.vendor = routes.vendor and routes.vendor * count
-  row.disenchant = routes.disenchant and routes.disenchant.copper > 0 and routes.disenchant.copper * count or nil
+  if routes.disenchant and routes.disenchant.copper > 0 and not context.selfFound then
+    row.disenchant = routes.disenchant.copper * count
+  end
   row.canDisenchant = context.canDisenchant == true
   row.materials = materialsOf(routes)
   if not context.selfFound then
@@ -519,7 +526,8 @@ function BagPlan.judge(item, context)
     row.answer, row.reason = KEEP, kept
   elseif isUnchecked(item, facts) then
     row.answer, row.reason = LOOK, "unchecked"
-  elseif context.canDisenchant ~= false and routes.disenchant and routes.disenchant.materialsUnknown then
+  elseif context.canDisenchant ~= false and not context.selfFound
+    and routes.disenchant and routes.disenchant.materialsUnknown then
     row.answer, row.reason = LOADING, "loading"
   else
     row.answer, row.reason = answerOf(row, facts, routes.rule, context)
@@ -872,7 +880,6 @@ local REASONS = {
   grey = "Grey, no auction price",
   noPrice = "No auction price yet",
   noSource = "No price source",
-  selfFound = "Self-Found: no auctions",
   less = "Auction pays no more",
   littleMore = "Auction pays little more",
   littleAuction = "Auction pays little, no merchant buys it",
@@ -884,20 +891,32 @@ local REASONS = {
   disenchantUntold = "Can't tell what it disenchants into",
 }
 
+-- Whether a Self-Found character can disenchant a row for its own use.
+local function mayUseMaterials(row)
+  return row.reason == "selfFound" and row.canDisenchant and row.materials ~= nil and not row.materials.untold
+end
+
+-- What a Self-Found character can do with gear, for its Look answer.
+local function selfFoundText(row)
+  if mayUseMaterials(row) then
+    return row.vendor and "Self-Found: wear, disenchant or sell it" or "Self-Found: wear it or disenchant it"
+  end
+  return row.vendor and "Self-Found: wear it or sell it" or "Self-Found: you may want to wear it"
+end
+
 -- Why a row has its answer, short enough for a table's cell.
 function BagPlan.reasonText(row, money)
   local auction = row.auction
   if row.answer == DISENCHANT then
     return (row.vendor and "Vendor pays " .. money(row.vendor) or "No merchant buys it") .. shortMaterialsText(row)
-  elseif row.reason == "bound" or row.reason == "selfFound" then
-    local cause = row.reason == "bound" and "Soulbound" or "Self-Found"
+  elseif row.reason == "selfFound" then
+    return row.answer == LOOK and selfFoundText(row) or "Self-Found: no auctions"
+  elseif row.reason == "bound" then
     if row.answer == LOOK and row.disenchant and row.disenchant > (row.vendor or 0) then
       local text = ("disenchants for about %s%s"):format(money(row.disenchant), shortMaterialsText(row))
-      return row.materials.stale and text:gsub("^%l", string.upper) or cause .. ", " .. text
-    elseif row.answer == LOOK then
-      return cause .. ": wear it or sell it"
+      return row.materials.stale and text:gsub("^%l", string.upper) or "Soulbound, " .. text
     end
-    return row.reason == "bound" and "Soulbound" or "Self-Found: no auctions"
+    return row.answer == LOOK and "Soulbound: wear it or sell it" or "Soulbound"
   elseif row.answer == LOOK and row.reason == "disenchantLess" and not row.materials.stale then
     return "Some of its materials have no price"
   elseif row.answer == LOOK and DOUBTS[row.reason] and row.reason ~= "disenchantUntold" then
@@ -970,6 +989,8 @@ function BagPlan.detailLines(row, money)
   if row.disenchant then
     add(row.canDisenchant and "Disenchanting: about %s, by the classic table%s"
       or "Disenchanted by an enchanter: about %s%s", money(row.disenchant), materialsText(row))
+  elseif mayUseMaterials(row) then
+    add("Disenchanting gives materials for your own use.")
   end
   return lines
 end
@@ -1028,8 +1049,8 @@ function BagPlan.tooltipText(row, money)
       evidence and " (" .. evidence .. ")" or "")
   elseif row.answer == VENDOR then
     return "Best: vendor"
-  elseif mayDisenchant(row) or (row.answer == LOOK and (row.reason == "bound" or row.reason == "selfFound")
-    and (row.disenchant or 0) > (row.vendor or 0)) then
+  elseif mayDisenchant(row)
+    or (row.answer == LOOK and row.reason == "bound" and (row.disenchant or 0) > (row.vendor or 0)) then
     return ("Disenchanting would pay about %s%s"):format(money(row.disenchant), materialsText(row))
   end
   return nil

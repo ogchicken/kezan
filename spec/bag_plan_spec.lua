@@ -644,9 +644,47 @@ describe("the bag plan's answer", function()
       end
     end)
 
-    it("still disenchants, and still looks before a merchant takes a useful item", function()
-      local gear = { quality = GREEN, itemLevel = 20, vendorValue = 100 }
-      assert.are.equal("disenchant", judged(gear, { materials = 1000, canDisenchant = true, selfFound = true }).answer)
+    it("counts nothing for what disenchanting gives, but says it can be done", function()
+      -- Whatever the materials cost at the auction house, and loaded or not.
+      for _, options in ipairs({ { materials = 1 }, { materials = 1000000 }, { materials = 1000000, materialsAge = 9 },
+        { materialsLoading = true } }) do
+        for _, bound in ipairs({ false, true }) do
+          options.canDisenchant, options.selfFound = true, true
+          local row = judged({ quality = GREEN, itemLevel = 20, vendorValue = 100 }, options, { bound = bound })
+          assert.are.same({ "look", "selfFound", 100 }, { row.answer, row.reason, row.value })
+          assert.are.equal("Self-Found: wear, disenchant or sell it", BagPlan.reasonText(row, copper))
+          assert.are.same({ "A merchant pays 100c", "Disenchanting gives materials for your own use." },
+            BagPlan.detailLines(row, copper))
+          assert.is_nil(BagPlan.tooltipText(row, copper))
+          assert.is_false(row.nameable)
+          row.stacks = { row }
+          assert.are.same({}, (BagPlan.warnings({ rows = { row } }, 1, 6)))
+        end
+      end
+      -- No price of the materials for who can't disenchant, either.
+      local row = judged({ quality = GREEN, itemLevel = 20 }, { materials = 1000000, selfFound = true })
+      assert.are.same({ "A merchant pays 16000c" }, BagPlan.detailLines(row, copper))
+    end)
+
+    it("names only what can be done with gear", function()
+      local function reason(facts, canDisenchant)
+        facts.quality = facts.quality or GREEN
+        return BagPlan.reasonText(judged(facts, { canDisenchant = canDisenchant, selfFound = true }), copper)
+      end
+      assert.are.equal("Self-Found: wear it or disenchant it", reason({ itemLevel = 20, vendorValue = 0 }, true))
+      assert.are.equal("Self-Found: you may want to wear it", reason({ itemLevel = 20, vendorValue = 0 }, false))
+      assert.are.equal("Self-Found: wear it or sell it", reason({ quality = 4, itemLevel = 60 }, true))
+    end)
+
+    it("still follows the player's own word", function()
+      local options = { selfFound = true, canDisenchant = true, materials = 1000 }
+      options.rule = { kind = "vendor" }
+      assert.are.same({ "vendor", "vendorRule" }, answerOf({ quality = GREEN, itemLevel = 20 }, options))
+      options.kept = true
+      assert.are.same({ "keep", "kept" }, answerOf({ quality = GREEN, itemLevel = 20 }, options))
+    end)
+
+    it("still looks before a merchant takes a useful item", function()
       assert.are.same({ "look", "useful" }, answerOf({ classID = TRADE_GOODS }, { selfFound = true }))
       assert.are.same({ "noPrice", "noVendor" }, answerOf({ vendorValue = 0 }, { selfFound = true }))
     end)
@@ -724,7 +762,12 @@ describe("the bag plan's answer", function()
       assert.are.same({ "look", "unchecked" }, answerOf(nil, options))
       assert.are.same({ "look", "unchecked" }, answerOf(nil, { price = 29000, selfFound = "unknown" }))
       assert.are.same({ "vendor", "less" }, answerOf(nil, { price = 100, rate = 1, selfFound = "unknown" }))
-      -- One it might wear.
+      -- One it might wear, or whose materials it couldn't sell.
+      for _, bound in ipairs({ false, true }) do
+        assert.are.same({ "look", "unchecked" }, answerOf({ quality = GREEN, itemLevel = 20 },
+          { price = 100, rate = 1, materials = 1000000, canDisenchant = true, selfFound = "unknown" },
+          { bound = bound }))
+      end
       assert.are.same({ "look", "unchecked" },
         answerOf({ quality = GREEN }, { price = 100, rate = 1, selfFound = "unknown" }))
     end)
@@ -798,8 +841,12 @@ describe("an answer that can't be undone", function()
                       assert.is_true(selfFound == false and not bound and auction == 0
                         and (can == false or dust == 0))
                     elseif row.answer == "disenchant" then
-                      assert.is_true(can == true and (bound or selfFound == true
-                        or auction == dust and auction < 2))
+                      assert.is_true(can == true and selfFound == false
+                        and (bound or auction == dust and auction < 2))
+                    end
+                    if selfFound == true and quality == GREEN then
+                      assert.are.same({ "look", false }, { row.answer, row.nameable })
+                      assert.is_nil(row.disenchant)
                     end
                     if row.nameable and quality == GREEN then
                       assert.is_true((row.answer ~= "auction" or auction < 2)
