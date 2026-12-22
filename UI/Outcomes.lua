@@ -117,7 +117,7 @@ local PARTS = {
     id = "traded", label = "Traded",
     explanation = "Given to another player in a trade. Gold from trades is under Other gold.",
   },
-  { id = "sent", label = "Sent away", explanation = "Mailed to someone who isn't one of your characters." },
+  { id = "sent", label = "Sent away", explanation = "Mailed to someone Kezan doesn't know as one of your characters." },
   {
     id = "mailed", label = "To own characters",
     explanation = "Mailed to another of your characters, so not lost. What it does with them isn't followed.",
