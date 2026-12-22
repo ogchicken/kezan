@@ -453,7 +453,7 @@ describe("the bag plan's answer", function()
       for _, age in ipairs({ "unknown", "never told" }) do
         row = judged({ quality = GREEN }, { price = 1000000, age = age, rate = 1 })
         assert.are.equal("auction", row.answer)
-        assert.truthy(BagPlan.reasonText(row, copper):find("price of unknown age", 1, true))
+        assert.truthy(BagPlan.reasonText(row, copper):find("price age unknown", 1, true))
       end
     end)
 
@@ -610,14 +610,17 @@ end)
 
 -- Stacks in one world: parts is a list of { entry, options, fields }, the
 -- options only price, age and rate. Returns the slots, in bag 0 in that
--- order, and the context, with the fields of `shared` added.
+-- order, and the context, with the fields of `shared` added; its `ageless`
+-- is true for a price source that tells no ages.
 local function bagsOf(parts, shared)
   local facts, prices, sales, slots = {}, {}, {}, {}
   for index, part in ipairs(parts) do
     local entry, options, fields = part[1], part[2] or {}, part[3]
     facts[entry.link] = entry.facts
     if options.price then
-      prices[entry.link] = { copper = options.price, ageDays = options.age or 0 }
+      prices[entry.link] = {
+        copper = options.price, ageDays = options.age ~= "unknown" and (options.age or 0) or nil,
+      }
     end
     if options.rate then
       sales[entry.link] = { saleRate = options.rate }
@@ -627,15 +630,16 @@ local function bagsOf(parts, shared)
     slot.ordinary = slot.ordinary == nil or slot.ordinary
     slots[index] = slot
   end
+  shared = shared or {}
   local context = {
     valuation = support.newTracker({
       itemFacts = support.fakeItemFacts(facts),
-      priceSource = support.fakePriceSource(prices),
+      priceSource = shared.ageless and agelessSource(prices) or support.fakePriceSource(prices),
       saleRates = support.fakeSaleRates(sales),
     }):planContext(),
     canDisenchant = false, selfFound = false,
   }
-  for field, value in pairs(shared or {}) do
+  for field, value in pairs(shared) do
     context[field] = known(value)
   end
   return slots, context
@@ -749,14 +753,38 @@ describe("the least valuable stack that may go", function()
     assert.are.same({ 23, 3 }, { least.row.count, least.stack.count })
   end)
 
-  it("is none whose worth hangs on an old price", function()
-    local old = { price = 100, rate = 1, age = 9 }
-    local plan = planOf({
-      { item({ classID = TRADE_GOODS, vendorValue = 0 }), old, { count = 9 } },
-      { item({ quality = GREY, vendorValue = 5000 }), old },
-    })
-    assert.are.equal("auction", plan.rows[1].answer)
-    assert.are.equal(5000, BagPlan.leastValuable(plan).value)
+  it("is none whose worth hangs on an old price, or on one whose source has no age for it", function()
+    for _, age in ipairs({ 9, "unknown" }) do
+      local old = { price = 100, rate = 1, age = age }
+      local plan = planOf({
+        { item({ classID = TRADE_GOODS, vendorValue = 0 }), old, { count = 9 } },
+        { item({ quality = GREY, vendorValue = 5000 }), old },
+      })
+      assert.are.equal("auction", plan.rows[1].answer)
+      assert.are.equal(5000, BagPlan.leastValuable(plan).value)
+    end
+  end)
+
+  it("may be one to auction at a price from a source that tells no ages, which its tooltip says", function()
+    for _, quality in ipairs({ WHITE, GREEN }) do
+      local cloth = item({ classID = TRADE_GOODS, quality = quality, vendorValue = 0 })
+      local plan = planOf({
+        { cloth, { price = 100, rate = 1 }, { count = 9 } }, { item({ quality = GREY, vendorValue = 5000 }) },
+      }, { ageless = true })
+
+      local least = BagPlan.leastValuable(plan)
+
+      assert.are.same({ cloth.facts.itemID, 855 }, { least.row.itemID, least.value })
+      assert.are.equal("An auction pays about 855c after the 5% cut, price age unknown",
+        BagPlan.detailLines(least.stack, copper)[2])
+    end
+  end)
+
+  it("is never one to look at because of such a price", function()
+    local plan = planOf({ { item({ quality = GREEN, vendorValue = 1000 }), { price = 950, rate = 1 } } },
+      { ageless = true })
+    assert.are.equal("look", plan.rows[1].answer)
+    assert.is_nil(BagPlan.leastValuable(plan))
   end)
 
   it("leaves reagent bags and quivers alone", function()
@@ -801,7 +829,7 @@ local function randomBags(random, unknown)
     end
   end
   local slots, context = bagsOf(parts, {
-    canDisenchant = random(2) == 1, selfFound = random(5) == 1,
+    canDisenchant = random(2) == 1, selfFound = random(5) == 1, ageless = random(2) == 1,
   })
   if unknown then
     for index, slot in ipairs(slots) do

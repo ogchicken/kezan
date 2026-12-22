@@ -560,16 +560,25 @@ end
 
 -- Whether the full-bags line may name a stack: its answer is a clear one
 -- (Vendor, Auction or Disenchant), and what it is worth doesn't hang on a
--- price that is old or of unknown age.
+-- price that is old, or that its source should have an age for and has not.
+-- A source that tells no ages at all, whose prices aren't marked STALE, is
+-- another matter: an Auction answer resting on one may be named, its age said to be
+-- unknown, or there would be next to nothing to name with TradeSkillMaster.
 local function mayName(stack)
   if not stack.value or not paidBy(stack, stack.answer) then
     return false
   end
-  return not (stack.auction and stack.auction.stale and (stack.answer == AUCTION or stack.quality >= UNCOMMON))
+  local auction = stack.auction
+  if not auction or not auction.stale then
+    return true
+  elseif stack.answer == AUCTION then
+    return auction.pricing ~= ns.Valuation.STALE
+  end
+  return stack.quality < UNCOMMON
 end
 
 -- The least valuable stack that may go when the bags are full, of those
--- that are certain (mayName) in a bag that takes any item: { row, slot,
+-- it may name (mayName) in a bag that takes any item: { row, slot,
 -- stack, value }, slot its entry of the plan's slots, stack its own
 -- judging and value what its answer pays for it; nil when there is none.
 function BagPlan.leastValuable(plan)
@@ -691,7 +700,7 @@ local function ageText(auction)
   if auction.ageDays then
     return ("price %d day%s old"):format(auction.ageDays, auction.ageDays == 1 and "" or "s")
   end
-  return "price of unknown age"
+  return "price age unknown"
 end
 
 local REASONS = {
@@ -732,7 +741,7 @@ function BagPlan.reasonText(row, money)
     end
     return row.answer == LOOK and "Soulbound: wear it or sell it" or "Soulbound"
   elseif row.reason == "stale" then
-    return "Vendor pays more, but " .. ageText(auction)
+    return "Vendor pays more, " .. ageText(auction)
   elseif row.reason == "rarely" then
     local evidence = evidenceText(auction)
     return "Auction sells too rarely" .. (evidence and " (" .. evidence .. ")" or "")
