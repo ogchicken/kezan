@@ -45,6 +45,7 @@ Core\Raid.lua
 Core\Runs.lua
 Core\DungeonHour.lua
 Core\DungeonStats.lua
+Core\SetAside.lua
 Core\SessionText.lua
 Core\Tracker.lua
 Core\MoneyContext.lua

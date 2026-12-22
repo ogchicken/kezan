@@ -1,0 +1,130 @@
+-- Session core (ADR 0003): a session set aside (#82, ADR 0011). A
+-- character has one current session. It can set that one aside, so that
+-- another can start, and bring it back later in the state it was in. One
+-- slot, no more. Only the tracker and Core/Raid.lua call it.
+--
+-- A session set aside is a paused one kept in another place: it counts
+-- nothing, and is in the history only once it is back and stops. What
+-- arrives meanwhile belongs to the session that runs, or to none.
+--
+-- Kept in KezanDB, an optional table made when first needed, which a
+-- version before it doesn't see:
+--   setAside = { ["Name-Realm"] = <session> }
+-- and on the session, only while it is there:
+--   aside = { from = "running" | "paused", the state it goes back to,
+--     at = <s, when it was set aside>,
+--     by = "raid" | "dungeon" | nil when the player did it }.
+--
+-- Two things set a session aside by themselves, each only while its
+-- setting is on: entering a raid with raid auto-start (Core/Raid.lua), and
+-- entering a five-player dungeon with the dungeon setting, below.
+--
+-- Dungeons (KezanDB.dungeonAside, off until turned on). Entering one with
+-- a current session sets that session aside and starts one for the
+-- dungeon, which has dungeonID = <the instance ID> until the player sets
+-- it aside or brings it back by hand. Leaving swaps the two: the first goes
+-- on, and the dungeon's waits in the slot for WAIT_SECONDS. Going back in
+-- swaps them again, so runs of one dungeon stay in one session. After
+-- that, or when the slot is needed, the dungeon's stops and is in the
+-- history. With no current session, entering starts none.
+
+local _, ns = ...
+
+local SetAside = {}
+
+SetAside.RAID = "raid"
+SetAside.DUNGEON = "dungeon"
+
+-- How long a dungeon's session waits for the player to go back in: as long
+-- as a run continues (Core/Runs.lua).
+SetAside.WAIT_SECONDS = 60 * 60
+
+-- What a session is called in a sentence: "Felwood session", "Molten Core
+-- raid night", or "session" when its start zone isn't known. session: a
+-- current one, a stored one or Tracker:asideFigures.
+function SetAside.name(session)
+  local isRaidNight = ns.Raid.isRaidNight(session)
+  local noun = isRaidNight and "raid night" or "session"
+  local place = isRaidNight and session.instance or session.startZone
+  return place and ("%s %s"):format(place, noun) or noun
+end
+
+-- Whether the session set aside is a dungeon's that waits for the player to
+-- go back in. Kezan started it, so Kezan may stop it; one the player set
+-- aside, or a raid did, is never stopped for its place.
+function SetAside.isWaiting(session)
+  return session.dungeonID ~= nil and session.aside ~= nil and session.aside.by == SetAside.DUNGEON
+end
+
+-- Whether it has waited longer than it may at `now`.
+function SetAside.isOver(session, now)
+  return SetAside.isWaiting(session) and now - session.aside.at > SetAside.WAIT_SECONDS
+end
+
+-- Whether going into `dungeon` at `now` goes on with the session set aside.
+local function goesOnWith(session, dungeon, now)
+  return SetAside.isWaiting(session) and session.dungeonID == dungeon.instanceID
+    and not SetAside.isOver(session, now)
+end
+
+-- The player entered `dungeon`, { instanceID, name }, from outside it, at
+-- `now`. Called before the current session's runs hear of it, so that a
+-- session set aside keeps no run of a dungeon it wasn't in. Returns what
+-- it did:
+-- - "aside": the current session is set aside and one started;
+-- - "continued": the dungeon's own session, set aside, is current again;
+-- - "taken": nothing, as the player has a session set aside already;
+-- - nil: nothing, as there is no session, or it is one of this dungeon.
+-- Then the detail of a dungeon's session it stopped to make room, or nil.
+function SetAside.dungeonEntered(tracker, dungeon, now)
+  if not tracker:dungeonAside() then
+    return nil
+  end
+  local current, waiting = tracker:currentSession(), tracker:sessionAside()
+  if waiting and goesOnWith(waiting, dungeon, now) then
+    tracker:runPlaceSeen()
+    tracker:swapAside(SetAside.DUNGEON)
+    return "continued"
+  elseif not current or current.dungeonID == dungeon.instanceID
+    or ns.Runs.wasIn(current, dungeon.instanceID, now) then
+    return nil
+  end
+  local isWaiting = waiting ~= nil and SetAside.isWaiting(waiting)
+  if waiting and not isWaiting and not current.dungeonID then
+    return "taken"
+  end
+  -- A run of the dungeon the player comes from, if any, is left first.
+  tracker:runPlaceSeen()
+  local stopped
+  if waiting and not isWaiting then
+    -- Straight from one dungeon into another: the first one's is over, and
+    -- the player's own stays set aside.
+    stopped = tracker:stop()
+  else
+    stopped = isWaiting and tracker:stopAside() or nil
+    tracker:putAside(SetAside.DUNGEON)
+  end
+  tracker:start(dungeon.name)
+  tracker:currentSession().dungeonID = dungeon.instanceID
+  return "aside", stopped
+end
+
+-- The player has left a dungeon and is alive outside. Returns
+-- "left" when the dungeon's session was swapped for the one set aside for
+-- it, "returned" when the dungeon's had stopped already and only the one
+-- set aside comes back, or nil.
+function SetAside.dungeonLeft(tracker)
+  local current, waiting = tracker:currentSession(), tracker:sessionAside()
+  if not tracker:dungeonAside() or not waiting or SetAside.isWaiting(waiting) then
+    return nil
+  elseif current and current.dungeonID then
+    tracker:swapAside(SetAside.DUNGEON)
+    return "left"
+  elseif not current and waiting.aside.by == SetAside.DUNGEON then
+    tracker:swapAside()
+    return "returned"
+  end
+  return nil
+end
+
+ns.SetAside = SetAside
