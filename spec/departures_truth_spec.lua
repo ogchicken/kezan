@@ -143,8 +143,8 @@ describe("the departures watch against what really happened", function()
     local count = 0
     for window, kinds in pairs(ACTS) do
       for seed = 1, SEEDS do
-        local truth, told, isDetermined = play(seed, kinds, window, true)
-        if isDetermined then
+        local truth, told, determined = play(seed, kinds, window, true)
+        if determined then
           count = count + 1
           assert.are.equal(truth, told, ("%s, seed %d"):format(window, seed))
         end
