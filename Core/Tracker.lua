@@ -1080,17 +1080,48 @@ end
 
 -- The history grouped by start zone, for `character` ("Name-Realm") or
 -- for every character when it is nil: one row per zone, highest GPH first
--- (see Core/ZoneStats.lua). The current session is not in it.
-function Tracker:zoneStats(character)
-  return ns.ZoneStats.rows(self.saved.history, character)
+-- (see Core/ZoneStats.lua). The current session is not in it. since: only
+-- the sessions started then or later, for the figures since a patch
+-- marker (PatchMarkers.sessionsSince), as for every `since` below; every
+-- one when it is nil.
+function Tracker:zoneStats(character, since)
+  return ns.ZoneStats.rows(ns.PatchMarkers.sessionsSince(self.saved.history, since), character)
+end
+
+-- One start zone of that comparison opened, an unknown one when `zone` is
+-- nil: its row, sessions, mobs, nodes and income by source (see
+-- ZonePage.page), with `today`, its entry of zoneTodayValues. Nil when no
+-- stopped session is left there.
+function Tracker:zonePage(zone, character, since)
+  local history = ns.PatchMarkers.sessionsSince(self.saved.history, since)
+  local page = ns.ZonePage.page(history, zone, character)
+  if page then
+    local inZone = {}
+    for _, stored in ipairs(history) do
+      if stored.startZone == zone then
+        table.insert(inZone, stored)
+      end
+    end
+    page.today = ns.TodayValues.zones(inZone, character, ns.TodayValues.valuer(self:valuationContext()),
+      (self:realValue()))[zone or false]
+  end
+  return page
+end
+
+-- The usual net GPH where a session started and how it stands against it
+-- (see Compare.usual), of a session detail, stopped or current. Nil when
+-- there is nothing to compare.
+function Tracker:usualHere(detail)
+  return ns.Compare.usual(self.saved.history, detail)
 end
 
 -- The history grouped by mob, for `character` ("Name-Realm") or for every
 -- character when it is nil: one row per mob killed, most kills first (see
 -- Kills.mobRows). The current sessions are in it, each as one session
 -- more (Kills.withCurrent).
-function Tracker:mobStats(character)
-  return ns.Kills.mobRows(ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions), character)
+function Tracker:mobStats(character, since)
+  local sessions = ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions)
+  return ns.Kills.mobRows(ns.PatchMarkers.sessionsSince(sessions, since), character)
 end
 
 -- The kills of the mob with this NPC ID over the history and the current
@@ -1119,9 +1150,9 @@ end
 -- for `character` ("Name-Realm") or for every character when it is nil
 -- (see TodayValues.zones): { [zone] = { nowTotal, todayGph, faller, riser } },
 -- an unknown start zone under false.
-function Tracker:zoneTodayValues(character)
-  return ns.TodayValues.zones(self.saved.history, character, ns.TodayValues.valuer(self:valuationContext()),
-    (self:realValue()))
+function Tracker:zoneTodayValues(character, since)
+  return ns.TodayValues.zones(ns.PatchMarkers.sessionsSince(self.saved.history, since), character,
+    ns.TodayValues.valuer(self:valuationContext()), (self:realValue()))
 end
 
 -- The item with this item ID's value per unit at stop in each stopped
@@ -1156,25 +1187,34 @@ end
 
 -- The drop table of the mob with this NPC ID (DropTables.mob), with
 -- `overTime`, the mob over session time (SessionTime.mobBands; nil when
--- no session kept it), nil when no session killed it.
-function Tracker:mobDropTable(npcID, character)
-  local sessions = self:sessionsWithCurrent()
+-- no session kept it), and `patch`, how its kills split at a patch
+-- marker (PatchMarkers.sides; nil when they are all on one side); nil
+-- when no session killed it.
+function Tracker:mobDropTable(npcID, character, since)
+  local sessions = ns.PatchMarkers.sessionsSince(self:sessionsWithCurrent(), since)
   local entry = ns.DropTables.mob(sessions, npcID, character)
   if entry then
     entry.overTime = ns.SessionTime.mobBands(sessions, npcID, character)
+    entry.patch = ns.PatchMarkers.sides(sessions, "mobs", "kills", npcID, character)
   end
   return entry
 end
 
 -- One row per kind of node opened, most opened first (DropTables.nodeRows).
-function Tracker:nodeStats(character)
-  return ns.DropTables.nodeRows(self:sessionsWithCurrent(), character)
+function Tracker:nodeStats(character, since)
+  return ns.DropTables.nodeRows(ns.PatchMarkers.sessionsSince(self:sessionsWithCurrent(), since), character)
 end
 
 -- The yields of the kind of node with this object ID (DropTables.node),
--- nil when no session opened one.
-function Tracker:nodeDropTable(objectID, character)
-  return ns.DropTables.node(self:sessionsWithCurrent(), objectID, character)
+-- with `patch` as a mob's drop table has it; nil when no session opened
+-- one.
+function Tracker:nodeDropTable(objectID, character, since)
+  local sessions = ns.PatchMarkers.sessionsSince(self:sessionsWithCurrent(), since)
+  local entry = ns.DropTables.node(sessions, objectID, character)
+  if entry then
+    entry.patch = ns.PatchMarkers.sides(sessions, "objects", "count", objectID, character)
+  end
+  return entry
 end
 
 -- The mob with this NPC ID over session time (SessionTime.mobBands): its
