@@ -96,6 +96,7 @@ UI\Sections\Session.lua
 UI\Sections\History.lua
 UI\Sections\ItemRules.lua
 UI\Sections\Zones.lua
+UI\ZonePage.lua
 UI\DropTable.lua
 UI\PatchFilter.lua
 UI\Sections\Mobs.lua
