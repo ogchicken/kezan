@@ -129,11 +129,34 @@ local function differs(a, b)
   return a ~= nil and b ~= nil and a ~= b
 end
 
--- Whether going into `dungeon` at `now` goes back into the copy `record`
--- was played in: nothing ended it, and the player left within the hour.
--- Another difficulty is always another copy.
-local function isSameCopy(record, dungeon, now)
-  return record.ended == nil and not differs(record.difficultyID, dungeon.difficultyID)
+-- The difficulty of the run that the record at position `index` is part
+-- of, or nil when none of its records knows one. The game may not tell it
+-- at every entry.
+local function difficultyOf(runs, index)
+  local instanceID, first = runs[index].instanceID, index
+  while runs[first].continues and newestOf(runs, instanceID, first) do
+    first = newestOf(runs, instanceID, first)
+  end
+  for position = first, #runs do
+    local record = runs[position]
+    if record.instanceID == instanceID then
+      if position > first and not record.continues then
+        return nil
+      elseif record.difficultyID then
+        return record.difficultyID
+      end
+    end
+  end
+  return nil
+end
+
+-- Whether going into `dungeon` at `now` goes back into the copy that the
+-- record at position `index`, the newest of its dungeon, was played in:
+-- nothing ended it, and the player left within the hour. Another
+-- difficulty is always another copy.
+local function isSameCopy(runs, index, dungeon, now)
+  local record = runs[index]
+  return record.ended == nil and not differs(difficultyOf(runs, index), dungeon.difficultyID)
     and now - record.endedAt <= Runs.HOUR
 end
 
@@ -159,7 +182,7 @@ local function enter(session, dungeon, seconds, now, partial)
   local before = newestOf(runs, dungeon.instanceID, #runs + 1)
   local continues = nil
   if before then
-    if isSameCopy(runs[before], dungeon, now) then
+    if isSameCopy(runs, before, dungeon, now) then
       continues = true
     else
       runs[before].ended = runs[before].ended or "left"
@@ -182,7 +205,9 @@ end
 -- true when the character was in this copy before (DungeonHour.placeSeen),
 -- so a run that starts now missed its beginning. Leaves the run of a dungeon
 -- the player is no longer in, and starts or continues the run of the one
--- they are in. Told the same place twice, it changes nothing. seconds: the
+-- they are in. Told the same place twice, it changes nothing, but that a
+-- difficulty told only now can show the copy to be another one than that of
+-- the run it went on with. seconds: the
 -- session's active time now. partial: why a run entered now can't be
 -- whole, nil when it can. A paused session starts no run, as it counts
 -- nothing; a run it holds of the dungeon entered meanwhile is partial.
@@ -191,6 +216,11 @@ function Runs.placeSeen(session, dungeon, seconds, now, isRunning, partial)
   if record then
     if dungeon and dungeon.instanceID == record.instanceID then
       record.name = record.name or dungeon.name
+      if not record.difficultyID and record.continues
+        and differs(difficultyOf(session.runs, #session.runs), dungeon.difficultyID) then
+        record.continues = nil
+        session.runs[newestOf(session.runs, record.instanceID, #session.runs)].ended = "left"
+      end
       record.difficultyID = record.difficultyID or dungeon.difficultyID
       return
     end
@@ -205,7 +235,7 @@ function Runs.placeSeen(session, dungeon, seconds, now, isRunning, partial)
   end
   local runs = session.runs or {}
   local before = newestOf(runs, dungeon.instanceID, #runs + 1)
-  if before and isSameCopy(runs[before], dungeon, now) then
+  if before and isSameCopy(runs, before, dungeon, now) then
     markPartial(runs[before], "paused")
   end
 end
@@ -464,13 +494,19 @@ function Runs.startNew(session)
 end
 
 -- Joins the run that starts at position `index` of `runs` to the run of
--- the same dungeon before it. True, or nil and a reason.
+-- the same dungeon before it, unless the two are known to be of different
+-- difficulties: that is never one copy, and a median is of one difficulty.
+-- True, or nil and a reason.
 function Runs.join(runs, index)
   local record = runs and runs[index]
   if not record or record.continues then
     return nil, "That run is not there any more."
-  elseif not newestOf(runs, record.instanceID, index) then
+  end
+  local before = newestOf(runs, record.instanceID, index)
+  if not before then
     return nil, "There is no earlier run of this dungeon to join it to."
+  elseif differs(difficultyOf(runs, before), difficultyOf(runs, index)) then
+    return nil, "The run before it was at another difficulty, so it can't be the same run."
   end
   record.continues, record.byHand = true, true
   return true
@@ -632,10 +668,10 @@ end
 -- endedAt, activeTime, coin, itemValue, reals, realsValue, loot, spent,
 -- repairs, consumedValue, repairShare, costs, net, deaths, bosses = { {
 -- encounterID, name, at, reals, value } }, ended, partial, running,
--- canJoin, cycle }. loot is coin, items and Reals; costs are what was
--- spent and used inside and repairShare, an equal share of the repairs
--- paid between runs, since the damage was done in them; net is loot less
--- costs.
+-- canJoin, cycle }. canJoin is whether Runs.join takes it. loot is coin,
+-- items and Reals; costs are what was spent and used inside and
+-- repairShare, an equal share of the repairs paid between runs, since the
+-- damage was done in them; net is loot less costs.
 -- between: the rest of the session, { activeTime, loot, costs, net, deaths,
 -- repairsShared }, its costs without the repairs shared out: with the
 -- runs it adds up to the session's net gold.
@@ -648,18 +684,21 @@ function Runs.summary(session)
     return nil
   end
   local netReals, realValue = Runs.realsOf(session)
-  local list, latest = {}, {}
+  local list, latest, earlier = {}, {}, {}
   for index, record in ipairs(runs) do
     local run = record.continues and latest[record.instanceID]
     if not run then
       run = newRun(#list + 1, index, record)
-      run.canJoin = latest[record.instanceID] ~= nil
+      earlier[run] = latest[record.instanceID]
       latest[record.instanceID] = run
       table.insert(list, run)
     end
     addRecord(run, index, record, session, realValue)
   end
   addCycles(list, runs)
+  for run, before in pairs(earlier) do
+    run.canJoin = not differs(before.difficultyID, run.difficultyID) or nil
+  end
 
   local inRuns = { activeTime = 0, loot = 0, spent = 0, repairs = 0, consumedValue = 0, deaths = 0 }
   for _, run in ipairs(list) do
