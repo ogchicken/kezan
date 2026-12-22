@@ -11,10 +11,12 @@
 --   buys one back. The coin is read from the merchant's buyback list, else
 --   worked out from the item's vendor value and marked so.
 -- - Trades: what the player's side holds each time the player accepts
---   (TRADE_ACCEPT_UPDATE). Trade gold is told by UI/OtherGold.lua.
+--   (TRADE_ACCEPT_UPDATE), until the player takes that back or the trade
+--   is cancelled (TRADE_REQUEST_CANCEL). Trade gold is told by
+--   UI/OtherGold.lua.
 -- - Mail: SendMail and the items attached to it, to one of the player's
 --   own characters by its full name (Core/Characters.lua), else to someone
---   else.
+--   else, until the game says that it failed (MAIL_FAILED).
 -- - Items deleted, consumables used and the bags' counts come from
 --   Game/Spending.lua; items opened and disenchanted from
 --   Game/OpenedItems.lua.
@@ -97,10 +99,10 @@ end
 
 -- Merchants.
 
--- The stack in a bag slot, sold.
+-- The stack in a bag slot, sold. A merchant refuses one with no value.
 local function sellSlot(bag, slot, info)
   local itemID, units = readable(info.itemID), readable(info.stackCount)
-  if itemID and units then
+  if itemID and units and readable(info.hasNoValue) ~= true then
     expect({ kind = "vendored", itemID = itemID, units = units, slot = ("%d:%d"):format(bag, slot) })
   end
 end
@@ -188,8 +190,22 @@ end
 -- Trades. The seventh slot is an item shown for an enchant, never given.
 local TRADED_SLOTS = 6
 
-local function tradeAccepted(playerAccepted)
-  if readable(playerAccepted) ~= 1 or type(GetTradePlayerItemInfo) ~= "function" then
+-- Registers an event that is new to Kezan: a client without it would raise
+-- an error here, and lose only what it tells.
+local function onNewEvent(event, handler)
+  pcall(ns.on, event, handler)
+end
+
+local bothAccepted -- whether both sides had accepted when last told
+
+local function tradeCancelled()
+  bothAccepted = false
+  watch:forget("traded")
+end
+
+local function tradeAccepted(playerAccepted, targetAccepted)
+  playerAccepted = readable(playerAccepted)
+  if playerAccepted == nil or type(GetTradePlayerItemInfo) ~= "function" then
     return
   end
   local given = {}
@@ -200,8 +216,14 @@ local function tradeAccepted(playerAccepted)
       table.insert(given, { kind = "traded", itemID = itemID, units = units, slot = slot })
     end
   end
-  -- An empty side may be a trade that is already done.
-  if #given > 0 then
+  -- An empty side once both have accepted may be a trade that is done.
+  local mayBeDone = bothAccepted and #given == 0
+  bothAccepted = mayBeDone or playerAccepted == 1 and readable(targetAccepted) == 1
+  if playerAccepted ~= 1 then
+    if not mayBeDone then
+      tradeCancelled()
+    end
+  elseif #given > 0 then
     watch:forget("traded")
     for _, hint in ipairs(given) do
       expect(hint)
@@ -209,24 +231,38 @@ local function tradeAccepted(playerAccepted)
   end
 end
 
--- The event is new to Kezan: a client without it would raise an error here,
--- and lose only the trades.
-pcall(ns.on, "TRADE_ACCEPT_UPDATE", tradeAccepted)
+onNewEvent("TRADE_ACCEPT_UPDATE", tradeAccepted)
+onNewEvent("TRADE_REQUEST_CANCEL", tradeCancelled)
 
 -- Mail. The items stay attached, and in the bags, until the mail is sent.
 local MAIL_SLOTS = 12
+local mailNumber, isMailWaiting = 0, false -- the last mail sent, and whether its answer is still to come
 
 hookAfter(_G, "SendMail", function(target)
   if type(GetSendMailItem) ~= "function" then
     return
   end
   local own = ns.Characters.byFullName(KezanDB, readable(target))
+  mailNumber, isMailWaiting = mailNumber + 1, true
   for slot = 1, MAIL_SLOTS do
     local _, itemID, _, units = GetSendMailItem(slot)
     itemID, units = readable(itemID), readable(units)
     if itemID and units then
-      expect({ kind = own and "mailed" or "sent", itemID = itemID, units = units, to = own })
+      expect({ kind = own and "mailed" or "sent", itemID = itemID, units = units, to = own, group = mailNumber })
     end
+  end
+end)
+
+onNewEvent("MAIL_SEND_SUCCESS", function()
+  isMailWaiting = false
+end)
+
+-- It fails for a mail opened too, whose items leave no bag.
+onNewEvent("MAIL_FAILED", function()
+  if isMailWaiting then
+    isMailWaiting = false
+    watch:forget("mailed", mailNumber)
+    watch:forget("sent", mailNumber)
   end
 end)
 

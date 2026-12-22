@@ -8,6 +8,8 @@
 --   ns.addLoginText(text) adds to that line, after the session's own part.
 --     text() is called once, a few seconds after a login, never at a
 --     reload, and returns a sentence, or nil when it has nothing to say.
+--   ns.isLoginLineToCome() is whether that line is still to be said, from a
+--     login until then: what would be said by itself can wait to be in it.
 
 local _, ns = ...
 
@@ -18,6 +20,11 @@ local isSecret = ns.isSecret
 local LOGIN_DELAY = 5
 
 local loginTexts = {}
+local isLineToCome = false
+
+function ns.isLoginLineToCome()
+  return isLineToCome
+end
 
 function ns.addLoginText(text)
   table.insert(loginTexts, text)
@@ -27,6 +34,7 @@ end
 -- session logging out paused, or nil; stopped: the dungeon's
 -- session that stopped meanwhile, or nil.
 local function sayAtLogin(pausedId, stopped)
+  isLineToCome = false
   local current = ns.tracker:currentSession()
   -- The player may have been quicker than the line.
   local isPaused = current ~= nil and ns.tracker:currentId() == pausedId and current.state == "paused"
@@ -73,6 +81,7 @@ ns.on("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
   local stopped = tracker:finishDungeonSession()
   if not isReload then
     local pausedId = tracker:currentId()
+    isLineToCome = true
     C_Timer.After(LOGIN_DELAY, function()
       sayAtLogin(isPaused and pausedId or nil, stopped)
     end)

@@ -11,16 +11,13 @@
 --
 -- Clicking a row opens the dungeon (tracker:dungeonDetail): its figures over
 -- two tables, its runs, newest first, and its bosses with about what each
--- gave. Clicking a run opens its session; Back returns to the list. Like
+-- gave. Clicking a run opens its session, unless that is set aside, as no
+-- view shows one; Back returns to the list. Like
 -- the Mobs section's, the scope and the order are not saved.
 --
 -- The table is rebuilt whenever the pane is shown and, through
--- ns.refreshZones, whenever a session stops, is discarded, deleted or
--- re-priced; never on a timer, as it values every run.
---
--- For other modules:
---   ns.refreshDungeons() rebuilds what is shown if the section is on
---     screen, as after a run was joined or split.
+-- ns.refreshZones, whenever anything becomes of a session or its runs, as
+-- the player going in or out; never on a timer, as it values every run.
 
 local _, ns = ...
 
@@ -261,8 +258,13 @@ local function rebuild(retainScroll)
   end
 end
 
+-- Whether a click on a run opens the session it is in.
+local function canOpen(run)
+  return run.sessionKey ~= nil or (run.character == ns.tracker.character and not run.isAside)
+end
+
 -- Opens the session a run is in: a stopped one in the History section, the
--- character's current one in the Session section.
+-- character's current one where it is by now.
 local function openRun(run)
   if run.sessionKey then
     local detail, reason = ns.tracker:sessionDetail(run.sessionKey)
@@ -272,18 +274,19 @@ local function openRun(run)
       ns.print(reason)
       rebuild(true)
     end
-  elseif run.character == ns.tracker.character then
-    ns.openMainWindow("session")
+  elseif canOpen(run) then
+    ns.openOwnSession(run.sessionId)
   end
 end
 
 -- A row initializer: each cell's text, `onEnter`(tooltip, element) for its
--- tooltip and, when given, `onClick`(element).
-local function rowInit(columns, onEnter, onClick)
+-- tooltip and, when given, `onClick`(element). opens(element), optional,
+-- is whether that opens anything: only then the row lights up.
+local function rowInit(columns, onEnter, onClick, opens)
   return function(row, element)
     if not row.cells then
       row.cells = ListView.cells(row, columns, "GameFontHighlightSmall")
-      ns.addRowHighlight(row)
+      row.highlight = ns.addRowHighlight(row)
       row:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         onEnter(GameTooltip, self.element)
@@ -299,6 +302,7 @@ local function rowInit(columns, onEnter, onClick)
       end
     end
     row.element = element
+    row.highlight:SetShown(not opens or opens(element))
     for index, column in ipairs(columns) do
       row.cells[index]:SetText(column.text(element))
     end
@@ -321,8 +325,10 @@ end
 local function runTooltip(tooltip, run)
   tooltip:SetText(("%s · %s"):format(ns.dungeonName(run), ns.timestampText(run.enteredAt)))
   ns.addRunLines(tooltip, run)
-  if run.sessionKey or run.character == ns.tracker.character then
+  if canOpen(run) then
     tooltip:AddLine("Click for its session.", 0.6, 0.6, 0.6)
+  elseif run.character == ns.tracker.character then
+    tooltip:AddLine("Its session is set aside: /kz back returns to it.", 0.6, 0.6, 0.6, true)
   end
 end
 
@@ -376,7 +382,7 @@ local function buildDrillDown()
   end
   local tables = drillDown.tables
   tables.runs.table = ns.SortableTable.new(tables.runs.frame, RUN_COLUMNS, 0,
-    rowInit(RUN_COLUMNS, runTooltip, openRun), ENTERED_COLUMN, true)
+    rowInit(RUN_COLUMNS, runTooltip, openRun, canOpen), ENTERED_COLUMN, true)
   tables.bosses.table = ns.SortableTable.new(tables.bosses.frame, BOSS_COLUMNS, 0,
     rowInit(BOSS_COLUMNS, bossTooltip), PER_KILL_COLUMN, true)
   tables.bosses.table.emptyText:SetText("No boss killed in these runs.")
@@ -398,14 +404,10 @@ local function build()
   buildDrillDown()
 end
 
-function ns.refreshDungeons()
+hooksecurefunc(ns, "refreshZones", function()
   if pane and pane:IsVisible() then
     rebuild(true)
   end
-end
-
-hooksecurefunc(ns, "refreshZones", function()
-  ns.refreshDungeons()
 end)
 
 ns.addMainWindowSection("dungeons", "Dungeons", function(builtPane)

@@ -461,8 +461,8 @@ describe("net worth", function()
       -- Another of the first name, whose key has a full name already.
       assert.is_nil(NetWorth.matchCharacter(keys, "Grim Reed-PvE", fullNames))
       -- A character not played since its full name began to be kept.
-      local key, isGuess = NetWorth.matchCharacter(keys, "Zap Reed-PvE", fullNames)
-      assert.are.same({ "Zap-", true }, { key, isGuess })
+      local key, rule = NetWorth.matchCharacter(keys, "Zap Reed-PvE", fullNames)
+      assert.are.same({ "Zap-", "firstName" }, { key, rule })
     end)
 
     it("counts a character once though Syndicator knows it by its full name", function()
@@ -489,8 +489,8 @@ describe("net worth", function()
       local report = netWorth:report({
         known = { { character = ALT, money = 1 } },
         syndicator = {
-          { name = "Fizzle-PvP", money = 2, bags = holding(NetWorth, { { PEACEBLOOM, 1 } }) },
-          { name = "Fizzle-PvE", money = 3 },
+          { name = "Fizzle-PvP", money = 3 },
+          { name = "Fizzle-PvE", money = 2, bags = holding(NetWorth, { { PEACEBLOOM, 1 } }) },
         },
         itemValue = itemValue,
       })
@@ -498,7 +498,45 @@ describe("net worth", function()
       local rows = byCharacter(report)
       assert.are.equal(2, #report.characters)
       assert.are.equal(100, rows[ALT].groups.bags.value)
-      assert.are.equal(3, rows["Fizzle-PvE"].money)
+      assert.are.equal(3, rows["Fizzle-PvP"].money)
+    end)
+
+    it("gives a renamed character's key to no other, in whatever order the records come", function()
+      -- Iris Blue became Iris Green and kept her key; another took her old
+      -- name since. Zap has no full name yet.
+      local netWorth, _, _, NetWorth = newNetWorth()
+      local keys = { "Iris Blue-", "Iris-", "Zap-", "Zed-Old" }
+      local fullNames = { ["Iris Green"] = "Iris Blue-", ["Iris Stone"] = "Iris-", ["Zoe-Old"] = "Zed-Old" }
+      local known = {}
+      for index, key in ipairs(keys) do
+        known[index] = { character = key, money = 0 }
+      end
+      local records = {}
+      for index, name in ipairs({ "Iris Green-PvE", "Iris Blue-PvE", "Iris Stone-PvE", "Iris Reed-PvE", "Zap Reed-PvE",
+        "Zed-Old", "Zoe-Old", "Zoe-PvE" }) do
+        records[index] = { name = name, money = 1, bags = holding(NetWorth, { { PEACEBLOOM, 10 ^ (index - 1) } }) }
+      end
+      local expected = {
+        ["Iris Blue-"] = 1, ["Iris Blue-PvE"] = 10, ["Iris-"] = 100, ["Iris Reed-PvE"] = 1000, ["Zap-"] = 10000,
+        ["Zed-Old (Syndicator)"] = 100000, ["Zed-Old"] = 1000000, ["Zoe-PvE"] = 10000000,
+      }
+      math.randomseed(20)
+      for _ = 1, 200 do
+        for index = #records, 2, -1 do
+          local other = math.random(index)
+          records[index], records[other] = records[other], records[index]
+        end
+        local report = netWorth:report({
+          known = known, syndicator = records, fullNames = fullNames, itemValue = function()
+            return 1
+          end,
+        })
+        local units = {}
+        for _, entry in ipairs(report.characters) do
+          units[entry.character] = entry.groups.bags.value
+        end
+        assert.are.same(expected, units)
+      end
     end)
   end)
 

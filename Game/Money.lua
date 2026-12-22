@@ -24,6 +24,10 @@
 --     the change in whole copper, positive when gained and negative when
 --     spent, and owner whose it was when it moved (tracker:moneyOwner).
 --     Handlers run in the order they were added.
+--   ns.whenMoneySettled(id, tell) calls tell(isLate, isLeaving) once, when
+--     the category of all the money that moved in the session with this id
+--     (StoredSession.id) is known: at once, or, isLate true, within
+--     LATE_CHECK seconds. isLeaving is true when the game unloads first.
 --   ns.onWindow(handler) calls handler(window, isOpen) whenever a window
 --     this file watches opens or closes: a money category's window, as
 --     the money context knows them ("merchant", "mail", "auction",
@@ -95,12 +99,51 @@ end
 -- that a reload or logout within it still records them, once.
 local lateChanges = {}
 
+-- What waits for a session's money, each { id, tell }, oldest first.
+local settling = {}
+
+-- Whether the category of some of this session's money isn't known yet.
+local function isWaitingFor(id)
+  for _, change in ipairs(lateChanges) do
+    if not change.recorded and (change.owner.running == id or change.owner.spending == id) then
+      return true
+    end
+  end
+  return false
+end
+
+-- Tells what waited for money that is settled now, once.
+local function tellSettled(isLeaving)
+  local waiting = settling
+  settling = {}
+  for _, each in ipairs(waiting) do
+    if isWaitingFor(each.id) then
+      table.insert(settling, each)
+    else
+      ns.callEach({ each.tell }, true, isLeaving)
+    end
+  end
+end
+
+function ns.whenMoneySettled(id, tell)
+  if isWaitingFor(id) then
+    table.insert(settling, { id = id, tell = tell })
+  else
+    tell(false, false)
+  end
+end
+
 local function recordLate(change)
   if change.recorded then
     return
   end
   change.recorded = true
   record(context:lateCategory(change.delta), change.delta, change.owner)
+  -- It was the money of a session set aside or stopped meanwhile.
+  local id = change.owner.running or change.owner.spending
+  if id and id ~= ns.tracker:currentId() then
+    ns.changed("sessions")
+  end
 end
 
 local function inRepairMode()
@@ -132,6 +175,7 @@ local function moneyChanged()
     table.insert(lateChanges, change)
     C_Timer.After(LATE_CHECK, function()
       recordLate(change)
+      tellSettled(false)
       for index, waiting in ipairs(lateChanges) do
         if waiting == change then
           table.remove(lateChanges, index)
@@ -151,6 +195,7 @@ ns.on("PLAYER_LOGOUT", function()
     recordLate(change)
   end
   lateChanges = {}
+  tellSettled(true)
 end)
 
 -- The base reading, once per UI load; zoning changes no money.

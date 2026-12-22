@@ -88,7 +88,7 @@ Kezan now keeps what else became of a session's loot (`Core/Outcomes.lua`): sold
 
 The Sales section's own figures go by postings, not by shares, so none of them changes. Neither does a session's value, total or GPH: vendored or destroyed loot was still looted.
 
-An item counts as gone only once the bags hold fewer of it. What the player did, a right click at a merchant or a trade accepted, is a hint (`Core/Departures.lua`), and a hint the bags don't bear out within its time is dropped. A fall in the bags that no hint explains is recorded nowhere: the session's detail shows those units as still held, when the bags or the bank have them, or as unaccounted.
+An item counts as gone only once the bags hold fewer of it. What the player did, a right click at a merchant or a trade accepted, is a hint (`Core/Departures.lua`), and a hint the bags don't bear out within its time is dropped. So is that of an acceptance taken back, a cancelled trade or a mail the game says failed. When several hints could explain a fall, the last thing done does: a deletion outranks a sale that a merchant refused just before. A fall in the bags that no hint explains is recorded nowhere: the session's detail shows those units as still held, when the bags or the bank have them, or as unaccounted.
 
 The account bank's units belong to every character, so to none: were each character's sessions to count them, one unit would be held twice. They are left unaccounted, with a note of how many the account bank may hold. Net worth and an item's page give the account bank a line of its own for the same reason.
 
@@ -110,3 +110,5 @@ What it can get wrong:
 A share named its session by the character and the time the session was started. Two sessions started within one second had one name, and each showed what became of the other's loot. Setting a session aside (ADR 0011) made that easy to do.
 
 A session now keeps an id: the second it was started, or the next free number when the character's last session already has that one. `KezanDB.sessionIds` keeps the last one given to each character, as a session discarded or deleted leaves its shares behind and its id must not come again. Shares, a stopped session's key and everything else that names a session go by it. A session stored without an id goes by its start time, which is what its shares were given, so nothing saved changes; and a version that knows no ids still finds the shares of every session that has a second to itself.
+
+Such a version stores a session it stops without its id. So while a current session's id isn't the second it was started, `KezanDB.currentIds` keeps both beside it, and the next load of a version with ids gives a session stopped meanwhile its own back. What that version itself tied to the session's start stays with the other session of that second.

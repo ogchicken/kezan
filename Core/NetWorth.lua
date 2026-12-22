@@ -436,13 +436,15 @@ end
 -- and its kind of realm, "Name Surname-PvE", while a key is only an id
 -- (Core/Characters.lua). `fullNames`, optional: the full names Kezan
 -- knows, { [fullName] = key }. In this order:
--- - the key that equals the name;
--- - the key of its full name;
--- - the only key with the same name before the hyphen;
--- - the only key of its first name that has no full name yet, as a
---   character not played since Kezan began to keep them. That is a guess,
---   and the second value returned is true.
--- Nil when none matches, or more than one does by name alone.
+-- - "fullName": the key of its full name;
+-- - "key": the key that equals the name;
+-- - "name": the only key with the same name before the hyphen;
+-- - "firstName": the only key of its first name, as a character not played
+--   since Kezan began to keep full names. That is a guess.
+-- By all but the first, only a key whose full name isn't known: one that
+-- is known is another's, as a renamed character keeps the key made of its
+-- old name (Core/Characters.lua). Returns the key and the rule, or nil
+-- when none matches, or more than one does by name alone.
 function NetWorth.matchCharacter(keys, name, fullNames)
   fullNames = fullNames or {}
   local part = namePart(name)
@@ -454,51 +456,62 @@ function NetWorth.matchCharacter(keys, name, fullNames)
   local firstName = part:match("^(%S+)%s")
   local found = {}
   for _, key in ipairs(keys) do
-    if key == name then
-      return key
-    end
     local rule = key == ofFullName and "fullName"
-      or namePart(key) == part and "name"
-      or namePart(key) == firstName and not isNamed[key] and "firstName"
+      or not isNamed[key] and (key == name and "key"
+        or namePart(key) == part and "name"
+        or namePart(key) == firstName and "firstName")
     if rule then
       found[rule] = found[rule] == nil and key or false
     end
   end
-  if found.fullName then
-    return found.fullName
-  elseif found.name ~= nil then
-    return found.name or nil
-  elseif found.firstName and not ofFullName then
-    return found.firstName, true
+  for _, rule in ipairs({ "fullName", "key", "name" }) do
+    if found[rule] ~= nil then
+      return found[rule] or nil, found[rule] and rule or nil
+    end
+  end
+  if found.firstName and not ofFullName then
+    return found.firstName, "firstName"
   end
   return nil
 end
 
 -- Pairs Syndicator's records with Kezan's characters: { [record] = key }
--- for each that is one of `keys`. A key takes one record at most; a
--- second one matched to it stands as a character of its own. A guess by
--- first name alone counts only when one record makes it and `rows`, the
--- report's by key, has no other class for the character.
+-- for each that is one of `keys`. A key takes one record at most: the one
+-- matched by the first rule of NetWorth.matchCharacter, and of several by
+-- one rule the first by name, so that the order the records come in never
+-- matters. A second one stands as a character of its own. A guess by first
+-- name alone counts only when one record makes it and `rows`, the report's
+-- by key, has no other class for the character.
 local function pairRecords(records, keys, rows, fullNames)
-  local paired, taken, guesses = {}, {}, {}
+  local paired, taken, matched = {}, {}, { fullName = {}, key = {}, name = {}, firstName = {} }
   for _, record in ipairs(records) do
     if type(record.name) == "string" then
-      local key, isGuess = NetWorth.matchCharacter(keys, record.name, fullNames)
-      if isGuess then
-        guesses[key] = guesses[key] or {}
-        table.insert(guesses[key], record)
-      elseif key and not taken[key] then
+      local key, rule = NetWorth.matchCharacter(keys, record.name, fullNames)
+      if key then
+        matched[rule][key] = matched[rule][key] or {}
+        table.insert(matched[rule][key], record)
+      end
+    end
+  end
+  for _, rule in ipairs({ "fullName", "key", "name", "firstName" }) do
+    for key, itsRecords in pairs(matched[rule]) do
+      table.sort(itsRecords, function(a, b)
+        return a.name < b.name
+      end)
+      local record, class = itsRecords[1], rows[key].class
+      local isWrong = rule == "firstName" and (#itsRecords > 1 or class and record.class and class ~= record.class)
+      if not taken[key] and not isWrong then
         paired[record], taken[key] = key, true
       end
     end
   end
-  for key, itsRecords in pairs(guesses) do
-    local record, class = itsRecords[1], rows[key].class
-    if #itsRecords == 1 and not taken[key] and (not class or not record.class or class == record.class) then
-      paired[record] = key
-    end
-  end
   return paired
+end
+
+-- What the report calls a character that only Syndicator knows: its name
+-- there, told apart from a Kezan character's key.
+local function syndicatorName(name, rows)
+  return rows[name] and name .. " (Syndicator)" or name
 end
 
 -- "YYYY-MM-DD" as a count of days since 1970-01-01, by the proleptic
@@ -956,11 +969,14 @@ function NetWorth:report(input)
   end
   table.sort(keys)
   table.sort(order)
-  local paired = pairRecords(input.syndicator or {}, keys, rows, input.fullNames)
+  local paired, names = pairRecords(input.syndicator or {}, keys, rows, input.fullNames), {}
   for _, record in ipairs(input.syndicator or {}) do
     if type(record.name) == "string" then
-      fillSyndicator(row(paired[record] or record.name), record)
+      names[record] = paired[record] or syndicatorName(record.name, rows)
     end
+  end
+  for record, name in pairs(names) do
+    fillSyndicator(row(name), record)
   end
 
   local report = {

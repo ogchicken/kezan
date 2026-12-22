@@ -167,14 +167,8 @@ ns.on("PLAYER_ENTERING_WORLD", function()
     end
     table.insert(parts, asideText(did))
     ns.print(table.concat(parts, " "))
-    ns.refreshSessionSection()
-    ns.refreshRaids()
-    if did == "restarted" then
-      ns.refreshHistory()
-      ns.refreshZones()
-      if stopped then
-        ns.printRecordsBeaten(stopped.key)
-      end
+    if did == "restarted" and stopped then
+      ns.printRecordsBeaten(stopped.key)
     end
   end
 end)
@@ -191,10 +185,9 @@ function ns.setRaidAutoStart(on)
   ns.tracker:setRaidAutoStart(on)
 end
 
--- Marks the current session as a raid night, or not, says so, and
--- redraws the Session section. Returns true, or prints the tracker's
--- reason and returns nil. `id`: the session it was asked for, or nil for
--- the one current now.
+-- Marks the current session as a raid night, or not, and says so. Returns
+-- true, or prints the tracker's reason and returns nil. `id`: the session
+-- it was asked for, or nil for the one current now.
 local function markCurrent(isRaidNight, id)
   local ok, reason = ns.tracker:markRaidNight(isRaidNight, ns.raidInstance(), id)
   if not ok then
@@ -202,7 +195,6 @@ local function markCurrent(isRaidNight, id)
     return nil
   end
   ns.print(isRaidNight and "This session is a raid night." or "This session is no longer a raid night.")
-  ns.refreshSessionSection()
   return true
 end
 
@@ -218,8 +210,6 @@ local function markDetail(detail, isRaidNight)
     ns.print(reason)
     return nil
   end
-  -- Raids, and every table that leaves raid nights out, change with it.
-  ns.refreshZones()
   local marked = ns.tracker:sessionDetail(detail.key)
   if marked then
     ns.openSessionDetail(marked)

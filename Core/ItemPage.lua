@@ -17,8 +17,9 @@ local ItemPage = {}
 
 -- The sessions of `stored` (ItemIndex:sessionsOf) and `current` ({
 -- [character] = session }, KezanDB.currentSessions) that looted the item:
--- { rows, total, units }. rows lists the newest `limit`, { key, character,
--- startZone, startedAt, quantity, unitValue, current } each: quantity the
+-- { rows, total, units }. rows lists the newest `limit`, { key, id,
+-- character, startZone, startedAt, quantity, unitValue, current } each: id
+-- the session's (StoredSession.id), quantity the
 -- units the session holds, unitValue its value per unit at stop
 -- (PriceHistory.unitValue; nil when unknown), and current true, with no
 -- key or unitValue, for a session still going, first; aside is true too
@@ -33,8 +34,8 @@ function ItemPage.sessions(stored, current, itemID, limit, setAside)
       if quantity > 0 then
         total, units = total + 1, units + quantity
         table.insert(rows, {
-          character = character, startZone = session.startZone, startedAt = session.startedAt,
-          quantity = quantity, current = true, aside = isAside,
+          id = ns.StoredSession.id(session), character = character, startZone = session.startZone,
+          startedAt = session.startedAt, quantity = quantity, current = true, aside = isAside,
         })
       end
     end
@@ -53,8 +54,8 @@ function ItemPage.sessions(stored, current, itemID, limit, setAside)
     total, units = total + 1, units + quantity
     if #rows < limit then
       table.insert(rows, {
-        key = ns.StoredSession.key(session), character = session.character, startZone = session.startZone,
-        startedAt = session.startedAt, quantity = quantity,
+        key = ns.StoredSession.key(session), id = ns.StoredSession.id(session), character = session.character,
+        startZone = session.startZone, startedAt = session.startedAt, quantity = quantity,
         unitValue = ns.PriceHistory.unitValue(session, itemID),
       })
     end

@@ -463,6 +463,21 @@ describe("gold goals", function()
   end)
 
   describe("reached", function()
+    it("reads as one short sentence of the line at login", function()
+      local Goals = support.loadCore().Goals
+      local function text(...)
+        local reached = {}
+        for _, name in ipairs({ ... }) do
+          table.insert(reached, { name = name })
+        end
+        return Goals.loginText(reached)
+      end
+      assert.is_nil(text())
+      assert.are.equal("Goal reached: Epic riding.", text("Epic riding"))
+      assert.are.equal("Goals reached: Epic riding and Bags.", text("Epic riding", "Bags"))
+      assert.are.equal("Goals reached: Epic riding, Bags and 2 more.", text("Epic riding", "Bags", "A", "B"))
+    end)
+
     it("is reported once and only once", function()
       local goals, state = newGoals({ gold = { [MAIN] = 900 * GOLD } })
       goals:add({ name = "Epic riding", target = 1000 * GOLD })

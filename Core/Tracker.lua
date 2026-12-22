@@ -45,6 +45,7 @@ function Tracker.new(ports)
   tracker.saved = ports.savedState
   tracker.saved.currentSessions = tracker.saved.currentSessions or {}
   tracker.saved.history = tracker.saved.history or {}
+  ns.StoredSession.restoreIds(tracker.saved)
   tracker.priceSources = ports.priceSources or {}
   tracker.priceSourceOrder = ports.priceSourceOrder
   if not tracker.priceSourceOrder then
@@ -83,6 +84,7 @@ end
 
 function Tracker:setCurrentSession(session)
   self.saved.currentSessions[self.character] = session
+  ns.StoredSession.keepCurrentId(self.saved, self.character, session)
 end
 
 -- The session the character set aside (Core/SetAside.lua), or nil. Always
@@ -91,10 +93,10 @@ function Tracker:sessionAside()
   return self.saved.setAside and self.saved.setAside[self.character]
 end
 
-local function setSessionAside(tracker, session)
-  local setAside = tracker.saved.setAside or {}
-  setAside[tracker.character] = session
-  tracker.saved.setAside = next(setAside) ~= nil and setAside or nil
+function Tracker:setSessionAside(session)
+  local setAside = self.saved.setAside or {}
+  setAside[self.character] = session
+  self.saved.setAside = next(setAside) ~= nil and setAside or nil
 end
 
 -- The id of the current session, and of the one set aside
@@ -133,6 +135,19 @@ local function sessionWithId(tracker, id)
   end
   local stopped = stoppedWithId(tracker, id)
   return stopped, stopped ~= nil
+end
+
+-- Where the character's session with this id is now: "current", "aside" or
+-- "stopped", and then its key; nil when it is gone. For a row that leads to
+-- a session, which may have been set aside or stopped since it was filled.
+function Tracker:sessionPlace(id)
+  local session, isStopped = sessionWithId(self, id)
+  if not session then
+    return nil
+  elseif isStopped then
+    return "stopped", ns.StoredSession.key(session)
+  end
+  return session == self:currentSession() and "current" or "aside"
 end
 
 -- Why nothing is done to the session with this id: another is current
@@ -777,7 +792,7 @@ function Tracker:putAside(by)
   ns.Runs.setAside(session)
   ns.Currency.endRun(session)
   self.pendingLoot, self.crateWindow = {}, nil
-  setSessionAside(self, session)
+  self:setSessionAside(session)
   self:setCurrentSession(nil)
 end
 
@@ -785,7 +800,7 @@ end
 -- was in, and puts the current one, if any, in its place for `by`.
 function Tracker:swapAside(by)
   local session = self:sessionAside()
-  setSessionAside(self, nil)
+  self:setSessionAside(nil)
   if self:currentSession() then
     self:putAside(by)
   end
@@ -801,7 +816,7 @@ end
 -- the history. Returns its detail.
 function Tracker:stopAside()
   local session = self:sessionAside()
-  setSessionAside(self, nil)
+  self:setSessionAside(nil)
   session.aside = nil
   return keepInHistory(self, session, self.ports.clock.now())
 end
@@ -1688,15 +1703,19 @@ end
 function Tracker:readItems(held, sales, itemName)
   self.itemName = itemName
   local index = itemIndex(self)
-  local current, watched, rules = {}, {}, {}
-  for _, session in ipairs(unstoppedSessions(self)) do
-    for link in pairs(session.items or {}) do
-      -- A link that is no item, as a caged pet's, has no item ID.
-      local itemID = ns.ItemLinks.itemID(link)
-      if itemID then
-        table.insert(current, { itemID = itemID, link = link })
+  local watched, rules = {}, {}
+  local function lootOf(sessions)
+    local list = {}
+    for _, session in pairs(sessions or {}) do
+      for link in pairs(session.items or {}) do
+        -- A link that is no item, as a caged pet's, has no item ID.
+        local itemID = ns.ItemLinks.itemID(link)
+        if itemID then
+          table.insert(list, { itemID = itemID, link = link })
+        end
       end
     end
+    return list
   end
   for itemID, watch in pairs(self.saved.watched or {}) do
     table.insert(watched, { itemID = itemID, link = watch.link })
@@ -1704,7 +1723,8 @@ function Tracker:readItems(held, sales, itemName)
   for itemID in pairs(self.saved.itemRules or {}) do
     table.insert(rules, { itemID = itemID })
   end
-  index:setOthers("current", current)
+  index:setOthers("current", lootOf(self.saved.currentSessions))
+  index:setOthers("aside", lootOf(self.saved.setAside))
   index:setOthers("watched", watched)
   index:setOthers("rules", rules)
   index:setOthers("held", held or {})
@@ -2196,7 +2216,7 @@ function Tracker:splitRun(key, index, id)
 end
 
 -- The history, the current sessions and those set aside as DungeonStats
--- reads them.
+-- reads them, the latter two with their id, and isAside for one set aside.
 local function sessionsWithRuns(tracker)
   local list = {}
   for _, stored in ipairs(tracker.saved.history) do
@@ -2204,12 +2224,13 @@ local function sessionsWithRuns(tracker)
       table.insert(list, stored)
     end
   end
-  for _, sessions in ipairs({ tracker.saved.currentSessions, tracker.saved.setAside or {} }) do
+  for place, sessions in ipairs({ tracker.saved.currentSessions, tracker.saved.setAside or {} }) do
     for character, session in pairs(sessions) do
       if session.runs then
         local seconds = activeTimeNow(tracker, session)
         table.insert(list, {
-          character = character, startedAt = session.startedAt, activeTime = seconds,
+          character = character, id = ns.StoredSession.id(session), isAside = place == 2 or nil,
+          startedAt = session.startedAt, activeTime = seconds,
           runs = ns.Runs.copy(session, seconds), items = session.items, consumed = session.consumed,
           spending = session.spending, rawGold = session.rawGold, currencies = session.currencies,
           deaths = session.deaths,

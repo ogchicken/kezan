@@ -5,8 +5,8 @@
 -- asked for (ItemIndex:sync) and kept: a session that stops is added on
 -- the next ask, and only a deleted one has it built again. What changes
 -- more often, and is small, is handed over whole whenever it is read
--- again (ItemIndex:setOthers): the current sessions, what the characters
--- hold, the sales, the watched items and the item rules.
+-- again (ItemIndex:setOthers): the current sessions, those set aside, what
+-- the characters hold, the sales, the watched items and the item rules.
 --
 -- An item is one item ID. Links of one ID with other names, as "of the
 -- Owl" and "of the Bear", are versions of it: any of their names finds
@@ -20,7 +20,7 @@ local ItemIndex = {}
 ItemIndex.__index = ItemIndex
 
 -- The kinds of other items an index takes.
-ItemIndex.KINDS = { "current", "held", "sales", "watched", "rules" }
+ItemIndex.KINDS = { "current", "aside", "held", "sales", "watched", "rules" }
 
 -- How well a name matches a search, best first: the whole name, its
 -- start, the start of a word in it, anywhere in it.
@@ -257,10 +257,13 @@ local function byMatch(a, b)
 end
 
 -- With nothing searched for: what the current session looted first, then
--- the items looted last, then the rest by name.
+-- what the one set aside did, then the items looted last, then the rest by
+-- name.
 local function byLatest(a, b)
   if a.current ~= b.current then
     return a.current == true
+  elseif a.aside ~= b.aside then
+    return a.aside == true
   elseif (a.lastAt or 0) ~= (b.lastAt or 0) then
     return (a.lastAt or 0) > (b.lastAt or 0)
   end
@@ -271,8 +274,8 @@ end
 -- space around it, or whose item ID it is; every item when it is empty.
 -- At most `limit`. Returns { rows, more, items, unnamed }: rows the best
 -- first (byMatch, byLatest), { itemID, name (nil while unknown), link (nil
--- when only the ID is known), sessions, held, lastAt, current, sales,
--- watched, rules } each; more how many matches were left out; items how
+-- when only the ID is known), sessions, held, lastAt, current, aside,
+-- sales, watched, rules } each; more how many matches were left out; items how
 -- many the index knows; unnamed the item IDs whose name is still unknown,
 -- which only their ID finds.
 function ItemIndex:search(text, limit)
@@ -288,8 +291,8 @@ function ItemIndex:search(text, limit)
     if match then
       table.insert(found, {
         itemID = item.itemID, name = name, link = item.link, sessions = item.sessions, held = item.held,
-        lastAt = item.lastAt, current = item.current, sales = item.sales, watched = item.watched,
-        rules = item.rules, match = match,
+        lastAt = item.lastAt, current = item.current, aside = item.aside, sales = item.sales,
+        watched = item.watched, rules = item.rules, match = match,
       })
     end
   end

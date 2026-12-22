@@ -207,6 +207,128 @@ describe("sessions stored before they had an id", function()
   end)
 end)
 
+-- A row that leads to a session names it by its id, wherever it is by then.
+describe("a session named by a row", function()
+  local world, tracker
+  before_each(function()
+    world = outcomesSupport.new()
+    tracker = world.tracker
+    tracker:start("Felwood")
+    loot(world)
+  end)
+
+  it("is found where it is now, or not at all", function()
+    local id = tracker:currentId()
+    assert.are.same({ "current" }, { tracker:sessionPlace(id) })
+    tracker:aside()
+    tracker:start("Tanaris")
+    assert.are.same({ "aside" }, { tracker:sessionPlace(id) })
+    assert.are.same({ "current" }, { tracker:sessionPlace(tracker:currentId()) })
+    tracker:back()
+    local key = tracker:stop().key
+    assert.are.same({ "stopped", key }, { tracker:sessionPlace(id) })
+    tracker:deleteSession(key)
+    assert.is_nil(tracker:sessionPlace(id))
+  end)
+
+  it("has its own id on an item's page and in a dungeon's runs, though two started the same second", function()
+    tracker:placeSeen("none")
+    tracker:placeSeen("party", 209, "Zul'Farrak", 1)
+    tracker:placeSeen("none")
+    tracker:aside()
+    tracker:start("Tanaris")
+    loot(world)
+    tracker:placeSeen("party", 209, "Zul'Farrak", 1)
+    local current, aside = tracker:currentId(), tracker:asideId()
+    local byId = {}
+    for _, row in ipairs(tracker:itemPage(SILK_ID, SILK, 10).sessions.rows) do
+      byId[row.id] = row.aside and "aside" or "current"
+    end
+    assert.are.same({ [current] = "current", [aside] = "aside" }, byId)
+    byId = {}
+    for _, run in ipairs(tracker:dungeonDetail(tracker:dungeonStats()[1].key).runList) do
+      byId[run.sessionId] = run.isAside and "aside" or "current"
+    end
+    assert.are.same({ [current] = "current", [aside] = "aside" }, byId)
+    tracker:stop()
+    assert.are.equal(current, tracker:itemPage(SILK_ID, SILK, 10).sessions.rows[2].id)
+  end)
+end)
+
+-- 0.5.0 stores a session it stops without the id the session had.
+describe("a session that a version without ids stopped", function()
+  local savedState, world, tracker
+
+  local function load(now)
+    world = outcomesSupport.new({ savedState = savedState, clock = trackerSupport.fakeClock(now) })
+    tracker = world.tracker
+  end
+
+  -- What 0.5.0 leaves of the current session of `character`.
+  local function stopWithoutId(character, stoppedAt)
+    local session = savedState.currentSessions[character]
+    savedState.currentSessions[character] = nil
+    table.insert(savedState.history, { character = character, startedAt = session.startedAt, stoppedAt = stoppedAt,
+      activeTime = 60, rawGold = 0, total = 10, lootedItemValue = 10, gph = 600, unreadableLines = 0,
+      items = { [SILK] = { quantity = 1, itemValue = 10, pricing = "vendor" } } })
+  end
+
+  before_each(function()
+    savedState = {}
+    load(START)
+    tracker:start("Felwood")
+    loot(world)
+    tracker:aside()
+    tracker:start("Tanaris")
+    loot(world)
+  end)
+
+  it("gets its id back, so a sale is one session's", function()
+    vendored(world, 1)
+    stopWithoutId(MAIN, START + 60)
+    load(START + 120)
+    local detail = tracker:sessionDetail(tracker:history()[1].key)
+    assert.are.equal(START + 1, detail.id)
+    assert.are.equal(START, tracker:asideId())
+    tracker:back()
+    local farm = tracker:stop()
+    assert.are.equal(START, farm.id)
+    local function vendoredOf(session)
+      return outcomesSupport.figures(world, session).parts.vendored
+    end
+    assert.are.equal(1, vendoredOf(detail) + vendoredOf(farm))
+  end)
+
+  it("gets it back though that version started another", function()
+    stopWithoutId(MAIN, START + 60)
+    savedState.currentSessions[MAIN] = { state = "paused", startedAt = START + 70, runStartedAt = START + 70,
+      accumulatedSeconds = 5, rawGold = 0, items = {} }
+    load(START + 120)
+    assert.are.equal(START + 1, tracker:sessionDetail(tracker:history()[1].key).id)
+    assert.are.equal(START + 70, tracker:currentId())
+  end)
+
+  it("gets it back for a character that isn't logged in", function()
+    stopWithoutId(MAIN, START + 60)
+    outcomesSupport.new({ savedState = savedState, clock = trackerSupport.fakeClock(START + 120), character = ALT })
+    assert.are.equal(START + 1, savedState.history[1].id)
+  end)
+
+  it("leaves its id to no other when that version discarded it", function()
+    savedState.currentSessions[MAIN] = nil
+    load(START + 60)
+    assert.is_nil(savedState.currentIds)
+    tracker:start()
+    assert.are.equal(START + 60, tracker:currentId())
+  end)
+
+  it("keeps nothing extra for a session named by its start", function()
+    tracker:stop()
+    tracker:back()
+    assert.is_nil(savedState.currentIds)
+  end)
+end)
+
 -- A question or a menu about a session, answered when another is current.
 describe("what was asked about a session", function()
   local world, tracker, asked

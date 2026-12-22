@@ -31,10 +31,11 @@
 -- fell and rose most in value since those sessions stopped.
 --
 -- The table is rebuilt whenever the pane is shown (the section selected or
--- the window opened) and, through ns.refreshZones, whenever a session stops,
--- is discarded or deleted, or is re-priced, or a value changes, while the
--- window is open. The sections made from the same sessions, such as Mobs
--- and Items, hook ns.refreshZones and so follow all of these too.
+-- the window opened) and, while the window is open, whenever a session
+-- stops, is deleted or re-priced or anything else becomes of one, or a
+-- value changes (Game/Changes.lua). The sections made from the same
+-- sessions, such as Mobs and Items, hook ns.refreshZones and so follow all
+-- of these too.
 --
 -- For other modules:
 --   ns.refreshZones() rebuilds the table if the section is on screen.
@@ -282,7 +283,7 @@ function ns.refreshZones()
 end
 
 ns.onChange(function(changes)
-  if changes.values then
+  if changes.values or changes.sessions then
     ns.refreshZones()
   end
 end)

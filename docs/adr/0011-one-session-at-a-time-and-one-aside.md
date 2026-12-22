@@ -40,7 +40,7 @@ Kezan never stops a session the player set aside. `/kz aside` is refused, a raid
 
 Sessions swap by themselves, so another can be current by the time the player answers a question or picks from a menu. Whatever is asked about a session therefore carries its id (ADR 0007), and the core does nothing to any other: it says where that session is now instead. A note is the exception, as it can still be kept: it goes to the session it was typed for, set aside or stopped. So is money: when a quest or a trade turns out a moment later to be where it came from, it goes to the session that ran when it moved.
 
-A session set aside must not be forgotten. The GPH frame has a row for it that no setting hides, the Session section a line with a button, the minimap button's tooltip a line, and the one line at login names it. Commands that find no session say where it is.
+A session set aside must not be forgotten. The GPH frame has a row for it that no setting hides, the Session section a line with a button, the minimap button's tooltip a line, and the one line at login names it. Commands that find no session say where it is. No view shows its detail, so a row that names it, on an item's page or among a dungeon's runs, says that it is set aside and opens nothing, rather than the session current now.
 
 ## What it can get wrong
 

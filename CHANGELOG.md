@@ -15,7 +15,7 @@ Milestone 6, 22 December 2026, built on the `milestone-6` branch (spec #82). Not
 - Auctions last 2, 8 or 24 hours on Forever, not 12, 24 or 48, so a posting no longer counts as a listing after its auction ended. Listings show when each auction ends, and Items the deposits lost.
 - Two characters who share a first name no longer share their data. The first one played after updating keeps what was saved, unless its class says it is the other's (ADR 0008). Net worth counts a character that Syndicator knows too only once, so the total can drop once after updating.
 - A session shows the gold that quests and trades brought while it ran, in no total.
-- One line at login says what needs the player: a session that logging out paused, one set aside, auctions that ended since a character's mail was last checked, and mail that runs out within 5 days. A setting turns off the part about the mail.
+- One line at login says what needs the player: a session that logging out paused, one set aside, auctions that ended since a character's mail was last checked, mail that runs out within 5 days, and goals found reached. A setting turns off the part about the mail.
 - `/kz cut` sets the auction house cut, and a player who never chose one is told once that GPH counts AH values before it. `/kz report` sends one line about a session to chat, only when typed.
 
 ## 0.5.0: insights from your own play

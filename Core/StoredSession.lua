@@ -95,6 +95,41 @@ function StoredSession.id(session)
   return session.id or session.startedAt
 end
 
+-- Keeps the id of the character's current session (nil for none) beside it
+-- when its start time isn't it: version 0.5.0 stores a session it stops
+-- without its id, and by its start alone it would pass for the one started
+-- before it in the same second. In KezanDB.currentIds[character] =
+-- { startedAt, id }, an optional table with nothing in it as a rule.
+function StoredSession.keepCurrentId(saved, character, session)
+  local ids = saved.currentIds or {}
+  local isPlain = not session or StoredSession.id(session) == session.startedAt
+  ids[character] = not isPlain and { startedAt = session.startedAt, id = session.id } or nil
+  saved.currentIds = next(ids) ~= nil and ids or nil
+end
+
+-- Gives the sessions that 0.5.0 stopped their ids back, before anything
+-- reads the history: each character's kept id whose session is no longer
+-- current goes to the last one stored without an id that was started then.
+-- There is none when 0.5.0 discarded it.
+function StoredSession.restoreIds(saved)
+  for character, kept in pairs(saved.currentIds or {}) do
+    local current = saved.currentSessions[character]
+    if not current or current.id ~= kept.id then
+      for index = #saved.history, 1, -1 do
+        local stored = saved.history[index]
+        if stored.character == character and stored.id == nil and stored.startedAt == kept.startedAt then
+          stored.id = kept.id
+          break
+        end
+      end
+    end
+  end
+  saved.currentIds = nil
+  for character, session in pairs(saved.currentSessions) do
+    StoredSession.keepCurrentId(saved, character, session)
+  end
+end
+
 -- The stored session's items as a list, most valuable first. Each is
 -- { link, quantity, itemValue, value, pricing, source, ageDays, rule,
 -- fromPurchase, slowSeller, saleRate, soldPerDay, buyingPrice,

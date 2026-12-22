@@ -172,4 +172,24 @@ describe("the addon's files", function()
     end
     assertListed(setters, orderList(readFile("Game/Changes.lua"), "VALUE_SETTERS"), "VALUE_SETTERS")
   end)
+
+  -- And which session is where: one swapped past these calls would leave
+  -- the pages naming another.
+  it("hear of every session that starts, stops or is set aside", function()
+    local tracker, listed = readFile("Core/Tracker.lua"), {}
+    for _, name in ipairs(orderList(readFile("Game/Changes.lua"), "SESSION_CALLS")) do
+      assert.is_truthy(tracker:find("\nfunction Tracker:" .. name .. "(", 1, true), name)
+      listed[name] = true
+    end
+    local writers = {}
+    for name, body in tracker:gmatch("\nfunction Tracker:(%w+)(.-)\nend\n") do
+      if body:find("currentSessions%[[^\n]-%] = ") or body:find("setAside%[[^\n]-%] = ")
+        or body:find("remove(self.saved.history", 1, true) then
+        table.insert(writers, name)
+        assert.is_true(listed[name], name)
+      end
+    end
+    table.sort(writers)
+    assert.are.same({ "deleteSession", "setCurrentSession", "setSessionAside" }, writers)
+  end)
 end)

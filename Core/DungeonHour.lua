@@ -15,7 +15,8 @@
 --   dungeonHour = { ["Name-Realm"] = {
 --     copies = { { instanceID, name, difficultyID, enteredAt,
 --       lastEnteredAt, leftAt (nil while inside), over = true once reset,
---       bosses = { [key] = true } } },
+--       bosses = { [key] = true }, entryBosses = the same for those that
+--       died since the last entry, optional } },
 --     refusedAt = <s or nil>,
 --     savedAt = <s, when the game last unloaded, or nil> } }
 -- Whatever is older than KEPT_SECONDS is dropped.
@@ -104,7 +105,7 @@ function DungeonHour.placeSeen(saved, character, dungeon, now)
       if not before.over and now - before.leftAt <= DungeonHour.HOUR and isSameDifficulty(before, dungeon) then
         -- Last again, as the copy the character is in always is.
         table.insert(log.copies, table.remove(log.copies, index))
-        before.lastEnteredAt, before.leftAt = now, nil
+        before.lastEnteredAt, before.leftAt, before.entryBosses = now, nil, nil
         return true
       end
       break
@@ -149,7 +150,7 @@ function DungeonHour.reset(saved, character, name)
 end
 
 -- The copy the character is in is another one since they last went in, as
--- a missed reset shows.
+-- a missed reset shows. The bosses that died since then died in this one.
 function DungeonHour.split(saved, character)
   local log = logOf(saved, character)
   local copy = insideCopy(log)
@@ -160,21 +161,26 @@ function DungeonHour.split(saved, character)
       over = true, bosses = copy.bosses,
     })
     copy.enteredAt, copy.bosses = copy.lastEnteredAt, {}
+    for key in pairs(copy.entryBosses or {}) do
+      copy.bosses[key] = true
+    end
   end
 end
 
 -- A boss died in the copy the character is in. One already killed there
--- means a reset was missed.
+-- before they last went in means a reset was missed, as for a run
+-- (Runs.bossKilled).
 function DungeonHour.bossKilled(saved, character, encounterID, name)
   local copy = insideCopy(logOf(saved, character))
   local key = encounterID or name
   if not copy or key == nil then
     return
   end
-  if copy.bosses[key] then
+  copy.entryBosses = copy.entryBosses or {}
+  if copy.bosses[key] and not copy.entryBosses[key] then
     DungeonHour.split(saved, character)
   end
-  copy.bosses[key] = true
+  copy.bosses[key], copy.entryBosses[key] = true, true
 end
 
 -- The game refused an entry at `now`: too many dungeons entered.

@@ -74,6 +74,21 @@ describe("the item index", function()
     assert.is_true(tracker:searchItems("").rows[1].current)
   end)
 
+  it("tells the loot of a session set aside from the current one's", function()
+    lootSession({ LINEN_BAG })
+    clock.set(clock.now() + 1000)
+    tracker:start("Westfall")
+    tracker:chatLine("loot", "You receive loot: " .. LINEN)
+    tracker:aside()
+    tracker:start("Redridge")
+    tracker:chatLine("loot", "You receive loot: " .. PLAIN)
+    tracker:readItems()
+    local rows = tracker:searchItems("").rows
+    assert.are.same({ "Slinen", "Linen Cloth", "Linen Bag" }, names({ rows = rows }))
+    assert.are.same({ true, nil }, { rows[1].current, rows[1].aside })
+    assert.are.same({ nil, true }, { rows[2].current, rows[2].aside })
+  end)
+
   it("leaves out a link that is no item, stopped or not", function()
     local pet = "|cff0070dd|Hbattlepet:39:1:3:158:10:12:0|h[Mechanical Squirrel]|h|r"
     lootSession({ LINEN, pet })

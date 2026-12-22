@@ -11,8 +11,8 @@ local _, ns = ...
 local DungeonStats = {}
 
 -- Every run of `character`'s sessions, or of every one's when it is nil,
--- oldest first, each with its session's character, key (nil for a
--- current one) and start.
+-- oldest first, each with its session's character, key (nil for one that
+-- hasn't stopped), id and start, and isAside for one set aside.
 local function runsOf(sessions, character)
   local list = {}
   for _, session in ipairs(sessions) do
@@ -20,6 +20,7 @@ local function runsOf(sessions, character)
       for _, run in ipairs(ns.Runs.summary(session).list) do
         run.character = session.character
         run.sessionKey = session.stoppedAt and ns.StoredSession.key(session) or nil
+        run.sessionId, run.isAside = ns.StoredSession.id(session), session.isAside
         run.sessionStartedAt = session.startedAt
         table.insert(list, run)
       end
@@ -85,8 +86,8 @@ local function bossesOf(list)
 end
 
 -- The row of the dungeon with this key, with `runList`, its runs newest
--- first (see Runs.summary; each with character, sessionKey and
--- sessionStartedAt), and `bosses` (see bossesOf). Nil when it has no run.
+-- first (see Runs.summary; each with its session's fields as runsOf gives
+-- them), and `bosses` (see bossesOf). Nil when it has no run.
 function DungeonStats.dungeon(sessions, key, character)
   local list = {}
   for _, run in ipairs(runsOf(sessions, character)) do
