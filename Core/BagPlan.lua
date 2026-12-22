@@ -381,17 +381,16 @@ end
 -- - auctions: Sales:auctionRecord(), or nil;
 -- - canDisenchant and selfFound, for a Self-Found character: true, false,
 --   or nil when it can't be told.
--- Returns a row: { link, itemID, count, bound (nil when unknown), quality,
--- bindOnEquip,
+-- Returns a row: { link, itemID, count, bound (nil when unknown), quality, bindOnEquip,
 -- answer, reason (a code, see BagPlan.reasonText), value, vendor,
 -- disenchant, canDisenchant, auction, ruleKind }. Every amount is whole
 -- copper for the whole stack, nil when that way pays nothing. auction is
 -- nil when it can't be auctioned or has no AH value, else { net, worth,
 -- deposit, depositAbout, duration, hours, chance, needed, sold, finished,
--- saleRate, pricing, source, ageDays, stale, cut }: net after the cut;
--- stale also for a price of unknown age;
--- worth net less the deposits expected to be lost, or net while no chance
--- is known; needed nil when it never pays more than the other ways.
+-- saleRate, pricing, source, ageDays, stale, cut }: net after the cut; stale
+-- true for a price of unknown age too; worth net less the deposits expected
+-- to be lost, or net while no chance is known; needed nil when it never
+-- pays more than the other ways.
 function BagPlan.judge(item, context)
   local count = item.count or 1
   local row = { link = item.link, itemID = item.link and ns.ItemLinks.itemID(item.link), count = count }
@@ -611,9 +610,10 @@ end
 -- which gains at least `minGain` copper elsewhere, the most first, then the
 -- unbound Bind on Equip items of rare quality or better that have no AH
 -- value, which nothing can be said of but that they may be worth a look.
--- A grey counts only at a price known to be fresh, as grey prices are noisy. Returns at
--- most `most` of { row, kind, gain, elsewhere }, kind "worth", "grey" (Sell
--- All Junk sells it too) or "unpriced" (no gain), and how many more there are.
+-- A grey counts only at a price known to be fresh, as grey prices are
+-- noisy. Returns at most `most` of { row, kind, gain, elsewhere }, kind
+-- "worth", "grey" (Sell All Junk sells it too) or "unpriced" (no gain), and
+-- how many more there are.
 function BagPlan.warnings(plan, minGain, most)
   local list = {}
   for _, row in ipairs(plan.rows) do

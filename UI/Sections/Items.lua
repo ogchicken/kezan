@@ -379,8 +379,9 @@ end)
 -- deleted or re-priced, or a value changed.
 hooksecurefunc(ns, "refreshZones", ns.refreshItems)
 ns.onChange(function(changes)
-  local item = shownItem
-  if changes.sales or changes.kept or (changes.loot and (not item or changes.loot[item.itemID])) then
+  local loot = changes.loot
+  local isLootShown = loot and (loot == true or not shownItem or loot[shownItem.itemID])
+  if changes.sales or changes.kept or isLootShown then
     rebuildSoon(false)
   elseif changes.holdings then
     rebuildSoon(true)

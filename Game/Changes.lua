@@ -20,10 +20,10 @@
 -- addon has: those are read again when a page is.
 --
 -- For other modules:
---   ns.changed(kind, itemID) says so; itemID for loot.
+--   ns.changed(kind, itemID) says so; itemID, for loot, when it is known.
 --   ns.onChange(handler) calls handler(changes) a moment later, once for
---     all that changed since: changes[kind] is true, and changes.loot a set
---     of item IDs. What the player just chose is told a frame later, the
+--     all that changed since: changes[kind] is true, or, for loot whose
+--     items are all known, a set of their item IDs. What the player just chose is told a frame later, the
 --     rest within GATHER_SECONDS. The handler sees to it that nothing is
 --     worked out for a page not on screen.
 
@@ -59,11 +59,11 @@ local function tell()
 end
 
 function ns.changed(kind, itemID)
-  if itemID ~= nil then
+  if itemID == nil then
+    gathered[kind] = true
+  elseif gathered[kind] ~= true then
     gathered[kind] = gathered[kind] or {}
     gathered[kind][itemID] = true
-  else
-    gathered[kind] = true
   end
   local delay = AT_ONCE[kind] and 0 or GATHER_SECONDS
   if not waiting or delay < waiting then

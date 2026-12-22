@@ -75,20 +75,17 @@ function ns.bagPlanChanged()
 end
 
 -- Calls a function of a game namespace that may be missing, or fail. True
--- and its first two results, each nil when secret; false when there is
--- nothing to go by.
+-- and its first result; false when there is nothing to go by, as when that
+-- is secret.
 local function ask(namespace, name, ...)
   if type(namespace) ~= "table" or type(namespace[name]) ~= "function" then
     return false
   end
-  local ok, first, second = pcall(namespace[name], ...)
+  local ok, first = pcall(namespace[name], ...)
   if not ok or isSecret(first) then
     return false
   end
-  if isSecret(second) then
-    second = nil
-  end
-  return true, first, second
+  return true, first
 end
 
 -- As ask, for a function that says yes or no: true, false, or nil when it
