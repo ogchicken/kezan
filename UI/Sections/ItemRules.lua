@@ -23,6 +23,9 @@
 --   ns.setItemRule(itemID, rule) sets an item rule, or removes it when
 --     rule is nil, says what changed and rebuilds the list if it is on
 --     screen.
+--   ns.addItemRuleChoices(rootDescription, itemID, link) adds the item rules
+--     an item can be given to a right-click menu, and Remove rule when it
+--     has one; link may be nil while the client has not loaded the item.
 --   ns.refreshValues() rebuilds the list if the section is on screen.
 --   ns.openValueRule(link) opens the main window on Item rules with the item
 --     in the item box and a fixed price chosen, for the price to be typed.
@@ -114,7 +117,27 @@ function ns.setItemRule(itemID, rule)
   local change = rule and ns.ruleText(rule) or "no rule, valued as usual"
   ns.print(("%s: %s from now on. Stopped sessions keep their values."):format(itemText(itemID), change))
   ns.refreshValues()
+  ns.bagPlanChanged()
   return true
+end
+
+-- A fixed price needs typing, so that choice opens this section with the
+-- item filled in.
+function ns.addItemRuleChoices(rootDescription, itemID, link)
+  rootDescription:CreateButton("Value at vendor value", function()
+    ns.setItemRule(itemID, { kind = "vendor" })
+  end)
+  rootDescription:CreateButton("Ignore this item", function()
+    ns.setItemRule(itemID, { kind = "ignore" })
+  end)
+  rootDescription:CreateButton("Set a fixed price…", function()
+    ns.openValueRule(link or tostring(itemID))
+  end)
+  if ns.tracker:itemRule(itemID) then
+    rootDescription:CreateButton("Remove rule", function()
+      ns.setItemRule(itemID, nil)
+    end)
+  end
 end
 
 -- Chooses the kind of rule to add, showing the price box only for a

@@ -16,6 +16,7 @@
 
 # The session core: plain Lua 5.1, no WoW global (ADR 0003). The specs load
 # these lines, in this order, outside the game.
+Core\Characters.lua
 Core\LootLines.lua
 Core\ItemLinks.lua
 Core\Money.lua
@@ -32,6 +33,7 @@ Core\Kills.lua
 Core\Currency.lua
 Core\DropTables.lua
 Core\Watch.lua
+Core\OtherGold.lua
 Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
@@ -40,6 +42,9 @@ Core\TodayValues.lua
 Core\Haul.lua
 Core\PriceHistory.lua
 Core\Raid.lua
+Core\Runs.lua
+Core\DungeonHour.lua
+Core\DungeonStats.lua
 Core\SessionText.lua
 Core\PatchMarkers.lua
 Core\Compare.lua
@@ -52,6 +57,8 @@ Core\Ledger.lua
 Core\Consumption.lua
 Core\NetWorth.lua
 Core\Sales.lua
+Core\Reminders.lua
+Core\BagPlan.lua
 Core\Goals.lua
 Core\Records.lua
 
@@ -76,10 +83,17 @@ Game\Spending.lua
 Game\Inventory.lua
 Integrations\SyndicatorInventory.lua
 Game\Sales.lua
+Game\Reminders.lua
+Game\Bags.lua
+Game\DungeonRuns.lua
 UI\Commands.lua
+UI\AhCut.lua
+UI\Report.lua
 Game\AfkPause.lua
 Game\Experience.lua
 UI\Alerts.lua
+UI\MerchantWarning.lua
+UI\FullBags.lua
 UI\Frame.lua
 UI\MinimapButton.lua
 UI\Settings.lua
@@ -92,11 +106,15 @@ UI\SessionDetail.lua
 UI\UsualHere.lua
 UI\Raid.lua
 UI\Reals.lua
+UI\OtherGold.lua
+UI\Runs.lua
 UI\Sections\Session.lua
 UI\Sections\History.lua
 UI\Sections\ItemRules.lua
+UI\Sections\BagPlan.lua
 UI\Sections\Zones.lua
 UI\ZonePage.lua
+UI\Sections\Dungeons.lua
 UI\DropTable.lua
 UI\PatchFilter.lua
 UI\Sections\Mobs.lua

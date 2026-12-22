@@ -7,9 +7,11 @@
 --
 -- A header above it says whether the session is running or paused and has
 -- the buttons that apply: Pause or Resume, Stop and Discard, and Copy.
--- With no session it says so and offers Start. Stop and Discard ask first,
--- in a dialog: Stop then stops the session and opens its detail in the
--- History section, as /kz stop does; Discard ends it without keeping it
+-- With no session it says so and offers Start. Under it a line has the
+-- free bag slots and the bags' worth, while their setting is on
+-- (Game/Bags.lua). Stop and Discard ask first, in a dialog: Stop then
+-- stops the session and opens its detail in the History section, as /kz
+-- stop does; Discard ends it without keeping it
 -- (ns.confirmDiscardSession, UI/Commands.lua).
 --
 -- While the section is on screen it redraws every UPDATE_SECONDS, asking
@@ -31,6 +33,9 @@ local UPDATE_SECONDS = 2
 local BUTTON_WIDTH = 80
 local BUTTON_HEIGHT = 22
 local SECTION_GAP = 8
+-- Where the header ends, from the pane's top, and the bags line's height.
+local HEADER_BOTTOM = -BUTTON_HEIGHT - SECTION_GAP
+local BAGS_LINE_HEIGHT = 16
 
 local STATE_TEXT = {
   none = "No session",
@@ -39,7 +44,7 @@ local STATE_TEXT = {
 }
 
 local pane -- the section's pane, built with the main window
-local stateText, noSession, sessionDetail
+local stateText, bagsText, noSession, sessionDetail
 local buttons = {}
 
 -- The buttons that apply in each state, left to right, at the header's
@@ -90,6 +95,16 @@ local function showButtons(names)
   end
 end
 
+-- Shows the bags line and starts what is under it below it, or, while
+-- there is none, right below the header.
+local function updateBagsLine()
+  local line = ns.bagsLine()
+  bagsText:SetText(line or "")
+  local top = HEADER_BOTTOM - (line and BAGS_LINE_HEIGHT or 0)
+  noSession:SetPoint("TOPLEFT", 0, top)
+  sessionDetail.frame:SetPoint("TOPLEFT", 0, top)
+end
+
 function update()
   local tracker = ns.tracker
   ns.refreshTracker()
@@ -97,6 +112,7 @@ function update()
   local state = detail and detail.state or "none"
   stateText:SetText(STATE_TEXT[state])
   showButtons(SHOWN_BUTTONS[state])
+  updateBagsLine()
   noSession:SetShown(detail == nil)
   sessionDetail.frame:SetShown(detail ~= nil)
   if detail then
@@ -125,10 +141,11 @@ local function build()
     buttons[name] = button
   end
 
-  local top = -BUTTON_HEIGHT - SECTION_GAP
+  bagsText = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  bagsText:SetPoint("TOPLEFT", 0, HEADER_BOTTOM + 4)
+
   noSession = ns.ListView.emptyText(pane, "No session. Type /kz start or press Start.")
-  noSession:SetPoint("TOPLEFT", 0, top)
-  sessionDetail = ns.SessionDetail.new(pane, top)
+  sessionDetail = ns.SessionDetail.new(pane, HEADER_BOTTOM)
 
   -- OnUpdate runs only while the pane is shown, so the section costs
   -- nothing in another section or with the window closed.

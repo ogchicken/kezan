@@ -22,7 +22,7 @@ local function back(sales, kind, units, mailUnits)
 end
 
 -- Posts `quantity` silk at `price` in `auctions` auctions with these IDs,
--- for the duration index given (1: 12 hours, 2: 24, 3: 48).
+-- for the duration index given (1: 2 hours, 2: 8, 3: 24).
 local function post(sales, quantity, price, auctions, ids, duration)
   local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", quantity, price,
     { auctions = auctions, duration = duration or 1 }))

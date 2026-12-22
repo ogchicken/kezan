@@ -27,19 +27,29 @@ Valuation.USE_STALE = "use"
 Valuation.VENDOR_FOR_STALE = "vendor"
 
 -- The gear value policies, for tradable uncommon and rare armor and
--- weapons: the AH value as for any item, the disenchant value, or the
--- higher of the two.
+-- weapons: the AH value as for any item, the disenchant value, the higher
+-- of the two, or the vendor value.
 Valuation.GEAR_AH = "ah"
 Valuation.GEAR_DISENCHANT = "disenchant"
 Valuation.GEAR_BEST = "best"
+Valuation.GEAR_VENDOR = "vendor"
+
+-- The AH cut the bag plan takes when the player never chose one: a faction
+-- auction house's, a whole percent. Item values take none then.
+Valuation.DEFAULT_PLAN_CUT = 5
 
 -- How consumables used are valued: at their buying price, or at their
 -- selling price, the item value any other item takes.
 Valuation.BUYING_PRICE = "buying"
 Valuation.SELLING_PRICE = "selling"
 
--- Item quality of a grey (Enum.ItemQuality.Poor).
+-- Item qualities (Enum.ItemQuality): a grey, and the two whose gear the
+-- gear value policy covers.
 local POOR = 0
+local UNCOMMON = 2
+local RARE = 3
+-- Item classes (Enum.ItemClass) that are gear.
+local GEAR_CLASSES = { [2] = true, [4] = true }
 
 -- An AH value older than this many whole days is stale.
 local FRESH_DAYS = 3
@@ -57,6 +67,12 @@ end
 
 local function hasVendorValue(facts)
   return facts and facts.vendorValue and facts.vendorValue > 0
+end
+
+-- Whether the gear value policy covers the item: uncommon and rare armor
+-- and weapons.
+local function isPolicyGear(facts)
+  return (facts.quality == UNCOMMON or facts.quality == RARE) and GEAR_CLASSES[facts.classID] == true
 end
 
 -- An AH value net of the AH cut, a whole percent, rounded down.
@@ -151,6 +167,8 @@ local function disenchantValue(facts, context)
     materialContext[key] = value
   end
   materialContext.gearValue = nil
+  -- What comes of a bound item is not bound itself.
+  materialContext.bound = nil
   local materialsUnknown = false
   local value = ns.Disenchant.expectedValue(facts, function(itemID)
     local link = ns.Disenchant.materialLink(itemID)
@@ -175,6 +193,12 @@ local function unruledValue(link, facts, bound, sales, context)
     return withSales(sales, vendorValue(facts))
   end
   local gearValue = not context.buyingPrice and context.gearValue or Valuation.GEAR_AH
+  if gearValue == Valuation.GEAR_VENDOR then
+    if isPolicyGear(facts) and hasVendorValue(facts) then
+      return withSales(sales, vendorValue(facts))
+    end
+    gearValue = Valuation.GEAR_AH
+  end
   local disenchant, materialsUnknown
   if gearValue ~= Valuation.GEAR_AH then
     disenchant, materialsUnknown = disenchantValue(facts, context)
@@ -199,8 +223,8 @@ end
 -- - rules: item rules by item ID (see Core/ItemRules.lua), or nil;
 -- - ahCut: the AH cut, a whole percent, 0 when nil;
 -- - stalePrices: "use" (the default) or "vendor";
--- - gearValue: "ah" (the default), "disenchant" or "best", for tradable
---   uncommon and rare armor and weapons;
+-- - gearValue: "ah" (the default), "disenchant", "best" or "vendor", for
+--   tradable uncommon and rare armor and weapons;
 -- - bound: true when this one item is bound to the player though its kind
 --   is not soulbound, as a bind-on-equip item once equipped; it is then
 --   valued as soulbound. Nil for loot, which arrives unbound.
@@ -235,7 +259,8 @@ end
 -- its vendor value instead, as the player chooses. Tradable uncommon and
 -- rare gear may take its disenchant value instead, as the gear value
 -- policy says; a disenchant value of 0, when none of its materials has a
--- value, never does.
+-- value, never does. The policy can also ask for its vendor value, which it
+-- takes when it has one.
 function Valuation.itemValue(link, context)
   local facts = context.itemFacts.lookup(link)
   local bound = context.bound or (facts and facts.soulbound)
@@ -265,6 +290,63 @@ function Valuation.knownNow(link, context, pricing, detail)
     return false
   end
   return not (pricing == Valuation.UNPRICED and context.itemFacts.lookup(link) == nil)
+end
+
+-- What one unit of the item would bring by each way to part with it, side
+-- by side, for the bag plan (Core/BagPlan.lua): the parts itemValue picks
+-- its one value from, by the same rules, with none of the player's choices
+-- between them (the stale price, gear value and slow-seller policies)
+-- applied. link and context: as Valuation.itemValue. Nil while the client
+-- has not loaded the item. Else a table of:
+-- - facts: the item's facts;
+-- - rule: the kind of its item rule, or nil;
+-- - vendor: its vendor value in copper, nil when a merchant pays nothing;
+-- - auction: nil when it is bound or soulbound, or has no AH value, else
+--   { copper, pricing, source, ageDays }: its AH value net of the AH cut,
+--   a grey's too, though itemValue never takes that. A fixed price takes
+--   the AH value's place, with no cut taken, its pricing "fixed"; a
+--   realised rule takes its percent of it;
+-- - disenchant: nil when the disenchant table doesn't cover it, else
+--   { copper, materialsUnknown }, bound or not; materialsUnknown as
+--   itemValue's detail;
+-- - saleRate, soldPerDay: its sales, each nil when unknown or when it is
+--   bound.
+-- An ignore or vendor rule changes no figure: `rule` names it, and the
+-- caller decides.
+function Valuation.routes(link, context)
+  local facts = context.itemFacts.lookup(link)
+  if not facts then
+    return nil
+  end
+  local bound = context.bound or facts.soulbound
+  local rule = context.rules and context.rules[ns.ItemLinks.itemID(link)]
+  local routes = {
+    facts = facts,
+    rule = rule and rule.kind,
+    vendor = hasVendorValue(facts) and facts.vendorValue or nil,
+  }
+  if not bound then
+    local sales = ns.SaleRate.lookup(context.saleRates, link)
+    if sales then
+      routes.saleRate, routes.soldPerDay = sales.saleRate, sales.soldPerDay
+    end
+    if rule and rule.kind == ns.ItemRules.FIXED then
+      routes.auction = { copper = rule.copper, pricing = Valuation.FIXED }
+    elseif context.priceSource then
+      local copper, pricing, detail = ahValue(link, context)
+      if copper and rule and rule.kind == ns.ItemRules.REALISED then
+        copper = math.floor(copper * (rule.percent or 100) / 100)
+      end
+      if copper then
+        routes.auction = { copper = copper, pricing = pricing, source = detail.source, ageDays = detail.ageDays }
+      end
+    end
+  end
+  local disenchant, materialsUnknown = disenchantValue(facts, context)
+  if disenchant then
+    routes.disenchant = { copper = disenchant, materialsUnknown = materialsUnknown }
+  end
+  return routes
 end
 
 ns.Valuation = Valuation

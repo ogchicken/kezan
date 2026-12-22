@@ -8,16 +8,18 @@
 -- - the detail blocks, each only when it has something to show, in
 --   BLOCK_ORDER's order: how it stands against your usual there
 --   (UI/UsualHere.lua), the kill figures (UI/Sections/Mobs.lua), the Reals
---   (UI/Reals.lua), the warnings (lines that couldn't be read, here, and
---   hidden loot, UI/Sections/Mobs.lua), the sold line (UI/Sections/Sales.lua), the lines on
---   today's prices and on the safe share (UI/TodayPrices.lua), the note and
---   when the session was re-priced, then the raid night box (UI/Raid.lua);
+--   (UI/Reals.lua), the other gold (UI/OtherGold.lua), the warnings (lines
+--   that couldn't be read, here, and hidden loot, UI/Sections/Mobs.lua),
+--   the sold line (UI/Sections/Sales.lua), the lines on today's prices and
+--   on the safe share (UI/TodayPrices.lua), the note and when the session
+--   was re-priced, the raid night box (UI/Raid.lua), then the dungeon runs'
+--   medians (UI/Runs.lua);
 -- - a row of tab buttons, each as wide as its label, wrapping to a second
 --   row when they would pass the pane's width, over a table in a
 --   ScrollBox that shows the tab chosen: every item looted, or the
 --   session's spending (each money category, then each consumable used,
---   most first), or a tab another file adds (Sources, Over time, the raid
---   night's Bosses and Pulls, Mobs & nodes). Looted items are listed by
+--   most first), or a tab another file adds (Sources, Over time, Runs, the
+--   raid night's Bosses and Pulls, Mobs & nodes). Looted items are listed by
 --   value; the current session's can be listed newest looted first
 --   instead, as two buttons choose, and are until the player picks By
 --   value. The two buttons sit at the right of the tab row, or on a row of
@@ -66,11 +68,6 @@
 --       when nil;
 --     - sortable: true for a list of items that the current session can
 --       show newest looted first (StoredSession.newestFirst).
---
--- For other modules:
---   ns.addItemRuleButtons(rootDescription, itemID, link) adds the item
---     rules to an item's right-click menu; link may be nil while the
---     client has not loaded the item.
 --
 -- For the sections:
 --   ns.SessionDetail.new(host, top) builds a view in the frame `host`,
@@ -223,9 +220,10 @@ local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
 local BLOCK_ORDER = {
-  "usual", "kills", "reals", "unreadable", "hiddenLoot", "sold", "today", "haul", "note", "raidNight",
+  "usual", "kills", "reals", "otherGold", "unreadable", "hiddenLoot", "sold", "today", "haul", "note",
+  "raidNight", "runs",
 }
-local TAB_ORDER = { "items", "spending", "sources", "overTime", "bosses", "pulls", "mobs" }
+local TAB_ORDER = { "items", "spending", "sources", "overTime", "runs", "bosses", "pulls", "mobs" }
 
 -- The blocks and tabs, each list in its order once the first view is
 -- built.
@@ -272,28 +270,9 @@ local function fontString(parent, template, width)
   return text
 end
 
--- The item rules an item can be given, and Remove rule when it has one,
--- as buttons of its right-click menu, each set through ns.setItemRule
--- (UI/Sections/ItemRules.lua). A fixed price needs typing, so that opens
--- the Values section with the item filled in.
-function ns.addItemRuleButtons(rootDescription, itemID, link)
-  rootDescription:CreateButton("Value at vendor value", function()
-    ns.setItemRule(itemID, { kind = "vendor" })
-  end)
-  rootDescription:CreateButton("Ignore this item", function()
-    ns.setItemRule(itemID, { kind = "ignore" })
-  end)
-  rootDescription:CreateButton("Set a fixed price…", function()
-    ns.openValueRule(link or tostring(itemID))
-  end)
-  if ns.tracker:itemRule(itemID) then
-    rootDescription:CreateButton("Remove rule", function()
-      ns.setItemRule(itemID, nil)
-    end)
-  end
-end
-
--- The right-click menu of an item row: its page and its item rules.
+-- The right-click menu of an item row: its page (UI/Sections/Items.lua)
+-- and the item rules it can be given (ns.addItemRuleChoices,
+-- UI/Sections/ItemRules.lua).
 local function openItemMenu(row)
   local link = row.item.link
   local itemID = link and ns.ItemLinks.itemID(link)
@@ -304,7 +283,7 @@ local function openItemMenu(row)
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
     rootDescription:CreateTitle(name)
     ns.addItemPageButton(rootDescription, itemID, link)
-    ns.addItemRuleButtons(rootDescription, itemID, link)
+    ns.addItemRuleChoices(rootDescription, itemID, link)
   end)
 end
 

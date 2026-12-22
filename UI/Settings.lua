@@ -1,5 +1,5 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
--- AddOns), in five sections under headers:
+-- AddOns), in six sections under headers:
 -- - Item values: the price source, TradeSkillMaster's price string, the
 --   AH cut, what stale prices do, how uncommon and rare gear is valued,
 --   whether slow sellers take their vendor value and the price
@@ -8,13 +8,17 @@
 --   optional rows and its lock, greyed while the frame is hidden; and a
 --   button that resets the frame's and the main window's positions;
 -- - Sessions: AFK auto-pause and raid night auto-start;
--- - Alerts: the valuable-drop alert and its threshold;
--- - Display: values in item tooltips, value per kill in mob tooltips and
---   the minimap button.
--- All are proxy settings: the tracker, Integrations/TsmPrices.lua, UI/Tooltip.lua,
--- UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua, UI/Raid.lua and UI/MinimapButton.lua keep
--- the values, so the panel never holds a copy that could disagree with
--- /kz tsm, show, hide and alert.
+-- - Alerts: the valuable-drop alert and its threshold, and the line at
+--   login on what waits in the mail;
+-- - Bags: the warning before vendoring and its least gain, the full-bags
+--   line, and the free slots and bags' worth figures;
+-- - Display: values and advice in item tooltips, value per kill in mob
+--   tooltips and the minimap button.
+-- All are proxy settings: the tracker, Integrations/TsmPrices.lua,
+-- UI/Tooltip.lua, Game/Bags.lua, UI/MerchantWarning.lua, UI/FullBags.lua,
+-- UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua, Game/Reminders.lua,
+-- UI/Raid.lua and UI/MinimapButton.lua keep the values, so the panel never
+-- holds a copy that could disagree with /kz tsm, cut, show, hide and alert.
 
 local addonName, ns = ...
 
@@ -38,8 +42,15 @@ local FRAME_RECENT_VARIABLE = "KEZAN_FRAME_RECENT"
 local FRAME_EXPERIENCE_VARIABLE = "KEZAN_FRAME_EXPERIENCE"
 local FRAME_REALS_VARIABLE = "KEZAN_FRAME_REALS"
 local FRAME_WATCHED_VARIABLE = "KEZAN_FRAME_WATCHED"
+local FRAME_DUNGEON_HOUR_VARIABLE = "KEZAN_FRAME_DUNGEON_HOUR"
 local VALUABLE_DROPS_VARIABLE = "KEZAN_VALUABLE_DROPS"
 local VALUABLE_DROP_THRESHOLD_VARIABLE = "KEZAN_VALUABLE_DROP_THRESHOLD"
+local LOGIN_REMINDER_VARIABLE = "KEZAN_LOGIN_REMINDER"
+local TOOLTIP_ADVICE_VARIABLE = "KEZAN_TOOLTIP_ADVICE"
+local MERCHANT_WARNING_VARIABLE = "KEZAN_MERCHANT_WARNING"
+local MERCHANT_WARNING_GAIN_VARIABLE = "KEZAN_MERCHANT_WARNING_GAIN"
+local FULL_BAGS_VARIABLE = "KEZAN_FULL_BAGS"
+local BAG_FIGURES_VARIABLE = "KEZAN_BAG_FIGURES"
 local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
@@ -151,24 +162,33 @@ end
 
 -- A dropdown over a value the tracker keeps. dropdown: { variable,
 -- varType, name, default, get(), set(value), tooltip, and choices, each
--- { value, label }, in order }. The tracker re-values the running session
--- when the value changes.
+-- { value, label }, in order }, and optionally label(value), for a value
+-- set some other way that is none of the choices, which is then one more.
+-- The tracker re-values the running session when the value changes.
+-- Returns the setting.
 local function addTrackerDropdown(category, dropdown)
   local setting = Settings.RegisterProxySetting(category, dropdown.variable, dropdown.varType,
     dropdown.name, dropdown.default, dropdown.get, dropdown.set)
   local function options()
     local container = Settings.CreateControlTextContainer()
+    local current, isChoice = dropdown.get(), false
     for _, choice in ipairs(dropdown.choices) do
       container:Add(choice[1], choice[2])
+      isChoice = isChoice or choice[1] == current
+    end
+    if not isChoice and dropdown.label then
+      container:Add(current, dropdown.label(current))
     end
     return container:GetData()
   end
   Settings.CreateDropdown(category, setting, options, dropdown.tooltip)
+  return setting
 end
 
--- The AH cut dropdown: tracker:ahCut, a whole percent.
+-- The AH cut dropdown: tracker:ahCut, a whole percent. /kz cut also goes
+-- through ns.setAhCut (UI/AhCut.lua); the hook tells the dropdown.
 local function addAhCut(category)
-  addTrackerDropdown(category, {
+  local setting = addTrackerDropdown(category, {
     variable = AH_CUT_VARIABLE,
     varType = Settings.VarType.Number,
     name = "Auction house cut",
@@ -177,12 +197,18 @@ local function addAhCut(category)
       return ns.tracker:ahCut()
     end,
     set = function(percent)
-      ns.tracker:setAhCut(percent)
+      ns.setAhCut(percent)
     end,
     choices = { { 0, "None" }, { 5, "Faction auction house (5%)" }, { 15, "Blackwater (15%)" } },
+    label = function(percent)
+      return ("%d%%"):format(percent)
+    end,
     tooltip = "AH values are taken net of the share of a sale the auction house keeps."
-      .. " Vendor values and fixed prices are not. Stopped sessions keep their values.",
+      .. " Vendor values and fixed prices are not. Stopped sessions keep their values. /kz cut sets any other cut.",
   })
+  hooksecurefunc(ns, "setAhCut", function()
+    setting:NotifyUpdate()
+  end)
 end
 
 -- The stale prices dropdown: tracker:stalePrices.
@@ -218,10 +244,14 @@ local function addGearValue(category)
     set = function(policy)
       ns.tracker:setGearValue(policy)
     end,
-    choices = { { "ah", "AH value" }, { "disenchant", "Disenchant value" }, { "best", "The higher of the two" } },
+    choices = {
+      { "ah", "AH value" }, { "disenchant", "Disenchant value" }, { "best", "The higher of the two" },
+      { "vendor", "Vendor value" },
+    },
     tooltip = "How tradable uncommon and rare armor and weapons are valued: as any other item, at their"
       .. " disenchant value (the materials disenchanting is expected to give, each at its own value),"
-      .. " or at the higher of the two. Soulbound gear and items with an item rule keep their usual value."
+      .. " at the higher of the two, or at their vendor value. Soulbound gear and items with"
+      .. " an item rule keep their usual value."
       .. " Stopped sessions keep their values.",
   })
 end
@@ -295,15 +325,73 @@ local function addConsumableValue(category)
 end
 
 -- The item tooltip checkbox. Its value is KezanDB.tooltipValues, kept by
--- UI/Tooltip.lua.
+-- UI/Tooltip.lua. Under it, and greyed while it is off, the line of advice's
+-- (KezanDB.tooltipAdvice).
 local function addTooltipValuesShown(category)
   local setting = Settings.RegisterProxySetting(category, TOOLTIP_VALUES_SHOWN_VARIABLE,
     Settings.VarType.Boolean, "Show values in item tooltips", Settings.Default.True,
     ns.areTooltipValuesShown, ns.setTooltipValuesShown)
-  Settings.CreateCheckbox(category, setting,
+  local initializer = Settings.CreateCheckbox(category, setting,
     "Lines on item tooltips with the item's value as a session would give it now and how it was found, how"
       .. " fast it sells, your values at stop and how many this session looted. A watched item's dry streak"
       .. " shows either way.")
+
+  local adviceSetting = Settings.RegisterProxySetting(category, TOOLTIP_ADVICE_VARIABLE,
+    Settings.VarType.Boolean, "Say what to do with the item", Settings.Default.True,
+    ns.isTooltipAdviceShown, ns.setTooltipAdviceShown)
+  local adviceInitializer = Settings.CreateCheckbox(category, adviceSetting,
+    "A line under the value with the best way to part with the item: a merchant, the auction house, and how"
+      .. " often an auction has to sell for its deposit to pay, or disenchanting. Kezan only advises.")
+  adviceInitializer:SetParentInitializer(initializer, ns.areTooltipValuesShown)
+end
+
+-- The least gains the merchant warning's dropdown offers, in copper; the
+-- default is the session core's, 50 silver.
+local MERCHANT_WARNING_GAINS = { 1000, 2500, 5000, 10000, 20000, 50000 }
+
+-- The merchant warning's checkbox and, under it and greyed while it is off,
+-- the least gain, both kept by UI/MerchantWarning.lua.
+local function addMerchantWarning(category)
+  local onSetting = Settings.RegisterProxySetting(category, MERCHANT_WARNING_VARIABLE,
+    Settings.VarType.Boolean, "Warn at a merchant", Settings.Default.True,
+    ns.isMerchantWarningOn, ns.setMerchantWarning)
+  local onInitializer = Settings.CreateCheckbox(category, onSetting,
+    "While a merchant is open, a small panel beside the window names what in your bags is worth clearly more"
+      .. " at the auction house or disenchanted. Hidden when there is nothing to name. It stops no sale.")
+
+  local gainSetting = Settings.RegisterProxySetting(category, MERCHANT_WARNING_GAIN_VARIABLE,
+    Settings.VarType.Number, "Warn when a stack gains at least", ns.BagPlan.DEFAULT_MIN_GAIN,
+    ns.merchantWarningGain, ns.setMerchantWarningGain)
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    for _, copper in ipairs(MERCHANT_WARNING_GAINS) do
+      container:Add(copper, GetMoneyString(copper))
+    end
+    return container:GetData()
+  end
+  local gainInitializer = Settings.CreateDropdown(category, gainSetting, options,
+    "What a stack has to bring elsewhere, over what the merchant pays, to be named.")
+  gainInitializer:SetParentInitializer(onInitializer, ns.isMerchantWarningOn)
+end
+
+-- The full-bags line's checkbox, kept by UI/FullBags.lua.
+local function addFullBagsLine(category)
+  local setting = Settings.RegisterProxySetting(category, FULL_BAGS_VARIABLE,
+    Settings.VarType.Boolean, "Say what is worth least when my bags are full", Settings.Default.True,
+    ns.isFullBagsLineOn, ns.setFullBagsLine)
+  Settings.CreateCheckbox(category, setting,
+    "While you loot with full bags, a line beside the loot window names the least valuable stack you could do"
+      .. " without. It deletes nothing: click it for the bag plan.")
+end
+
+-- The free slots and bags' worth checkbox, kept by Game/Bags.lua.
+local function addBagFigures(category)
+  local setting = Settings.RegisterProxySetting(category, BAG_FIGURES_VARIABLE,
+    Settings.VarType.Boolean, "Show free slots and what my bags are worth", Settings.Default.True,
+    ns.areBagFiguresShown, ns.setBagFiguresShown)
+  Settings.CreateCheckbox(category, setting,
+    "A line in the Session section and in the frame's tooltips with your free bag slots and about what is in"
+      .. " your bags would bring, what you keep left out.")
 end
 
 -- The mob tooltip checkbox. Its value is KezanDB.mobTooltips, kept by
@@ -472,6 +560,17 @@ local function addValuableDrops(category)
   end)
 end
 
+-- The login reminder checkbox, kept by Game/Reminders.lua.
+local function addLoginReminder(category)
+  local setting = Settings.RegisterProxySetting(category, LOGIN_REMINDER_VARIABLE,
+    Settings.VarType.Boolean, "Say at login what waits in the mail", Settings.Default.True,
+    ns.isLoginReminderOn, ns.setLoginReminder)
+  Settings.CreateCheckbox(category, setting,
+    "One chat line at login when auctions ended since you last checked a character's mail, or when mail that"
+      .. " holds items or gold runs out within 5 days. It covers all your characters but those left out of net"
+      .. " worth, and says nothing when nothing waits.")
+end
+
 local category -- registered at ADDON_LOADED
 
 -- Opens Kezan's category in the game's Settings, for the main window's
@@ -526,6 +625,10 @@ ns.on("ADDON_LOADED", function(loadedName)
   addFrameRows(category, frameShownInitializer, FRAME_WATCHED_VARIABLE, "watched", "Show the watched item",
     "Watched: the first item you watch with /kz watch, the kills since it last dropped and how often a"
       .. " streak that long happens. Shown only while an item is watched.")
+  addFrameRows(category, frameShownInitializer, FRAME_DUNGEON_HOUR_VARIABLE, "dungeonHour",
+    "Show dungeons entered this hour",
+    "How many copies of a dungeon this character entered in the last 60 minutes, beside Blizzard's limit"
+      .. " of 5 an hour. Shown in a dungeon and up to an hour after.")
   addFrameLocked(category, frameShownInitializer)
   addResetPositions(layout)
 
@@ -535,6 +638,12 @@ ns.on("ADDON_LOADED", function(loadedName)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Alerts"))
   addValuableDrops(category)
+  addLoginReminder(category)
+
+  layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Bags"))
+  addMerchantWarning(category)
+  addFullBagsLine(category)
+  addBagFigures(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Display"))
   addTooltipValuesShown(category)

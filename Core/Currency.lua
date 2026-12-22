@@ -108,19 +108,19 @@ end
 -- kill, into that boss's. A quantity that is not a whole number, as when
 -- the game could not tell it, is ignored and keeps the last one read.
 -- With `risesOnly`, a fall is ignored too, for a read the game may answer
--- wrongly, as while it unloads.
+-- wrongly, as while it unloads. Returns the change counted, 0 for none.
 function Currency.read(session, currencyID, quantity, now, risesOnly)
   if not isWholeNumber(quantity) then
-    return
+    return 0
   end
   local entry = entryOf(session, currencyID)
   if entry.seen == nil or entry.run ~= session.runStartedAt then
     entry.seen, entry.run = quantity, session.runStartedAt
-    return
+    return 0
   end
   local change = quantity - entry.seen
   if change == 0 or (risesOnly and change < 0) then
-    return
+    return 0
   end
   entry.seen = quantity
   entry.net = entry.net + change
@@ -128,6 +128,7 @@ function Currency.read(session, currencyID, quantity, now, risesOnly)
     entry.earned = entry.earned + change
     creditBoss(session, entry, change, now)
   end
+  return change
 end
 
 -- A boss was killed at `now` (ENCOUNTER_END with success): the rises of

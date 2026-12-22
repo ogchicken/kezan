@@ -95,10 +95,10 @@ local KEEP_DAYS = 90
 local SECONDS_PER_DAY = 86400
 local SECONDS_PER_HOUR = 3600
 -- How long an auction lasts, by the duration index the auction house was
--- asked for (the Auction House UI's three choices), and at most when the
--- index is unknown.
-local DURATION_HOURS = { 12, 24, 48 }
-local LONGEST_HOURS = 48
+-- asked for (the three the auction house offers on Forever), and at most
+-- when the index is unknown.
+local DURATION_HOURS = { 2, 8, 24 }
+local LONGEST_HOURS = 24
 -- A posting the owned auctions showed this many seconds ago may still be
 -- up, whatever its duration says.
 local SEEN_RECENTLY = SECONDS_PER_HOUR
@@ -1092,6 +1092,8 @@ local function openPostings(self, character, up)
         unitPrice = posting.unitPrice,
         postedAt = posting.postedAt,
         endsAt = endOf(posting),
+        endIsRead = posting.endsAt ~= nil,
+        auctions = math.ceil(openUnits(posting) / auctionUnits(posting)),
         seenListedAt = posting.seenListedAt,
         estimate = posting.estimate,
       })
@@ -1103,7 +1105,9 @@ end
 -- Every open posting whose auction can still be up, of the character or
 -- of every character when it is nil, newest first: { id, character,
 -- itemID, link, name, quantity (units still listed), unitPrice, postedAt,
--- endsAt, seenListedAt, estimate } each. Copies. For the Sales section and
+-- endsAt, endIsRead (whether the owned auctions gave that end; else it is
+-- worked out from the duration), auctions (how many auctions those units
+-- are), seenListedAt, estimate } each. Copies. For the Sales section and
 -- the net worth of listings. A posting is up until its auction ends (see
 -- endOf), or while the owned auctions showed it a moment ago.
 function Sales:openListings(character)
@@ -1136,6 +1140,52 @@ function Sales:recentEvents(character)
   return list
 end
 
+-- The deposit lost with a posting's units that expired or were cancelled,
+-- in copper: their part of what the post cost, since the auction house
+-- gives a deposit back only with a sale. Then how many units that is, 0
+-- when the deposit isn't known.
+local function lostDeposit(posting)
+  local returned = posting.expired + posting.cancelled
+  if returned == 0 or not posting.deposit then
+    return 0, 0
+  end
+  return part(posting.deposit, posting.quantity, 0, returned), returned
+end
+
+-- How a posting's auctions ended, counted in auctions rather than units,
+-- so that one post of 200 is one sale and not 200: sold, expired and
+-- cancelled; nil while any of its units is open, since what sells first
+-- would count before what expires. An item's post makes one auction for
+-- each stack, which sells whole or not at all. A commodity's post is one
+-- auction, which can sell in part: it counts as the share that sold of
+-- what sold or expired, so 150 of 200 is 0.75 sold and 0.25 expired. Only
+-- one cancelled with nothing sold or expired counts as cancelled.
+local function auctionsEnded(posting)
+  if openUnits(posting) > 0 then
+    return nil
+  end
+  local units = auctionUnits(posting)
+  if units < posting.quantity then
+    return posting.sold / units, posting.expired / units, posting.cancelled / units
+  end
+  local ended = posting.sold + posting.expired
+  if ended == 0 then
+    return 0, 0, 1
+  end
+  return posting.sold / ended, posting.expired / ended, 0
+end
+
+-- Adds a posting's ended auctions to an item's: auctionsSold,
+-- auctionsExpired and auctionsCancelled.
+local function addAuctionsEnded(totals, posting)
+  local sold, expired, cancelled = auctionsEnded(posting)
+  if sold then
+    totals.auctionsSold = (totals.auctionsSold or 0) + sold
+    totals.auctionsExpired = (totals.auctionsExpired or 0) + expired
+    totals.auctionsCancelled = (totals.auctionsCancelled or 0) + cancelled
+  end
+end
+
 -- Adds one posting's totals to an item's.
 local function addPostingTotals(totals, posting)
   totals.itemID = totals.itemID or posting.itemID
@@ -1145,6 +1195,9 @@ local function addPostingTotals(totals, posting)
   totals.expired = (totals.expired or 0) + posting.expired
   totals.cancelled = (totals.cancelled or 0) + posting.cancelled
   totals.received = (totals.received or 0) + posting.received
+  local copper, units = lostDeposit(posting)
+  totals.lostDeposit = (totals.lostDeposit or 0) + copper
+  totals.lostDepositUnits = (totals.lostDepositUnits or 0) + units
   if posting.estimate then
     totals.estimated = (totals.estimated or 0) + posting.estimate * posting.sold
     totals.estimatedUnits = (totals.estimatedUnits or 0) + posting.sold
@@ -1179,9 +1232,13 @@ end
 
 -- Per item, by name, of the character or of every character when it is
 -- nil: { name, itemID, link, posted, sold, expired, cancelled, lost, open,
--- received, sellThrough, realisedUnit, estimateUnit, baseEstimateUnit,
--- baseSold, baseRealisedUnit } each. lost is the units archived open
--- (lostOf), open the units still open in the postings kept. sellThrough
+-- received, lostDeposit, lostDepositUnits, sellThrough, realisedUnit,
+-- estimateUnit, baseEstimateUnit, baseSold, baseRealisedUnit } each. lost
+-- is the units archived open (lostOf), open the units still open in the
+-- postings kept. lostDeposit is what the deposits of the units expired and
+-- cancelled cost, and lostDepositUnits how many of those units it is
+-- known for: fewer than expired and cancelled together when a deposit
+-- wasn't seen, or was archived before it was counted. sellThrough
 -- is sold over sold plus expired, from 0 to 1, nil before either;
 -- realisedUnit what a unit sold brought, net of the AH cut; estimateUnit
 -- Kezan's item value at posting, over the units sold with one, and
@@ -1233,6 +1290,8 @@ function Sales:itemTotals(character)
       lost = totals.lost or 0,
       open = (totals.posted or 0) - sold - returned - (totals.lost or 0),
       received = totals.received or 0,
+      lostDeposit = totals.lostDeposit or 0,
+      lostDepositUnits = totals.lostDepositUnits or 0,
       sellThrough = (sold + expired > 0) and sold / (sold + expired) or nil,
       realisedUnit = sold > 0 and math.floor((totals.received or 0) / sold) or nil,
       estimateUnit = (totals.estimatedUnits or 0) > 0 and math.floor(totals.estimated / totals.estimatedUnits)
@@ -1251,6 +1310,56 @@ function Sales:itemTotals(character)
     return a.name < b.name
   end)
   return list
+end
+
+-- What the player's own auctions say of each item, by item ID, for the
+-- bag plan's chance to sell and deposit (Core/BagPlan.lua), every
+-- character's together: { [itemID] = { sold, expired, cancelled, finished,
+-- duration, deposits } }.
+-- - sold, expired, cancelled: auctions, not units (auctionsEnded). Items
+--   archived before auctions were counted have none.
+-- - finished: sold plus expired. A cancel is left out: it says nothing
+--   about whether the item would have sold.
+-- - duration: the duration index of the last posting of it still kept, or
+--   nil when unknown;
+-- - deposits[duration] = { copper, quantity }: the deposit of its last
+--   posting for that duration whose deposit was seen, and its units.
+-- One pass over the postings, so ask once for a whole plan.
+function Sales:auctionRecord()
+  local saved = self:saved()
+  local records = {}
+  local function recordOf(itemID)
+    local record = records[itemID]
+    if not record then
+      record = { sold = 0, expired = 0, cancelled = 0, finished = 0, deposits = {} }
+      records[itemID] = record
+    end
+    return record
+  end
+  local function count(record, totals)
+    record.sold = record.sold + (totals.auctionsSold or 0)
+    record.expired = record.expired + (totals.auctionsExpired or 0)
+    record.cancelled = record.cancelled + (totals.auctionsCancelled or 0)
+    record.finished = record.sold + record.expired
+  end
+  for _, items in pairs(saved.archive.items) do
+    for _, archived in pairs(items) do
+      if archived.itemID then
+        count(recordOf(archived.itemID), archived)
+      end
+    end
+  end
+  for _, posting in ipairs(saved.postings) do
+    local record = recordOf(posting.itemID)
+    local ended = {}
+    addAuctionsEnded(ended, posting)
+    count(record, ended)
+    record.duration = posting.duration or record.duration
+    if posting.duration and isCount(posting.deposit) then
+      record.deposits[posting.duration] = { copper = posting.deposit, quantity = posting.quantity }
+    end
+  end
+  return records
 end
 
 -- A session's looted item values for each item ID, from a session
@@ -1346,12 +1455,13 @@ local function archive(saved, posting)
   saved.archive.items[posting.character] = items
   items[posting.name] = settleArchived(items[posting.name] or {})
   addPostingTotals(items[posting.name], posting)
+  addAuctionsEnded(items[posting.name], posting)
 end
 
 -- Prunes what is older than 90 days: postings settled that long ago, and
 -- postings made that long ago, which nothing can settle any more (an
--- auction lasts two days and its mail thirty), are folded into the archive,
--- so that session figures and item totals keep them; events that old are
+-- auction lasts a day at most and its mail thirty), are folded into the
+-- archive, so that session figures and item totals keep them; events that old are
 -- dropped. Returns how many postings and events were pruned.
 function Sales:prune()
   local saved = self:saved()

@@ -86,7 +86,7 @@ local function addChoices(add, page, view)
     figures = { { "Item rule", page.rule and ns.ruleText(page.rule) or "None" } },
     hint = "Click to change how Kezan values it.",
     onClick = menu(function(rootDescription)
-      ns.addItemRuleButtons(rootDescription, page.itemID, view.link)
+      ns.addItemRuleChoices(rootDescription, page.itemID, view.link)
     end),
   })
   local streak = "Not watched"

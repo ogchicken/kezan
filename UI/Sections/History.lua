@@ -161,7 +161,7 @@ local function rebuildList(startAtTop)
   for _, row in ipairs(ns.tracker:history()) do
     if chosen.keeps(row) then
       inScope = inScope + 1
-      if ns.SessionNote.matches(row, query) then
+      if ns.SessionNote.matches(row, query, ns.characterText(row.character)) then
         table.insert(rows, row)
       end
     end

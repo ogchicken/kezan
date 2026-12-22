@@ -65,8 +65,8 @@ local NO_SUCH_GOAL = "That goal is not in the list."
 -- ports:
 -- - savedState: the table the in-game layer stores as KezanDB.
 -- - clock: now(), in seconds since the epoch.
--- - character: "Name-Realm", the logged-in character, whose goals are
---   added by default.
+-- - character: the key of the logged-in character, whose goals are added
+--   by default; Goals:playAs gives it another.
 -- - money(character): a character's gold in copper as last seen, or nil
 --   when it has never been seen; with character nil, the sum over every
 --   character seen, those left out of net worth aside.
@@ -77,6 +77,11 @@ local NO_SUCH_GOAL = "That goal is not in the list."
 --   when none runs. A paused session is not running.
 function Goals.new(ports)
   return setmetatable({ ports = ports }, Goals)
+end
+
+-- Takes `character`, a key, as the one logged in (see Tracker:playAs).
+function Goals:playAs(character)
+  self.ports.character = character
 end
 
 -- The saved goals, made the first time they are written.

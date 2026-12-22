@@ -72,6 +72,10 @@ function ns.stopSessionAndShowDetail()
   if ns.Currency.hasReals(stopped) then
     table.insert(figures, 3, { "Reals", ns.realsText(stopped) })
   end
+  local otherGold = ns.otherGoldText(stopped)
+  if otherGold then
+    table.insert(figures, { "Other gold", otherGold })
+  end
   for _, figure in ipairs(figures) do
     print(STOP_FIGURE:format(figure[1], figure[2]))
   end
@@ -81,6 +85,7 @@ function ns.stopSessionAndShowDetail()
     print("  " .. usual)
   end
   ns.printRecordsBeaten(stopped.key)
+  ns.sayAhCutOnce(stopped)
   ns.openSessionDetail(stopped)
   return true
 end
