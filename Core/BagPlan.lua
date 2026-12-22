@@ -648,7 +648,10 @@ function BagPlan.reasonText(row, money)
     elseif auction.finished > 0 then
       text = ("You sold %d of %d"):format(math.floor(auction.sold + 0.5), math.floor(auction.finished + 0.5))
     else
-      text = evidenceText(auction) or (conditionText(auction) or "Pays most"):gsub("^%l", string.upper)
+      -- A stale price's age takes the room of the condition, which the
+      -- row's tooltip gives.
+      text = evidenceText(auction) or (not auction.stale and conditionText(auction) or "Pays most")
+      text = text:gsub("^%l", string.upper)
     end
     return auction.stale and text .. ", " .. ageText(auction) or text
   end
@@ -666,13 +669,13 @@ function BagPlan.detailLines(row, money)
   if row.answer == LOADING then
     return lines
   end
-  add(row.vendor and "Vendor: " .. money(row.vendor) or "No merchant buys it.")
+  add(row.vendor and "A merchant pays " .. money(row.vendor) or "No merchant buys it.")
   local auction = row.auction
   if auction then
     if auction.pricing == ns.Valuation.FIXED then
-      add("Auction: %s, your fixed price", money(auction.net))
+      add("An auction pays %s, your fixed price", money(auction.net))
     else
-      add("Auction: about %s%s%s%s", money(auction.net),
+      add("An auction pays about %s%s%s%s", money(auction.net),
         auction.cut > 0 and (" after the %d%% cut"):format(auction.cut) or ", with no cut taken",
         row.ruleKind == ns.ItemRules.REALISED and ", scaled by your item rule" or "",
         auction.stale and ", " .. ageText(auction) or "")
@@ -699,6 +702,30 @@ function BagPlan.detailLines(row, money)
   if row.disenchant then
     add(row.canDisenchant and "Disenchanting: about %s, by the classic table"
       or "An enchanter would get about %s from disenchanting it.", money(row.disenchant))
+  end
+  return lines
+end
+
+-- What the warning at a merchant says of one of BagPlan.warnings' entries,
+-- a list of lines: what it pays elsewhere and at the merchant, then what
+-- can't be undone.
+function BagPlan.warningLines(warning, money)
+  local row = warning.row
+  local lines = {}
+  if warning.kind == "unpriced" then
+    table.insert(lines, "No auction price: look it up before you sell it.")
+  else
+    local way = row.answer == DISENCHANT and "Disenchanting" or "Auction"
+    local condition = row.answer == LOOK and conditionText(row.auction)
+    table.insert(lines, ("%s: about %s%s, vendor: %s%s"):format(way, money(warning.elsewhere),
+      condition and " " .. condition or "", row.vendor and money(row.vendor) or "nothing",
+      row.answer ~= DISENCHANT and row.auction.stale and ", " .. ageText(row.auction) or ""))
+  end
+  if warning.kind == "grey" then
+    table.insert(lines, "Sell All Junk sells it too, and then you can't buy it back.")
+  end
+  if row.bindOnEquip then
+    table.insert(lines, "Binds when equipped: buying it back makes it soulbound.")
   end
   return lines
 end

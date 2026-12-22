@@ -58,7 +58,7 @@ end
 
 -- Item facts port: `lookup(itemLink)` returns
 -- { itemID, quality, soulbound, vendorValue, itemLevel, classID,
--- subclassID }, or nil while not loaded; the last three as
+-- subclassID, bindType }, or nil while not loaded; the last four as
 -- C_Item.GetItemInfo gives them, and nil when a test leaves them out.
 -- `itemLink` may be an item string, "item:<itemID>", as the core asks
 -- about a disenchant material.

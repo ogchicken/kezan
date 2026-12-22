@@ -728,6 +728,34 @@ describe("the warning before vendoring", function()
     assert.are.same({ { blue.facts.itemID, "unpriced" } }, namesOf(list))
   end)
 
+  it("says what each pays elsewhere and what can't be undone", function()
+    local function linesOf(facts, options, fields)
+      local plan = planOf({ { item(facts), options, fields } })
+      return BagPlan.warningLines(BagPlan.warnings(plan, 5000, 6)[1], copper)
+    end
+    assert.are.same({ "Auction: about 95000c, vendor: 16000c" }, linesOf(nil, { price = 100000, rate = 1 }))
+    assert.are.same({ "Auction: about 95000c, vendor: nothing, price 5 days old" },
+      linesOf({ vendorValue = 0 }, { price = 100000, rate = 1, age = 5 }))
+    assert.are.same({ "Auction: about 27550c if it sells more than 9 times in 20, vendor: 16000c" },
+      linesOf(nil, { price = 29000 }))
+    assert.are.same({
+      "Auction: about 95000c, vendor: 16000c", "Sell All Junk sells it too, and then you can't buy it back.",
+    }, linesOf({ quality = GREY }, { price = 100000, rate = 1 }))
+    assert.are.same({
+      "No auction price: look it up before you sell it.", "Binds when equipped: buying it back makes it soulbound.",
+    }, linesOf({ quality = BLUE, bindType = 2 }))
+  end)
+
+  it("names what an enchanter gets more for", function()
+    local entry = item({ quality = GREEN, itemLevel = 20, vendorValue = 100 })
+    local context = contextFor(entry, { materials = 20000, canDisenchant = true })
+    local plan = BagPlan.plan({ stack(entry, { bound = true }) }, context)
+    local list = BagPlan.warnings(plan, 5000, 6)
+    assert.are.equal(1, #list)
+    assert.are.same({ ("Disenchanting: about %dc, vendor: 100c"):format(plan.rows[1].disenchant) },
+      BagPlan.warningLines(list[1], copper))
+  end)
+
   it("names no more than it is asked to and says how many more there are", function()
     local parts = {}
     for index = 1, 9 do
@@ -754,6 +782,19 @@ describe("the bag plan's words", function()
     assert.is_nil(BagPlan.chanceText(0.99))
   end)
 
+  it("give an auction's reason: what the player sold, the region's rate, else how often it has to sell", function()
+    local function reason(options)
+      return BagPlan.reasonText(judged(nil, options), copper)
+    end
+    local record = { sold = 9, finished = 10, deposits = {} }
+    assert.are.equal("You sold 9 of 10", reason({ price = 29000, record = record }))
+    assert.are.equal("TSM region: 23%", reason({ price = 1000000, rate = 0.23 }))
+    assert.are.equal("If it sells more than 1 time in 10", reason({ price = 110000 }))
+    assert.are.equal("Pays most", reason({ price = 1000000 }))
+    assert.are.equal("Pays most, price 4 days old", reason({ price = 110000, age = 4 }))
+    assert.are.equal("Your fixed price", reason({ rule = { kind = "fixed", copper = 1000000 } }))
+  end)
+
   it("give the tooltip's advice", function()
     local function advice(...)
       return BagPlan.tooltipText(judged(...), copper)
@@ -777,8 +818,8 @@ describe("the bag plan's words", function()
     local row = judged(nil, { price = 29000, rate = 0.2, record = record })
 
     assert.are.same({
-      "Vendor: 16000c",
-      "Auction: about 27550c after the 5% cut",
+      "A merchant pays 16000c",
+      "An auction pays about 27550c after the 5% cut",
       "Deposit for 24 hours: about 9600c, lost if it doesn't sell",
       "Posting pays if it sells more than 9 times in 20.",
       "You sold 3 of 10 finished auctions of it.",
