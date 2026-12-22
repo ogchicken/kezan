@@ -22,7 +22,7 @@
 --   out" line, while any are, brings one back; clicking a row opens
 -- - the detail view: the character's figures, then every item it holds,
 --   the most valuable first, with where it is, a right-click opening the
---   item's page (UI/Sections/Items.lua). Back returns to the list.
+--   item menu (UI/Sections/Items.lua). Back returns to the list.
 --
 -- Values are Kezan's item values now, computed whenever the section is
 -- rebuilt: when its pane is shown and, while it is on screen, after every

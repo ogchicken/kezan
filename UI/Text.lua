@@ -293,10 +293,8 @@ local function valueExplanation(pricing, detail)
     end
     if detail.ageDays then
       return ("%s, %s."):format(text, ageText(detail.ageDays))
-    elseif pricing == "stale" then
-      return text .. ", of unknown age."
     end
-    return text .. "."
+    return text .. ", of unknown age."
   elseif pricing == "vendor" and detail.slowSeller then
     return "Vendor value, as a slow seller: its sale rate is below your threshold."
   elseif pricing == "vendor" then

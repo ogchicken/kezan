@@ -193,12 +193,16 @@ local function itemValue(link, bound)
   return cached.copper, cached.pricing, cached.detail
 end
 
+-- How the bag plan's lines say that a price's age isn't known.
+local AGE_UNKNOWN = ns.BagPlan.AGE_UNKNOWN
+
 -- The value line: "Kezan: 1g 20s each (Auctionator, 2d)", with the
 -- stack's value when it holds more than one ("Kezan: 1g 20s each, 24g for
 -- 20 (Auctionator, 2d)"); "Kezan: 5g fixed" or "Kezan: ignored" when an
--- item rule applies; "Kezan: unpriced" when the item has no value. Then
--- the price detail, for the sales line, and how the item was priced.
-local function valueLine(link, count, bound)
+-- item rule applies; "Kezan: unpriced" when the item has no value. An AH
+-- value whose age isn't known says so, unless isAgeSaid: another line does.
+-- Then the price detail, for the sales line, and how the item was priced.
+local function valueLine(link, count, bound, isAgeSaid)
   local copper, pricing, detail = itemValue(link, bound)
   if pricing == "ignored" or pricing == "unpriced" then
     return "Kezan: " .. pricing, detail, pricing
@@ -208,7 +212,8 @@ local function valueLine(link, count, bound)
     text = ("%s, %s for %d"):format(text, GetMoneyString(copper * count), count)
   end
   if pricing ~= "fixed" then
-    text = ("%s (%s)"):format(text, ns.pricedText(pricing, detail))
+    local isAgeUnknown = (pricing == "ah" or pricing == "stale") and not detail.ageDays and not isAgeSaid
+    text = ("%s (%s%s)"):format(text, ns.pricedText(pricing, detail), isAgeUnknown and ", " .. AGE_UNKNOWN or "")
   end
   return "Kezan: " .. text, detail, pricing
 end
@@ -267,10 +272,12 @@ local function addValueLines(tooltip, link)
   local planRow = shownPlanRow(tooltip)
   local count = planRow and planRow.count or stackCount(tooltip)
   local bound = planRow and planRow.bound or isShownItemBound(tooltip)
-  local line, detail, pricing = valueLine(link, count, bound)
+  local advice = adviceLine(tooltip, link)
+  -- The bag plan's rows say it in their own lines.
+  local isAgeSaid = planRow ~= nil or (advice ~= nil and advice:find(AGE_UNKNOWN, 1, true) ~= nil)
+  local line, detail, pricing = valueLine(link, count, bound, isAgeSaid)
   tooltip:AddLine(line)
   addCredit(tooltip, ns.priceCredit(pricing, detail))
-  local advice = adviceLine(tooltip, link)
   if advice then
     tooltip:AddLine(advice, 1, 1, 1, true)
   end

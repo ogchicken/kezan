@@ -152,4 +152,4 @@ Desk research of 27 November 2026 (`research/2026-11-27-loot-and-money-events.md
    - **Vendor coin.** Is the buyback list filled by the time the bags change, and is its price for the whole stack? If not, the coin is worked out from the vendor value and marked "about".
    - **Trades.** Does `TRADE_ACCEPT_UPDATE` fire whoever accepts first? A trade Kezan misses shows as unaccounted.
    - **Deposits.** Is the deposit near 5, 20 and 60% of the vendor value for 2, 8 and 24 hours? Kezan uses these shares, marked "about", until the player has posted the item for that duration.
-   - **Conjured items.** Does the client have the `ITEM_CONJURED` string? Without it a conjured item reads No price instead of Keep.
+   - **Conjured items.** Does the client have the `ITEM_CONJURED` string? Without it a conjured item reads Look, "Couldn't check it fully: look first", instead of Keep, and so does any other item no merchant buys, unless something else keeps it.

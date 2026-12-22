@@ -17,7 +17,8 @@
 --     Vendor; a fixed price stands for the AH value, and a realised rule
 --     scales it (Valuation.routes);
 --  7. bound: Disenchant when that beats the vendor and the character can,
---     else Vendor for a grey or white item and Look for a better one;
+--     else Vendor for a grey or white item and Look for better gear, which
+--     the player may want to wear;
 --  8. no AH value: Vendor for a grey with a vendor value, else No price;
 --  9. and 10. Auction when it beats the best other way by the larger of 1
 --     silver and a quarter of the vendor value, else the other way. The
@@ -25,10 +26,17 @@
 --     expected to be lost before it sells;
 -- 11. with a stale price, or one of unknown age, an Auction answer stands,
 --     marked with its age, but Vendor becomes Look for an uncommon or
---     better item. What a session is worth takes a price from a source that
+--     better item. The prices of the materials count the same: Vendor
+--     becomes Look when disenchanting is open and their prices are stale, of
+--     unknown age or missing, and so does Disenchant when it beats an
+--     auction and the two prices aren't as well known, or either is stale
+--     (doubted). What a session is worth takes a price from a source that
 --     tells no ages as fresh; advice doesn't;
 -- 12. a Self-Found character can't use the auction house: no Auction
---     answers, and an item with no AH value is no puzzle;
+--     answers, and an item with no AH value is no puzzle. Nor can it sell
+--     what disenchanting gives, so the materials' prices count for nothing.
+--     Uncommon or better gear is Look, bound or not: it can't buy its gear,
+--     so it may want to wear it, or the materials for itself;
 -- 13. anything of white quality or better that isn't gear, such as
 --     consumables, recipes, trade goods and the things turned in to
 --     someone, is Look rather than Vendor: the player may need it.
@@ -123,6 +131,9 @@ local MAX_UNKNOWN_CHANCE = 0.25
 BagPlan.DEFAULT_MIN_GAIN = 5000
 BagPlan.MAX_WARNINGS = 6
 
+-- How a price whose age isn't known is said to be so.
+BagPlan.AGE_UNKNOWN = "price age unknown"
+
 -- The keep list: the items the player always keeps, by item ID, shared by
 -- the player's characters. KezanDB.keepItems = { [itemID] = true }, made on
 -- first use. It is apart from the item rules, since a rule changes what an
@@ -190,11 +201,19 @@ end
 
 -- The judging of one item.
 
--- Whether an AH value is too old, or of an age nothing tells, to take the
--- item off a merchant's better price. The player's own fixed price isn't.
-local function isUncertainPrice(auction)
-  return auction.pricing ~= ns.Valuation.FIXED
-    and (auction.pricing == ns.Valuation.STALE or auction.ageDays == nil)
+-- How well a price is known: a fresh one, the player's own or a vendor
+-- value; one whose source tells no ages; one that is old, or that its source
+-- should have an age for and has not.
+local SURE, UNDATED, OLD = 0, 1, 2
+
+-- price: { pricing, ageDays }, as Valuation.routes gives them.
+local function doubtOf(price)
+  if price.pricing == ns.Valuation.STALE then
+    return OLD
+  elseif price.pricing == ns.Valuation.AH and price.ageDays == nil then
+    return UNDATED
+  end
+  return SURE
 end
 
 -- What the auction of the whole stack comes to, as a row's `auction`; nil
@@ -209,7 +228,7 @@ local function auctionOf(routes, count, record, other, vendor)
     pricing = routes.auction.pricing,
     source = routes.auction.source,
     ageDays = routes.auction.ageDays,
-    stale = isUncertainPrice(routes.auction),
+    stale = doubtOf(routes.auction) ~= SURE,
     duration = duration,
     hours = DURATIONS[duration].hours,
     sold = record and record.sold or 0,
@@ -274,15 +293,30 @@ local function isGear(facts)
   return facts.classID == WEAPON or facts.classID == ARMOR
 end
 
+-- What is known of the prices behind an item's disenchant value, as a row's
+-- `materials`; nil for an item that can't be disenchanted.
+local function materialsOf(routes)
+  local disenchant = routes.disenchant
+  if disenchant then
+    return {
+      pricing = disenchant.pricing, ageDays = disenchant.ageDays, stale = doubtOf(disenchant) ~= SURE,
+      unpriced = disenchant.unpriced,
+    }
+  elseif isGear(routes.facts) and routes.facts.quality >= UNCOMMON then
+    return { untold = true }
+  end
+  return nil
+end
+
 -- What the best way but the auction house pays for a row, in copper.
-local function bestOther(row)
-  return math.max(row.vendor or 0, row.canDisenchant and row.disenchant or 0)
+local function bestOther(row, canDisenchant)
+  return math.max(row.vendor or 0, canDisenchant and row.disenchant or 0)
 end
 
 -- The better of the vendor and disenchanting, for an item that won't be
 -- auctioned: the answer and `reason`, or `none` when neither pays.
-local function otherWay(row, reason, none)
-  if row.canDisenchant and (row.disenchant or 0) > (row.vendor or 0) then
+local function otherWay(row, canDisenchant, reason, none)
+  if canDisenchant and (row.disenchant or 0) > (row.vendor or 0) then
     return DISENCHANT, reason
   elseif row.vendor then
     return VENDOR, reason
@@ -291,20 +325,42 @@ local function otherWay(row, reason, none)
 end
 
 -- Rules 9 and 10, for an unbound item with an AH value.
-local function auctionOrOther(row)
-  local auction, other = row.auction, bestOther(row)
+local function auctionOrOther(row, canDisenchant)
+  local auction, other = row.auction, bestOther(row, canDisenchant)
   local margin = math.max(MIN_MARGIN, MARGIN_SHARE * (row.vendor or 0))
   if auction.net - other < margin then
-    return otherWay(row, auction.net > other and "littleMore" or "less", LOOK)
+    return otherWay(row, canDisenchant, auction.net > other and "littleMore" or "less", LOOK)
   elseif not auction.chance then
-    if auction.needed <= MAX_UNKNOWN_CHANCE then
+    if BagPlan.chanceNeeded(auction.net, other, auction.deposit) <= MAX_UNKNOWN_CHANCE then
       return AUCTION, "pays"
     end
     return LOOK, "chance"
   elseif auction.worth - other >= margin then
     return AUCTION, "pays"
   end
-  return otherWay(row, "rarely", LOOK)
+  return otherWay(row, canDisenchant, "rarely", LOOK)
+end
+
+-- Rule 11, for an unbound item with an AH value whose best way is a merchant
+-- or disenchanting, neither of which can be undone: Look when it is best
+-- only by prices not known well enough. `reason` stays the true one.
+local function doubted(row, answer, reason, canDisenchant)
+  local auction, materials = row.auction, canDisenchant and row.materials or nil
+  if answer == DISENCHANT then
+    local known, knownMaterials = doubtOf(auction), doubtOf(materials)
+    if known == OLD or knownMaterials == OLD or known ~= knownMaterials then
+      return LOOK, auction.net < row.disenchant and "disenchantMore" or reason
+    end
+  elseif answer == VENDOR and row.quality >= UNCOMMON then
+    if auction.stale then
+      return LOOK, reason
+    elseif materials and materials.untold then
+      return LOOK, "disenchantUntold"
+    elseif materials and (materials.stale or materials.unpriced) then
+      return LOOK, "disenchantLess"
+    end
+  end
+  return answer, reason
 end
 
 -- What an answer to sell pays, in copper, or nil for one that isn't.
@@ -319,8 +375,9 @@ local function paidBy(row, answer)
   return nil
 end
 
--- The answer by rules 6 to 13, for an item nothing keeps.
-local function answerOf(row, facts, rule, context)
+-- The answer by rules 6 to 13, for an item nothing keeps, of a character
+-- that is Self-Found or not and can disenchant or not.
+local function answerFor(row, facts, rule, context, selfFound, canDisenchant)
   if rule == ns.ItemRules.IGNORE then
     return KEEP, "ignored"
   elseif rule == ns.ItemRules.VENDOR then
@@ -329,33 +386,67 @@ local function answerOf(row, facts, rule, context)
   end
 
   local answer, reason
-  if row.bound then
-    answer, reason = otherWay(row, "bound", NO_PRICE)
-    if answer == VENDOR and facts.quality >= UNCOMMON then
-      answer = LOOK
+  if selfFound and facts.quality >= UNCOMMON and isGear(facts) then
+    return LOOK, "selfFound"
+  elseif row.bound or selfFound then
+    answer, reason = otherWay(row, canDisenchant, row.bound and "bound" or "selfFound", NO_PRICE)
+    if answer == VENDOR and facts.quality >= UNCOMMON and isGear(facts) then
+      return LOOK, reason
     end
-  elseif context.selfFound then
-    answer, reason = otherWay(row, "selfFound", NO_PRICE)
   elseif not row.auction then
     if facts.quality < WHITE and row.vendor then
       return VENDOR, "grey"
     end
     return NO_PRICE, context.valuation.priceSource and "noPrice" or "noSource"
   else
-    answer, reason = auctionOrOther(row)
-    if answer == VENDOR and row.auction.stale and facts.quality >= UNCOMMON then
-      answer, reason = LOOK, "stale"
-    end
+    answer, reason = auctionOrOther(row, canDisenchant)
+    answer, reason = doubted(row, answer, reason, canDisenchant)
   end
 
   if answer == VENDOR and facts.quality >= WHITE and not isGear(facts) then
     return LOOK, "useful"
-  elseif context.selfFound == nil and (answer == AUCTION or reason == "chance") then
-    return LOOK, "unchecked"
-  elseif context.canDisenchant == nil and (row.disenchant or 0) > (paidBy(row, answer) or math.huge) then
-    return LOOK, "unchecked"
   end
   return answer, reason
+end
+
+-- The answer by rules 6 to 13. While the game doesn't say whether the
+-- character is Self-Found, or can disenchant, an answer to sell stands only
+-- when it is the same either way.
+local function answerOf(row, facts, rule, context)
+  local selfFound, canDisenchant = context.selfFound == true, context.canDisenchant == true
+  local answer, reason = answerFor(row, facts, rule, context, selfFound, canDisenchant)
+  if reason == "chance" and context.selfFound == nil then
+    return LOOK, "unchecked"
+  elseif paidBy(row, answer) then
+    for _, isFound in ipairs({ selfFound, selfFound or context.selfFound == nil }) do
+      for _, can in ipairs({ canDisenchant, canDisenchant or context.canDisenchant == nil }) do
+        if answerFor(row, facts, rule, context, isFound, can) ~= answer then
+          return LOOK, "unchecked"
+        end
+      end
+    end
+  end
+  return answer, reason
+end
+
+-- Whether the full-bags line may name a stack, by its answer: a clear one
+-- (Vendor, Auction or Disenchant), and what it is worth doesn't hang on a
+-- price that is old, that its source should have an age for and has not, or
+-- that is missing. The materials' prices count as the auction's while the
+-- character may be able to disenchant. A source that tells no ages at all is
+-- another matter: a stack resting on its prices may be named, their age said
+-- to be unknown, or there would be next to nothing to name with
+-- TradeSkillMaster.
+local function isNameable(row, context)
+  if not paidBy(row, row.answer) then
+    return false
+  elseif row.answer == VENDOR then
+    -- answerOf left no doubt that matters.
+    return true
+  end
+  local materials = context.canDisenchant ~= false and row.materials
+  return not (row.answer == AUCTION and doubtOf(row.auction) == OLD
+    or materials and (materials.unpriced or materials.untold or doubtOf(materials) == OLD))
 end
 
 -- What a row is worth: what its answer pays, else the most any way open to
@@ -382,9 +473,15 @@ end
 -- - canDisenchant and selfFound, for a Self-Found character: true, false,
 --   or nil when it can't be told.
 -- Returns a row: { link, itemID, count, bound (nil when unknown), quality, bindOnEquip,
--- answer, reason (a code, see BagPlan.reasonText), value, vendor,
--- disenchant, canDisenchant, auction, ruleKind }. Every amount is whole
--- copper for the whole stack, nil when that way pays nothing. auction is
+-- answer, reason (a code, see BagPlan.reasonText), value, nameable (whether
+-- the full-bags line may name it), vendor, disenchant, canDisenchant,
+-- materials, auction, ruleKind }. materials says how well the prices behind
+-- disenchant are known, nil for what is no uncommon or better gear:
+-- { pricing, ageDays, stale, unpriced }, as auction's, unpriced true when a
+-- material has no price; or { untold = true } when what it disenchants into
+-- isn't known. Every amount is whole
+-- copper for the whole stack, nil when that way pays nothing, as
+-- disenchanting does for a Self-Found character. auction is
 -- nil when it can't be auctioned or has no AH value, else { net, worth,
 -- deposit, depositAbout, duration, hours, chance, needed, sold, finished,
 -- saleRate, pricing, source, ageDays, stale, cut }: net after the cut; stale
@@ -411,11 +508,14 @@ function BagPlan.judge(item, context)
   row.bound = facts.soulbound or item.bound
   row.bindOnEquip = row.bound == false and facts.bindType == BIND_ON_EQUIP
   row.vendor = routes.vendor and routes.vendor * count
-  row.disenchant = routes.disenchant and routes.disenchant.copper > 0 and routes.disenchant.copper * count or nil
+  if routes.disenchant and routes.disenchant.copper > 0 and not context.selfFound then
+    row.disenchant = routes.disenchant.copper * count
+  end
   row.canDisenchant = context.canDisenchant == true
+  row.materials = materialsOf(routes)
   if not context.selfFound then
     local record = context.auctions and context.auctions[row.itemID]
-    row.auction = auctionOf(routes, count, record, bestOther(row), row.vendor or 0)
+    row.auction = auctionOf(routes, count, record, bestOther(row, row.canDisenchant), row.vendor or 0)
     if row.auction then
       row.auction.cut = valuation.ahCut or 0
     end
@@ -426,12 +526,14 @@ function BagPlan.judge(item, context)
     row.answer, row.reason = KEEP, kept
   elseif isUnchecked(item, facts) then
     row.answer, row.reason = LOOK, "unchecked"
-  elseif context.canDisenchant ~= false and routes.disenchant and routes.disenchant.materialsUnknown then
+  elseif context.canDisenchant ~= false and not context.selfFound
+    and routes.disenchant and routes.disenchant.materialsUnknown then
     row.answer, row.reason = LOADING, "loading"
   else
     row.answer, row.reason = answerOf(row, facts, routes.rule, context)
   end
   row.value = worthOf(row)
+  row.nameable = isNameable(row, context)
   return row
 end
 
@@ -440,6 +542,13 @@ end
 -- The name in an item link, for sorting, or "".
 local function nameOf(link)
   return link and link:match("|h%[(.-)%]|h") or ""
+end
+
+-- What the player tells a row's item by when Kezan names it: the item and
+-- its name, which a random suffix is part of. Nil for a stack that can't be
+-- read.
+local function lookOf(row)
+  return row.itemID and row.itemID .. "\031" .. nameOf(row.link)
 end
 
 -- What tells one stack from another but its units: the item, and all else
@@ -469,7 +578,7 @@ local function addToRow(row, stack)
     for _, field in ipairs({ "net", "deposit", "worth" }) do
       auction[field] = auction[field] + stack.auction[field]
     end
-    auction.needed = BagPlan.chanceNeeded(auction.net, bestOther(row), auction.deposit)
+    auction.needed = BagPlan.chanceNeeded(auction.net, bestOther(row, row.canDisenchant), auction.deposit)
   end
 end
 
@@ -558,50 +667,74 @@ function BagPlan.plan(slots, context)
   return plan
 end
 
--- Whether the full-bags line may name a stack: its answer is a clear one
--- (Vendor, Auction or Disenchant), and what it is worth doesn't hang on a
--- price that is old, or that its source should have an age for and has not.
--- A source that tells no ages at all, whose prices aren't marked STALE, is
--- another matter: an Auction answer resting on one may be named, its age said to be
--- unknown, or there would be next to nothing to name with TradeSkillMaster.
-local function mayName(stack)
-  if not stack.value or not paidBy(stack, stack.answer) then
-    return false
-  end
-  local auction = stack.auction
-  if not auction or not auction.stale then
-    return true
-  elseif stack.answer == AUCTION then
-    return auction.pricing ~= ns.Valuation.STALE
-  end
-  return stack.quality < UNCOMMON
-end
-
 -- The least valuable stack that may go when the bags are full, of those
--- it may name (mayName) in a bag that takes any item: { row, slot,
--- stack, value }, slot its entry of the plan's slots, stack its own
--- judging and value what its answer pays for it; nil when there is none.
+-- it may name (`nameable`) in a bag that takes any item: { row, slot,
+-- stack, value, others }, slot its entry of the plan's slots, stack its own
+-- judging, value what its answer pays for it and others whether there are
+-- stacks of the item of another size, so that its count tells it from them;
+-- nil when there is none. The line can name only an item and a count, so a
+-- stack counts only when any other the player can't tell from it may go as
+-- well, for as much: of two swords, one in an equipment set, neither is
+-- named. While a stack can't be read, it could be a copy of any: nil.
 function BagPlan.leastValuable(plan)
-  local least
-  for _, row in ipairs(plan.rows) do
-    for index, slot in ipairs(row.slots) do
-      local stack = row.stacks[index]
-      if slot.ordinary == true and mayName(stack) and (not least or stack.value < least.value) then
-        least = { row = row, slot = slot, stack = stack, value = stack.value }
+  -- What the line can't tell apart, by name and count: the stack's value,
+  -- or false once one of them may not go or is worth something else.
+  local valueOf, sizes = {}, {}
+  local function each(handle)
+    for _, row in ipairs(plan.rows) do
+      for index, slot in ipairs(row.slots) do
+        local stack = row.stacks[index]
+        local item = lookOf(row)
+        handle(row, slot, stack, item, item and item .. "\031" .. stack.count)
       end
     end
   end
+  local isUnread = false
+  each(function(_, slot, stack, item, look)
+    if not item then
+      isUnread = true
+      return
+    end
+    local value = slot.ordinary == true and stack.nameable and stack.value or false
+    if valueOf[look] == nil then
+      valueOf[look] = value
+      sizes[item] = (sizes[item] or 0) + 1
+    elseif valueOf[look] ~= value then
+      valueOf[look] = false
+    end
+  end)
+  local least
+  each(function(row, slot, stack, item, look)
+    if not isUnread and valueOf[look] and (not least or stack.value < least.value) then
+      least = { row = row, slot = slot, stack = stack, value = stack.value, others = sizes[item] > 1 }
+    end
+  end)
   return least
+end
+
+-- The reasons of a Look answer that waits for better prices (doubted).
+local DOUBTS = {
+  less = true, littleMore = true, rarely = true, disenchantMore = true, disenchantLess = true,
+  disenchantUntold = true,
+}
+
+-- Whether a row would be Disenchant if its prices were known better.
+local function mayDisenchant(row)
+  return row.answer == LOOK and DOUBTS[row.reason] and row.canDisenchant
+    and (row.disenchant or 0) > (row.vendor or 0)
 end
 
 -- What a row pays elsewhere than at a merchant, in copper, or nil when the
 -- plan doesn't say it is worth more. A Look answer that only waits for how
--- often the item sells counts: it is worth clearly more if it does.
+-- often the item sells counts, since it is worth clearly more if it does,
+-- and so does one that waits for prices to tell which other way is best.
 local function elsewhere(row)
   if row.answer == AUCTION or (row.answer == LOOK and row.reason == "chance") then
     return row.auction.worth
   elseif row.answer == DISENCHANT then
     return row.disenchant
+  elseif mayDisenchant(row) then
+    return math.max(row.disenchant, row.auction.worth)
   end
   return nil
 end
@@ -620,11 +753,18 @@ end
 -- unbound Bind on Equip items of rare quality or better that have no AH
 -- value, which nothing can be said of but that they may be worth a look.
 -- A grey counts only at a price known to be fresh, as grey prices are
--- noisy. Returns at most `most` of { row, kind, gain, elsewhere }, kind
--- "worth", "grey" (Sell All Junk sells it too) or "unpriced" (no gain), and
--- how many more there are.
+-- noisy. Returns at most `most` of { row, kind, gain, elsewhere, units }, kind
+-- "worth", "grey" (Sell All Junk sells it too) or "unpriced" (no gain),
+-- units how many of the item the bags hold in all, and how many more there
+-- are.
 function BagPlan.warnings(plan, minGain, most)
-  local list = {}
+  local list, units = {}, {}
+  for _, row in ipairs(plan.rows) do
+    local item = lookOf(row)
+    if item then
+      units[item] = (units[item] or 0) + row.count
+    end
+  end
   for _, row in ipairs(plan.rows) do
     local pays = elsewhere(row)
     if pays then
@@ -649,6 +789,9 @@ function BagPlan.warnings(plan, minGain, most)
   for _ = 1, more do
     table.remove(list)
   end
+  for _, warning in ipairs(list) do
+    warning.units = units[lookOf(warning.row)]
+  end
   return list, more
 end
 
@@ -656,13 +799,14 @@ end
 -- GetMoneyString, or one that shortens.
 
 -- A chance as a count the player can picture: "1 time in 4", "9 times in
--- 20", or nil when it is all but certain. Below a quarter it is rounded up
--- to the next 1 in N, from there to the nearest twentieth.
+-- 20", or nil when it is all but certain. It is a chance an auction needs, so
+-- it is never rounded down to one that loses: below a quarter it is rounded
+-- up to the next 1 in N, from there to the next twentieth.
 function BagPlan.chanceText(chance)
   if chance < 0.25 then
     return ("1 time in %d"):format(math.min(100, math.floor(1 / chance + 1e-9)))
   end
-  local times, of = math.floor(chance * 20 + 0.5), 20
+  local times, of = math.ceil(chance * 20 - 1e-9), 20
   if times >= of then
     return nil
   end
@@ -695,12 +839,26 @@ local function evidenceText(auction)
   return nil
 end
 
--- How old a price is that isn't known to be fresh: "price 5 days old".
-local function ageText(auction)
-  if auction.ageDays then
-    return ("price %d day%s old"):format(auction.ageDays, auction.ageDays == 1 and "" or "s")
+-- How old a price is that isn't known to be fresh: "price 5 days old", or
+-- "prices 5 days old" with `noun`.
+local function ageText(price, noun)
+  if price.ageDays then
+    return ("%s %d day%s old"):format(noun or "price", price.ageDays, price.ageDays == 1 and "" or "s")
   end
-  return "price age unknown"
+  return BagPlan.AGE_UNKNOWN
+end
+
+-- What isn't sure of a disenchant value, to put after it: ", material prices
+-- up to 90 days old", or "" when nothing is.
+local function materialsText(row)
+  local materials = row.materials
+  return (materials.stale and ", material " .. ageText(materials, "prices up to") or "")
+    .. (materials.unpriced and ", some materials have no price" or "")
+end
+
+-- The same after a short reason, in a table's cell: ", prices 90 days old".
+local function shortMaterialsText(row)
+  return row.materials.stale and ", " .. ageText(row.materials, "prices") or ""
 end
 
 local REASONS = {
@@ -722,29 +880,52 @@ local REASONS = {
   grey = "Grey, no auction price",
   noPrice = "No auction price yet",
   noSource = "No price source",
-  selfFound = "Self-Found: no auctions",
   less = "Auction pays no more",
   littleMore = "Auction pays little more",
   littleAuction = "Auction pays little, no merchant buys it",
   useful = "You may need it",
   unchecked = "Couldn't check it fully: look first",
+  rarely = "Auction sells too rarely",
+  disenchantMore = "Disenchant pays more",
+  disenchantLess = "Disenchant pays no more",
+  disenchantUntold = "Can't tell what it disenchants into",
 }
+
+-- Whether a Self-Found character can disenchant a row for its own use.
+local function mayUseMaterials(row)
+  return row.reason == "selfFound" and row.canDisenchant and row.materials ~= nil and not row.materials.untold
+end
+
+-- What a Self-Found character can do with gear, for its Look answer.
+local function selfFoundText(row)
+  if mayUseMaterials(row) then
+    return row.vendor and "Self-Found: wear, disenchant or sell it" or "Self-Found: wear it or disenchant it"
+  end
+  return row.vendor and "Self-Found: wear it or sell it" or "Self-Found: you may want to wear it"
+end
 
 -- Why a row has its answer, short enough for a table's cell.
 function BagPlan.reasonText(row, money)
   local auction = row.auction
   if row.answer == DISENCHANT then
-    return row.vendor and "Vendor pays " .. money(row.vendor) or "No merchant buys it"
+    return (row.vendor and "Vendor pays " .. money(row.vendor) or "No merchant buys it") .. shortMaterialsText(row)
+  elseif row.reason == "selfFound" then
+    return row.answer == LOOK and selfFoundText(row) or "Self-Found: no auctions"
   elseif row.reason == "bound" then
     if row.answer == LOOK and row.disenchant and row.disenchant > (row.vendor or 0) then
-      return "Soulbound, disenchants for about " .. money(row.disenchant)
+      local text = ("disenchants for about %s%s"):format(money(row.disenchant), shortMaterialsText(row))
+      return row.materials.stale and text:gsub("^%l", string.upper) or "Soulbound, " .. text
     end
     return row.answer == LOOK and "Soulbound: wear it or sell it" or "Soulbound"
-  elseif row.reason == "stale" then
-    return "Vendor pays more, " .. ageText(auction)
+  elseif row.answer == LOOK and row.reason == "disenchantLess" and not row.materials.stale then
+    return "Some of its materials have no price"
+  elseif row.answer == LOOK and DOUBTS[row.reason] and row.reason ~= "disenchantUntold" then
+    local isMaterials = row.reason == "disenchantLess" or (mayDisenchant(row) and row.materials.stale)
+    return REASONS[row.reason] .. (isMaterials and shortMaterialsText(row)
+      or ", " .. ageText(auction, mayDisenchant(row) and "auction price" or nil))
   elseif row.reason == "rarely" then
     local evidence = evidenceText(auction)
-    return "Auction sells too rarely" .. (evidence and " (" .. evidence .. ")" or "")
+    return REASONS.rarely .. (evidence and " (" .. evidence .. ")" or "")
   elseif row.reason == "chance" then
     return "Auction, " .. (conditionText(auction) or "if it sells")
   elseif row.reason == "pays" then
@@ -806,26 +987,39 @@ function BagPlan.detailLines(row, money)
     end
   end
   if row.disenchant then
-    add(row.canDisenchant and "Disenchanting: about %s, by the classic table"
-      or "An enchanter would get about %s from disenchanting it.", money(row.disenchant))
+    add(row.canDisenchant and "Disenchanting: about %s, by the classic table%s"
+      or "Disenchanted by an enchanter: about %s%s", money(row.disenchant), materialsText(row))
+  elseif mayUseMaterials(row) then
+    add("Disenchanting gives materials for your own use.")
   end
   return lines
 end
 
 -- What the warning at a merchant says of one of BagPlan.warnings' entries,
--- a list of lines: what it pays elsewhere and at the merchant, then what
--- can't be undone.
+-- a list of lines: what it pays elsewhere and at the merchant, then that not
+-- every one in the bags is meant, then what can't be undone.
 function BagPlan.warningLines(warning, money)
   local row = warning.row
   local lines = {}
   if warning.kind == "unpriced" then
     table.insert(lines, "No auction price: look it up before you sell it.")
   else
-    local way = row.answer == DISENCHANT and "Disenchanting" or "Auction"
-    local condition = row.answer == LOOK and conditionText(row.auction)
-    table.insert(lines, ("%s: about %s%s, vendor: %s%s"):format(way, money(warning.elsewhere),
-      condition and " " .. condition or "", row.vendor and money(row.vendor) or "nothing",
-      row.answer ~= DISENCHANT and row.auction.stale and ", " .. ageText(row.auction) or ""))
+    local vendor = ", vendor: " .. (row.vendor and money(row.vendor) or "nothing")
+    local isDisenchant = row.answer == DISENCHANT or mayDisenchant(row)
+    -- Of two ways that wait for better prices, the auction's comes first.
+    if not isDisenchant or (mayDisenchant(row) and row.auction.worth > (row.vendor or 0)) then
+      local condition = row.reason == "chance" and conditionText(row.auction)
+      table.insert(lines, ("Auction: about %s%s%s%s"):format(money(row.auction.worth),
+        condition and " " .. condition or "", vendor,
+        row.auction.stale and ", " .. ageText(row.auction) or ""))
+      vendor = ""
+    end
+    if isDisenchant then
+      table.insert(lines, ("Disenchanting: about %s%s%s"):format(money(row.disenchant), vendor, materialsText(row)))
+    end
+  end
+  if warning.units > row.count then
+    table.insert(lines, ("Only %d of your %d: hover each in your bags to see which."):format(row.count, warning.units))
   end
   if warning.kind == "grey" then
     table.insert(lines, "Sell All Junk sells it too, and then you can't buy it back.")
@@ -844,18 +1038,20 @@ function BagPlan.tooltipText(row, money)
   if row.answer == KEEP then
     return row.reason == "kept" and "Kept: on your keep list" or nil
   elseif row.answer == DISENCHANT then
-    return ("Best: disenchant, about %s"):format(money(row.disenchant))
+    return ("Best: disenchant, about %s%s"):format(money(row.disenchant), materialsText(row))
   elseif row.answer == AUCTION or (row.answer == LOOK and row.reason == "chance") then
     local condition, evidence = conditionText(auction), evidenceText(auction)
     return "Best: auction" .. (condition and ", " .. condition or "") .. (evidence and " (" .. evidence .. ")" or "")
+      .. (auction.stale and ", " .. ageText(auction) or "")
   elseif row.answer == VENDOR and row.reason == "rarely" then
     local condition, evidence = conditionText(auction), evidenceText(auction)
     return ("Best: vendor. Auction pays %s%s"):format(condition or "only if it sells",
       evidence and " (" .. evidence .. ")" or "")
   elseif row.answer == VENDOR then
     return "Best: vendor"
-  elseif row.answer == LOOK and row.reason == "bound" and row.disenchant and row.disenchant > (row.vendor or 0) then
-    return ("Disenchanting would pay about %s"):format(money(row.disenchant))
+  elseif mayDisenchant(row)
+    or (row.answer == LOOK and row.reason == "bound" and (row.disenchant or 0) > (row.vendor or 0)) then
+    return ("Disenchanting would pay about %s%s"):format(money(row.disenchant), materialsText(row))
   end
   return nil
 end
