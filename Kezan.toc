@@ -69,6 +69,7 @@ Core\Records.lua
 Kezan.lua
 UI\Text.lua
 UI\Windows.lua
+Game\Changes.lua
 Game\Lifecycle.lua
 Game\Chat.lua
 Game\Money.lua

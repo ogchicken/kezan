@@ -21,8 +21,8 @@
 --
 -- For other modules:
 --   ns.setItemRule(itemID, rule) sets an item rule, or removes it when
---     rule is nil, says what changed and rebuilds the list if it is on
---     screen.
+--     rule is nil, and says what changed. The list follows, as every page
+--     on screen does (Game/Changes.lua).
 --   ns.addItemRuleChoices(rootDescription, itemID, link, percent) adds the
 --     item rules an item can be given to a right-click menu, and Remove rule
 --     when it has one; link may be nil while the client has not loaded the
@@ -117,8 +117,6 @@ function ns.setItemRule(itemID, rule)
   end
   local change = rule and ns.ruleText(rule) or "no rule, valued as usual"
   ns.print(("%s: %s from now on. Stopped sessions keep their values."):format(itemText(itemID), change))
-  ns.refreshValues()
-  ns.bagPlanChanged()
   return true
 end
 
@@ -293,6 +291,12 @@ if ChatFrameUtil and type(ChatFrameUtil.InsertLink) == "function" then
     end
   end)
 end
+
+ns.onChange(function(changes)
+  if changes.values then
+    ns.refreshValues()
+  end
+end)
 
 -- Item info arriving rebuilds the list only when a row showed that item
 -- without it, a moment later: browsing the auction house brings info for

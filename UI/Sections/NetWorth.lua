@@ -26,7 +26,8 @@
 --
 -- Values are Kezan's item values now, computed whenever the section is
 -- rebuilt: when its pane is shown and, while it is on screen, after every
--- change of money or inventory and when item info arrives.
+-- change of money, inventory, listings or values (Game/Changes.lua) and
+-- when item info arrives.
 
 local _, ns = ...
 
@@ -691,7 +692,11 @@ local function buildDetail()
 end
 
 ns.onMoneyChange(rebuildSoon)
-ns.onInventoryChange(rebuildSoon)
+ns.onChange(function(changes)
+  if changes.holdings or changes.sales or changes.values then
+    rebuildSoon()
+  end
+end)
 -- Item info arriving rebuilds only when the report waited for that item:
 -- browsing the auction house brings it for hundreds of others.
 ns.on("GET_ITEM_INFO_RECEIVED", function(itemID, success)

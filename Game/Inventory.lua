@@ -81,6 +81,7 @@ end
 
 function ns.inventoryChanged()
   ns.callEach(listeners)
+  ns.changed("holdings")
 end
 
 -- The containers' items as a holding, and how many slots they have; nil

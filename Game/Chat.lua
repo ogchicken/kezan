@@ -66,6 +66,7 @@ local function chatAdapter(kind)
           ns.dropWaitsForInfo()
         end
         ns.dropLooted(drop)
+        ns.changed("loot", ns.ItemLinks.itemID(drop.link))
       end
     end
   end

@@ -160,4 +160,16 @@ describe("the addon's files", function()
     assertListed(registeredEverywhere(inGameFiles, "ns.addCommand", "sessionCommand"),
       orderList(kezan, "HELP_ORDER"), "HELP_ORDER")
   end)
+
+  -- Game/Changes.lua tells the pages on screen by hooking these calls: one
+  -- left out would leave them showing the values from before.
+  it("hear of every call of the tracker's that values items again", function()
+    local tracker, setters = readFile("Core/Tracker.lua"), {}
+    for name, body in tracker:gmatch("\nfunction Tracker:(set%w+)(.-)\nend\n") do
+      if body:find("self:refresh()", 1, true) then
+        table.insert(setters, name)
+      end
+    end
+    assertListed(setters, orderList(readFile("Game/Changes.lua"), "VALUE_SETTERS"), "VALUE_SETTERS")
+  end)
 end)

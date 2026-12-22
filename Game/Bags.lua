@@ -12,8 +12,9 @@
 -- no plan.
 --
 -- The plan is built when something asks for it, never on a timer, and kept
--- until the bags, the sales, the item rules or the keep list change, and
--- at most PLAN_SECONDS, since prices and settings can change too.
+-- until the bags, the sales, the keep list or anything that changes a
+-- value (Game/Changes.lua) changes, and at most PLAN_SECONDS, since a price
+-- addon's prices can change too.
 --
 -- For other modules:
 --   ns.bagPlan() is the plan of the bags (BagPlan.plan), with freeSlots
@@ -46,6 +47,10 @@ local CHANGE_DELAY = 0.3
 
 local listeners = {}
 local changePending = false
+-- The last answer for a link, for a moment: a tooltip asks several times a
+-- second while it is shown.
+local ADVICE_SECONDS = 1
+local lastAdvice -- { link, at, row }
 
 -- The plan kept, when it was built, and its stacks by bag and slot.
 local plan, planAt, stacksBySlot
@@ -59,7 +64,7 @@ function ns.onBagPlanChange(handler)
 end
 
 function ns.bagPlanChanged()
-  plan = nil
+  plan, lastAdvice = nil, nil
   if not changePending then
     changePending = true
     C_Timer.After(CHANGE_DELAY, function()
@@ -295,11 +300,6 @@ function ns.bagPlan()
   return plan
 end
 
--- The last answer for a link, for a moment: a tooltip asks several times a
--- second while it is shown.
-local ADVICE_SECONDS = 1
-local lastAdvice -- { link, at, row }
-
 function ns.itemAdvice(link, bag, slot)
   if bag and slot then
     if not ns.bagPlan() then
@@ -332,11 +332,11 @@ function ns.setItemKept(itemID, kept)
     ns.print(reason)
     return nil
   end
-  lastAdvice = nil
   local _, link = C_Item.GetItemInfo(itemID)
   ns.print(("%s: %s"):format(link or ("Item %d"):format(itemID),
     kept and "on your keep list from now on." or "no longer on your keep list."))
   ns.bagPlanChanged()
+  ns.changed("kept")
   return true
 end
 
@@ -369,6 +369,12 @@ end
 ns.on("BAG_UPDATE_DELAYED", ns.bagPlanChanged)
 -- An item just put in a set is one to keep.
 ns.on("EQUIPMENT_SETS_CHANGED", ns.bagPlanChanged)
+
+ns.onChange(function(changes)
+  if changes.values then
+    ns.bagPlanChanged()
+  end
+end)
 
 ns.onSalesChange(function()
   auctions = nil
