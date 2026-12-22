@@ -1,21 +1,18 @@
 -- In-game layer: what waits in the mail (Core/Reminders.lua). While the
 -- player has the mailbox open it reads when each mail runs out and what it
--- holds, and at login it says in one chat line, when there is something to
--- say, which characters have auctions that ended or mail that runs out. It
--- takes nothing and opens no mail.
+-- holds, and at login it adds to Kezan's one chat line
+-- (Game/Lifecycle.lua), when there is something to say, which characters
+-- have auctions that ended or mail that runs out. It takes nothing and
+-- opens no mail.
 --
 -- For other modules:
---   ns.isLoginReminderOn() says whether the line is on, as it is by
+--   ns.isLoginReminderOn() says whether it does, as it does by
 --     default; ns.setLoginReminder(on) keeps the choice, in
 --     KezanDB.loginReminder.
 
 local _, ns = ...
 
 local isSecret = ns.isSecret
-
--- How long after the login the line is said, in seconds, so that it comes
--- after the game's own.
-local LOGIN_DELAY = 5
 
 function ns.isLoginReminderOn()
   return ns.db.loginReminder ~= false
@@ -63,21 +60,11 @@ ns.onWindow(function(window, isOpen)
 end)
 ns.on("MAIL_INBOX_UPDATE", readMailbox)
 
-local function sayWhatWaits()
+ns.addLoginText(function()
   if not ns.sales or not ns.isLoginReminderOn() then
-    return
+    return nil
   end
   local now = time()
   local waiting = ns.Reminders.waiting(ns.db, ns.sales:awaitingMail(), ns.ledger:leftOut(), now)
-  local line = ns.Reminders.line(waiting, now, ns.characterText)
-  if line then
-    ns.print(line)
-  end
-end
-
--- At a login only: a reload, and every later loading screen, says nothing.
-ns.on("PLAYER_ENTERING_WORLD", function(isInitialLogin)
-  if not isSecret(isInitialLogin) and isInitialLogin and ns.tracker then
-    C_Timer.After(LOGIN_DELAY, sayWhatWaits)
-  end
+  return ns.Reminders.line(waiting, now, ns.characterText)
 end)

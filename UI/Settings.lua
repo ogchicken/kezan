@@ -591,9 +591,9 @@ local function addLoginReminder(category)
     Settings.VarType.Boolean, "Say at login what waits in the mail", Settings.Default.True,
     ns.isLoginReminderOn, ns.setLoginReminder)
   Settings.CreateCheckbox(category, setting,
-    "One chat line at login when auctions ended since you last checked a character's mail, or when mail that"
-      .. " holds items or gold runs out within 5 days. It covers all your characters but those left out of net"
-      .. " worth, and says nothing when nothing waits.")
+    "Kezan's chat line at login then says when auctions ended since you last checked a character's mail, and when"
+      .. " mail that holds items or gold runs out within 5 days. It covers all your characters but those left out"
+      .. " of net worth.")
 end
 
 local category -- registered at ADDON_LOADED
