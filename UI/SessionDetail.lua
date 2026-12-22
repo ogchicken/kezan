@@ -263,10 +263,8 @@ local function fontString(parent, template, width)
   return text
 end
 
--- The right-click menu of an item row: the item rules it can be given,
--- and Remove rule when it has one, each set through ns.setItemRule
--- (UI/Sections/ItemRules.lua). A fixed price needs typing, so that opens the Values
--- section with the item filled in.
+-- The right-click menu of an item row: the item rules it can be given
+-- (ns.addItemRuleChoices, UI/Sections/ItemRules.lua).
 local function openItemMenu(row)
   local link = row.item.link
   local itemID = link and ns.ItemLinks.itemID(link)
@@ -276,20 +274,7 @@ local function openItemMenu(row)
   local name = link:match("|h%[(.-)%]|h") or link
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
     rootDescription:CreateTitle(name)
-    rootDescription:CreateButton("Value at vendor value", function()
-      ns.setItemRule(itemID, { kind = "vendor" })
-    end)
-    rootDescription:CreateButton("Ignore this item", function()
-      ns.setItemRule(itemID, { kind = "ignore" })
-    end)
-    rootDescription:CreateButton("Set a fixed price…", function()
-      ns.openValueRule(link)
-    end)
-    if ns.tracker:itemRule(itemID) then
-      rootDescription:CreateButton("Remove rule", function()
-        ns.setItemRule(itemID, nil)
-      end)
-    end
+    ns.addItemRuleChoices(rootDescription, itemID, link)
   end)
 end
 

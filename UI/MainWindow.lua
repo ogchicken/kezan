@@ -55,7 +55,7 @@ end
 
 -- The sidebar's order, top to bottom, by section id.
 local SECTION_ORDER = {
-  "session", "history", "zones", "mobs", "nodes", "raids", "sales", "ledger", "gold", "goals", "records",
+  "session", "bags", "history", "zones", "mobs", "nodes", "raids", "sales", "ledger", "gold", "goals", "records",
   "values",
 }
 

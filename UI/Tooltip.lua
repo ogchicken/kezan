@@ -9,6 +9,13 @@
 -- ticked, as it is by default. A watched item's dry streak (UI/Watch.lua,
 -- ns.watchTooltipLine) shows whatever the setting.
 --
+-- Under the value, a line of advice says what to do with the item, "Best:
+-- vendor" or "Best: auction, if it sells more than 9 times in 20 (you: 3
+-- of 10)", in the bag plan's words (Core/BagPlan.lua, ADR 0009): for a
+-- stack in the bags the bag plan's own answer, for any other item the
+-- answer for one unbound unit. Its setting, on by default, is under the
+-- first. An equipped item gets none.
+--
 -- An item in the bags or equipped that is already bound to the player,
 -- such as a bind-on-equip item once worn, can't be sold on the AH: it is
 -- valued as soulbound, at its vendor value.
@@ -23,6 +30,16 @@ end
 
 function ns.setTooltipValuesShown(shown)
   ns.db.tooltipValues = shown
+end
+
+-- Whether item tooltips show the line of advice: KezanDB.tooltipAdvice,
+-- on until the player unticks it.
+function ns.isTooltipAdviceShown()
+  return ns.db.tooltipAdvice ~= false
+end
+
+function ns.setTooltipAdviceShown(shown)
+  ns.db.tooltipAdvice = shown
 end
 
 -- The tooltips Kezan adds its line to: the one shown on hover and the one
@@ -71,6 +88,20 @@ local function readableNumber(value)
     return nil
   end
   return value
+end
+
+-- The lines a Kezan list adds under an item's tooltip (ns.showItemTooltip):
+-- the frame that owns the tooltip, the function that adds them, and the bag
+-- plan's row the tooltip is for, if any.
+local extra = { owner = nil, addLines = nil, planRow = nil, added = false }
+
+-- The bag plan's row whose tooltip this is, when one of Kezan's lists of
+-- the bags showed it, else nil.
+local function shownPlanRow(tooltip)
+  if extra.planRow and tooltip == GameTooltip and tooltip:GetOwner() == extra.owner then
+    return extra.planRow
+  end
+  return nil
 end
 
 -- How many items the hovered stack holds. While a tooltip post call runs,
@@ -199,14 +230,41 @@ function ns.tooltipHasCredit(tooltip, credit)
   return lastCredits.tooltip == tooltip and lastCredits.credits[credit] == true
 end
 
+-- The line of advice for the item shown, or nil: none for an equipped
+-- item, nor while its setting is off.
+local function adviceLine(tooltip, link)
+  if not ns.isTooltipAdviceShown() then
+    return nil
+  end
+  local row = shownPlanRow(tooltip)
+  if not row then
+    local shown = shownLocation(tooltip)
+    if shown and shown:IsEquipmentSlot() then
+      return nil
+    elseif shown then
+      row = ns.itemAdvice(link, shown:GetBagAndSlot())
+    else
+      row = ns.itemAdvice(link)
+    end
+  end
+  return row and ns.BagPlan.tooltipText(row, ns.shortMoneyText)
+end
+
 -- The lines on Kezan's item values, under the setting, with the credit of
 -- each price addon whose data they show, when its terms ask for one: the
 -- price source's under the value line, TradeSkillMaster's under its sales.
 local function addValueLines(tooltip, link)
   lastCredits.tooltip = tooltip
-  local line, detail, pricing = valueLine(link, stackCount(tooltip), isShownItemBound(tooltip))
+  local planRow = shownPlanRow(tooltip)
+  local count = planRow and planRow.count or stackCount(tooltip)
+  local bound = planRow and planRow.bound or isShownItemBound(tooltip)
+  local line, detail, pricing = valueLine(link, count, bound)
   tooltip:AddLine(line)
   addCredit(tooltip, ns.priceCredit(pricing, detail))
+  local advice = adviceLine(tooltip, link)
+  if advice then
+    tooltip:AddLine(advice, 1, 1, 1, true)
+  end
   local sales = ns.salesText(detail)
   if sales then
     tooltip:AddLine(sales)
@@ -222,10 +280,6 @@ local function addValueLines(tooltip, link)
     tooltip:AddLine(("This session: %d looted"):format(looted))
   end
 end
-
--- The lines a Kezan list adds under an item's tooltip (ns.showItemTooltip):
--- the frame that owns the tooltip, and the function that adds them.
-local extra = { owner = nil, addLines = nil, added = false }
 
 -- Adds the list's lines when the tooltip is the one it showed. An error in
 -- them is reported, and stops no other addon's lines.
@@ -243,9 +297,10 @@ end
 -- addLines(tooltip) adds under it. The game fills an item's tooltip again
 -- when its info arrives, which drops lines added after SetHyperlink, so
 -- the post call below adds them each time it fills the tooltip; should it
--- not run, they are added here.
-function ns.showItemTooltip(owner, link, addLines)
-  extra.owner, extra.addLines, extra.added = owner, addLines, false
+-- not run, they are added here. planRow, optional, is the bag plan's row
+-- the tooltip is for: its value and advice are then that row's.
+function ns.showItemTooltip(owner, link, addLines, planRow)
+  extra.owner, extra.addLines, extra.planRow, extra.added = owner, addLines, planRow, false
   clearCredits()
   GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
   GameTooltip:SetHyperlink(link)

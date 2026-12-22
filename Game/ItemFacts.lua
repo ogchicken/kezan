@@ -10,7 +10,7 @@ local BIND_QUEST = 4
 local QUEST_ITEM_CLASS = 12
 
 -- Item facts port (ADR 0003): { itemID, quality, soulbound, vendorValue,
--- itemLevel, classID, subclassID } for an item link or an item string
+-- itemLevel, classID, subclassID, bindType } for an item link or an item string
 -- ("item:<itemID>", as the core asks about a disenchant material), or nil
 -- while the client has not loaded the item yet. An item that binds on
 -- pickup or is a quest item is soulbound. The returns of
@@ -32,6 +32,7 @@ ns.itemFacts = {
       itemLevel = itemLevel,
       classID = classID,
       subclassID = subclassID,
+      bindType = bindType,
     }
   end,
 }

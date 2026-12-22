@@ -72,6 +72,7 @@ Game\Spending.lua
 Game\Inventory.lua
 Integrations\SyndicatorInventory.lua
 Game\Sales.lua
+Game\Bags.lua
 UI\Commands.lua
 Game\AfkPause.lua
 Game\Experience.lua
@@ -88,6 +89,7 @@ UI\Reals.lua
 UI\Sections\Session.lua
 UI\Sections\History.lua
 UI\Sections\ItemRules.lua
+UI\Sections\BagPlan.lua
 UI\Sections\Zones.lua
 UI\DropTable.lua
 UI\Sections\Mobs.lua
