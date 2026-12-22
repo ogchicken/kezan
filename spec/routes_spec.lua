@@ -137,4 +137,28 @@ describe("an item's ways to be parted with", function()
     assert.are.same({ 100, "ah" }, { before[1][1], before[1][2] })
     assert.is_nil(savedState.ahCut)
   end)
+
+  it("tell how old the materials' prices are, and leave gear's value in a session as it was, to the copper", function()
+    -- { age, told no age, failed to be told, pricing for advice }; the 75%
+    -- of 2 to 3 dust at 1000c is 1875c, and the other materials have no price.
+    local cases = { { 0 }, { 3 }, { 4, nil, nil, "stale" }, { nil, nil, nil, "stale" }, { nil, true },
+      { nil, true, true, "stale" } }
+    for index = 1, 6 do
+      local age, untold, failed, pricing = unpack(cases[index], 1, 4)
+      for _, stalePrices in ipairs({ "use", "vendor" }) do
+        local tracker = newTracker({ savedState = { gearValue = "best", stalePrices = stalePrices } })
+        local context = tracker:planContext()
+        context.ahCut = 0
+        context.priceSource = { ahValue = function(link)
+          return link == STRANGE_DUST and 1000 or nil, age, untold, failed
+        end }
+
+        local disenchant = ns.Valuation.routes(GOWN, context).disenchant
+
+        assert.are.same({ 1875, pricing or "ah", true }, { disenchant.copper, disenchant.pricing, disenchant.unpriced })
+        assert.are.equal(age, disenchant.ageDays)
+        assert.are.same({ 1875, "disenchant", {} }, { ns.Valuation.itemValue(GOWN, context) })
+      end
+    end
+  end)
 end)

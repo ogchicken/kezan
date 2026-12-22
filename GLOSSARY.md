@@ -311,7 +311,7 @@ The share of a sale the auction house keeps: none, 5% at a faction auction house
 _Avoid_: AH fee, deposit
 
 **stale price**:
-An AH value last seen more than 3 days ago, or of unknown age. A price source that can't tell ages at all, such as TradeSkillMaster or Goldwright, gives no stale prices; nor does AuctionMaster's market price, though the lowest price it gives when it has no market price can be stale. The bag plan counts a price from such a source as of unknown age, and says so; the full-bags line may still name a stack to auction at one. A stale price is used, or, if the player chooses, gives way to the vendor value when the item has one.
+An AH value last seen more than 3 days ago, or of unknown age. A price source that can't tell ages at all, such as TradeSkillMaster or Goldwright, gives no stale prices; nor does AuctionMaster's market price, though the lowest price it gives when it has no market price can be stale. The bag plan counts a price from such a source as of unknown age, and says so; the full-bags line may still name a stack to auction or disenchant at one. A stale price is used, or, if the player chooses, gives way to the vendor value when the item has one.
 
 **price detail**:
 Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored, unpriced or disenchant), the price source and age of its AH value, the item rule applied, whether it is a slow seller or was taken at the buying price, and its sale rate and sales per day. Kept with each item of a session and frozen at stop.

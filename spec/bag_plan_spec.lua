@@ -31,7 +31,9 @@ end
 
 -- The world an item is judged in. options: price (AH value of one unit) and
 -- age (0 when left out; "unknown"; "never told", from a source that tells no
--- ages), rate (region sale rate), rule, ahCut (5 when left out), sources
+-- ages; "failed", when one that does couldn't this time), materials (each
+-- disenchant material's AH value) and materialsAge, as age, unpriced (a
+-- material without one), rate (region sale rate), rule, ahCut (5 when left out), sources
 -- (false for no price addon), record (the player's auctions of it), kept,
 -- and canDisenchant and selfFound (false when left out; "unknown").
 local function known(option)
@@ -41,11 +43,26 @@ local function known(option)
   return option or false
 end
 
--- A price source that tells no ages, as TradeSkillMaster's.
-local function agelessSource(prices)
-  local source = support.fakePriceSource(prices)
+-- An AH value of this age, as contextFor's options give it.
+local function priceOf(price, age)
+  age = age or 0
+  return {
+    copper = price, ageDays = type(age) == "number" and age or nil,
+    untold = age == "never told" or age == "failed", failed = age == "failed",
+  }
+end
+
+-- A price source port of prices made by priceOf; ageless true for one that
+-- tells no ages, as TradeSkillMaster's.
+local function sourceOf(prices, ageless)
   return { ahValue = function(link)
-    return (source.ahValue(link)), nil, true
+    local price = prices[link]
+    if not price then
+      return nil, nil
+    elseif ageless then
+      return price.copper, nil, true
+    end
+    return price.copper, price.ageDays, price.untold, price.failed
   end }
 end
 
@@ -55,11 +72,12 @@ local function contextFor(entry, options)
   local facts, prices = { [entry.link] = entry.facts }, {}
   for link, materialID in pairs(MATERIALS) do
     facts[link] = { itemID = materialID, quality = WHITE, soulbound = false, vendorValue = 0, classID = TRADE_GOODS }
-    prices[link] = options.materials and { copper = options.materials, ageDays = 0 } or nil
+    if options.materials and materialID ~= options.unpriced then
+      prices[link] = priceOf(options.materials, options.materialsAge)
+    end
   end
   if options.price then
-    local age = options.age or 0
-    prices[entry.link] = { copper = options.price, ageDays = type(age) == "number" and age or nil }
+    prices[entry.link] = priceOf(options.price, options.age)
   end
   if options.materialsLoading then
     facts[STRANGE_DUST] = nil
@@ -70,13 +88,11 @@ local function contextFor(entry, options)
   end
   local ports = {
     itemFacts = support.fakeItemFacts(facts),
-    priceSource = support.fakePriceSource(prices),
+    core = ns,
+    priceSource = sourceOf(prices),
     saleRates = support.fakeSaleRates({ [entry.link] = options.rate and { saleRate = options.rate } or nil }),
     savedState = savedState,
   }
-  if options.age == "never told" then
-    ports.priceSource = agelessSource(prices)
-  end
   if options.sources == false then
     ports.priceSources = {}
   end
@@ -450,28 +466,42 @@ describe("the bag plan's answer", function()
       assert.are.equal("auction", row.answer)
       assert.is_true(row.auction.stale)
       assert.truthy(BagPlan.reasonText(row, copper):find("price 5 days old", 1, true))
-      for _, age in ipairs({ "unknown", "never told" }) do
+      for _, age in ipairs({ "unknown", "never told", "failed" }) do
         row = judged({ quality = GREEN }, { price = 1000000, age = age, rate = 1 })
         assert.are.equal("auction", row.answer)
         assert.truthy(BagPlan.reasonText(row, copper):find("price age unknown", 1, true))
+        assert.are.equal("Best: auction (TSM region: 100%), price age unknown", BagPlan.tooltipText(row, copper))
       end
     end)
 
     it("counts a price from a source that tells no ages as of unknown age", function()
       -- 1,000c at a merchant against a quote of 950c nobody dates.
       local cheap = { quality = GREEN, vendorValue = 1000 }
-      assert.are.same({ "look", "stale" }, answerOf(cheap, { price = 950, age = "never told", rate = 1 }))
-      -- A session goes on taking it as fresh.
-      local entry = item(cheap)
-      local context = contextFor(entry, { price = 950, age = "never told" })
-      assert.are.equal("ah", select(2, ns.Valuation.itemValue(entry.link, context.valuation)))
+      for _, age in ipairs({ "never told", "failed" }) do
+        assert.are.same({ "look", "less" }, answerOf(cheap, { price = 950, age = age, rate = 1 }))
+        -- A session goes on taking it as fresh.
+        local entry = item(cheap)
+        local context = contextFor(entry, { price = 950, age = age })
+        assert.are.equal("ah", select(2, ns.Valuation.itemValue(entry.link, context.valuation)))
+      end
     end)
 
     it("turns Vendor into Look for uncommon and better items", function()
-      assert.are.same({ "look", "stale" }, answerOf({ quality = GREEN }, { price = 100, age = 5, rate = 1 }))
-      assert.are.same({ "look", "stale" }, answerOf({ quality = GREEN }, { price = 100, age = "unknown" }))
+      assert.are.same({ "look", "less" }, answerOf({ quality = GREEN }, { price = 100, age = 5, rate = 1 }))
+      assert.are.same({ "look", "less" }, answerOf({ quality = GREEN }, { price = 100, age = "unknown" }))
       assert.are.same({ "vendor", "less" }, answerOf({ quality = WHITE }, { price = 100, age = 5, rate = 1 }))
       assert.are.same({ "vendor", "less" }, answerOf({ quality = GREEN }, { price = 100, age = 3, rate = 1 }))
+    end)
+
+    it("gives the true reason, and the price's age", function()
+      local function reason(options)
+        return BagPlan.reasonText(judged({ quality = GREEN }, options), copper)
+      end
+      assert.are.equal("Auction pays no more, price 9 days old", reason({ price = 100, age = 9, rate = 1 }))
+      assert.are.equal("Auction pays little more, price 9 days old", reason({ price = 18000, age = 9, rate = 1 }))
+      assert.are.equal("Auction sells too rarely, price age unknown",
+        reason({ price = 100000, age = "never told", rate = 0.03 }))
+      assert.are.equal("Auction sells too rarely (TSM region: 3%)", reason({ price = 100000, rate = 0.03 }))
     end)
 
     it("doesn't depend on the player's choice for stale prices", function()
@@ -482,12 +512,136 @@ describe("the bag plan's answer", function()
     end)
   end)
 
+  describe("rule 11, the prices of an enchanter's materials", function()
+    -- Two at a merchant for 100c; green armor of its level is worth 2.225
+    -- materials on average.
+    local GEAR = { quality = GREEN, itemLevel = 20, vendorValue = 100 }
+
+    local function enchanted(options, fields)
+      options.canDisenchant, options.rate = true, 1
+      return judged(GEAR, options, fields)
+    end
+
+    -- What the row, its two tooltips and the panel at a merchant say.
+    local function textsOf(row)
+      local details = BagPlan.detailLines(row, copper)
+      row.stacks = { row }
+      local warning = BagPlan.warnings({ rows = { row } }, 1, 6)[1]
+      return {
+        BagPlan.reasonText(row, copper), BagPlan.tooltipText(row, copper), details[#details],
+        table.concat(BagPlan.warningLines(warning, copper), " / "),
+      }
+    end
+
+    it("mark a Disenchant answer wherever its worth is named, and an old one is never named to drop", function()
+      local worth = enchanted({ materials = 1000 }, { bound = true }).disenchant
+      local cases = {
+        { 90, "prices 90 days old", "material prices up to 90 days old", false },
+        { "unknown", "price age unknown", "material price age unknown", false },
+        { "failed", "price age unknown", "material price age unknown", false },
+        { "never told", "price age unknown", "material price age unknown", true },
+      }
+      for _, case in ipairs(cases) do
+        local row = enchanted({ materials = 1000, materialsAge = case[1] }, { bound = true })
+        assert.are.same({ "disenchant", worth, case[4] }, { row.answer, row.value, row.nameable })
+        assert.are.same({
+          "Vendor pays 100c, " .. case[2],
+          ("Best: disenchant, about %dc, %s"):format(worth, case[3]),
+          ("Disenchanting: about %dc, by the classic table, %s"):format(worth, case[3]),
+          ("Disenchanting: about %dc, vendor: 100c, %s"):format(worth, case[3]),
+        }, textsOf(row))
+      end
+      local fresh = enchanted({ materials = 1000 }, { bound = true })
+      assert.is_true(fresh.nameable)
+      assert.are.equal("Vendor pays 100c", BagPlan.reasonText(fresh, copper))
+    end)
+
+    it("are as old as the oldest of them", function()
+      local entry = item(GEAR)
+      local context = contextFor(entry, { materials = 1000 })
+      local ages = { [STRANGE_DUST] = 2, ["item:10939"] = 40, ["item:10978"] = 12 }
+      context.valuation.priceSource = { ahValue = function(link)
+        return ages[link] and 1000, ages[link]
+      end }
+      assert.are.equal(40, BagPlan.judge(stack(entry), context).materials.ageDays)
+      ages["item:10978"] = nil
+      assert.is_true(BagPlan.judge(stack(entry), context).materials.unpriced)
+    end)
+
+    it("make Disenchant a Look when they are known less well than the auction it beats, or either is old", function()
+      local function answer(age, materialsAge)
+        return enchanted({ price = 1000, age = age, materials = 1000, materialsAge = materialsAge }).answer
+      end
+      assert.are.equal("disenchant", answer(0, 0))
+      assert.are.equal("disenchant", answer("never told", "never told"))
+      for _, ages in ipairs({ { 0, 9 }, { 0, "unknown" }, { 0, "failed" }, { 0, "never told" }, { 9, 0 }, { 9, 9 },
+        { "never told", 0 }, { "never told", 9 } }) do
+        assert.are.equal("look", answer(ages[1], ages[2]))
+      end
+    end)
+
+    it("say why it is a Look, and lead with the auction at a merchant", function()
+      local row = enchanted({ price = 1000, materials = 1000, materialsAge = 90 })
+      assert.are.same({
+        "Disenchant pays more, prices 90 days old",
+        ("Disenchanting would pay about %dc, material prices up to 90 days old"):format(row.disenchant),
+        ("Disenchanting: about %dc, by the classic table, material prices up to 90 days old"):format(row.disenchant),
+        ("Auction: about 950c, vendor: 100c / Disenchanting: about %dc, material prices up to 90 days old"):format(
+          row.disenchant),
+      }, textsOf(row))
+      -- Known as well as the auction's, there is nothing to weigh.
+      row = enchanted({ price = 1000, materials = 1000 })
+      assert.are.equal(("Disenchanting: about %dc, vendor: 100c"):format(row.disenchant), textsOf(row)[4])
+      row = enchanted({ price = 1000, age = 9, materials = 1000 })
+      assert.are.equal("Disenchant pays more, auction price 9 days old", BagPlan.reasonText(row, copper))
+    end)
+
+    it("make Vendor a Look when they are old, of unknown age or missing", function()
+      local function reasonAt(options)
+        options.price, options.materials = 50, options.materials or 1
+        local row = enchanted(options)
+        return row.answer, BagPlan.reasonText(row, copper)
+      end
+      assert.are.same({ "vendor", "Auction pays no more" }, { reasonAt({}) })
+      assert.are.same({ "look", "Disenchant pays no more, prices 9 days old" }, { reasonAt({ materialsAge = 9 }) })
+      assert.are.same({ "look", "Disenchant pays no more, price age unknown" },
+        { reasonAt({ materialsAge = "never told" }) })
+      assert.are.same({ "look", "Some of its materials have no price" }, { reasonAt({ unpriced = 10978 }) })
+      -- The classic table has no epics.
+      local epic = judged({ quality = 4, itemLevel = 60 }, { price = 50, rate = 1, canDisenchant = true })
+      assert.are.same({ "look", "Can't tell what it disenchants into" },
+        { epic.answer, BagPlan.reasonText(epic, copper) })
+    end)
+
+    it("don't matter to who can't disenchant, nor to the player's own fixed prices", function()
+      local options = { price = 50, rate = 1, materials = 1000, materialsAge = 9 }
+      assert.are.equal("vendor", judged(GEAR, options).answer)
+      local entry = item(GEAR)
+      local context = contextFor(entry, { price = 50, rate = 1, canDisenchant = true })
+      context.valuation.rules = {}
+      for _, materialID in pairs(MATERIALS) do
+        context.valuation.rules[materialID] = { kind = "fixed", copper = 1000 }
+      end
+      local row = BagPlan.judge(stack(entry), context)
+      assert.are.same({ "disenchant", false }, { row.answer, row.materials.stale })
+    end)
+  end)
+
   describe("rule 12, Self-Found characters", function()
     it("never says Auction, nor that a price is missing", function()
       local options = { price = 1000000, rate = 1, selfFound = true }
-      assert.are.same({ "vendor", "selfFound" }, answerOf({ quality = GREEN }, options))
-      assert.are.same({ "vendor", "selfFound" }, answerOf({ quality = GREEN }, { selfFound = true }))
+      assert.are.same({ "vendor", "selfFound" }, answerOf({ quality = WHITE }, options))
+      assert.are.same({ "vendor", "selfFound" }, answerOf({ quality = GREY }, { selfFound = true }))
       assert.is_nil(judged(nil, options).auction)
+    end)
+
+    it("has the player look at uncommon or better gear, bound or not, as it may be worn", function()
+      for _, quality in ipairs({ GREEN, BLUE, 4 }) do
+        local row = judged({ quality = quality, classID = WEAPON }, { price = 100, rate = 1, selfFound = true })
+        assert.are.same({ "look", "selfFound" }, { row.answer, row.reason })
+        assert.are.equal("Self-Found: wear it or sell it", BagPlan.reasonText(row, copper))
+        assert.are.equal("look", judged({ quality = quality }, { selfFound = true }, { bound = true }).answer)
+      end
     end)
 
     it("still disenchants, and still looks before a merchant takes a useful item", function()
@@ -503,6 +657,7 @@ describe("the bag plan's answer", function()
       for _, classID in ipairs({ CONSUMABLE, REAGENT, TRADE_GOODS, RECIPE, MISCELLANEOUS }) do
         assert.are.same({ "look", "useful" }, answerOf({ classID = classID }, { price = 100, rate = 1 }))
         assert.are.same({ "look", "useful" }, answerOf({ classID = classID }, nil, { bound = true }))
+        assert.are.same({ "look", "useful" }, answerOf({ classID = classID, quality = GREEN }, nil, { bound = true }))
         local grey = { classID = classID, quality = GREY }
         assert.are.same({ "vendor", "less" }, answerOf(grey, { price = 100, rate = 1 }))
       end
@@ -569,6 +724,9 @@ describe("the bag plan's answer", function()
       assert.are.same({ "look", "unchecked" }, answerOf(nil, options))
       assert.are.same({ "look", "unchecked" }, answerOf(nil, { price = 29000, selfFound = "unknown" }))
       assert.are.same({ "vendor", "less" }, answerOf(nil, { price = 100, rate = 1, selfFound = "unknown" }))
+      -- One it might wear.
+      assert.are.same({ "look", "unchecked" },
+        answerOf({ quality = GREEN }, { price = 100, rate = 1, selfFound = "unknown" }))
     end)
 
     it("is Look when disenchanting would pay more and the character may be able to", function()
@@ -577,6 +735,8 @@ describe("the bag plan's answer", function()
       assert.are.same({ "look", "unchecked" }, answerOf(gear, options))
       options.materials = 1
       assert.are.same({ "vendor", "less" }, answerOf(gear, options))
+      options.materialsAge = 9
+      assert.are.same({ "look", "unchecked" }, answerOf(gear, options))
     end)
   end)
 end)
@@ -587,13 +747,12 @@ describe("a Vendor answer", function()
   it("is never given for a green or better item with a price that beats it, or none", function()
     for _, quality in ipairs({ GREY, WHITE, GREEN, BLUE }) do
       for _, price in ipairs({ 0, 100, 15000, 25000, 60000, 1000000 }) do
-        for _, age in ipairs({ 0, 9, "unknown", "never told" }) do
+        for _, age in ipairs({ 0, 9, "unknown", "never told", "failed" }) do
           for _, rate in ipairs({ -1, 0, 0.05, 0.3, 1 }) do
             local options = { price = price > 0 and price or nil, age = age, rate = rate >= 0 and rate or nil }
             local row = judged({ quality = quality }, options)
             if row.answer == "vendor" then
-              assert.is_true(quality <= WHITE
-                or (row.auction ~= nil and row.auction.ageDays ~= nil and row.auction.ageDays < 9))
+              assert.is_true(quality <= WHITE or (row.auction ~= nil and row.auction.ageDays == 0))
               assert.is_true(row.auction == nil or row.auction.chance ~= nil or row.auction.net - row.vendor < 4000)
             elseif row.answer == "auction" then
               assert.is_true(row.auction.worth - row.vendor >= 4000)
@@ -601,6 +760,55 @@ describe("a Vendor answer", function()
             assert.is_string(BagPlan.reasonText(row, copper))
             assert.is_true(#BagPlan.reasonText(row, copper) > 0)
             assert.is_true(#BagPlan.detailLines(row, copper) > 0)
+          end
+        end
+      end
+    end
+  end)
+end)
+
+-- Gear in every state its prices and the character can be in: whatever
+-- can't be undone rests on what is known.
+describe("an answer that can't be undone", function()
+  local AGES = { false, 0, 9, "unknown", "failed", "never told" }
+
+  -- How well a price of this age is known: 0 well, 1 as well as its source
+  -- tells, 2 not; nil for no price.
+  local function doubt(age)
+    return ({ [0] = 0, [9] = 2, unknown = 2, failed = 2, ["never told"] = 1 })[age]
+  end
+
+  it("rests on no old, missing or worse known price, and on no guess of the character", function()
+    for _, quality in ipairs({ WHITE, GREEN }) do
+      for _, bound in ipairs({ false, true }) do
+        for _, age in ipairs(AGES) do
+          for _, materialsAge in ipairs(AGES) do
+            for _, price in ipairs({ 50, 1000, 90000 }) do
+              for _, materials in ipairs({ 1, 1000 }) do
+                for _, can in ipairs({ true, false, "unknown" }) do
+                  for _, selfFound in ipairs({ true, false, "unknown" }) do
+                    local row = judged({ quality = quality, itemLevel = 20, vendorValue = 100 }, {
+                      price = age and price, age = age or nil, rate = 1, canDisenchant = can, selfFound = selfFound,
+                      materials = materialsAge and materials, materialsAge = materialsAge or nil,
+                    }, { bound = bound })
+                    local auction, dust = doubt(age), doubt(materialsAge)
+                    if row.answer == "auction" then
+                      assert.is_true(selfFound == false and not bound)
+                    elseif row.answer == "vendor" and quality == GREEN then
+                      assert.is_true(selfFound == false and not bound and auction == 0
+                        and (can == false or dust == 0))
+                    elseif row.answer == "disenchant" then
+                      assert.is_true(can == true and (bound or selfFound == true
+                        or auction == dust and auction < 2))
+                    end
+                    if row.nameable and quality == GREEN then
+                      assert.is_true((row.answer ~= "auction" or auction < 2)
+                        and (can == false or (dust or 2) < 2))
+                    end
+                  end
+                end
+              end
+            end
           end
         end
       end
@@ -618,9 +826,7 @@ local function bagsOf(parts, shared)
     local entry, options, fields = part[1], part[2] or {}, part[3]
     facts[entry.link] = entry.facts
     if options.price then
-      prices[entry.link] = {
-        copper = options.price, ageDays = options.age ~= "unknown" and (options.age or 0) or nil,
-      }
+      prices[entry.link] = priceOf(options.price, options.age)
     end
     if options.rate then
       sales[entry.link] = { saleRate = options.rate }
@@ -634,7 +840,8 @@ local function bagsOf(parts, shared)
   local context = {
     valuation = support.newTracker({
       itemFacts = support.fakeItemFacts(facts),
-      priceSource = shared.ageless and agelessSource(prices) or support.fakePriceSource(prices),
+      core = ns,
+      priceSource = sourceOf(prices, shared.ageless),
       saleRates = support.fakeSaleRates(sales),
     }):planContext(),
     canDisenchant = false, selfFound = false,
@@ -754,7 +961,7 @@ describe("the least valuable stack that may go", function()
   end)
 
   it("is none whose worth hangs on an old price, or on one whose source has no age for it", function()
-    for _, age in ipairs({ 9, "unknown" }) do
+    for _, age in ipairs({ 9, "unknown", "failed" }) do
       local old = { price = 100, rate = 1, age = age }
       local plan = planOf({
         { item({ classID = TRADE_GOODS, vendorValue = 0 }), old, { count = 9 } },
@@ -899,12 +1106,12 @@ describe("any bags", function()
     end
   end)
 
-  it("vendor nothing uncommon or better but at a price known to be fresh, or with no auctions to use", function()
+  it("vendor nothing uncommon or better but at a price known to be fresh", function()
     for _ = 1, 150 do
       local slots, context = randomBags(random, false)
       for _, row in ipairs(BagPlan.plan(slots, context).rows) do
-        if row.answer == "vendor" and row.quality >= GREEN and not context.selfFound then
-          assert.is_true(row.auction.ageDays == 0)
+        if row.answer == "vendor" and row.quality >= GREEN then
+          assert.is_true(not context.selfFound and row.auction.ageDays == 0)
         end
       end
     end
@@ -1095,10 +1302,11 @@ describe("the bag plan's words", function()
     local reasons = {
       "loading", "kept", "set", "startsQuest", "quest", "conjured", "hearthstone", "openable", "ammunition", "bag",
       "key", "tool", "ignored", "vendorRule", "noVendor", "grey", "noPrice", "noSource", "selfFound", "less",
-      "littleMore", "littleAuction", "useful", "unchecked",
+      "littleMore", "littleAuction", "useful", "unchecked", "disenchantUntold",
     }
     for _, reason in ipairs(reasons) do
-      local text = BagPlan.reasonText({ answer = "look", reason = reason }, copper)
+      local answer = (reason == "less" or reason == "littleMore") and "vendor" or "look"
+      local text = BagPlan.reasonText({ answer = answer, reason = reason }, copper)
       assert.is_true(#text > 0 and #text <= 42, reason .. ": " .. text)
     end
   end)
