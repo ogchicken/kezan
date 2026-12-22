@@ -249,9 +249,10 @@ end
 -- The session detail of a stored session: its key, character, start zone
 -- (nil when it wasn't known), start and stop times, figures, `items` and
 -- `consumed`, every item by value (see itemsByValue), `spending` (see
--- spendingByAmount), `otherGold`, a copy (nil when it has none), its note, when it was re-priced and its values at
--- stop (each nil when it has none), its kill figures, `mobs`, each mob killed by value,
--- `objects`, each kind of gathering node by value (see Kills.mobList and
+-- spendingByAmount), its other gold (see Core/OtherGold.lua), its note,
+-- when it was re-priced and its values at stop (each nil when it has
+-- none), its kill figures, `mobs`, each mob killed by value, `objects`,
+-- each kind of gathering node by value (see Kills.mobList and
 -- Kills.nodeList), `sources`, its income by source (Sources.list; nil
 -- when it has none), `overTime`, its quarter hours (SessionTime.rows;
 -- nil when it has none), a raid night's `kind`, `deaths` and `raid` (see

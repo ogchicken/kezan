@@ -1375,8 +1375,8 @@ end
 
 -- Prunes what is older than 90 days: postings settled that long ago, and
 -- postings made that long ago, which nothing can settle any more (an
--- auction lasts a day at most and its mail thirty), are folded into the archive,
--- so that session figures and item totals keep them; events that old are
+-- auction lasts a day at most and its mail thirty), are folded into the
+-- archive, so that session figures and item totals keep them; events that old are
 -- dropped. Returns how many postings and events were pruned.
 function Sales:prune()
   local saved = self:saved()
