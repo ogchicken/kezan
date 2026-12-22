@@ -154,6 +154,13 @@ local function shownLocation(tooltip)
   return nil
 end
 
+-- Whether the tooltip is of an item in the bags or worn, one there is more
+-- to know of than its link says, though shownLocation may not have it.
+local function isHeldItem(tooltip)
+  local info = tooltip.processingInfo
+  return type(info) == "table" and (info.getterName == "GetBagItem" or info.getterName == "GetInventoryItem")
+end
+
 -- Whether the item shown is one in the bags or equipped that is bound to
 -- the player. False for a link, as in chat or the auction house, which
 -- names no item of the player's.
@@ -231,14 +238,16 @@ function ns.tooltipHasCredit(tooltip, credit)
 end
 
 -- The line of advice for the item shown, or nil: none for an equipped
--- item, for a row of the bag plan, whose own lines say it in full, nor
--- while its setting is off.
+-- item, for one in the bags whose slot can't be read, for a row of the bag
+-- plan, whose own lines say it in full, nor while its setting is off.
 local function adviceLine(tooltip, link)
   if not ns.isTooltipAdviceShown() or shownPlanRow(tooltip) then
     return nil
   end
   local shown = shownLocation(tooltip)
   if shown and shown:IsEquipmentSlot() then
+    return nil
+  elseif not shown and isHeldItem(tooltip) then
     return nil
   end
   local row

@@ -4,9 +4,12 @@
 -- whether it is in an equipment set, a quest's, unopened or conjured. It
 -- only reads: no item is ever moved, sold, used or deleted.
 --
--- A slot with a secret value in it, or one whose item the client has not
--- loaded, is "loading": the plan says nothing of it. Before the client has
--- loaded the bags, when they have no slot at all, there is no plan.
+-- A slot whose item or count is secret, or whose item the client has not
+-- loaded, is "loading": the plan says nothing of it. Anything else that is
+-- secret or missing is nil, "can't tell", which the plan answers with a
+-- look and never with a sale: nothing unknown is ever read as "no". Before
+-- the client has loaded the bags, when they have no slot at all, there is
+-- no plan.
 --
 -- The plan is built when something asks for it, never on a timer, and kept
 -- until the bags, the sales, the item rules or the keep list change, and
@@ -18,9 +21,9 @@
 --     before the client has loaded the bags or the saved variables.
 --   ns.freeBagSlots() gives the free slots and the slots of the ordinary
 --     bags, or nil when they can't be read.
---   ns.itemAdvice(link, bag, slot) is the plan's row for the item: the
---     stack in that bag slot when one is given, else one unbound unit of
---     the item; nil when there is none, as for a slot of the bank.
+--   ns.itemAdvice(link, bag, slot) is what the plan says of the stack in
+--     that bag slot alone (BagPlan.judge) when one is given, nil for a slot
+--     of the bank, else of one unbound unit of the item, as of a link.
 --   ns.onBagPlanChange(handler) calls handler() a moment after the bags,
 --     or anything else the plan reads, changed, once for a burst.
 --   ns.bagPlanChanged() says that something the plan reads changed.
@@ -44,8 +47,8 @@ local CHANGE_DELAY = 0.3
 local listeners = {}
 local changePending = false
 
--- The plan kept, when it was built, and its rows by bag and slot.
-local plan, planAt, rowsBySlot
+-- The plan kept, when it was built, and its stacks by bag and slot.
+local plan, planAt, stacksBySlot
 -- The player's finished auctions, until the sales record changes.
 local auctions
 -- Whether an item is conjured, by item ID, once its tooltip said.
@@ -83,30 +86,55 @@ local function ask(namespace, name, ...)
   return true, first, second
 end
 
--- Whether the character can disenchant, by its spell book; nil when the
--- client can't say.
-local function canDisenchant()
-  local ok, can = ask(C_SpellBook, "ContainsAnyDisenchantSpell")
-  if not ok then
+-- As ask, for a function that says yes or no: true, false, or nil when it
+-- can't be told.
+local function askWhether(namespace, name, ...)
+  local ok, answer = ask(namespace, name, ...)
+  if ok and type(answer) == "boolean" then
+    return answer
+  end
+  return nil
+end
+
+-- A field that is true or false, or nil when it is secret or neither.
+local function whether(value)
+  if isSecret(value) or type(value) ~= "boolean" then
     return nil
   end
-  return can == true
+  return value
 end
 
+-- Whether the character is Self-Found; nil when it can't be told. A client
+-- without the question has no such characters.
 local function isSelfFound()
-  local ok, active = ask(C_PlayerInfo, "IsSelfFoundActive")
-  return ok and active == true
-end
-
--- Whether a bag takes any item: the backpack and the equipped bags of no
--- family. The reagent bag comes after NUM_BAG_SLOTS; a quiver and a
--- profession's bag have a family.
-local function isOrdinary(bag)
-  if bag > NUM_BAG_SLOTS then
+  if type(C_PlayerInfo) ~= "table" or type(C_PlayerInfo.IsSelfFoundActive) ~= "function" then
     return false
   end
-  local ok, _, family = ask(C_Container, "GetContainerNumFreeSlots", bag)
-  return ok and (family == nil or family == 0)
+  return askWhether(C_PlayerInfo, "IsSelfFoundActive")
+end
+
+-- The free slots of a bag, and whether it takes any item: the backpack and
+-- the equipped bags of no family. The reagent bag comes after
+-- NUM_BAG_SLOTS; a quiver and a profession's bag have a family. Each nil
+-- when it can't be told.
+local function freeSlotsOf(bag)
+  if type(C_Container.GetContainerNumFreeSlots) ~= "function" then
+    return nil, nil
+  end
+  local ok, free, family = pcall(C_Container.GetContainerNumFreeSlots, bag)
+  if not ok then
+    return nil, nil
+  end
+  local ordinary
+  if bag > NUM_BAG_SLOTS then
+    ordinary = false
+  elseif not isSecret(family) then
+    ordinary = family == nil or family == 0
+  end
+  if isSecret(free) or type(free) ~= "number" then
+    free = nil
+  end
+  return free, ordinary
 end
 
 local function slotsOf(bag)
@@ -122,12 +150,13 @@ function ns.freeBagSlots()
       return nil
     end
     -- No bag in this place has no slots.
-    if slots > 0 and isOrdinary(bag) then
-      local ok, freeHere = ask(C_Container, "GetContainerNumFreeSlots", bag)
-      if not ok or type(freeHere) ~= "number" then
+    if slots > 0 then
+      local freeHere, ordinary = freeSlotsOf(bag)
+      if ordinary == nil or (ordinary and not freeHere) then
         return nil
+      elseif ordinary then
+        free, total = free + freeHere, total + slots
       end
-      free, total = free + freeHere, total + slots
     end
   end
   if total == 0 then
@@ -139,10 +168,13 @@ end
 -- Whether the item in a slot is conjured, by the line its tooltip then
 -- has. Only an item no merchant buys is asked about: conjured items are
 -- worth nothing to one, and reading a tooltip costs more than the rest.
--- Nil when it can't be told, as when the client has no such string.
+-- Nil when it can't be told, as when the client has no such string, or a
+-- line of the tooltip is secret; what can't be told is asked again.
 local function isConjured(bag, slot, link)
   local facts = ns.itemFacts.lookup(link)
-  if not facts or facts.vendorValue > 0 or not facts.itemID then
+  if not facts or not facts.itemID then
+    return nil
+  elseif facts.vendorValue > 0 then
     return false
   end
   local known = conjuredItems[facts.itemID]
@@ -156,12 +188,16 @@ local function isConjured(bag, slot, link)
   if not ok or type(data) ~= "table" or isSecret(data.lines) or type(data.lines) ~= "table" then
     return nil
   end
-  local conjured = false
+  local conjured, unread = false, #data.lines == 0
   for _, line in ipairs(data.lines) do
-    local text = line.leftText
-    if not isSecret(text) and text == ITEM_CONJURED then
+    if isSecret(line) or isSecret(line.leftText) then
+      unread = true
+    elseif line.leftText == ITEM_CONJURED then
       conjured = true
     end
+  end
+  if unread and not conjured then
+    return nil
   end
   conjuredItems[facts.itemID] = conjured
   return conjured
@@ -171,11 +207,15 @@ end
 -- and whether it starts one; nil when the client can't say.
 local function questInfo(bag, slot)
   local ok, info = ask(C_Container, "GetContainerItemQuestInfo", bag, slot)
-  if not ok or type(info) ~= "table" or isSecret(info.isQuestItem) or isSecret(info.questID)
-    or isSecret(info.isActive) then
+  if not ok or type(info) ~= "table" or isSecret(info.questID) then
     return nil, nil
   end
-  return info.isQuestItem == true or info.questID ~= nil, info.questID ~= nil and not info.isActive
+  if info.questID == nil then
+    return whether(info.isQuestItem), false
+  end
+  local isActive = whether(info.isActive)
+  -- Kept either way: which of the two is only what the plan calls it.
+  return true, isActive == false
 end
 
 -- A filled slot as the plan reads it (BagPlan.judge, BagPlan.plan), or nil
@@ -186,19 +226,15 @@ local function readSlot(bag, slot, ordinary)
     return nil
   end
   local entry = { bag = bag, slot = slot, ordinary = ordinary, count = 1 }
-  if isSecret(info.hyperlink) or isSecret(info.stackCount) or isSecret(info.isBound) or isSecret(info.hasLoot)
+  if isSecret(info.hyperlink) or isSecret(info.stackCount)
     or type(info.hyperlink) ~= "string" or type(info.stackCount) ~= "number" then
     entry.loading = true
     return entry
   end
   entry.link, entry.count = info.hyperlink, math.max(1, info.stackCount)
-  entry.bound = info.isBound == true
-  entry.openable = info.hasLoot == true
+  entry.bound, entry.openable = whether(info.isBound), whether(info.hasLoot)
   entry.questItem, entry.startsQuest = questInfo(bag, slot)
-  local ok, inSet = ask(C_Container, "GetContainerItemEquipmentSetInfo", bag, slot)
-  if ok then
-    entry.inSet = inSet == true
-  end
+  entry.inSet = askWhether(C_Container, "GetContainerItemEquipmentSetInfo", bag, slot)
   entry.conjured = isConjured(bag, slot, entry.link)
   return entry
 end
@@ -212,7 +248,7 @@ local function readSlots()
     if not count or (bag == BACKPACK_CONTAINER and count == 0) then
       return nil
     end
-    local ordinary = isOrdinary(bag)
+    local _, ordinary = freeSlotsOf(bag)
     for slot = 1, count do
       local entry = readSlot(bag, slot, ordinary)
       if entry then
@@ -230,7 +266,7 @@ local function judgeContext()
     valuation = ns.tracker:planContext(),
     kept = ns.db.keepItems,
     auctions = auctions,
-    canDisenchant = canDisenchant(),
+    canDisenchant = askWhether(C_SpellBook, "ContainsAnyDisenchantSpell"),
     selfFound = isSelfFound(),
   }
 end
@@ -248,12 +284,12 @@ function ns.bagPlan()
     plan = nil
     return nil
   end
-  plan, planAt, rowsBySlot = BagPlan.plan(slots, judgeContext()), now, {}
+  plan, planAt, stacksBySlot = BagPlan.plan(slots, judgeContext()), now, {}
   plan.freeSlots, plan.totalSlots = ns.freeBagSlots()
   for _, row in ipairs(plan.rows) do
-    for _, entry in ipairs(row.slots) do
-      rowsBySlot[entry.bag] = rowsBySlot[entry.bag] or {}
-      rowsBySlot[entry.bag][entry.slot] = row
+    for index, entry in ipairs(row.slots) do
+      stacksBySlot[entry.bag] = stacksBySlot[entry.bag] or {}
+      stacksBySlot[entry.bag][entry.slot] = row.stacks[index]
     end
   end
   return plan
@@ -269,8 +305,8 @@ function ns.itemAdvice(link, bag, slot)
     if not ns.bagPlan() then
       return nil
     end
-    local row = rowsBySlot[bag] and rowsBySlot[bag][slot]
-    return row and row.itemID == ns.ItemLinks.itemID(link) and row or nil
+    local stack = stacksBySlot[bag] and stacksBySlot[bag][slot]
+    return stack and stack.itemID == ns.ItemLinks.itemID(link) and stack or nil
   end
   if not ns.tracker then
     return nil
@@ -331,6 +367,8 @@ function ns.bagsLine()
 end
 
 ns.on("BAG_UPDATE_DELAYED", ns.bagPlanChanged)
+-- An item just put in a set is one to keep.
+ns.on("EQUIPMENT_SETS_CHANGED", ns.bagPlanChanged)
 
 ns.onSalesChange(function()
   auctions = nil
