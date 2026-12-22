@@ -29,8 +29,11 @@ function ns.sayAhCutOnce(detail)
 end
 
 local function printCut()
-  local cut = ns.tracker:ahCut()
-  if cut == 0 then
+  local cut, planCut = ns.tracker:ahCut(), ns.tracker:planCut()
+  if cut ~= planCut then
+    ns.print(("AH values count in full, as you set no auction house cut. Only the advice on what to do with an item"
+      .. " counts one, of %d%%. /kz cut 5 takes 5%% off everywhere, /kz cut 0 nowhere."):format(planCut))
+  elseif cut == 0 then
     ns.print("AH values count in full, with no auction house cut taken off. /kz cut 5 takes 5% off.")
   else
     ns.print(("AH values count with the auction house's cut of %d%% taken off. /kz cut 0 counts them in full.")

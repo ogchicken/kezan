@@ -350,7 +350,7 @@ ns.addSessionDetailTab({
   end,
 })
 
-ns.addCommand("run", "/kz run new counts a new dungeon run, when Kezan missed a reset", function(rest)
+ns.addCommand("run", "count a new dungeon run when Kezan missed a reset, with /kz run new", function(rest)
   if rest:lower() ~= "new" then
     ns.print("/kz run new counts a new dungeon run: from your last entry while you are inside, from the next"
       .. " one while you are outside.")

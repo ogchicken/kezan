@@ -208,7 +208,8 @@ local function addAhCut(category)
       return ("%d%%"):format(percent)
     end,
     tooltip = "AH values are taken net of the share of a sale the auction house keeps."
-      .. " Vendor values and fixed prices are not. Stopped sessions keep their values. /kz cut sets any other cut.",
+      .. " Vendor values and fixed prices are not. Stopped sessions keep their values. Until you choose a cut, the"
+      .. " advice on what to do with an item counts 5%. /kz cut sets any cut, 0 included.",
   })
   hooksecurefunc(ns, "setAhCut", function()
     setting:NotifyUpdate()
@@ -591,7 +592,7 @@ local function addLoginReminder(category)
     Settings.VarType.Boolean, "Say at login what waits in the mail", Settings.Default.True,
     ns.isLoginReminderOn, ns.setLoginReminder)
   Settings.CreateCheckbox(category, setting,
-    "Kezan's chat line at login then says when auctions ended since you last checked a character's mail, and when"
+    "Kezan's chat line at login says when auctions ended since you last checked a character's mail, and when"
       .. " mail that holds items or gold runs out within 5 days. It covers all your characters but those left out"
       .. " of net worth.")
 end

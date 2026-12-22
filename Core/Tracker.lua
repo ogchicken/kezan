@@ -184,7 +184,7 @@ end
 -- one, since the plan compares what each way really brings.
 function Tracker:planContext()
   local context = self:valuationContext()
-  context.ahCut = self.saved.ahCut or ns.Valuation.DEFAULT_PLAN_CUT
+  context.ahCut = self:planCut()
   return context
 end
 
@@ -284,6 +284,12 @@ end
 -- AH values are taken net of. 0 until set.
 function Tracker:ahCut()
   return self.saved.ahCut or 0
+end
+
+-- The cut Kezan's advice on what to do with an item takes: the player's, 0
+-- included, or the faction auction houses' until they choose one.
+function Tracker:planCut()
+  return self.saved.ahCut or ns.Valuation.DEFAULT_PLAN_CUT
 end
 
 -- Keeps the AH cut in saved state (account-wide) and re-values the current
