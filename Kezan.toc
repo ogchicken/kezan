@@ -77,6 +77,8 @@ UI\Commands.lua
 Game\AfkPause.lua
 Game\Experience.lua
 UI\Alerts.lua
+UI\MerchantWarning.lua
+UI\FullBags.lua
 UI\Frame.lua
 UI\MinimapButton.lua
 UI\Settings.lua
