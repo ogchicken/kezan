@@ -488,6 +488,25 @@ function Goals:checkReached()
   return newlyReached
 end
 
+-- How many goals the line at login names.
+local LOGIN_GOALS = 2
+
+-- What the line at login says of the goals found reached then: their names,
+-- the first two when there are more. Nil for none.
+function Goals.loginText(reached)
+  if #reached == 0 then
+    return nil
+  end
+  local names = {}
+  for index = 1, math.min(#reached, LOGIN_GOALS) do
+    names[index] = reached[index].name
+  end
+  local last = #reached > LOGIN_GOALS and ("%d more"):format(#reached - LOGIN_GOALS)
+    or #names > 1 and table.remove(names)
+  local text = table.concat(names, ", ") .. (last and " and " .. last or "")
+  return ("%s reached: %s."):format(#reached == 1 and "Goal" or "Goals", text)
+end
+
 -- Whole gold, rounded down, as the goal texts show amounts.
 local function wholeGold(copper)
   return math.floor(math.max(copper, 0) / COPPER_PER_GOLD)
