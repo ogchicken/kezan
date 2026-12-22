@@ -121,6 +121,35 @@ describe("the item index", function()
     assert.are.equal("Bandit Cloak", tracker:searchItems("bear").rows[1].name)
   end)
 
+  it("counts the sessions still going and set aside as the item's page does", function()
+    lootSession({ OWL, LINEN })
+    clock.set(clock.now() + 1000)
+    tracker:start("Westfall")
+    tracker:chatLine("loot", "You receive loot: " .. OWL)
+    tracker:chatLine("loot", "You receive loot: " .. BEAR)
+    tracker:putAside("player")
+    tracker:start("Duskwood")
+    tracker:chatLine("loot", "You receive loot: " .. BEAR)
+    tracker:chatLine("loot", "You receive loot: " .. LINEN_BOLT)
+    tracker:readItems()
+    local byID = {}
+    for _, row in ipairs(tracker:searchItems("").rows) do
+      byID[row.itemID] = row
+      assert.are.equal(tracker:itemPage(row.itemID, nil, 10).sessions.total, row.sessions)
+    end
+    assert.are.equal(3, byID[9794].sessions)
+    assert.are.equal(1, byID[2996].sessions)
+    -- One the session holds no more, as a clam opened, was looted in none.
+    for _, entry in pairs(tracker:currentSession().items) do
+      entry.quantity = 0
+    end
+    tracker:readItems()
+    for _, row in ipairs(tracker:searchItems("").rows) do
+      assert.are.equal(tracker:itemPage(row.itemID, nil, 10).sessions.total, row.sessions)
+      assert.is_nil(row.current)
+    end
+  end)
+
   it("takes in what is held, sold, watched and ruled, without counting them as looted", function()
     lootSession({ LINEN })
     tracker:watch(LINEN_BOLT)

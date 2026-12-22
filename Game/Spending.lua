@@ -24,11 +24,12 @@
 --     item on the cursor, or nil. Not called while a slot can't be read.
 --   ns.onConsumableUsed(handler) calls handler(itemID, units) for each
 --     consumable used, session or not, before the bags' count is passed on.
---   ns.onItemDeleted(handler) calls handler(itemID) when the player deletes
---     an item, before the bags are counted.
---   ns.onItemPickedUp(handler) calls handler(itemID) when the player picks
---     an item, or part of its stack, up from the bags, and with nil when a
---     click there leaves the cursor empty.
+--   ns.onItemDeleted(handler) calls handler(itemID, units) when the player
+--     deletes an item, before the bags are counted; units is nil when it
+--     isn't known how many.
+--   ns.onItemPickedUp(handler) calls handler(itemID, units) when the player
+--     picks an item, or part of its stack, up from the bags, and with nil
+--     when a click there leaves the cursor empty; units as above.
 
 local _, ns = ...
 
@@ -82,9 +83,9 @@ end)
 -- they pick the item up (C_Container.PickupContainerItem) and call
 -- DeleteCursorItem at once. So the last item picked up from the bags, a
 -- moment before, is the fallback.
-local deleting -- the item ID asked about, or nil
+local deleting -- what was asked about, { itemID, units }, or nil
 local PICKUP_SECONDS = 2
-local pickedUp -- the last item picked up from the bags: { itemID, at }
+local pickedUp -- the last item picked up from the bags: { itemID, units, at }
 
 local function readable(value)
   if isSecret(value) then
@@ -105,48 +106,62 @@ local function cursorItemID()
   return nil
 end
 
-ns.on("DELETE_ITEM_CONFIRM", function(_, _, _, _, itemGUID)
-  deleting = nil
-  local guid = readable(itemGUID)
-  if guid and type(C_Item.GetItemIDByGUID) == "function" then
-    deleting = readable(C_Item.GetItemIDByGUID(guid))
+-- How many units the item with this GUID is a stack of, or nil.
+local function unitsOf(guid)
+  if type(C_Item.GetItemLocation) ~= "function" or type(C_Item.GetStackCount) ~= "function" then
+    return nil
   end
-  deleting = deleting or cursorItemID()
-end)
-
-local function tellPickedUp()
-  ns.callEach(pickupListeners, cursorItemID())
+  local place = C_Item.GetItemLocation(guid)
+  return place and not isSecret(place) and readable(C_Item.GetStackCount(place)) or nil
 end
 
--- A read-only hook, run after the pickup, that calls nothing protected.
--- The item picked up is on the cursor; failing that, it is read from the
--- slot, where it stays locked until it is put down or deleted.
-hooksecurefunc(C_Container, "PickupContainerItem", function(bag, slot)
+ns.on("DELETE_ITEM_CONFIRM", function(_, _, _, _, itemGUID)
+  local held, guid = cursorItemID(), readable(itemGUID)
+  local itemID = guid and type(C_Item.GetItemIDByGUID) == "function" and readable(C_Item.GetItemIDByGUID(guid)) or held
+  local units
+  if itemID and itemID == held then
+    -- What is held may be part of a stack.
+    units = pickedUp and pickedUp.itemID == held and pickedUp.units
+  elseif itemID then
+    units = unitsOf(guid)
+  end
+  deleting = itemID and { itemID = itemID, units = units or nil }
+end)
+
+-- An item, or `amount` units of its stack, was picked up from a bag slot, or
+-- put down there. A read-only hook, run after the pickup, that calls nothing
+-- protected. The item picked up is on the cursor; failing that, it is read
+-- from the slot, where it stays locked until it is put down or deleted.
+local function slotClicked(bag, slot, amount)
   pickedUp = nil
-  local itemID = cursorItemID()
-  if not itemID and not isSecret(bag) and not isSecret(slot) then
-    itemID = readable(C_Container.GetContainerItemID(bag, slot))
+  local held = cursorItemID()
+  local info = not isSecret(bag) and not isSecret(slot) and C_Container.GetContainerItemInfo(bag, slot) or nil
+  local inSlot = info and readable(info.itemID)
+  local units = readable(amount) or (info and inSlot == held and readable(info.stackCount)) or nil
+  if held or inSlot then
+    pickedUp = { itemID = held or inSlot, units = held and units, at = GetTime() }
   end
-  if itemID then
-    pickedUp = { itemID = itemID, at = GetTime() }
-  end
-  tellPickedUp()
+  ns.callEach(pickupListeners, held, held and units)
+end
+
+hooksecurefunc(C_Container, "PickupContainerItem", function(bag, slot)
+  slotClicked(bag, slot)
 end)
 if type(C_Container.SplitContainerItem) == "function" then
-  hooksecurefunc(C_Container, "SplitContainerItem", tellPickedUp)
+  hooksecurefunc(C_Container, "SplitContainerItem", slotClicked)
 end
 
 local bagsUpdated -- counts the bags again; defined below
 
 local function deleted()
-  local itemID = deleting
-  if not itemID and pickedUp and GetTime() - pickedUp.at <= PICKUP_SECONDS then
-    itemID = pickedUp.itemID
+  local gone = deleting
+  if not gone and pickedUp and GetTime() - pickedUp.at <= PICKUP_SECONDS then
+    gone = pickedUp
   end
   deleting, pickedUp = nil, nil
-  if itemID then
-    watch:leaving(itemID)
-    ns.callEach(deleteListeners, itemID)
+  if gone then
+    watch:leaving(gone.itemID)
+    ns.callEach(deleteListeners, gone.itemID, gone.units)
     -- Part of a stack deleted from the cursor changes no bag slot, so the
     -- bags are counted now, while it is known to be leaving.
     bagsUpdated()

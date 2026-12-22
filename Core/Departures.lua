@@ -6,20 +6,27 @@
 --
 -- What the player did is only a hint: a merchant can refuse an item, a
 -- trade can be cancelled, a mail can fail. So nothing counts until the bags
--- hold that many fewer, and the last thing done counts first: a hint that
--- never came true can still wait when the item leaves another way. A fall
--- no hint explains is told of nobody: a move
+-- hold that many fewer. A fall no hint explains is told of nobody: a move
 -- to the bank, an auction posted (the sales know it), an item worn, crafted
 -- with or handed in.
+--
+-- The server answers in the order things were done, but one bag update can
+-- tell of several answers, and nothing says which were refused. So a fall is
+-- given to hints whose units add up to it (choose):
+-- - of several kinds, what can't be refused first, as a deletion, then the
+--   last thing done: a hint that never came true can still wait when the
+--   item leaves another way;
+-- - of one kind, those done first: whatever was refused, and however the
+--   answers were gathered, those still to come then keep their hints.
 --
 -- A hint is { kind, itemID, units, slot, ... }:
 -- - kind: "vendored", "traded", "mailed", "sent", "destroyed", "opened" or
 --   "disenchanted", which wait for a fall, or "boughtBack", which waits
 --   for a rise;
 -- - units: how many leave, which a fall must reach; nil when unknown, then
---   the whole fall is it;
--- - slot: optional, what it was said of, such as a bag slot: a second hint
---   of the same kind and slot replaces the first;
+--   whatever is left of the fall is it. Those bought back are always known;
+-- - slot: optional, what it was said of, such as a bag slot: the same said
+--   again of one slot replaces the first;
 -- - group: optional, which of several it was said with, such as one mail's
 --   items, to forget them alone;
 -- - anything else is kept and handed back with the departure.
@@ -34,17 +41,18 @@ Departures.__index = Departures
 local GRACE = 10
 
 -- What each kind of hint needs: the window it is said at, and how long it
--- waits. Items mailed or traded wait as long as their window is open: the
--- game can ask before it sends a mail.
+-- waits. sure: it is said once it happened, or can't be refused. Items
+-- mailed or traded wait as long as their window is open: the game can ask
+-- before it sends a mail.
 local KINDS = {
   vendored = { window = "merchant", seconds = 30 },
   boughtBack = { window = "merchant", seconds = 30, rise = true },
   traded = { window = "trade" },
   mailed = { window = "mail" },
   sent = { window = "mail" },
-  destroyed = { seconds = 10 },
+  destroyed = { seconds = 10, sure = true },
   opened = { seconds = 60, noWindow = true },
-  disenchanted = { seconds = 60 },
+  disenchanted = { seconds = 60, sure = true },
 }
 
 -- The windows items leave the bags at. While one is open a right click
@@ -117,12 +125,17 @@ end
 -- opened is moved instead.
 function Departures:expect(hint)
   local needs = KINDS[hint.kind]
-  if not needs or (needs.window and not self:isOpen(needs.window)) or (needs.noWindow and anyOpen(self)) then
+  if not needs or (needs.rise and not hint.units) or (needs.window and not self:isOpen(needs.window))
+    or (needs.noWindow and anyOpen(self)) then
     return false
   end
   if hint.slot then
     for index = #self.hints, 1, -1 do
-      if self.hints[index].kind == hint.kind and self.hints[index].slot == hint.slot then
+      local other = self.hints[index]
+      -- With another item or other units in it, the slot's first was
+      -- answered, though the bags may not have been counted since.
+      if other.kind == hint.kind and other.slot == hint.slot and other.itemID == hint.itemID
+        and other.units == hint.units then
         table.remove(self.hints, index)
       end
     end
@@ -166,28 +179,131 @@ function Departures:explain(itemID, units)
   self.explained[itemID] = (self.explained[itemID] or 0) + units
 end
 
--- Gives `change` units of an item, all fallen or all risen, to its hints,
--- the newest first: one of known units only when it fits whole, one of
--- unknown units takes all that is left. Adds { hint, units } each to
--- `list`.
-local function match(self, itemID, change, rise, list)
-  for index = #self.hints, 1, -1 do
-    local hint = self.hints[index]
-    if change > 0 and hint.itemID == itemID and (KINDS[hint.kind].rise or false) == rise
-      and (hint.units or 1) <= change then
-      local units = hint.units or change
-      change = change - units
-      table.remove(self.hints, index)
-      table.insert(list, { hint = hint, units = units })
+-- The sums, up to `limit`, that some of these hints' units add up to:
+-- { [sum] = <index of the last hint it needs> }, with the lowest such index.
+-- Taking that hint off a sum leaves one that needs only hints before it.
+local function sumsOf(hints, limit)
+  local sums = { [0] = 0 }
+  for index, hint in ipairs(hints) do
+    for sum = limit, hint.units, -1 do
+      if not sums[sum] and sums[sum - hint.units] then
+        sums[sum] = index
+      end
     end
   end
+  return sums
+end
+
+-- The hints that add up to `sum`, which must be one of their sums, added to
+-- `chosen`: those said first, so that no later one is taken in the place of
+-- one before it.
+local function takeSum(hints, sums, sum, chosen)
+  while sum > 0 do
+    local hint = hints[sums[sum]]
+    chosen[hint] = hint.units
+    sum = sum - hint.units
+  end
+end
+
+-- What the hints of `kinds`, a list of hint lists, can add up to, up to
+-- `limit`: { kinds, sums, rest }, sums each kind's (sumsOf), and rest[at]
+-- the sums of that kind and those after it together.
+local function added(kinds, limit)
+  local all = { kinds = kinds, sums = {}, rest = { [#kinds + 1] = { [0] = true } } }
+  for at = #kinds, 1, -1 do
+    all.sums[at], all.rest[at] = sumsOf(kinds[at], limit), {}
+    for sum in pairs(all.sums[at]) do
+      for other in pairs(all.rest[at + 1]) do
+        if sum + other <= limit then
+          all.rest[at][sum + other] = true
+        end
+      end
+    end
+  end
+  return all
+end
+
+-- The hints that add up to `sum`, one of all.rest[1], added to `chosen` as
+-- { [hint] = <units> }: as many units as can be of the first kind, then of
+-- the next.
+local function choose(all, sum, chosen)
+  local left = sum
+  for at, hints in ipairs(all.kinds) do
+    local own = left
+    while not (all.sums[at][own] and all.rest[at + 1][left - own]) do
+      own = own - 1
+    end
+    takeSum(hints, all.sums[at], own, chosen)
+    left = left - own
+  end
+end
+
+-- The item's hints that wait for a rise, or those that wait for a fall, as
+-- `added` takes them, the sure kinds first, then the kind done last, and all
+-- their units. With one of unknown units among them, the last such is
+-- returned too, and only the kinds done after it and its own.
+local function byKind(self, itemID, rise)
+  local kinds, byName, total, unknown, sure = {}, {}, 0, nil, 0
+  for index = #self.hints, 1, -1 do
+    local hint = self.hints[index]
+    if hint.itemID == itemID and (KINDS[hint.kind].rise or false) == rise then
+      local isOpen = not unknown or unknown.kind == hint.kind or byName[hint.kind]
+      if not hint.units then
+        unknown = unknown or hint
+      elseif isOpen then
+        if not byName[hint.kind] then
+          byName[hint.kind] = {}
+          sure = sure + (KINDS[hint.kind].sure and 1 or 0)
+          table.insert(kinds, KINDS[hint.kind].sure and sure or #kinds + 1, byName[hint.kind])
+        end
+        table.insert(byName[hint.kind], 1, hint)
+        total = total + hint.units
+      end
+    end
+  end
+  return kinds, total, unknown
+end
+
+-- Which of the item's hints explain a change of its count by `units`, all
+-- fallen or, with `rise`, all risen: { [hint] = <units> }. An update can
+-- tell of both a sale and a buyback, so when none of the one add up to it
+-- exactly, the others are reckoned against them, as few as will do. Failing
+-- that, those that explain the most of it.
+local function explanation(self, itemID, units, rise)
+  local chosen = {}
+  local kinds, _, unknown = byKind(self, itemID, rise)
+  local others, most = byKind(self, itemID, not rise)
+  if #kinds == 0 and not unknown then
+    return chosen
+  end
+  local all = added(kinds, units + most)
+  local sum = units
+  if not all.rest[1][sum] and not unknown then
+    local undone = added(others, most)
+    for against = 1, most do
+      if undone.rest[1][against] and all.rest[1][units + against] then
+        choose(undone, against, chosen)
+        sum = units + against
+        break
+      end
+    end
+  end
+  while not all.rest[1][sum] do
+    sum = sum - 1
+  end
+  choose(all, sum, chosen)
+  if unknown and sum < units then
+    chosen[unknown] = units - sum
+  end
+  return chosen
 end
 
 -- Takes a new count of everything in the bags, { [itemID] = <units> }, and
 -- returns what left them, or came back, the way a hint said: { hint, units }
--- each. The first count only sets the base. heldItemID, optional: an item
--- on the cursor, part of whose stack may have left its slot; it keeps its
--- last count until it is put down or gone (as Consumption:bagsCounted).
+-- each, in the order it was said. The first count only sets the base.
+-- heldItemID, optional: an item on the cursor, part of whose stack may have
+-- left its slot; it keeps its last count until it is put down or gone (as
+-- Consumption:bagsCounted).
 function Departures:bagsCounted(counts, heldItemID)
   local last, explained = self.last, self.explained
   local now = {}
@@ -208,18 +324,28 @@ function Departures:bagsCounted(counts, heldItemID)
     return list
   end
   -- Only an item a hint names can match, so nothing else is compared.
-  local seen = {}
+  local chosen, seen = {}, {}
   for _, hint in ipairs(self.hints) do
-    seen[hint.itemID] = true
-  end
-  for itemID in pairs(seen) do
-    local change = (now[itemID] or 0) - (last[itemID] or 0)
-    if change < 0 then
-      match(self, itemID, -change - (explained[itemID] or 0), false, list)
-    elseif change > 0 then
-      match(self, itemID, change, true, list)
+    local itemID = hint.itemID
+    if not seen[itemID] then
+      seen[itemID] = true
+      local fall = (last[itemID] or 0) - (now[itemID] or 0) - (explained[itemID] or 0)
+      if fall ~= 0 then
+        for each, units in pairs(explanation(self, itemID, math.abs(fall), fall < 0)) do
+          chosen[each] = units
+        end
+      end
     end
   end
+  local waiting = {}
+  for _, hint in ipairs(self.hints) do
+    if chosen[hint] then
+      table.insert(list, { hint = hint, units = chosen[hint] })
+    else
+      table.insert(waiting, hint)
+    end
+  end
+  self.hints = waiting
   return list
 end
 

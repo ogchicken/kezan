@@ -1370,9 +1370,50 @@ describe("the bag plan's words", function()
       advice(nil, { price = 29000, record = record }))
     assert.are.equal("Best: auction (TSM region: 23%)", advice(nil, { price = 1000000, rate = 0.23 }))
     assert.are.equal("Best: vendor", advice({ quality = GREY }))
+    assert.are.equal("With one of these, best: vendor",
+      BagPlan.tooltipText(judged({ quality = GREY }), copper, true))
+    assert.are.equal("With one of these, best: auction (TSM region: 23%)",
+      BagPlan.tooltipText(judged(nil, { price = 1000000, rate = 0.23 }), copper, true))
     assert.are.equal("Kept: on your keep list", advice(nil, { kept = true }))
     assert.is_nil(advice({ quality = GREEN }))
     assert.is_nil(advice(nil, nil, { loading = true }))
+  end)
+
+  it("name what tipped the answer when the player's own auctions would contradict it", function()
+    local function texts(sold, finished, price, rate)
+      local record = { sold = sold, finished = finished, deposits = {} }
+      local row = judged(nil, { price = price, rate = rate, record = record })
+      return BagPlan.tooltipText(row, copper), BagPlan.reasonText(row, copper)
+    end
+    assert.are.equal("Best: auction, if it sells more than 7 times in 20 (you: 3 of 10, TSM region: 90%)",
+      (texts(3, 10, 36500, 0.9)))
+    assert.are.equal("Best: auction, if it sells more than 1 time in 10 (you: 0 of 3, too few to go by)",
+      (texts(0, 3, 110000)))
+    assert.are.equal("Best: auction, if it sells more than 1 time in 2 (you: 9 of 10)", (texts(9, 10, 29000, 0.01)))
+    local tooltip, reason = texts(5, 10, 29000, 0.01)
+    assert.are.equal("Best: vendor. Auction pays if it sells more than 1 time in 2 (you: 5 of 10, TSM region: 1%)",
+      tooltip)
+    assert.are.equal("Auction sells too rarely (TSM region: 1%)", reason)
+    -- Often enough, for too little.
+    tooltip, reason = texts(6, 10, 29000, 0.01)
+    assert.are.equal("Best: vendor", tooltip)
+    assert.are.equal("Auction pays little more", reason)
+  end)
+
+  it("never set the player's own auctions against the answer alone", function()
+    for sold = 0, 10 do
+      for price = 20000, 60000, 500 do
+        for _, rate in ipairs({ 0.01, 0.5, 0.99, false }) do
+          local row = judged(nil, { price = price, rate = rate or nil,
+            record = { sold = sold, finished = 10, deposits = {} } })
+          local text = BagPlan.tooltipText(row, copper) or ""
+          local isAuction = row.answer == BagPlan.AUCTION
+          if text:find("%(you: %d+ of 10%)") and (isAuction or row.reason == "rarely") and row.auction.needed then
+            assert.are.equal(isAuction, sold / 10 > row.auction.needed, text)
+          end
+        end
+      end
+    end
   end)
 
   it("give everything behind an answer", function()

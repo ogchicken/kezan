@@ -131,18 +131,17 @@ hookAfter(C_MerchantFrame, "SellAllJunkItems", function()
   end
 end)
 
--- An item dropped on the merchant is the last one picked up from the bags;
--- how many of it, the bags will tell. With nothing held, the click takes
--- one of the merchant's own.
+-- An item dropped on the merchant is the last one picked up from the bags.
+-- With nothing held, the click takes one of the merchant's own.
 local lastPickedUp
 
-ns.onItemPickedUp(function(itemID)
-  lastPickedUp = itemID
+ns.onItemPickedUp(function(itemID, units)
+  lastPickedUp = itemID and { itemID = itemID, units = units }
 end)
 
 local function dropped()
   if lastPickedUp then
-    expect({ kind = "vendored", itemID = lastPickedUp })
+    expect({ kind = "vendored", itemID = lastPickedUp.itemID, units = lastPickedUp.units })
     lastPickedUp = nil
   end
 end
@@ -267,8 +266,8 @@ onNewEvent("MAIL_FAILED", function()
 end)
 
 -- Items deleted, opened and disenchanted.
-ns.onItemDeleted(function(itemID)
-  expect({ kind = "destroyed", itemID = itemID })
+ns.onItemDeleted(function(itemID, units)
+  expect({ kind = "destroyed", itemID = itemID, units = units })
 end)
 
 ns.onItemOpened(function(itemID, how)

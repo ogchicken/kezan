@@ -124,7 +124,7 @@ When Kezan is in doubt it says Look or No price, never Vendor. That includes any
 
 **With full bags.** While you loot with no free slot, a line beside the loot window names the stack worth least that you could do without, when Kezan is sure of one. With a price source that tells no ages, such as TradeSkillMaster, it may still name a stack to auction or disenchant; its tooltip then says "price age unknown". It names nothing you could take another stack for that you should keep, such as one of two swords when the other is in an equipment set. Click the line for the Bag plan.
 
-**On item tooltips.** A line under the value says the best way to part with the item, such as "Best: vendor" or "Best: auction, if it sells more than 9 times in 20 (you: 3 of 10)".
+**On item tooltips.** A line under the value says the best way to part with the item, such as "Best: vendor" or "Best: auction, if it sells more than 9 times in 20 (you: 9 of 10)". For an item that isn't yours, such as one linked in chat, it reads "With one of these, best: vendor", and there is none for what a merchant or another player has for sale or trade.
 
 ### Estimated versus sold
 

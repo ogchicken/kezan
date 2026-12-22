@@ -113,16 +113,20 @@ function ItemIndex:sync(history)
 end
 
 -- Replaces the other items of one of ItemIndex.KINDS: a list of { itemID,
--- link, name, count } each; link and name nil when unknown, count, how
--- many are held, only for "held". An item listed twice adds up.
+-- link, name, count, looted, sessions } each; link and name nil when
+-- unknown, count, how many are held, only for "held". Only for "current" and
+-- "aside": looted, false when the session holds none any more, and sessions,
+-- 1 at the first of the item's versions a session looted. An item listed
+-- twice adds up.
 function ItemIndex:setOthers(kind, list)
   self.others[kind] = list
   self.merged = nil
 end
 
 -- Every item of the history and the others as one list, kept until either
--- changes: { itemID, link, names, sessions (how many looted it), lastAt,
--- held, and current, sales, watched and rules, true where it is one }.
+-- changes: { itemID, link, names, sessions (how many looted it, those not
+-- stopped yet too), lastAt, held, and current, sales, watched and rules,
+-- true where it is one }.
 local function mergedItems(self)
   if self.merged then
     return self.merged
@@ -153,7 +157,8 @@ local function mergedItems(self)
       item.link = item.link or other.link
       if kind == "held" then
         item.held = item.held + (other.count or 0)
-      else
+      elseif other.looted ~= false then
+        item.sessions = item.sessions + (other.sessions or 0)
         item[kind] = true
       end
       local name = other.name or (other.link and ItemIndex.linkName(other.link))
