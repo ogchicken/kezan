@@ -34,7 +34,7 @@ Whatever two characters wrote under one key before this can't be told apart, and
 
 A character reads as its first name, as before, and by its full name wherever another character shares the first (`ns.characterText`). A key is never shown where a name is known.
 
-Syndicator names a character by its full name and its kind of realm, `Name Surname-PvE`, so net worth matches it through `names`. A character not played since the full names began to be kept is matched by its first name, when only one of Syndicator's characters fits and its class doesn't differ. Before this, no such name matched, and a character Syndicator knew counted twice in net worth.
+Syndicator names a character by its full name and its kind of realm, `Name Surname-PvE`, so net worth matches it through `names`, for all of Syndicator's characters before any other rule. A key whose full name is known is never matched to another name: a renamed character's key still reads as its old one, which may be someone else's now. A character not played since the full names began to be kept is matched by its first name, when only one of Syndicator's characters fits and its class doesn't differ. Before this, no such name matched, and a character Syndicator knew counted twice in net worth.
 
 ## Considered options
 

@@ -134,7 +134,7 @@ Post your loot at the auction house as you always do. Kezan sees each post the a
 
 Kezan checks what you do against your bags, so a sale the merchant refuses or a trade you cancel counts for nothing, and a unit you vendored never counts as sold at auction too. What it can't see, such as items worn, crafted with or handed in, is unaccounted. None of this changes the session's total or GPH.
 
-**At login.** A few seconds after you log in, Kezan says in one line what needs you, and nothing when nothing does: a session that logging out paused, one that is set aside, how many auctions ended since you last checked each character's mail, and whose mail with items or gold runs out within 5 days. It knows each mailbox as you last saw it, at most the 50 mails the game shows. Characters left out of net worth are left out here too. A setting turns off the part about the mail.
+**At login.** A few seconds after you log in, Kezan says in one line what needs you, and nothing when nothing does: a session that logging out paused, one that is set aside, how many auctions ended since you last checked each character's mail, whose mail with items or gold runs out within 5 days, and the gold goals reached meanwhile. It knows each mailbox as you last saw it, at most the 50 mails the game shows. Characters left out of net worth are left out here too. A setting turns off the part about the mail.
 
 ### What your loot is worth now
 
