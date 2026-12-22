@@ -309,7 +309,7 @@ local function farmingText(detail)
 end
 
 ns.addSessionDetailBlock({
-  id = "raidNight",
+  id = "raidNight", hasControls = true,
   build = function(frame)
     local box = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
     box:SetSize(CHECKBOX_SIZE, CHECKBOX_SIZE)
@@ -341,7 +341,7 @@ ns.addSessionDetailBlock({
 
     frame.farming = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     frame.farming:SetPoint("TOPLEFT", 0, -CHECKBOX_SIZE)
-    frame.farming:SetPoint("RIGHT")
+    frame.farming:SetPoint("TOPRIGHT", 0, -CHECKBOX_SIZE)
     frame.farming:SetJustifyH("LEFT")
     frame.farming:SetWordWrap(false)
   end,

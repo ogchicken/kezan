@@ -97,7 +97,7 @@ describe("your usual here", function()
   it("doesn't compare a session under 10 minutes", function()
     local history = { session(50), session(50), session(50), session(50), session(50) }
     local usual = Compare.usual(history, session(500, { activeTime = 599 }))
-    assert.are.equal("Your usual here: 50g an hour (5 sessions)", Compare.line(usual, moneyText))
+    assert.are.equal("Your usual here: 50g/h (5 sessions)", Compare.line(usual, moneyText))
     assert.is_nil(usual.tone)
   end)
 

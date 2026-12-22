@@ -74,20 +74,15 @@ local function addValue(add, page)
 end
 
 local function addChoices(add, page, view)
-  local function menu(addButtons)
-    return function(row)
-      MenuUtil.CreateContextMenu(row, function(_, rootDescription)
-        rootDescription:CreateTitle(view.name)
-        addButtons(rootDescription)
-      end)
-    end
+  local link = view.link or (page.watch and page.watch.link)
+  local function openMenu(row)
+    ns.openItemMenu(row, page.itemID, link, { onPage = true })
   end
+  local rule = page.rule and ns.ruleText(page.rule) or "None"
   add({
-    figures = { { "Item rule", page.rule and ns.ruleText(page.rule) or "None" } },
-    hint = "Click to change how Kezan values it.",
-    onClick = menu(function(rootDescription)
-      ns.addItemRuleChoices(rootDescription, page.itemID, view.link)
-    end),
+    figures = { { "Item rule", ns.isItemKept(page.itemID) and rule .. " · always kept" or rule } },
+    hint = "Click to change how Kezan values it, or to keep it.",
+    onClick = openMenu,
   })
   local streak = "Not watched"
   if page.watch then
@@ -100,9 +95,7 @@ local function addChoices(add, page, view)
     end or nil,
     hint = page.watch and "Click to stop watching it." or view.link
       and "Click to watch it: count the kills since it last dropped." or nil,
-    onClick = (page.watch or view.link) and menu(function(rootDescription)
-      ns.addWatchButton(rootDescription, page.itemID, view.link or page.watch.link)
-    end) or nil,
+    onClick = link and openMenu or nil,
   })
 end
 

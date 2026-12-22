@@ -245,8 +245,8 @@ end
 
 -- The dialog's text names the session (%s, %s); its data is its key.
 StaticPopupDialogs.KEZAN_DELETE_SESSION = {
-  text = "Delete %s's session started %s? It leaves the history, Zones, Mobs, Nodes, Records and the drop"
-    .. " tables. This can't be undone.",
+  text = "Delete %s's session started %s? It leaves the history, Records and every table made from it, such as"
+    .. " Zones, Dungeons, Mobs and Items. This can't be undone.",
   button1 = "Delete",
   button2 = "Cancel",
   OnAccept = function(_, key)
@@ -283,7 +283,7 @@ local function initListRow(row, entry)
     row.cells = cells(row.band, LIST_COLUMNS, "GameFontHighlightSmall")
     row.note = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     row.note:SetPoint("TOPLEFT", row.band, "BOTTOMLEFT", NOTE_X, 0)
-    row.note:SetPoint("RIGHT")
+    row.note:SetPoint("TOPRIGHT", row.band, "BOTTOMRIGHT")
     row.note:SetJustifyH("LEFT")
     row.note:SetWordWrap(false)
     ns.addRowHighlight(row)

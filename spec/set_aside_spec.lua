@@ -607,8 +607,52 @@ describe("the dungeon setting", function()
     local runs = game.tracker:currentDetail().runs.list
     assert.are.equal(2, #runs)
     assert.is_nil(runs[1].partial)
-    assert.is_nil(runs[1].cycle)
     assert.is_nil(runs[2].partial)
+  end)
+
+  it("knows a run's full cycle by the clock, as the dungeon's session stood still outside", function()
+    for _ = 1, 3 do
+      game.enter(ZF)
+      game.wait(600)
+      game.coin(200)
+      outside()
+      game.wait(4 * MINUTE)
+      game.tracker:systemLine("Zul'Farrak has been reset.")
+    end
+    game.tracker:back()
+    local runs = game.tracker:currentDetail().runs
+    assert.are.same({ 841, 841 }, { runs.list[1].cycle, runs.list[2].cycle })
+    assert.is_nil(runs.list[3].cycle)
+    assert.are.equal(841, runs.dungeons[1].medianCycle)
+    assert.are.equal(math.floor(200 * HOUR / 841), runs.dungeons[1].netGph)
+  end)
+
+  it("counts a trip out to sell in the full cycle", function()
+    game.enter(ZF)
+    game.wait(600)
+    outside()
+    game.wait(3 * MINUTE)
+    game.enter(ZF)
+    game.wait(300)
+    outside()
+    game.wait(2 * MINUTE)
+    game.tracker:systemLine("Zul'Farrak has been reset.")
+    game.enter(ZF)
+    local runs = game.tracker:currentDetail().runs.list
+    assert.are.equal(2, #runs)
+    assert.are.equal(600 + 180 + 300 + 120 + 2, runs[1].cycle)
+  end)
+
+  it("knows no full cycle when the player was outside for over 10 minutes, farming or away", function()
+    game.enter(ZF)
+    game.wait(600)
+    outside()
+    game.wait(10 * MINUTE)
+    game.tracker:systemLine("Zul'Farrak has been reset.")
+    game.enter(ZF)
+    local runs = game.tracker:currentDetail().runs.list
+    assert.are.equal(2, #runs)
+    assert.is_nil(runs[1].cycle)
   end)
 
   it("goes on with one run after a trip out to sell", function()

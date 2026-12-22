@@ -46,4 +46,4 @@ A session set aside must not be forgotten. The GPH frame has a row for it that n
 - A mob looted in both sessions, as when its corpse is opened again, is a kill in each. The same happens when a session is stopped and another started.
 - A potion bought in one session and drunk in the other is spending in the first and a consumable used in the second. The same is true of two sessions one after the other.
 - Repairs paid while a paused raid night is set aside are not its costs.
-- A run left before its session was set aside has no full cycle, as the session's active time leaves the time between out. With the dungeon setting on this is every run, so its net GPH with resets isn't known.
+- A session set aside counts no active time, so a run left before that has its full cycle worked out by the clock: the time outside, when it was 10 minutes or less. Longer, the player did something else meanwhile and the run has none. Farming outside for a few minutes between two runs still counts in the first one's cycle, while what it brought is in the other session.

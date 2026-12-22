@@ -65,6 +65,11 @@ Runs.MAX_RECORDS = 100
 -- How long after leaving a dungeon going back in continues its run.
 Runs.HOUR = 60 * 60
 
+-- How long the player may be outside between two runs, with the session set
+-- aside, for that time to be the way out, the reset and the way back.
+-- Longer, and they did something else.
+Runs.ASIDE_SECONDS = 10 * 60
+
 -- How long after leaving a dungeon loot still counts in its run: the last
 -- corpse's lines and a won roll can come after the loading screen.
 Runs.LATE_LOOT_SECONDS = 60
@@ -235,8 +240,9 @@ function Runs.wasIn(session, instanceID, now)
 end
 
 -- The session is set aside (ADR 0011). What the player does meanwhile is
--- not in its active time, so the run left last has no full cycle, and loot
--- that arrives once the session is back isn't that run's.
+-- not in its active time, so the record left last keeps that it was, for
+-- the full cycle, and loot that arrives once the session is back isn't that
+-- run's.
 function Runs.setAside(session)
   local last = session.runs and session.runs[#session.runs]
   if last then
@@ -561,7 +567,6 @@ local function addRecord(run, index, record, session, realValue)
   run.endedAt, run.ended = record.endedAt, record.ended
   run.running = record.running
   run.partial = run.partial or record.partial
-  run.wasAside = run.wasAside or record.aside
   run.activeEnd = record.activeAt + record.activeTime
   run.activeTime = run.activeTime + record.activeTime
   run.coin = run.coin + record.coin
@@ -581,16 +586,37 @@ local function addRecord(run, index, record, session, realValue)
   end
 end
 
+-- How long the session's active time stood still outside between the records
+-- `from` and `to`, as it was set aside there: with the dungeon setting, at
+-- every way out. Nil when that can't be told as part of a run: it was set
+-- aside inside, or for longer than a reset and the way back take.
+local function timeStoodStill(records, from, to)
+  local total = 0
+  for index = from, to - 1 do
+    local record, after = records[index], records[index + 1]
+    if record.aside then
+      local outside = after.enteredAt - (record.endedAt or 0)
+      if record.partial or outside > Runs.ASIDE_SECONDS then
+        return nil
+      end
+      -- What the session did count of it: until it was set aside.
+      total = total + outside - (after.activeAt - record.activeAt - record.activeTime)
+    end
+  end
+  return total
+end
+
 -- The full cycle of each run: the active time from its entry to the next
--- run's. None for the session's last run, for one gone back to after the
--- next began, when more than an hour went by between the two, or when the
--- session was set aside meanwhile, as its active time leaves that out.
-local function addCycles(list)
+-- run's, and by the clock while the session was set aside between them.
+-- None for the session's last run, for one gone back to after the next
+-- began, or when more than an hour went by between the two, or more than
+-- ASIDE_SECONDS set aside.
+local function addCycles(list, records)
   for position, run in ipairs(list) do
     local after = list[position + 1]
-    if after and not run.wasAside and run.parts[#run.parts].index < after.index
-      and after.activeAt - run.activeEnd <= Runs.HOUR then
-      run.cycle = after.activeAt - run.activeAt
+    if after and run.parts[#run.parts].index < after.index and after.activeAt - run.activeEnd <= Runs.HOUR then
+      local stoodStill = timeStoodStill(records, run.index, after.index)
+      run.cycle = stoodStill and after.activeAt - run.activeAt + stoodStill
     end
   end
 end
@@ -633,7 +659,7 @@ function Runs.summary(session)
     end
     addRecord(run, index, record, session, realValue)
   end
-  addCycles(list)
+  addCycles(list, runs)
 
   local inRuns = { activeTime = 0, loot = 0, spent = 0, repairs = 0, consumedValue = 0, deaths = 0 }
   for _, run in ipairs(list) do
@@ -647,7 +673,7 @@ function Runs.summary(session)
     run.repairShare = each + (number <= left and 1 or 0)
     run.costs = run.spent + run.consumedValue + run.repairShare
     run.net = run.loot - run.costs
-    run.activeAt, run.activeEnd, run.wasAside = nil, nil, nil
+    run.activeAt, run.activeEnd = nil, nil
   end
 
   local loot = session.rawGold + ns.Items.value(session.items) + netReals * realValue - inRuns.loot

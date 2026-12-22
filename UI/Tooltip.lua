@@ -231,21 +231,21 @@ function ns.tooltipHasCredit(tooltip, credit)
 end
 
 -- The line of advice for the item shown, or nil: none for an equipped
--- item, nor while its setting is off.
+-- item, for a row of the bag plan, whose own lines say it in full, nor
+-- while its setting is off.
 local function adviceLine(tooltip, link)
-  if not ns.isTooltipAdviceShown() then
+  if not ns.isTooltipAdviceShown() or shownPlanRow(tooltip) then
     return nil
   end
-  local row = shownPlanRow(tooltip)
-  if not row then
-    local shown = shownLocation(tooltip)
-    if shown and shown:IsEquipmentSlot() then
-      return nil
-    elseif shown then
-      row = ns.itemAdvice(link, shown:GetBagAndSlot())
-    else
-      row = ns.itemAdvice(link)
-    end
+  local shown = shownLocation(tooltip)
+  if shown and shown:IsEquipmentSlot() then
+    return nil
+  end
+  local row
+  if shown then
+    row = ns.itemAdvice(link, shown:GetBagAndSlot())
+  else
+    row = ns.itemAdvice(link)
   end
   return row and ns.BagPlan.tooltipText(row, ns.shortMoneyText)
 end
@@ -298,7 +298,8 @@ end
 -- when its info arrives, which drops lines added after SetHyperlink, so
 -- the post call below adds them each time it fills the tooltip; should it
 -- not run, they are added here. planRow, optional, is the bag plan's row
--- the tooltip is for: its value and advice are then that row's.
+-- the tooltip is for: its value is then that row's, and addLines gives the
+-- advice.
 function ns.showItemTooltip(owner, link, addLines, planRow)
   extra.owner, extra.addLines, extra.planRow, extra.added = owner, addLines, planRow, false
   clearCredits()

@@ -1,11 +1,43 @@
 -- In-game layer: game-loaded and game-unloading adapters. They tell the
 -- tracker when the client loads (a UI reload or an initial login) and when
 -- it is about to write the saved variables
--- (research/2026-11-27-opened-items-reload-and-zone.md, section 3).
+-- (research/2026-11-27-opened-items-reload-and-zone.md, section 3). It also
+-- says the one chat line Kezan has at login, whatever there is to say.
+--
+-- For other modules:
+--   ns.addLoginText(text) adds to that line, after the session's own part.
+--     text() is called once, a few seconds after a login, never at a
+--     reload, and returns a sentence, or nil when it has nothing to say.
 
 local _, ns = ...
 
 local isSecret = ns.isSecret
+
+-- How long after the login the line is said, in seconds, so that it comes
+-- after the game's own.
+local LOGIN_DELAY = 5
+
+local loginTexts = {}
+
+function ns.addLoginText(text)
+  table.insert(loginTexts, text)
+end
+
+-- Says what there is to say at login, in one line. pausedAt: the startedAt
+-- of the session logging out paused, or nil; stopped: the dungeon's
+-- session that stopped meanwhile, or nil.
+local function sayAtLogin(pausedAt, stopped)
+  local current = ns.tracker:currentSession()
+  -- The player may have been quicker than the line.
+  local isPaused = current ~= nil and current.startedAt == pausedAt and current.state == "paused"
+  local parts = { ns.SetAside.loginText(isPaused, ns.tracker:sessionAside(), stopped) }
+  for _, text in ipairs(loginTexts) do
+    table.insert(parts, (text()))
+  end
+  if #parts > 0 then
+    ns.print(table.concat(parts, " "))
+  end
+end
 
 -- PLAYER_ENTERING_WORLD also fires on every loading screen between zones;
 -- that is not a game load. The first of a load is one, whatever its flags
@@ -34,14 +66,17 @@ ns.on("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
   tracker:gameLoaded(isReload and "reload" or "login")
   -- A login pauses a running session, so that the time logged out
   -- doesn't count; say so, as the frame may be hidden, and name the one set
-  -- aside, in one line. A reload changes neither, so it says nothing but
-  -- that a dungeon's session has waited its hour.
+  -- aside. A reload changes neither, so it says nothing but that a
+  -- dungeon's session has waited its hour.
   local after = tracker:currentSession()
   local isPaused = wasRunning and after ~= nil and after.state == "paused"
   local stopped = tracker:finishDungeonSession()
-  local text = ns.SetAside.loginText(isPaused, not isReload and tracker:sessionAside() or nil, stopped)
-  if text then
-    ns.print(text)
+  if not isReload then
+    C_Timer.After(LOGIN_DELAY, function()
+      sayAtLogin(isPaused and after.startedAt or nil, stopped)
+    end)
+  elseif stopped then
+    ns.print(ns.SetAside.loginText(false, nil, stopped))
   end
   ns.watchDungeonSession()
 end)

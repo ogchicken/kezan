@@ -585,4 +585,46 @@ function Outcomes.line(figures, money)
   return ("Of %d looted: %s"):format(figures.looted, table.concat(words, ", "))
 end
 
+-- How many parts the summary names before it counts the rest.
+local SUMMARY_PARTS = 3
+
+-- The same in short for the session's detail, whose tab has it all: "Of 214
+-- looted: 120 sold at auction, 40 vendored, 3 destroyed, 51 more". The parts
+-- with most units, and what was destroyed always; nil when nothing is
+-- known to have left.
+function Outcomes.summary(figures)
+  if not figures or not figures.known then
+    return nil
+  end
+  local names, places = {}, {}
+  for place, name in ipairs(Outcomes.PARTS) do
+    if figures.parts[name] > 0 then
+      table.insert(names, name)
+      places[name] = place
+    end
+  end
+  table.sort(names, function(a, b)
+    if figures.parts[a] ~= figures.parts[b] then
+      return figures.parts[a] > figures.parts[b]
+    end
+    return places[a] < places[b]
+  end)
+  local destroyed = figures.parts.destroyed > 0
+  local words, left = {}, figures.looted
+  for index, name in ipairs(names) do
+    local isLast = index == #names and index == SUMMARY_PARTS + 1
+    local room = SUMMARY_PARTS - (destroyed and 1 or 0)
+    if isLast or name == "destroyed" or #words < room then
+      table.insert(words, ("%d %s"):format(figures.parts[name], LINE_LABELS[name]))
+      left = left - figures.parts[name]
+      -- It has its place now.
+      destroyed = destroyed and name ~= "destroyed"
+    end
+  end
+  if left > 0 then
+    table.insert(words, ("%d more"):format(left))
+  end
+  return ("Of %d looted: %s"):format(figures.looted, table.concat(words, ", "))
+end
+
 ns.Outcomes = Outcomes

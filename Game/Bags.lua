@@ -298,7 +298,7 @@ function ns.setItemKept(itemID, kept)
   end
   lastAdvice = nil
   local _, link = C_Item.GetItemInfo(itemID)
-  ns.print(("%s: %s"):format(link or ("item %d"):format(itemID),
+  ns.print(("%s: %s"):format(link or ("Item %d"):format(itemID),
     kept and "on your keep list from now on." or "no longer on your keep list."))
   ns.bagPlanChanged()
   return true

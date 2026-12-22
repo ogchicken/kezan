@@ -173,30 +173,25 @@ ns.addDropDetailColumn({
 
 -- Adds Watch to an item's right-click menu, counting the kills of the mob
 -- with this NPC ID, or, when nil, of the mobs its drop tables name; or
--- Unwatch, when it is watched.
+-- Unwatch, when it is watched. link may be nil, and then an item not
+-- watched can't be.
 function ns.addWatchButton(rootDescription, itemID, link, npcID)
   if ns.tracker:isWatched(itemID) then
     local label = hasStreaks(itemID) and "Unwatch (forgets its streaks)" or "Unwatch"
     rootDescription:CreateButton(label, function()
-      unwatch(itemID, link)
+      unwatch(itemID, link or (ns.tracker:watchStatus(itemID) or {}).link or "that item")
     end)
-  else
+  elseif link then
     rootDescription:CreateButton("Watch", function()
       watch(link, nil, npcID)
     end)
   end
 end
 
--- A drop row's right-click menu in a drill-down: its item's page and, for
--- a mob, whose `entry` has its npcID, Watch, counting that mob's kills.
+-- A drop row's right-click menu in a drill-down (UI/Sections/Items.lua). For
+-- a mob, whose `entry` has its npcID, Watch counts that mob's kills.
 function ns.openDropRowMenu(row, element, entry)
-  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
-    rootDescription:CreateTitle(ns.Watch.itemName(element.link))
-    ns.addItemPageButton(rootDescription, element.itemID, element.link)
-    if entry.npcID then
-      ns.addWatchButton(rootDescription, element.itemID, element.link, entry.npcID)
-    end
-  end)
+  ns.openItemMenu(row, element.itemID, element.link, { npcID = entry.npcID })
 end
 
 -- Item tooltips are drawn several times a second while hovered: a watched

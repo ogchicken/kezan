@@ -254,7 +254,6 @@ DropDetail.__index = DropDetail
 function DropDetail:showRowTooltip(row)
   local shown, entry, each = row.element, self.entry, EACH[self.kind]
   local count = self.kind == "mob" and entry.kills or entry.opened
-  local kind = self.kind
   ns.showItemTooltip(row, shown.link, function(tooltip)
     tooltip:AddLine(" ")
     tooltip:AddLine(("%d looted from %d of %s (%s per %s)"):format(shown.units, shown.drops,
@@ -270,12 +269,7 @@ function DropDetail:showRowTooltip(row)
       tooltip:AddLine("Some sessions are from before Kezan counted each one that gave it: their units"
         .. " stand in.", 0.6, 0.6, 0.6, true)
     end
-    local hint = "Right-click for its page."
-    if kind == "mob" then
-      hint = ns.tracker:isWatched(shown.itemID) and "Right-click for its page, or to stop watching it."
-        or "Right-click for its page, or to watch it: count the kills since it last dropped."
-    end
-    tooltip:AddLine(hint, 0.6, 0.6, 0.6, true)
+    tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
   end)
 end
 
@@ -343,7 +337,7 @@ function DropDetail:show(entry, title, retainScroll)
     if height > 0 then
       block.frame:ClearAllPoints()
       block.frame:SetPoint("TOPLEFT", 0, -top)
-      block.frame:SetPoint("RIGHT")
+      block.frame:SetPoint("TOPRIGHT", 0, -top)
       block.frame:SetHeight(height)
       top = top + height + SECTION_GAP
     end

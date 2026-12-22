@@ -534,6 +534,39 @@ describe("the copied line", function()
   end)
 end)
 
+describe("the block's summary", function()
+  local summary = trackerSupport.loadCore().Outcomes.summary
+
+  local function figures(some, known)
+    local all, looted = {}, 0
+    for _, name in ipairs(trackerSupport.loadCore().Outcomes.PARTS) do
+      all[name] = some[name] or 0
+      looted = looted + all[name]
+    end
+    return { parts = all, looted = looted, known = known ~= false or nil }
+  end
+
+  it("names the parts, most units first", function()
+    assert.are.equal("Of 90 looted: 40 vendored, 30 sold at auction, 20 still held",
+      summary(figures({ sold = 30, vendored = 40, held = 20 })))
+  end)
+
+  it("names three parts, what was destroyed always, and counts the rest", function()
+    assert.are.equal("Of 101 looted: 40 vendored, 30 sold at auction, 1 destroyed, 30 more",
+      summary(figures({ sold = 30, vendored = 40, held = 20, used = 10, destroyed = 1 })))
+  end)
+
+  it("names a last part instead of counting it", function()
+    assert.are.equal("Of 100 looted: 40 vendored, 30 sold at auction, 20 still held, 10 used",
+      summary(figures({ sold = 30, vendored = 40, held = 20, used = 10 })))
+  end)
+
+  it("is nil while nothing of the loot is known to have left", function()
+    assert.is_nil(summary(nil))
+    assert.is_nil(summary(figures({ held = 5 }, false)))
+  end)
+end)
+
 describe("a mail's recipient", function()
   it("is the player's own character by its full name only", function()
     local Characters = trackerSupport.loadCore().Characters

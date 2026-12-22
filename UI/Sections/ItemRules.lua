@@ -23,9 +23,10 @@
 --   ns.setItemRule(itemID, rule) sets an item rule, or removes it when
 --     rule is nil, says what changed and rebuilds the list if it is on
 --     screen.
---   ns.addItemRuleChoices(rootDescription, itemID, link) adds the item rules
---     an item can be given to a right-click menu, and Remove rule when it
---     has one; link may be nil while the client has not loaded the item.
+--   ns.addItemRuleChoices(rootDescription, itemID, link, percent) adds the
+--     item rules an item can be given to a right-click menu, and Remove rule
+--     when it has one; link may be nil while the client has not loaded the
+--     item. percent, or nil: the realised rule the Sales section offers.
 --   ns.refreshValues() rebuilds the list if the section is on screen.
 --   ns.openValueRule(link) opens the main window on Item rules with the item
 --     in the item box and a fixed price chosen, for the price to be typed.
@@ -74,7 +75,7 @@ local rebuildPending = false
 -- item ID until the client has loaded it.
 local function itemText(itemID)
   local _, link = C_Item.GetItemInfo(itemID)
-  return link or ("item %d"):format(itemID)
+  return link or ("Item %d"):format(itemID)
 end
 
 -- A row's item cell: itemText, noting an item shown without its info.
@@ -123,7 +124,12 @@ end
 
 -- A fixed price needs typing, so that choice opens this section with the
 -- item filled in.
-function ns.addItemRuleChoices(rootDescription, itemID, link)
+function ns.addItemRuleChoices(rootDescription, itemID, link, percent)
+  if percent then
+    rootDescription:CreateButton(("Value at what it sells for (%d%%)"):format(percent), function()
+      ns.setItemRule(itemID, { kind = "realised", percent = percent })
+    end)
+  end
   rootDescription:CreateButton("Value at vendor value", function()
     ns.setItemRule(itemID, { kind = "vendor" })
   end)
@@ -271,7 +277,7 @@ ns.addMainWindowSection("values", "Item rules", function(builtPane)
   intro:SetJustifyH("LEFT")
   intro:SetJustifyV("TOP")
   intro:SetText("An item rule sets how Kezan values an item from now on, in the running session too."
-    .. " Stopped sessions keep the values they had. Right-click an item in a session detail for its rules.")
+    .. " Stopped sessions keep the values they had. Right-click an item anywhere in this window for its rules.")
   buildAddRow(-INTRO_HEIGHT - SECTION_GAP)
   buildList(-INTRO_HEIGHT - SECTION_GAP - HEADING_HEIGHT - INPUT_HEIGHT - 2 * SECTION_GAP)
   pane:SetScript("OnShow", rebuild)

@@ -88,8 +88,13 @@ end
 function ns.addMedianLines(tooltip)
   tooltip:AddLine(("Medians are of the last %d complete runs, and need %d. Complete: the session saw the whole"
     .. " run."):format(Runs.SAMPLE, Runs.MIN_RUNS), 0.6, 0.6, 0.6, true)
-  tooltip:AddLine("With resets: from one entry to the next run's. The net gold an hour is over that time.",
-    0.6, 0.6, 0.6, true)
+  tooltip:AddLine(("With resets: from one entry to the next run's, once %d runs had another after them. The net gold"
+    .. " an hour is over that time."):format(Runs.MIN_CYCLES), 0.6, 0.6, 0.6, true)
+  -- The one case a player farming run after run would miss it in.
+  if ns.tracker:dungeonAside() then
+    tooltip:AddLine(("A dungeon has its own session, as you set, so a run followed by more than %d minutes outside"
+      .. " has none."):format(Runs.ASIDE_SECONDS / 60), 0.6, 0.6, 0.6, true)
+  end
 end
 
 function ns.addRunLines(tooltip, run)
@@ -345,7 +350,7 @@ ns.addSessionDetailTab({
   end,
 })
 
-ns.addCommand("run", "/kz run new counts a new dungeon run, when Kezan missed a reset", function(rest)
+ns.addCommand("run", "count a new dungeon run when Kezan missed a reset, with /kz run new", function(rest)
   if rest:lower() ~= "new" then
     ns.print("/kz run new counts a new dungeon run: from your last entry while you are inside, from the next"
       .. " one while you are outside.")
