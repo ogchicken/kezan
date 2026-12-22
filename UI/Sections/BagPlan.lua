@@ -3,8 +3,8 @@
 -- Disenchant, Vendor, Look, No price, Keep and Loading, each group with its
 -- total, and each item with what it is worth, all its stacks together, and
 -- why. Hovering a row shows everything behind the answer; right-clicking
--- one opens the item's page, keeps the item always, or gives it an item
--- rule. Kezan advises and never acts: nothing here sells, posts, moves or deletes an item.
+-- one opens the item menu (UI/Sections/Items.lua). Kezan advises and never
+-- acts: nothing here sells, posts, moves or deletes an item.
 --
 -- The section fills when it is shown and, while it is on screen, a moment
 -- after the bags, an item rule or the keep list change (Game/Bags.lua).

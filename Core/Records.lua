@@ -133,10 +133,13 @@ local function candidates(stored)
     end
   end
   if type(stored.mobs) == "table" then
-    for _, mob in ipairs(ns.Kills.mobList(stored)) do
-      if mob.kills >= Records.MOB_MIN_KILLS and mob.valuePerKill then
-        add({ id = Records.MOB .. "|" .. mob.npcID, group = "mobs", kind = Records.MOB, value = mob.valuePerKill,
-          npcID = mob.npcID, kills = mob.kills })
+    for npcID, tally in pairs(stored.mobs) do
+      -- Only a mob that can set one is valued: the whole history is read at
+      -- each stop.
+      local perKill = tally.kills >= Records.MOB_MIN_KILLS and ns.Kills.valuePerKill(stored, npcID)
+      if perKill then
+        add({ id = Records.MOB .. "|" .. npcID, group = "mobs", kind = Records.MOB, value = perKill,
+          npcID = npcID, kills = tally.kills })
       end
     end
   end

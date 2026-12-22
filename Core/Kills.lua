@@ -749,6 +749,16 @@ function Kills.mobList(session)
   return list
 end
 
+-- The value per kill of one of a session's mobs, as mobList has it, without
+-- working out the others; nil when it has no kill.
+function Kills.valuePerKill(session, npcID)
+  local tally = session.mobs and session.mobs[npcID]
+  if not tally or tally.kills <= 0 then
+    return nil
+  end
+  return perKill(valueOf(tally, session.items), tally.kills)
+end
+
 -- Its nodes the same way: { objectID, count, value, valuePerNode, coin,
 -- drops, topLink }.
 function Kills.nodeList(session)
