@@ -1,5 +1,5 @@
 -- Session core (ADR 0003, ADR 0009): what to do with what is in the bags.
--- One answer per item, each with a short reason, from the values of
+-- One answer per stack, each with a short reason, from the values of
 -- Valuation.routes, the player's own finished auctions and what the game
 -- says of the stack. It advises and never acts. Plain Lua 5.1 that reads
 -- no WoW global; Game/Bags.lua reads the bags for it.
@@ -11,6 +11,8 @@
 --  4. a quest item, or one that starts a quest: Keep;
 --  5. conjured, a tool, ammunition, the hearthstone, a bag, a key or an
 --     unopened container: Keep;
+--  -  whether one of these holds couldn't be told, or whether it is bound:
+--     Look. No item rule, price or later rule is asked;
 --  6. an item rule: an ignored item is Keep, one valued at its vendor value
 --     Vendor; a fixed price stands for the AH value, and a realised rule
 --     scales it (Valuation.routes);
@@ -21,15 +23,19 @@
 --     silver and a quarter of the vendor value, else the other way. The
 --     whole stack counts, the auction after the AH cut and the deposits
 --     expected to be lost before it sells;
--- 11. with a stale price an Auction answer stands, marked with its age,
---     but Vendor becomes Look for an uncommon or better item;
+-- 11. with a stale price, or one of unknown age, an Auction answer stands,
+--     marked with its age, but Vendor becomes Look for an uncommon or
+--     better item. What a session is worth takes a price from a source that
+--     tells no ages as fresh; advice doesn't;
 -- 12. a Self-Found character can't use the auction house: no Auction
 --     answers, and an item with no AH value is no puzzle;
 -- 13. anything of white quality or better that isn't gear, such as
 --     consumables, recipes, trade goods and the things turned in to
 --     someone, is Look rather than Vendor: the player may need it.
 -- Whenever a rule leaves doubt the answer is Look or No price, never
--- Vendor, since a sale to a merchant can cost the player the item.
+-- Vendor, since a sale to a merchant can cost the player the item. What
+-- isn't known of the character counts the same: an answer that would change
+-- if it could disenchant, or were Self-Found, is Look.
 --
 -- Post or vendor. With `net` what the auction pays after the cut, B the
 -- best other way, D the deposit and s the chance to sell, posting pays when
@@ -184,6 +190,13 @@ end
 
 -- The judging of one item.
 
+-- Whether an AH value is too old, or of an age nothing tells, to take the
+-- item off a merchant's better price. The player's own fixed price isn't.
+local function isUncertainPrice(auction)
+  return auction.pricing ~= ns.Valuation.FIXED
+    and (auction.pricing == ns.Valuation.STALE or auction.ageDays == nil)
+end
+
 -- What the auction of the whole stack comes to, as a row's `auction`; nil
 -- when it can't be auctioned or has no AH value.
 local function auctionOf(routes, count, record, other, vendor)
@@ -196,7 +209,7 @@ local function auctionOf(routes, count, record, other, vendor)
     pricing = routes.auction.pricing,
     source = routes.auction.source,
     ageDays = routes.auction.ageDays,
-    stale = routes.auction.pricing == ns.Valuation.STALE,
+    stale = isUncertainPrice(routes.auction),
     duration = duration,
     hours = DURATIONS[duration].hours,
     sold = record and record.sold or 0,
@@ -242,8 +255,28 @@ local function keepReason(item, facts, itemID, context)
   return nil
 end
 
+-- What the game says of a stack that decides whether it is safe to part
+-- with, each true, false, or nil when it couldn't be told.
+local SAFETY_FACTS = { "bound", "inSet", "questItem", "startsQuest", "openable", "conjured" }
+
+-- Whether anything the rules on what is kept go by is unknown: one of them
+-- could then hold after all.
+local function isUnchecked(item, facts)
+  for _, field in ipairs(SAFETY_FACTS) do
+    if item[field] == nil and not (field == "bound" and facts.soulbound) then
+      return true
+    end
+  end
+  return facts.classID == nil or facts.bindType == nil
+end
+
 local function isGear(facts)
   return facts.classID == WEAPON or facts.classID == ARMOR
+end
+
+-- What the best way but the auction house pays for a row, in copper.
+local function bestOther(row)
+  return math.max(row.vendor or 0, row.canDisenchant and row.disenchant or 0)
 end
 
 -- The better of the vendor and disenchanting, for an item that won't be
@@ -258,8 +291,8 @@ local function otherWay(row, reason, none)
 end
 
 -- Rules 9 and 10, for an unbound item with an AH value.
-local function auctionOrOther(row, other)
-  local auction = row.auction
+local function auctionOrOther(row)
+  local auction, other = row.auction, bestOther(row)
   local margin = math.max(MIN_MARGIN, MARGIN_SHARE * (row.vendor or 0))
   if auction.net - other < margin then
     return otherWay(row, auction.net > other and "littleMore" or "less", LOOK)
@@ -274,9 +307,20 @@ local function auctionOrOther(row, other)
   return otherWay(row, "rarely", LOOK)
 end
 
--- The answer by rules 6 to 13, for an item nothing keeps. `other` is the
--- best way other than the auction house, in copper.
-local function answerOf(row, item, facts, rule, other, context)
+-- What an answer to sell pays, in copper, or nil for one that isn't.
+local function paidBy(row, answer)
+  if answer == VENDOR then
+    return row.vendor
+  elseif answer == AUCTION then
+    return row.auction.worth
+  elseif answer == DISENCHANT then
+    return row.disenchant
+  end
+  return nil
+end
+
+-- The answer by rules 6 to 13, for an item nothing keeps.
+local function answerOf(row, facts, rule, context)
   if rule == ns.ItemRules.IGNORE then
     return KEEP, "ignored"
   elseif rule == ns.ItemRules.VENDOR then
@@ -298,7 +342,7 @@ local function answerOf(row, item, facts, rule, other, context)
     end
     return NO_PRICE, context.valuation.priceSource and "noPrice" or "noSource"
   else
-    answer, reason = auctionOrOther(row, other)
+    answer, reason = auctionOrOther(row)
     if answer == VENDOR and row.auction.stale and facts.quality >= UNCOMMON then
       answer, reason = LOOK, "stale"
     end
@@ -306,9 +350,9 @@ local function answerOf(row, item, facts, rule, other, context)
 
   if answer == VENDOR and facts.quality >= WHITE and not isGear(facts) then
     return LOOK, "useful"
-  elseif (answer == VENDOR or answer == DISENCHANT)
-    and (item.questItem == nil or (item.inSet == nil and isGear(facts))) then
-    -- The game didn't say whether it is a quest's or a set's.
+  elseif context.selfFound == nil and (answer == AUCTION or reason == "chance") then
+    return LOOK, "unchecked"
+  elseif context.canDisenchant == nil and (row.disenchant or 0) > (paidBy(row, answer) or math.huge) then
     return LOOK, "unchecked"
   end
   return answer, reason
@@ -317,19 +361,16 @@ end
 -- What a row is worth: what its answer pays, else the most any way open to
 -- it pays; nil when nothing does.
 local function worthOf(row)
-  if row.answer == VENDOR then
-    return row.vendor
-  elseif row.answer == AUCTION then
-    return row.auction.worth
-  elseif row.answer == DISENCHANT then
-    return row.disenchant
+  local paid = paidBy(row, row.answer)
+  if paid then
+    return paid
   end
   local most = math.max(row.vendor or 0, row.auction and row.auction.worth or 0,
     row.canDisenchant and row.disenchant or 0)
   return most > 0 and most or nil
 end
 
--- One item's answer.
+-- One stack's answer.
 -- item: { link, count, and what the game says of the stack: bound, inSet
 -- (in an equipment set), questItem, startsQuest, openable (an unopened
 -- container), conjured, each true, false, or nil when it can't tell;
@@ -338,16 +379,17 @@ end
 -- - valuation: what the item is valued in (Tracker:planContext);
 -- - kept: the keep list, { [itemID] = true }, or nil;
 -- - auctions: Sales:auctionRecord(), or nil;
--- - canDisenchant: true when the character can disenchant; false or nil
---   (unknown) advise as if it can't;
--- - selfFound: true for a Self-Found character.
--- Returns a row: { link, itemID, count, bound, quality, bindOnEquip,
+-- - canDisenchant and selfFound, for a Self-Found character: true, false,
+--   or nil when it can't be told.
+-- Returns a row: { link, itemID, count, bound (nil when unknown), quality,
+-- bindOnEquip,
 -- answer, reason (a code, see BagPlan.reasonText), value, vendor,
 -- disenchant, canDisenchant, auction, ruleKind }. Every amount is whole
 -- copper for the whole stack, nil when that way pays nothing. auction is
 -- nil when it can't be auctioned or has no AH value, else { net, worth,
 -- deposit, depositAbout, duration, hours, chance, needed, sold, finished,
 -- saleRate, pricing, source, ageDays, stale, cut }: net after the cut;
+-- stale also for a price of unknown age;
 -- worth net less the deposits expected to be lost, or net while no chance
 -- is known; needed nil when it never pays more than the other ways.
 function BagPlan.judge(item, context)
@@ -357,7 +399,8 @@ function BagPlan.judge(item, context)
   for key, value in pairs(context.valuation) do
     valuation[key] = value
   end
-  valuation.bound = item.bound or nil
+  -- A stack that may be bound counts no auction.
+  valuation.bound = item.bound ~= false or nil
   local routes = not item.loading and row.itemID and ns.Valuation.routes(item.link, valuation)
   if not routes or not routes.facts.quality then
     row.answer, row.reason = LOADING, "loading"
@@ -366,15 +409,14 @@ function BagPlan.judge(item, context)
 
   local facts = routes.facts
   row.quality, row.ruleKind = facts.quality, routes.rule
-  row.bound = (item.bound or facts.soulbound) and true or false
-  row.bindOnEquip = not row.bound and facts.bindType == BIND_ON_EQUIP
+  row.bound = facts.soulbound or item.bound
+  row.bindOnEquip = row.bound == false and facts.bindType == BIND_ON_EQUIP
   row.vendor = routes.vendor and routes.vendor * count
   row.disenchant = routes.disenchant and routes.disenchant.copper > 0 and routes.disenchant.copper * count or nil
   row.canDisenchant = context.canDisenchant == true
-  local other = math.max(row.vendor or 0, row.canDisenchant and row.disenchant or 0)
   if not context.selfFound then
     local record = context.auctions and context.auctions[row.itemID]
-    row.auction = auctionOf(routes, count, record, other, row.vendor or 0)
+    row.auction = auctionOf(routes, count, record, bestOther(row), row.vendor or 0)
     if row.auction then
       row.auction.cut = valuation.ahCut or 0
     end
@@ -383,10 +425,12 @@ function BagPlan.judge(item, context)
   local kept = keepReason(item, facts, row.itemID, context)
   if kept then
     row.answer, row.reason = KEEP, kept
-  elseif row.canDisenchant and routes.disenchant and routes.disenchant.materialsUnknown then
+  elseif isUnchecked(item, facts) then
+    row.answer, row.reason = LOOK, "unchecked"
+  elseif context.canDisenchant ~= false and routes.disenchant and routes.disenchant.materialsUnknown then
     row.answer, row.reason = LOADING, "loading"
   else
-    row.answer, row.reason = answerOf(row, item, facts, routes.rule, other, context)
+    row.answer, row.reason = answerOf(row, facts, routes.rule, context)
   end
   row.value = worthOf(row)
   return row
@@ -399,64 +443,100 @@ local function nameOf(link)
   return link and link:match("|h%[(.-)%]|h") or ""
 end
 
--- What tells one entry of the plan from another: the item, and all that can
--- give two stacks of it different answers.
-local function entryKey(slot)
+-- What tells one stack from another but its units: the item, and all else
+-- that can give two stacks of it different answers.
+local function stackKey(slot)
   if slot.loading or not slot.link then
     return "loading"
   end
   local parts = { ns.ItemLinks.sameItemKey(slot.link) }
-  for _, field in ipairs({ "bound", "inSet", "questItem", "startsQuest", "openable", "conjured" }) do
+  for _, field in ipairs(SAFETY_FACTS) do
     table.insert(parts, tostring(slot[field]))
   end
   return table.concat(parts, "\031")
 end
 
--- What to do with everything in the bags, one row per item with all its
--- stacks together, so that two stacks of it never get different answers.
+-- Adds a judged stack to the row its item's stacks of the same answer
+-- share, whose amounts are the sums of theirs.
+local function addToRow(row, stack)
+  row.count = row.count + stack.count
+  for _, field in ipairs({ "vendor", "disenchant", "value" }) do
+    if stack[field] then
+      row[field] = (row[field] or 0) + stack[field]
+    end
+  end
+  local auction = row.auction
+  if auction then
+    for _, field in ipairs({ "net", "deposit", "worth" }) do
+      auction[field] = auction[field] + stack.auction[field]
+    end
+    auction.needed = BagPlan.chanceNeeded(auction.net, bestOther(row), auction.deposit)
+  end
+end
+
+-- A row of its own for a judged stack: a copy, as addToRow changes it.
+local function newRow(stack)
+  local row = { slots = {}, stacks = {}, largest = 0 }
+  for field, value in pairs(stack) do
+    row[field] = value
+  end
+  if stack.auction then
+    row.auction = {}
+    for field, value in pairs(stack.auction) do
+      row.auction[field] = value
+    end
+  end
+  return row
+end
+
+-- What to do with everything in the bags. Each stack is judged by itself,
+-- as it is posted, sold and dropped by itself: what a single unit gains can
+-- be too little where twenty of it gain enough. The stacks of an item with
+-- the same answer for the same reason share a row.
 -- slots: one entry per filled bag slot, as judge's item, with bag, slot
 -- and ordinary: true when its bag takes any item, false for a reagent bag,
 -- a quiver or another bag for one kind of item only. context: as judge's.
 -- Returns { groups, rows, loading, worth }:
 -- - groups: { answer, rows, value } for each answer given, Auction first
 --   and Loading last, its rows the most valuable first, value their sum;
--- - rows: every row, as judge returns it, with `slots`, the entries of
---   `slots` it holds, and largest, the units of its largest stack;
+-- - rows: every row, as judge returns it, its amounts the sums of its
+--   stacks', with `slots`, the entries of `slots` it holds, `stacks`, what
+--   judge says of each of them alone, and largest, the units of its largest
+--   stack. The row of stacks that can't be read counts stacks, not units;
 -- - loading: how many stacks are still loading;
 -- - worth: the sum of what isn't kept.
 function BagPlan.plan(slots, context)
-  local entries, order = {}, {}
-  for _, slot in ipairs(slots) do
-    local key = entryKey(slot)
-    local entry = entries[key]
-    if not entry then
-      entry = { item = {}, slots = {}, count = 0, largest = 0 }
-      for field, value in pairs(slot) do
-        entry.item[field] = value
-      end
-      entry.item.loading = key == "loading" or nil
-      entries[key] = entry
-      table.insert(order, entry)
-    end
-    local units = slot.count or 1
-    table.insert(entry.slots, slot)
-    entry.count, entry.largest = entry.count + units, math.max(entry.largest, units)
-  end
-
   local plan = { groups = {}, rows = {}, loading = 0, worth = 0 }
-  local byAnswer = {}
-  for _, entry in ipairs(order) do
-    entry.item.count = entry.item.loading and #entry.slots or entry.count
-    local row = BagPlan.judge(entry.item, context)
-    row.slots, row.largest = entry.slots, entry.largest
-    if row.answer == LOADING then
-      plan.loading = plan.loading + #entry.slots
-    elseif row.answer ~= KEEP then
-      plan.worth = plan.worth + (row.value or 0)
+  local judged, rowsByKey, byAnswer = {}, {}, {}
+  for _, slot in ipairs(slots) do
+    local key = stackKey(slot)
+    -- Stacks alike down to their units get one judging.
+    local alike = key .. "\031" .. (slot.count or 1)
+    local stack = judged[alike]
+    if not stack then
+      stack = BagPlan.judge(slot, context)
+      stack.count = key == "loading" and 1 or stack.count
+      judged[alike] = stack
     end
-    table.insert(plan.rows, row)
-    byAnswer[row.answer] = byAnswer[row.answer] or {}
-    table.insert(byAnswer[row.answer], row)
+    local rowKey = table.concat({ key, stack.answer, stack.reason }, "\031")
+    local row = rowsByKey[rowKey]
+    if row then
+      addToRow(row, stack)
+    else
+      row = newRow(stack)
+      rowsByKey[rowKey] = row
+      table.insert(plan.rows, row)
+      byAnswer[row.answer] = byAnswer[row.answer] or {}
+      table.insert(byAnswer[row.answer], row)
+    end
+    table.insert(row.slots, slot)
+    table.insert(row.stacks, stack)
+    row.largest = math.max(row.largest, stack.count)
+    if stack.answer == LOADING then
+      plan.loading = plan.loading + 1
+    elseif stack.answer ~= KEEP then
+      plan.worth = plan.worth + (stack.value or 0)
+    end
   end
   for _, answer in ipairs(ANSWER_ORDER) do
     local rows = byAnswer[answer]
@@ -479,19 +559,27 @@ function BagPlan.plan(slots, context)
   return plan
 end
 
+-- Whether the full-bags line may name a stack: its answer is a clear one
+-- (Vendor, Auction or Disenchant), and what it is worth doesn't hang on a
+-- price that is old or of unknown age.
+local function mayName(stack)
+  if not stack.value or not paidBy(stack, stack.answer) then
+    return false
+  end
+  return not (stack.auction and stack.auction.stale and (stack.answer == AUCTION or stack.quality >= UNCOMMON))
+end
+
 -- The least valuable stack that may go when the bags are full, of those
--- with a clear answer (Vendor, Auction or Disenchant) in a bag that takes
--- any item: { row, slot, value }, slot its entry of the plan's slots and
--- value what its answer pays for that stack; nil when there is none.
+-- that are certain (mayName) in a bag that takes any item: { row, slot,
+-- stack, value }, slot its entry of the plan's slots, stack its own
+-- judging and value what its answer pays for it; nil when there is none.
 function BagPlan.leastValuable(plan)
   local least
   for _, row in ipairs(plan.rows) do
-    if row.value and (row.answer == VENDOR or row.answer == AUCTION or row.answer == DISENCHANT) then
-      for _, slot in ipairs(row.slots) do
-        local value = math.floor(row.value * (slot.count or 1) / row.count)
-        if slot.ordinary and (not least or value < least.value) then
-          least = { row = row, slot = slot, value = value }
-        end
+    for index, slot in ipairs(row.slots) do
+      local stack = row.stacks[index]
+      if slot.ordinary == true and mayName(stack) and (not least or stack.value < least.value) then
+        least = { row = row, slot = slot, stack = stack, value = stack.value }
       end
     end
   end
@@ -510,11 +598,20 @@ local function elsewhere(row)
   return nil
 end
 
--- What to name before the player sells to a merchant: the items worth at
--- least `minGain` copper a stack more elsewhere, the most first, then the
+-- The most a single stack of a row gains elsewhere, in copper.
+local function largestGain(row)
+  local most = 0
+  for _, stack in ipairs(row.stacks) do
+    most = math.max(most, elsewhere(stack) - (stack.vendor or 0))
+  end
+  return most
+end
+
+-- What to name before the player sells to a merchant: the items a stack of
+-- which gains at least `minGain` copper elsewhere, the most first, then the
 -- unbound Bind on Equip items of rare quality or better that have no AH
 -- value, which nothing can be said of but that they may be worth a look.
--- A grey counts only at a fresh price, as grey prices are noisy. Returns at
+-- A grey counts only at a price known to be fresh, as grey prices are noisy. Returns at
 -- most `most` of { row, kind, gain, elsewhere }, kind "worth", "grey" (Sell
 -- All Junk sells it too) or "unpriced" (no gain), and how many more there are.
 function BagPlan.warnings(plan, minGain, most)
@@ -524,7 +621,7 @@ function BagPlan.warnings(plan, minGain, most)
     if pays then
       local gain = pays - (row.vendor or 0)
       local isGrey = row.quality < WHITE
-      if gain * row.largest / row.count >= minGain and not (isGrey and row.auction.stale) then
+      if largestGain(row) >= minGain and not (isGrey and row.auction.stale) then
         table.insert(list, { row = row, kind = isGrey and "grey" or "worth", gain = gain, elsewhere = pays })
       end
     elseif row.answer == NO_PRICE and row.bindOnEquip and row.quality >= RARE and row.vendor then
@@ -589,7 +686,7 @@ local function evidenceText(auction)
   return nil
 end
 
--- How old a stale price is: "price 5 days old".
+-- How old a price is that isn't known to be fresh: "price 5 days old".
 local function ageText(auction)
   if auction.ageDays then
     return ("price %d day%s old"):format(auction.ageDays, auction.ageDays == 1 and "" or "s")
@@ -621,7 +718,7 @@ local REASONS = {
   littleMore = "Auction pays little more",
   littleAuction = "Auction pays little, no merchant buys it",
   useful = "You may need it",
-  unchecked = "Couldn't check your sets and quests",
+  unchecked = "Couldn't check it fully: look first",
 }
 
 -- Why a row has its answer, short enough for a table's cell.
