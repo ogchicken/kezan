@@ -129,9 +129,13 @@ local function sourceLine(source)
     tooltip = function(tooltip)
       ns.addIncomeSourceLines(tooltip, source)
     end,
-    hint = best and ("Click for the page of %s."):format(best.link) or nil,
+    hint = best and ("Click for the page of %s. Right-click to keep it, value it or watch it."):format(best.link)
+      or nil,
     onClick = best and function()
       ns.openItemPage(best.itemID, best.link)
+    end or nil,
+    onRightClick = best and function(row)
+      ns.openItemMenu(row, best.itemID, best.link)
     end or nil,
   }
 end

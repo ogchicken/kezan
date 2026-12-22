@@ -37,7 +37,9 @@ local SOLD_WIDTHS = { 72, 50, 68, 68, 48 }
 -- What drops, sales and dry streaks are of: every character.
 local EVERYONE = { scopeLabel = "All characters" }
 
-local function valueLine(version)
+local MENU_HINT = "Right-click to keep it, value it or watch it."
+
+local function valueLine(version, itemID)
   local text, value = "", "loading"
   if version.known then
     text = ns.pricedText(version.pricing, version.detail)
@@ -58,13 +60,17 @@ local function valueLine(version)
         tooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
       end
     end or nil,
+    hint = MENU_HINT,
+    onRightClick = function(row)
+      ns.openItemMenu(row, itemID, version.link, { onPage = true })
+    end,
   }
 end
 
 local function addValue(add, page)
   add({ heading = "Value now", cells = { "Priced", "Each" }, widths = { 130, 80 } })
   for _, version in ipairs(page.versions) do
-    add(valueLine(version))
+    add(valueLine(version, page.itemID))
   end
   if #page.versions == 0 then
     add({ text = "Still loading from the game. It shows here in a moment.", grey = true })
