@@ -21,7 +21,8 @@
 --   character out of net worth, as one deleted or renamed, and a "Left
 --   out" line, while any are, brings one back; clicking a row opens
 -- - the detail view: the character's figures, then every item it holds,
---   the most valuable first, with where it is. Back returns to the list.
+--   the most valuable first, with where it is, a right-click opening the
+--   item's page (UI/Sections/Items.lua). Back returns to the list.
 --
 -- Values are Kezan's item values now, computed whenever the section is
 -- rebuilt: when its pane is shown and, while it is on screen, after every
@@ -67,6 +68,9 @@ local function characterName(entry)
   end
   return text
 end
+
+-- The item page (UI/ItemPage.lua) names who holds an item the same way.
+ns.characterInClassColor = characterName
 
 local agoText = ns.agoText
 
@@ -341,9 +345,13 @@ local function initItemRow(row, item)
     row.cells = ListView.cells(row, ITEM_COLUMNS, "GameFontHighlightSmall")
     ns.addRowHighlight(row)
     row:SetScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetHyperlink(self.item.link or ("item:%d"):format(self.item.itemID))
-      GameTooltip:Show()
+      ns.showItemTooltip(self, self.item.link or ("item:%d"):format(self.item.itemID), function(tooltip)
+        tooltip:AddLine("Right-click for its page.", 0.6, 0.6, 0.6)
+      end)
+    end)
+    row:RegisterForClicks("RightButtonUp")
+    row:SetScript("OnClick", function(self)
+      ns.openItemMenu(self, self.item.itemID, self.item.link)
     end)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()

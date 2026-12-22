@@ -42,6 +42,13 @@ local function unitValuesAtStop(stored)
   return values
 end
 
+-- The item's value per unit at stop in one stored session, as the index
+-- has it; nil when the session doesn't hold it or its values at stop are
+-- unknown.
+function PriceHistory.unitValue(stored, itemID)
+  return ns.StoredSession.stopValuesKnown(stored) and unitValuesAtStop(stored)[itemID] or nil
+end
+
 -- Oldest stop first; sessions stopped in the same second keep the order
 -- the history keeps them in.
 local function byStop(a, b)

@@ -56,6 +56,8 @@
 --     id such as "raids", is where Back returns; Back returns to the list
 --     when it is nil, unless the same session is shown again, which keeps
 --     where Back returned.
+--   ns.openLinkedSession(key) opens the detail of the stopped session with
+--     this key from a row of another view, where Back returns.
 
 local _, ns = ...
 
@@ -170,14 +172,19 @@ local function rebuildList(startAtTop)
 end
 
 local function showList()
+  ns.clearTrail()
   shownDetail = nil
   backSection = nil
   detailView:Hide()
   listView:Show()
 end
 
--- Back: to the section the detail was opened from, else to the list.
+-- Back: to the view a link to the detail was followed from (UI/Trail.lua),
+-- else to the section it was opened from, else to the list.
 local function goBack()
+  if ns.goBack() then
+    return
+  end
   local section = backSection
   showList()
   if section then
@@ -282,6 +289,7 @@ local function initListRow(row, entry)
     row:SetScript("OnClick", function(self)
       local detail, reason = ns.tracker:sessionDetail(self.entry.key)
       if detail then
+        ns.clearTrail()
         backSection = nil
         showDetail(detail)
       else
@@ -425,10 +433,37 @@ function ns.openSessionDetail(detail, from)
   local sameSession = shownDetail ~= nil and shownDetail.key == detail.key
   ns.openMainWindow("history")
   if from or not sameSession then
+    ns.clearTrail()
     backSection = from
   end
   showDetail(detail)
 end
+
+function ns.openLinkedSession(key)
+  local detail, reason = ns.tracker:sessionDetail(key)
+  if not detail then
+    ns.print(reason)
+    return
+  end
+  ns.followLink(function()
+    ns.openSessionDetail(detail)
+  end)
+end
+
+-- Returning here by Back opens the same session's detail again, or the
+-- list when that was shown or the session was deleted meanwhile.
+ns.addTrailPlace("history", function()
+  local key, from = shownDetail and shownDetail.key, backSection
+  return function()
+    local detail = key and ns.tracker:sessionDetail(key)
+    if detail then
+      ns.openSessionDetail(detail, from)
+    else
+      ns.openMainWindow("history")
+      showList()
+    end
+  end
+end)
 
 ns.addMainWindowSection("history", "History", function(builtPane)
   pane = builtPane

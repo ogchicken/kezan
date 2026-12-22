@@ -3,8 +3,8 @@
 -- Disenchant, Vendor, Look, No price, Keep and Loading, each group with its
 -- total, and each item with what it is worth, all its stacks together, and
 -- why. Hovering a row shows everything behind the answer; right-clicking
--- one keeps the item always, or gives it an item rule. Kezan advises and
--- never acts: nothing here sells, posts, moves or deletes an item.
+-- one opens the item's page, keeps the item always, or gives it an item
+-- rule. Kezan advises and never acts: nothing here sells, posts, moves or deletes an item.
 --
 -- The section fills when it is shown and, while it is on screen, a moment
 -- after the bags, an item rule or the keep list change (Game/Bags.lua).
@@ -97,8 +97,8 @@ function ns.showBagRowTooltip(owner, row, hint)
   end, row)
 end
 
--- The right-click menu of an item's row: the keep list, then the item
--- rules (UI/Sections/ItemRules.lua).
+-- The right-click menu of an item's row: its page (UI/Sections/Items.lua),
+-- the keep list, then the item rules (UI/Sections/ItemRules.lua).
 local function openRowMenu(listRow)
   local row = listRow.element.row
   local itemID = row and row.itemID
@@ -107,6 +107,7 @@ local function openRowMenu(listRow)
   end
   MenuUtil.CreateContextMenu(listRow, function(_, rootDescription)
     rootDescription:CreateTitle(row.link:match("|h%[(.-)%]|h") or row.link)
+    ns.addItemPageButton(rootDescription, itemID, row.link)
     local isKept = ns.isItemKept(itemID)
     rootDescription:CreateButton(isKept and "Stop keeping it" or "Always keep this item", function()
       ns.setItemKept(itemID, not isKept)
@@ -125,7 +126,7 @@ local function initRow(listRow, element)
     listRow:RegisterForClicks("RightButtonUp")
     listRow:SetScript("OnClick", openRowMenu)
     listRow:SetScript("OnEnter", function(self)
-      ns.showBagRowTooltip(self, self.element.row, "Right-click to keep it or set an item rule.")
+      ns.showBagRowTooltip(self, self.element.row, "Right-click for its page, to keep it or to set an item rule.")
     end)
     listRow:SetScript("OnLeave", function()
       GameTooltip:Hide()

@@ -8,6 +8,10 @@
 -- most first, then Other, what came from no source Kezan could tell.
 -- Hovering a row lists its items. A session stored before sources were
 -- kept has no tab.
+--
+-- The zone page (UI/ZonePage.lua) shows its sources in the same words:
+-- ns.incomeSourceText(kind), ns.incomeShareText(share) and
+-- ns.addIncomeSourceLines(tooltip, source).
 
 local _, ns = ...
 
@@ -32,7 +36,7 @@ local TOOLTIP_ITEMS = 8
 
 -- A share from 0 to 1 as a whole percent: "41%", "<1%" for some but less
 -- than half a percent, "—" when unknown.
-local function shareText(share)
+function ns.incomeShareText(share)
   if not share then
     return "—"
   end
@@ -43,16 +47,17 @@ local function shareText(share)
   return ("%d%%"):format(percent)
 end
 
-local function labelOf(kind)
+-- A source as the player reads it.
+function ns.incomeSourceText(kind)
   return SOURCES[kind] and SOURCES[kind].label or kind
 end
 
 -- The columns, as UI/ListView.lua's, reading a source row (Sources.list).
 -- They take 516 of the 536 pixels beside the scroll bar.
 local COLUMNS = {
-  { heading = "Source", width = 150, justify = "LEFT", text = function(row) return labelOf(row.kind) end },
+  { heading = "Source", width = 150, justify = "LEFT", text = function(row) return ns.incomeSourceText(row.kind) end },
   { heading = "Value", width = 100, justify = "RIGHT", text = function(row) return GetMoneyString(row.value) end },
-  { heading = "Share", width = 50, justify = "RIGHT", text = function(row) return shareText(row.share) end },
+  { heading = "Share", width = 50, justify = "RIGHT", text = function(row) return ns.incomeShareText(row.share) end },
   { heading = "Coin", width = 100, justify = "RIGHT", text = function(row) return GetMoneyString(row.coin) end },
   {
     heading = "Items", width = 100, justify = "RIGHT",
@@ -60,24 +65,29 @@ local COLUMNS = {
   },
 }
 
-local function showTooltip(row)
-  local shown = row.element
-  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  GameTooltip:SetText(labelOf(shown.kind))
+-- A source row's tooltip: what it is, its items by value and its coin.
+-- shown: as Sources.list, or a zone page's source (Core/ZonePage.lua).
+function ns.addIncomeSourceLines(tooltip, shown)
+  tooltip:SetText(ns.incomeSourceText(shown.kind))
   if SOURCES[shown.kind] then
-    GameTooltip:AddLine(SOURCES[shown.kind].about, 0.6, 0.6, 0.6, true)
+    tooltip:AddLine(SOURCES[shown.kind].about, 0.6, 0.6, 0.6, true)
   end
   for index = 1, math.min(TOOLTIP_ITEMS, #shown.items) do
     local item = shown.items[index]
-    GameTooltip:AddDoubleLine(("%s x%d"):format(item.link, item.quantity), GetMoneyString(item.value),
+    tooltip:AddDoubleLine(("%s x%d"):format(item.link, item.quantity), GetMoneyString(item.value),
       1, 1, 1, 1, 1, 1)
   end
   if #shown.items > TOOLTIP_ITEMS then
-    GameTooltip:AddLine(("and %d more"):format(#shown.items - TOOLTIP_ITEMS), 0.6, 0.6, 0.6)
+    tooltip:AddLine(("and %d more"):format(#shown.items - TOOLTIP_ITEMS), 0.6, 0.6, 0.6)
   end
   if shown.coin > 0 then
-    GameTooltip:AddDoubleLine("Coin", GetMoneyString(shown.coin), 1, 1, 1, 1, 1, 1)
+    tooltip:AddDoubleLine("Coin", GetMoneyString(shown.coin), 1, 1, 1, 1, 1, 1)
   end
+end
+
+local function showTooltip(row)
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  ns.addIncomeSourceLines(GameTooltip, row.element)
   GameTooltip:Show()
 end
 

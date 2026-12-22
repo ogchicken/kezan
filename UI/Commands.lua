@@ -46,7 +46,8 @@ end)
 -- its label in the game's label yellow, so each figure reads at a glance.
 local STOP_FIGURE = "  |cffffd100%s:|r %s"
 
--- Stops the session, prints what it earned and each record it beat
+-- Stops the session, prints what it earned, how that stands against your
+-- usual there (UI/UsualHere.lua) and each record it beat
 -- (UI/Sections/Records.lua), rebuilds the History list or the Zones table if
 -- the main window shows it, and opens the main window on the session's
 -- detail (UI/Sections/History.lua). Returns true, or prints the tracker's reason and
@@ -77,6 +78,11 @@ function ns.stopSessionAndShowDetail()
   end
   for _, figure in ipairs(figures) do
     print(STOP_FIGURE:format(figure[1], figure[2]))
+  end
+  -- How it stands against the earlier sessions there (UI/UsualHere.lua).
+  local usual = ns.usualHereText(stopped)
+  if usual then
+    print("  " .. usual)
   end
   ns.printRecordsBeaten(stopped.key)
   ns.sayAhCutOnce(stopped)

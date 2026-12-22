@@ -25,7 +25,7 @@
 --     screen.
 --   ns.addItemRuleChoices(rootDescription, itemID, link) adds the item rules
 --     an item can be given to a right-click menu, and Remove rule when it
---     has one.
+--     has one; link may be nil while the client has not loaded the item.
 --   ns.refreshValues() rebuilds the list if the section is on screen.
 --   ns.openValueRule(link) opens the main window on Item rules with the item
 --     in the item box and a fixed price chosen, for the price to be typed.
@@ -131,7 +131,7 @@ function ns.addItemRuleChoices(rootDescription, itemID, link)
     ns.setItemRule(itemID, { kind = "ignore" })
   end)
   rootDescription:CreateButton("Set a fixed price…", function()
-    ns.openValueRule(link)
+    ns.openValueRule(link or tostring(itemID))
   end)
   if ns.tracker:itemRule(itemID) then
     rootDescription:CreateButton("Remove rule", function()

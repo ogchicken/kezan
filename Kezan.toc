@@ -46,6 +46,11 @@ Core\Runs.lua
 Core\DungeonHour.lua
 Core\DungeonStats.lua
 Core\SessionText.lua
+Core\PatchMarkers.lua
+Core\Compare.lua
+Core\ZonePage.lua
+Core\ItemIndex.lua
+Core\ItemPage.lua
 Core\Tracker.lua
 Core\MoneyContext.lua
 Core\Ledger.lua
@@ -93,9 +98,12 @@ UI\Frame.lua
 UI\MinimapButton.lua
 UI\Settings.lua
 UI\MainWindow.lua
+UI\Trail.lua
 UI\ListView.lua
 UI\SortableTable.lua
+UI\PageView.lua
 UI\SessionDetail.lua
+UI\UsualHere.lua
 UI\Raid.lua
 UI\Reals.lua
 UI\OtherGold.lua
@@ -105,8 +113,10 @@ UI\Sections\History.lua
 UI\Sections\ItemRules.lua
 UI\Sections\BagPlan.lua
 UI\Sections\Zones.lua
+UI\ZonePage.lua
 UI\Sections\Dungeons.lua
 UI\DropTable.lua
+UI\PatchFilter.lua
 UI\Sections\Mobs.lua
 UI\Sections\Nodes.lua
 UI\OverTime.lua
@@ -118,5 +128,7 @@ UI\Sections\Goals.lua
 UI\Sections\Records.lua
 UI\Sections\Ledger.lua
 UI\Sections\Sales.lua
+UI\ItemPage.lua
+UI\Sections\Items.lua
 UI\TodayPrices.lua
 Integrations\DataBroker.lua

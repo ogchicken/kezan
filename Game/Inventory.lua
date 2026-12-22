@@ -52,6 +52,8 @@
 --     variables load.
 --   ns.netWorthReport() builds the report (NetWorth:report), keeping
 --     today's snapshots; nil before the saved variables load.
+--   ns.heldItemValue(itemID, link, bound) is the value a report gives a
+--     unit of an item, nil while the client has not loaded it.
 --   ns.netWorthWaitsFor(itemID) is true when the last report could not
 --     value that item yet, its info not loaded, and for every item while
 --     it waits for a disenchant material.
@@ -342,6 +344,8 @@ local function itemValue(itemID, link, bound)
   end
   return copper
 end
+
+ns.heldItemValue = itemValue
 
 function ns.netWorthWaitsFor(itemID)
   return waitingFor[itemID] == true or waitingFor.material == true
