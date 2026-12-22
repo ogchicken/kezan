@@ -8,13 +8,15 @@
 --   optional rows and its lock, greyed while the frame is hidden; and a
 --   button that resets the frame's and the main window's positions;
 -- - Sessions: AFK auto-pause and raid night auto-start;
--- - Alerts: the valuable-drop alert and its threshold;
+-- - Alerts: the valuable-drop alert and its threshold, and the line at
+--   login on what waits in the mail;
 -- - Display: values in item tooltips, value per kill in mob tooltips and
 --   the minimap button.
--- All are proxy settings: the tracker, Integrations/TsmPrices.lua, UI/Tooltip.lua,
--- UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua, UI/Raid.lua and UI/MinimapButton.lua keep
--- the values, so the panel never holds a copy that could disagree with
--- /kz tsm, show, hide and alert.
+-- All are proxy settings: the tracker, Integrations/TsmPrices.lua,
+-- UI/Tooltip.lua, UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua,
+-- Game/Reminders.lua, UI/Raid.lua and UI/MinimapButton.lua keep the values,
+-- so the panel never holds a copy that could disagree with /kz tsm, cut,
+-- show, hide and alert.
 
 local addonName, ns = ...
 
@@ -40,6 +42,7 @@ local FRAME_REALS_VARIABLE = "KEZAN_FRAME_REALS"
 local FRAME_WATCHED_VARIABLE = "KEZAN_FRAME_WATCHED"
 local VALUABLE_DROPS_VARIABLE = "KEZAN_VALUABLE_DROPS"
 local VALUABLE_DROP_THRESHOLD_VARIABLE = "KEZAN_VALUABLE_DROP_THRESHOLD"
+local LOGIN_REMINDER_VARIABLE = "KEZAN_LOGIN_REMINDER"
 local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
@@ -472,6 +475,17 @@ local function addValuableDrops(category)
   end)
 end
 
+-- The login reminder checkbox, kept by Game/Reminders.lua.
+local function addLoginReminder(category)
+  local setting = Settings.RegisterProxySetting(category, LOGIN_REMINDER_VARIABLE,
+    Settings.VarType.Boolean, "Say at login what waits in the mail", Settings.Default.True,
+    ns.isLoginReminderOn, ns.setLoginReminder)
+  Settings.CreateCheckbox(category, setting,
+    "One chat line at login when auctions ended since you last checked a character's mail, or when mail that"
+      .. " holds items or gold runs out within 5 days. It covers all your characters but those left out of net"
+      .. " worth, and says nothing when nothing waits.")
+end
+
 local category -- registered at ADDON_LOADED
 
 -- Opens Kezan's category in the game's Settings, for the main window's
@@ -535,6 +549,7 @@ ns.on("ADDON_LOADED", function(loadedName)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Alerts"))
   addValuableDrops(category)
+  addLoginReminder(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Display"))
   addTooltipValuesShown(category)

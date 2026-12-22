@@ -1208,6 +1208,48 @@ describe("estimated versus sold", function()
     end)
   end)
 
+  describe("lost deposits", function()
+    -- Posts 20 silk with this deposit, nil for one never seen.
+    local function postWith(sales, deposit)
+      sales:postStarted(support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { expectedDeposit = deposit }))
+      if deposit then
+        sales:moneyChanged(MAIN, -deposit, "auction")
+      end
+      return sales:auctionCreated(7000 + sales:saved().nextId)
+    end
+
+    local function lost(sales)
+      local item = sales:itemTotals(MAIN)[1]
+      return { item.lostDeposit, item.lostDepositUnits, item.expired + item.cancelled }
+    end
+
+    it("adds up the deposits of the units expired and cancelled, not of those sold", function()
+      local sales = newSales()
+      local a, b = postWith(sales, 300), postWith(sales, 200)
+      assert.are.same({ 0, 0, 0 }, lost(sales))
+
+      a.expired = 20
+      b.sold, b.cancelled = 15, 5
+      assert.are.same({ 350, 25, 25 }, lost(sales))
+    end)
+
+    it("counts the units whose deposit wasn't seen apart, archived ones included", function()
+      local sales, _, ports = newSales()
+      local a, b = postWith(sales, 300), postWith(sales, nil)
+      a.expired, b.expired = 20, 20
+      assert.are.same({ 300, 20, 40 }, lost(sales))
+
+      ports.clock.set(ports.clock.now() + 91 * DAY)
+      sales:prune()
+      assert.are.same({ 300, 20, 40 }, lost(sales))
+
+      -- Archived before lost deposits were counted.
+      local archived = ports.savedState.sales.archive.items[MAIN]["Silk Cloth"]
+      archived.lostDeposit, archived.lostDepositUnits = nil, nil
+      assert.are.same({ 0, 0, 40 }, lost(sales))
+    end)
+  end)
+
   describe("saved state", function()
     it("makes its table in KezanDB on first use and leaves the rest alone", function()
       local savedState = { schemaVersion = 1, history = {} }

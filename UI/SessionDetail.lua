@@ -8,9 +8,10 @@
 -- - the detail blocks, each only when it has something to show, in
 --   BLOCK_ORDER's order: the kill figures (UI/Sections/Mobs.lua), the Reals
 --   (UI/Reals.lua), the other gold (UI/OtherGold.lua), the warnings (lines
---   that couldn't be read, here, and hidden loot, UI/Sections/Mobs.lua), the sold line (UI/Sections/Sales.lua), the lines on
---   today's prices and on the safe share (UI/TodayPrices.lua), the note and
---   when the session was re-priced, then the raid night box (UI/Raid.lua);
+--   that couldn't be read, here, and hidden loot, UI/Sections/Mobs.lua),
+--   the sold line (UI/Sections/Sales.lua), the lines on today's prices and
+--   on the safe share (UI/TodayPrices.lua), the note and when the session
+--   was re-priced, then the raid night box (UI/Raid.lua);
 -- - a row of tab buttons, each as wide as its label, wrapping to a second
 --   row when they would pass the pane's width, over a table in a
 --   ScrollBox that shows the tab chosen: every item looted, or the

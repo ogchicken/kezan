@@ -49,6 +49,7 @@ Core\Ledger.lua
 Core\Consumption.lua
 Core\NetWorth.lua
 Core\Sales.lua
+Core\Reminders.lua
 Core\Goals.lua
 Core\Records.lua
 
@@ -73,6 +74,7 @@ Game\Spending.lua
 Game\Inventory.lua
 Integrations\SyndicatorInventory.lua
 Game\Sales.lua
+Game\Reminders.lua
 UI\Commands.lua
 Game\AfkPause.lua
 Game\Experience.lua
