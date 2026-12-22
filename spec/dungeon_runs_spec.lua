@@ -1006,6 +1006,62 @@ describe("dungeons this hour", function()
     assert.equal(2, tracker:dungeonHour().count)
   end)
 
+  it("knows after a missed reset which bosses the last entry killed", function()
+    game.enter(ZF)
+    game.kill(ANTUSUL, "Antu'sul")
+    for _, bosses in ipairs({ { GAHZRILLA, ANTUSUL }, { GAHZRILLA } }) do
+      game.leave()
+      game.wait(30)
+      game.enter(ZF)
+      for _, boss in ipairs(bosses) do
+        game.kill(boss, "Boss " .. boss)
+      end
+    end
+    assert.equal(3, tracker:dungeonHour().count)
+  end)
+
+  it("reads a copy kept without the bosses of its last entry", function()
+    game.enter(ZF)
+    game.kill(ANTUSUL, "Antu'sul")
+    game.saved.dungeonHour["Farmer-Realm"].copies[1].entryBosses = nil
+    game.leave()
+    game.wait(30)
+    game.saved.dungeonHour["Farmer-Realm"].copies[1].entryBosses = nil
+    game.enter(ZF)
+    game.saved.dungeonHour["Farmer-Realm"].copies[1].entryBosses = nil
+    game.kill(GAHZRILLA, "Gahz'rilla")
+    game.kill(ANTUSUL, "Antu'sul")
+    assert.equal(2, tracker:dungeonHour().count)
+  end)
+
+  it("counts as many copies as the session has runs, over random entries and bosses", function()
+    math.randomseed(6)
+    for round = 1, 100 do
+      tracker, game = newTracker()
+      tracker:start("Tanaris")
+      local played = {}
+      for _ = 1, math.random(2, 8) do
+        game.enter(ZF)
+        local bosses = {}
+        for _ = 1, math.random(0, 4) do
+          local boss = math.random(600, 603)
+          table.insert(bosses, boss)
+          game.wait(10)
+          game.kill(boss, "Boss " .. boss)
+        end
+        table.insert(played, table.concat(bosses, " "))
+        game.wait(10)
+        game.leave()
+        game.wait(20)
+        if math.random(5) == 1 then
+          game.reset(ZF)
+          table.insert(played, "reset")
+        end
+      end
+      assert.equal(#runs(tracker), tracker:dungeonHour().count, round .. ": " .. table.concat(played, ", "))
+    end
+  end)
+
   it("counts one copy through a reload, and another after a logout of more than an hour", function()
     game.enter(ZF)
     tracker:gameUnloading()
