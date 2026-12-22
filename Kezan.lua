@@ -130,6 +130,18 @@ local lootStrings = {
   COPPER_AMOUNT = COPPER_AMOUNT,
 }
 
+-- The client's lines on dungeons (Tracker:systemLine). Neither is in
+-- Blizzard's UI source, which carries no strings, so one that is missing
+-- is left out, and the tracker then never recognises it.
+local function clientString(value)
+  return type(value) == "string" and value or nil
+end
+
+local dungeonStrings = {
+  reset = clientString(INSTANCE_RESET_SUCCESS),
+  refused = clientString(TRANSFER_ABORT_TOO_MANY_INSTANCES),
+}
+
 -- The key of the character logged in, "Name-Realm", as the tracker and
 -- the ledger key characters.
 local function characterKey()
@@ -248,6 +260,7 @@ ns.on("ADDON_LOADED", function(loadedName)
     -- The character's Reals (UI/Reals.lua), for the session's value.
     currencies = ns.currencies,
     lootStrings = lootStrings,
+    dungeonStrings = dungeonStrings,
     savedState = KezanDB,
     character = characterKey(),
   })

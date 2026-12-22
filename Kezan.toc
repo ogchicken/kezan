@@ -74,6 +74,7 @@ Game\Spending.lua
 Game\Inventory.lua
 Integrations\SyndicatorInventory.lua
 Game\Sales.lua
+Game\DungeonRuns.lua
 UI\Commands.lua
 Game\AfkPause.lua
 Game\Experience.lua
