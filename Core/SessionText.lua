@@ -286,7 +286,8 @@ end
 -- has any, its income by source when it has any, a raid night's pulls
 -- and cost per boss, its top 5 items with their value and how they were
 -- priced, what of its haul is safe and what needs the AH (Core/Haul.lua),
--- and the
+-- what became of its loot when the in-game layer added it
+-- (detail.outcomes, Outcomes.line), and the
 -- price settings now. detail: a session detail as the tracker gives it, of a
 -- stopped session or of the current one, which reads "in progress".
 -- settings: { priceSource (an id, or "none"), sourceLabel(id), ahCut,
@@ -349,6 +350,10 @@ function SessionText.of(detail, settings)
   local haulLine = ns.Haul.line(ns.Haul.of(detail), ns.Money.text)
   if haulLine then
     table.insert(lines, haulLine)
+  end
+  local outcomesLine = ns.Outcomes.line(detail.outcomes, ns.Money.text)
+  if outcomesLine then
+    table.insert(lines, outcomesLine)
   end
   table.insert(lines, settingsLine(settings))
   return table.concat(lines, "\n")

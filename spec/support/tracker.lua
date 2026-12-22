@@ -148,13 +148,15 @@ end
 -- no price addon loaded, and `priceSourceOrder` for an order of
 -- preference. `saleRates` is optional: without it no sales are known;
 -- so is `currencies`: without it no session counts Reals.
+-- `core`, optional, is a namespace loadCore gave, for a spec that builds
+-- many trackers and need not load the files for each.
 -- Options left out get an empty saved state and the character
 -- "Farmer-Realm"; pass one `savedState` to two trackers to see what a
 -- later tracker finds. Returns the tracker and the ports it was built
 -- with.
 function support.newTracker(ports)
   ports = ports or {}
-  local ns = support.loadCore()
+  local ns = ports.core or support.loadCore()
   local built = {
     clock = ports.clock or support.fakeClock(0),
     itemFacts = ports.itemFacts or support.fakeItemFacts(),
