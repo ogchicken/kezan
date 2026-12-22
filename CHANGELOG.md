@@ -4,7 +4,7 @@ What changed in Kezan, newest first, by milestone (docs/PROJECT_PLAN.md, section
 
 ## 0.6.0: what to do with your loot
 
-Milestone 6, 22 December 2026, built on the `milestone-6` branch (spec #82). Nothing in it has been checked in game yet: its checks are pending, listed in one verification pass (#VERIFY).
+Milestone 6, 22 December 2026, built on the `milestone-6` branch (spec #82). Nothing in it has been checked in game yet: its checks are pending, listed in one verification pass (#83).
 
 - What to do with your loot: a Bag plan section sorts the bags into Auction, Disenchant, Vendor, Look, No price and Keep, with what each item brings after the AH cut and the deposits it is likely to lose, and why. It goes by how often the player's own auctions sold, and TradeSkillMaster's region sale rate where there is one. Each stack is judged by itself, and in doubt the answer is Look or No price, never Vendor. A panel beside a merchant names what is worth clearly more elsewhere, a line beside the loot window names the stack worth least when the bags are full, and item tooltips gain a line of advice; each has a setting. The Session section and the frame's tooltips show the free slots and what the bags are worth. Uncommon and rare gear can be valued at its vendor value. Kezan advises and never acts (ADR 0009).
 - Dungeon runs: a session keeps each run of a five-player dungeon, with its time, loot, costs, net gold, deaths and bosses. A Runs tab lists them, and joins those of one difficulty or splits them; `/kz run new` starts one when Kezan missed a reset. A Dungeons section compares dungeons by median net gold, time and net GPH with resets. The frame says how many copies of a dungeon this character entered in the last hour, behind a setting (ADR 0010).

@@ -13,7 +13,7 @@ Kezan is named after the goblin homeland, seat of the trade cartels.
 Version 0.6.0. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) the plan behind them.
 
 - **Milestones 1 to 5** are done: the session tracker and its frame, the main window and history, price sources and the ledger, raid nights, sales and net worth, and insights from your own play. The owner reported the in-game checks of milestones 1 to 4 done (verification passes #28, #40 and #55). Milestone 5's pass, #79, was closed on 17 December 2026, on the owner's report that the testing so far looked good.
-- **Milestone 6**, what to do with your loot (spec #82), is built, and **nothing in it has been checked in game yet**. Its checks are pending, listed in verification pass #VERIFY.
+- **Milestone 6**, what to do with your loot (spec #82), is built, and **nothing in it has been checked in game yet**. Its checks are pending, listed in verification pass #83.
 
 Anything found in game later is fixed in follow-up pull requests. The research behind the name and the target platform is in [research/](research/).
 
@@ -196,7 +196,7 @@ Options > AddOns > Kezan, in six sections:
 
 ## Start here
 
-Set up the addon for development (below); `/kezan` in game prints the version. Milestone 6's in-game checks are pending, listed in verification pass #VERIFY. Plan section 6 records the open questions and how earlier ones were settled.
+Set up the addon for development (below); `/kezan` in game prints the version. Milestone 6's in-game checks are pending, listed in verification pass #83. Plan section 6 records the open questions and how earlier ones were settled.
 
 ## Install for development
 
