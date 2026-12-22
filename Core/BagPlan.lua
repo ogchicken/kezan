@@ -338,7 +338,8 @@ local function auctionOrOther(row, canDisenchant)
   elseif auction.worth - other >= margin then
     return AUCTION, "pays"
   end
-  return otherWay(row, canDisenchant, "rarely", LOOK)
+  -- It can sell often enough to pay, and still bring too little more.
+  return otherWay(row, canDisenchant, auction.chance > auction.needed and "littleMore" or "rarely", LOOK)
 end
 
 -- Rule 11, for an unbound item with an AH value whose best way is a merchant
@@ -828,15 +829,37 @@ local function conditionText(auction)
   return chance and "if it sells more than " .. chance or "if it nearly always sells"
 end
 
--- How often it does sell: "you: 3 of 10", else "TSM region: 23%", else nil.
+local function rateText(auction)
+  return ("TSM region: %d%%"):format(math.floor(auction.saleRate * 100 + 0.5))
+end
+
+-- How often it does sell: "you: 9 of 10", else "TSM region: 23%", else nil.
 -- A part-sold commodity makes a part of an auction, so counts are rounded.
 local function evidenceText(auction)
   if auction.finished > 0 then
     return ("you: %d of %d"):format(math.floor(auction.sold + 0.5), math.floor(auction.finished + 0.5))
-  elseif auction.saleRate then
-    return ("TSM region: %d%%"):format(math.floor(auction.saleRate * 100 + 0.5))
   end
-  return nil
+  return auction.saleRate and rateText(auction) or nil
+end
+
+-- Whether the player's own auctions alone would say the opposite of whether
+-- it sells often enough: the region sale rate, or the even odds without one,
+-- tipped it (BagPlan.chanceToSell).
+local function isTipped(auction)
+  local needed = auction.needed
+  return needed ~= nil and auction.chance ~= nil and auction.finished > 0
+    and (auction.sold / auction.finished > needed) ~= (auction.chance > needed)
+end
+
+-- evidenceText beside how often it has to sell, " (you: 9 of 10)", with
+-- what tipped the answer when the player's own auctions would contradict
+-- it: " (you: 3 of 10, TSM region: 80%)". "" for none.
+local function weighedText(auction)
+  local evidence = evidenceText(auction)
+  if evidence and isTipped(auction) then
+    evidence = evidence .. ", " .. (auction.saleRate and rateText(auction) or "too few to go by")
+  end
+  return evidence and " (" .. evidence .. ")" or ""
 end
 
 -- How old a price is that isn't known to be fresh: "price 5 days old", or
@@ -924,7 +947,13 @@ function BagPlan.reasonText(row, money)
     return REASONS[row.reason] .. (isMaterials and shortMaterialsText(row)
       or ", " .. ageText(auction, mayDisenchant(row) and "auction price" or nil))
   elseif row.reason == "rarely" then
-    local evidence = evidenceText(auction)
+    -- Not the player's own auctions when they sold often enough.
+    local evidence
+    if not isTipped(auction) then
+      evidence = evidenceText(auction)
+    elseif auction.saleRate then
+      evidence = rateText(auction)
+    end
     return REASONS.rarely .. (evidence and " (" .. evidence .. ")" or "")
   elseif row.reason == "chance" then
     return "Auction, " .. (conditionText(auction) or "if it sells")
@@ -1032,23 +1061,23 @@ end
 
 -- The line of advice on an item's tooltip, or nil when there is nothing
 -- worth a line: "Best: vendor", "Best: auction, if it sells more than 9
--- times in 20 (you: 3 of 10)".
-function BagPlan.tooltipText(row, money)
-  local auction = row.auction
+-- times in 20 (you: 9 of 10)". For an item that isn't the player's, such as
+-- one linked in chat, `ofAny` is true: "With one of these, best: vendor".
+function BagPlan.tooltipText(row, money, ofAny)
+  local auction, best = row.auction, ofAny and "With one of these, best: " or "Best: "
   if row.answer == KEEP then
     return row.reason == "kept" and "Kept: on your keep list" or nil
   elseif row.answer == DISENCHANT then
-    return ("Best: disenchant, about %s%s"):format(money(row.disenchant), materialsText(row))
+    return ("%sdisenchant, about %s%s"):format(best, money(row.disenchant), materialsText(row))
   elseif row.answer == AUCTION or (row.answer == LOOK and row.reason == "chance") then
-    local condition, evidence = conditionText(auction), evidenceText(auction)
-    return "Best: auction" .. (condition and ", " .. condition or "") .. (evidence and " (" .. evidence .. ")" or "")
+    local condition = conditionText(auction)
+    return best .. "auction" .. (condition and ", " .. condition or "") .. weighedText(auction)
       .. (auction.stale and ", " .. ageText(auction) or "")
   elseif row.answer == VENDOR and row.reason == "rarely" then
-    local condition, evidence = conditionText(auction), evidenceText(auction)
-    return ("Best: vendor. Auction pays %s%s"):format(condition or "only if it sells",
-      evidence and " (" .. evidence .. ")" or "")
+    return ("%svendor. Auction pays %s%s"):format(best, conditionText(auction) or "only if it sells",
+      weighedText(auction))
   elseif row.answer == VENDOR then
-    return "Best: vendor"
+    return best .. "vendor"
   elseif mayDisenchant(row)
     or (row.answer == LOOK and row.reason == "bound" and (row.disenchant or 0) > (row.vendor or 0)) then
     return ("Disenchanting would pay about %s%s"):format(money(row.disenchant), materialsText(row))

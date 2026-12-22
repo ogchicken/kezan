@@ -10,11 +10,13 @@
 -- ns.watchTooltipLine) shows whatever the setting.
 --
 -- Under the value, a line of advice says what to do with the item, "Best:
--- vendor" or "Best: auction, if it sells more than 9 times in 20 (you: 3
+-- vendor" or "Best: auction, if it sells more than 9 times in 20 (you: 9
 -- of 10)", in the bag plan's words (Core/BagPlan.lua, ADR 0009): for a
 -- stack in the bags the bag plan's own answer, for any other item the
--- answer for one unbound unit. Its setting, on by default, is under the
--- first. An equipped item gets none.
+-- answer for one unbound unit. What isn't the player's, such as a link in
+-- chat, reads "With one of these, best: vendor"; what is a merchant's or
+-- another player's gets none, and neither does an equipped item. Its
+-- setting, on by default, is under the first.
 --
 -- An item in the bags or equipped that is already bound to the player,
 -- such as a bind-on-equip item once worn, can't be sold on the AH: it is
@@ -161,6 +163,27 @@ local function isHeldItem(tooltip)
   return type(info) == "table" and (info.getterName == "GetBagItem" or info.getterName == "GetInventoryItem")
 end
 
+-- Whose the item shown is, by the C_TooltipInfo call that gave it: "mine"
+-- for the player's own and what the player is taking, "theirs" for one that
+-- is for sale or another player's. Not named: nobody's, as a chat link.
+local WHOSE = {
+  GetBagItem = "mine", GetInboxItem = "mine", GetSendMailItem = "mine", GetTradePlayerItem = "mine",
+  GetLootItem = "mine", GetMerchantItem = "theirs", GetMerchantCostItem = "theirs", GetBuybackItem = "theirs",
+  GetTradeTargetItem = "theirs", GetGuildBankItem = "theirs", GetItemKey = "theirs",
+  -- The player's own is told before (shownLocation).
+  GetInventoryItem = "theirs",
+}
+
+local function whose(tooltip)
+  local info = tooltip.processingInfo
+  -- Kezan's lists are of what the player looted, holds or sold.
+  if extra.owner and tooltip == GameTooltip and tooltip:GetOwner() == extra.owner then
+    return "mine"
+  end
+  local getter = type(info) == "table" and info.getterName
+  return type(getter) == "string" and WHOSE[getter] or nil
+end
+
 -- Whether the item shown is one in the bags or equipped that is bound to
 -- the player. False for a link, as in chat or the auction house, which
 -- names no item of the player's.
@@ -243,8 +266,9 @@ function ns.tooltipHasCredit(tooltip, credit)
 end
 
 -- The line of advice for the item shown, or nil: none for an equipped
--- item, for one in the bags whose slot can't be read, for a row of the bag
--- plan, whose own lines say it in full, nor while its setting is off.
+-- item, for one in the bags whose slot can't be read, for one that is a
+-- merchant's or another player's, for a row of the bag plan, whose own
+-- lines say it in full, nor while its setting is off.
 local function adviceLine(tooltip, link)
   if not ns.isTooltipAdviceShown() or shownPlanRow(tooltip) then
     return nil
@@ -255,13 +279,17 @@ local function adviceLine(tooltip, link)
   elseif not shown and isHeldItem(tooltip) then
     return nil
   end
+  local owner = whose(tooltip)
+  if owner == "theirs" then
+    return nil
+  end
   local row
   if shown then
     row = ns.itemAdvice(link, shown:GetBagAndSlot())
   else
     row = ns.itemAdvice(link)
   end
-  return row and ns.BagPlan.tooltipText(row, ns.shortMoneyText)
+  return row and ns.BagPlan.tooltipText(row, ns.shortMoneyText, owner == nil)
 end
 
 -- The lines on Kezan's item values, under the setting, with the credit of
