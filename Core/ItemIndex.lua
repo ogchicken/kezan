@@ -5,8 +5,8 @@
 -- asked for (ItemIndex:sync) and kept: a session that stops is added on
 -- the next ask, and only a deleted one has it built again. What changes
 -- more often, and is small, is handed over whole whenever it is read
--- again (ItemIndex:setOthers): the current sessions, those set
--- aside, what the characters hold, the sales, the watched items and the item rules.
+-- again (ItemIndex:setOthers): the current sessions, those set aside, what
+-- the characters hold, the sales, the watched items and the item rules.
 --
 -- An item is one item ID. Links of one ID with other names, as "of the
 -- Owl" and "of the Bear", are versions of it: any of their names finds

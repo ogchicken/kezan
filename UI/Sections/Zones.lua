@@ -33,8 +33,9 @@
 -- The table is rebuilt whenever the pane is shown (the section selected or
 -- the window opened) and, while the window is open, whenever a session
 -- stops, is deleted or re-priced or anything else becomes of one, or a
--- value changes (Game/Changes.lua). The sections made from the same sessions, such as Mobs
--- and Items, hook ns.refreshZones and so follow all of these too.
+-- value changes (Game/Changes.lua). The sections made from the same
+-- sessions, such as Mobs and Items, hook ns.refreshZones and so follow all
+-- of these too.
 --
 -- For other modules:
 --   ns.refreshZones() rebuilds the table if the section is on screen.

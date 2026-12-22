@@ -186,8 +186,8 @@ function ns.setRaidAutoStart(on)
 end
 
 -- Marks the current session as a raid night, or not, and says so. Returns
--- true, or prints the tracker's reason and returns nil. `id`: the session it was asked for, or nil for
--- the one current now.
+-- true, or prints the tracker's reason and returns nil. `id`: the session
+-- it was asked for, or nil for the one current now.
 local function markCurrent(isRaidNight, id)
   local ok, reason = ns.tracker:markRaidNight(isRaidNight, ns.raidInstance(), id)
   if not ok then
