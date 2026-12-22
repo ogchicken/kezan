@@ -7,11 +7,12 @@
 -- core never sees it.
 --
 -- The XP gained is kept in KezanDB.experience[character] = { startedAt,
--- gained }: the start of the session it was gained in, and how much. An
--- optional table, made on first use; no schema change. A new session
--- starts again from 0, and a reload carries on. XP gained while paused or
--- with no session never counts. A value that arrives secret counts as
--- unknown, and the row hides.
+-- gained, aside }: the start of the session it was gained in, and how much;
+-- aside, the same two of the session set aside (Core/SetAside.lua), if it
+-- gained any. An optional table, made on first use; no schema change. A new
+-- session starts again from 0, and a reload carries on. XP gained while
+-- paused or with no session never counts. A value that arrives secret
+-- counts as unknown, and the row hides.
 
 local _, ns = ...
 
@@ -50,7 +51,16 @@ local function sessionExperience()
   local character = ns.characterKey()
   local entry = saved[character]
   if not entry or entry.startedAt ~= session.startedAt then
-    entry = { startedAt = session.startedAt, gained = 0 }
+    -- Another session is current: it may be back from being set aside, and
+    -- the one before it may be set aside now.
+    local before, setAside = entry, ns.tracker:sessionAside()
+    local kept = before and before.aside
+    entry = kept and kept.startedAt == session.startedAt and kept or { startedAt = session.startedAt, gained = 0 }
+    for _, other in ipairs({ before or false, kept or false }) do
+      if other and other ~= entry and setAside and other.startedAt == setAside.startedAt then
+        entry.aside = { startedAt = other.startedAt, gained = other.gained }
+      end
+    end
     saved[character] = entry
   end
   return entry

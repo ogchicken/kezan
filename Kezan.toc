@@ -45,6 +45,7 @@ Core\Raid.lua
 Core\Runs.lua
 Core\DungeonHour.lua
 Core\DungeonStats.lua
+Core\SetAside.lua
 Core\SessionText.lua
 Core\PatchMarkers.lua
 Core\Compare.lua
@@ -90,6 +91,7 @@ Game\Reminders.lua
 Game\Bags.lua
 Game\DungeonRuns.lua
 UI\Commands.lua
+UI\SetAside.lua
 UI\AhCut.lua
 UI\Report.lua
 Game\AfkPause.lua

@@ -761,9 +761,11 @@ describe("auto-start", function()
     assert.are.equal("paused", tracker:currentSession().state)
   end)
 
-  it("leaves an ordinary session alone, and says so on entering a raid", function()
+  it("leaves an ordinary session alone, and says so, when another is set aside already", function()
     local tracker = newTracker()
     tracker:setRaidAutoStart(true)
+    tracker:start("Felwood")
+    tracker:aside()
     tracker:start("Burning Steppes")
 
     assert.are.equal("busy", enterRaid(tracker))

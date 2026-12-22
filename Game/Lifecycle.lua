@@ -30,14 +30,20 @@ ns.on("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
   local secret = isSecret(isInitialLogin) or isSecret(isReloadingUi)
   local before = tracker:currentSession()
   local wasRunning = before ~= nil and before.state == "running"
-  tracker:gameLoaded((not secret and not isInitialLogin and isReloadingUi) and "reload" or "login")
+  local isReload = not secret and not isInitialLogin and isReloadingUi
+  tracker:gameLoaded(isReload and "reload" or "login")
   -- A login pauses a running session, so that the time logged out
-  -- doesn't count; say so, as the frame may be hidden.
+  -- doesn't count; say so, as the frame may be hidden, and name the one set
+  -- aside, in one line. A reload changes neither, so it says nothing but
+  -- that a dungeon's session has waited its hour.
   local after = tracker:currentSession()
-  if wasRunning and after and after.state == "paused" then
-    ns.print("Your session is paused, as you logged out. /kz resume continues it; /kz stop keeps it in"
-      .. " the history.")
+  local isPaused = wasRunning and after ~= nil and after.state == "paused"
+  local stopped = tracker:finishDungeonSession()
+  local text = ns.SetAside.loginText(isPaused, not isReload and tracker:sessionAside() or nil, stopped)
+  if text then
+    ns.print(text)
   end
+  ns.watchDungeonSession()
 end)
 
 -- The last event before the client writes the saved variables, on logout,

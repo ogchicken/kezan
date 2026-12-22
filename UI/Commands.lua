@@ -26,7 +26,7 @@ sessionCommand("start", "start a session; /kz start raid starts a raid night", f
   local instance = ns.raidInstance()
   local isRaidNight = instance ~= nil or kind == "raid"
   local ok, reason = ns.tracker:start(ns.currentZone(), isRaidNight and "raid" or nil, instance)
-  ns.print(ok and (isRaidNight and "Raid night started." or "Session started.") or reason)
+  ns.print(ok and (isRaidNight and "Raid night started." or "Session started.") .. ns.asideStaysText() or reason)
   return ok
 end)
 
@@ -48,9 +48,10 @@ local STOP_FIGURE = "  |cffffd100%s:|r %s"
 
 -- Stops the session, prints what it earned, how that stands against your
 -- usual there (UI/UsualHere.lua) and each record it beat
--- (UI/Sections/Records.lua), rebuilds the History list or the Zones table if
--- the main window shows it, and opens the main window on the session's
--- detail (UI/Sections/History.lua). Returns true, or prints the tracker's reason and
+-- (UI/Sections/Records.lua), offers the session set aside, if any
+-- (UI/SetAside.lua), rebuilds the History list or the Zones table if the
+-- main window shows it, and opens the main window on the session's detail
+-- (UI/Sections/History.lua). Returns true, or prints the tracker's reason and
 -- returns nil. /kz stop and the frame's confirmed Stop both run it.
 function ns.stopSessionAndShowDetail()
   local stopped, reason = ns.tracker:stop()
@@ -86,6 +87,7 @@ function ns.stopSessionAndShowDetail()
   end
   ns.printRecordsBeaten(stopped.key)
   ns.sayAhCutOnce(stopped)
+  ns.offerSetAside()
   ns.openSessionDetail(stopped)
   return true
 end
@@ -99,6 +101,9 @@ StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
   OnAccept = function()
     local ok, reason = ns.tracker:discard()
     ns.print(ok and "Session discarded. It isn't in the history." or reason)
+    if ok then
+      ns.offerSetAside()
+    end
     ns.refreshSessionSection()
     -- The Mobs and Nodes sections count the current session.
     ns.refreshZones()
@@ -113,7 +118,9 @@ StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
 -- Discard. With no session it says so instead.
 function ns.confirmDiscardSession()
   if not ns.tracker:currentSession() then
-    ns.print("There is no session to discard.")
+    -- With none to discard, this gives the reason alone.
+    local _, reason = ns.tracker:discard()
+    ns.print(reason)
     return
   end
   StaticPopup_Show("KEZAN_DISCARD_SESSION")

@@ -500,19 +500,27 @@ end
 --   that a corpse run or a trip out to repair doesn't split the night,
 --   if it may (see resumesIn); else it stops, kept in the history, and a
 --   new one starts;
+-- - entering one with another session current, running or paused, sets that
+--   session aside (Core/SetAside.lua) and starts a raid night. When the one
+--   set aside already is the raid night paused on leaving this raid, the two
+--   swap and it resumes; when it is one that can't resume, or a dungeon's
+--   that waits for the player, it stops to make room; any other stays, and
+--   nothing starts;
 -- - leaving a raid for anywhere else pauses a running raid night.
 -- Only a real entry starts or resumes one: a loading screen inside the
 -- raid, or the first after a login or reload, does nothing, so that a
 -- night the player stopped or discarded there doesn't start again before
--- they leave. A session the player paused is never resumed, and one that
--- is not a raid night is never touched. tracker: the tracker, whose start,
--- pause, resume and stop this calls; wasInRaid: whether the player was in
--- a raid before, nil when unknown, as after a login or reload; nextReset:
--- the next weekly reset, nil when unknown. Returns what it did:
+-- they leave. A session the player paused is never resumed. tracker: the
+-- tracker, whose start, pause, resume and stop this calls, and what sets a
+-- session aside; wasInRaid: whether the player was in a raid before, nil
+-- when unknown, as after a login or reload; nextReset: the next weekly
+-- reset, nil when unknown. Returns what it did:
 -- "started", "resumed", "restarted" (a new night after stopping the old
--- one; then the stopped session's detail, as Tracker:stop gives it),
--- "paused", "busy" (entering a raid while another session is current, so
--- none started) or nil.
+-- one), "aside" (a new night, the other session set aside), "swapped" (the
+-- night resumed, the other session set aside), "paused", "busy" (entering a
+-- raid with a session current and another set aside, so none started) or
+-- nil; and, after "restarted" and "aside", the detail of a session it
+-- stopped, as Tracker:stop gives it, or nil.
 function Raid.instanceEntered(tracker, instanceType, name, wasInRaid, now, nextReset)
   local session = tracker:currentSession()
   local inRaid = instanceType == Raid.RAID_INSTANCE
@@ -536,11 +544,32 @@ function Raid.instanceEntered(tracker, instanceType, name, wasInRaid, now, nextR
     return nil
   elseif wasInRaid ~= false then
     return nil
+  end
+  local aside = tracker:sessionAside()
+  local isNightAside = aside ~= nil and Raid.isRaidNight(aside) and aside.autoPaused == true
+  if isNightAside and resumesIn(aside, name, now, nextReset) and not (session and Raid.isRaidNight(session)) then
+    tracker:swapAside(ns.SetAside.RAID)
+    tracker:resume()
+    return session and "swapped" or "resumed"
   elseif not session then
     tracker:start(name, Raid.RAID, name)
     return "started"
   elseif not Raid.isRaidNight(session) then
-    return "busy"
+    local stopped
+    if aside and session.dungeonID then
+      -- Straight from a dungeon, whose session is over: the player's own
+      -- stays set aside.
+      stopped = tracker:stop()
+      tracker:start(name, Raid.RAID, name)
+      return "aside", stopped
+    elseif aside and (isNightAside or ns.SetAside.isWaiting(aside)) then
+      stopped = tracker:stopAside()
+    elseif aside then
+      return "busy"
+    end
+    tracker:putAside(ns.SetAside.RAID)
+    tracker:start(name, Raid.RAID, name)
+    return "aside", stopped
   elseif session.state == "paused" and session.autoPaused then
     if resumesIn(session, name, now, nextReset) then
       tracker:resume()

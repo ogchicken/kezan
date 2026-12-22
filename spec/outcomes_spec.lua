@@ -463,6 +463,26 @@ describe("other sessions and characters", function()
     assert.are.same({ vendored = 5 }, parts(figuresAt(alt, 2)))
   end)
 
+  it("leave what a newer session holds out of one set aside and brought back", function()
+    local world = support.new()
+    world.tracker:start("Westfall")
+    world.tracker:chatLine("loot", ("You receive loot: %sx4"):format(SILK))
+    world.tracker:aside()
+    world.clock.set(world.clock.now() + 600)
+    world.tracker:start("Duskwood")
+    world.tracker:chatLine("loot", ("You receive loot: %sx3"):format(SILK))
+    -- One of the seven is gone: the oldest loot leaves first.
+    left(world, "vendored", 1, { copper = 10 })
+    support.bags(world, MAIN, { [SILK_ID] = 6 })
+    world.tracker:back()
+    assert.are.same({ vendored = 1, held = 3 }, parts(support.figures(world, world.tracker:currentDetail())))
+    assert.are.same({ held = 3 }, parts(figuresAt(world, 1)))
+    -- With three gone from the bags unseen, they are missed from the older.
+    support.bags(world, MAIN, { [SILK_ID] = 3 })
+    assert.are.same({ vendored = 1, unaccounted = 3 },
+      parts(support.figures(world, world.tracker:currentDetail())))
+  end)
+
   it("read the current session as it goes", function()
     local world = support.new()
     loot(world, 1000000, SILK, 5)

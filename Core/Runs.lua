@@ -31,6 +31,7 @@
 --     ended = "reset" | "missed" | "left" | "split" | "stopped" | nil,
 --     partial = "started" | "resumed" | "paused" | "logout" | "boss" | nil,
 --     continues = true or nil, byHand = true or nil,
+--     aside = true once the session was set aside after it (ADR 0011),
 --   } }, at most MAX_RECORDS,
 --   runsFull = true once an entry found no room,
 -- and on the current session only, on the record of the dungeon the
@@ -225,9 +226,28 @@ function Runs.loggedIn(session, seconds, savedAt)
   end
 end
 
--- The session is no longer current: it stops, or is put aside. Every run
+-- Whether the player is in the dungeon with this instance ID as the
+-- session saw it, or left it within the hour.
+function Runs.wasIn(session, instanceID, now)
+  local runs = session.runs or {}
+  local record = runs[newestOf(runs, instanceID, #runs + 1)]
+  return record ~= nil and (record.since ~= nil or now - record.endedAt <= Runs.HOUR)
+end
+
+-- The session is set aside (ADR 0011). What the player does meanwhile is
+-- not in its active time, so the run left last has no full cycle, and loot
+-- that arrives once the session is back isn't that run's.
+function Runs.setAside(session)
+  local last = session.runs and session.runs[#session.runs]
+  if last then
+    last.aside = true
+  end
+  session.runsLateLootOver = true
+end
+
+-- The session is no longer current: it stops, or is set aside. Every run
 -- still open ends, so that nothing continues it: the one the player is in
--- as `inside`, "stopped" at stop; the others as "left". For a session put
+-- as `inside`, "stopped" at stop; the others as "left". For a session set
 -- aside, pass "left", which makes that run partial, and tell it where the
 -- player is again once it is back (Runs.placeSeen, partial "resumed").
 function Runs.close(session, seconds, now, inside)
@@ -541,6 +561,7 @@ local function addRecord(run, index, record, session, realValue)
   run.endedAt, run.ended = record.endedAt, record.ended
   run.running = record.running
   run.partial = run.partial or record.partial
+  run.wasAside = run.wasAside or record.aside
   run.activeEnd = record.activeAt + record.activeTime
   run.activeTime = run.activeTime + record.activeTime
   run.coin = run.coin + record.coin
@@ -562,11 +583,13 @@ end
 
 -- The full cycle of each run: the active time from its entry to the next
 -- run's. None for the session's last run, for one gone back to after the
--- next began, or when more than an hour went by between the two.
+-- next began, when more than an hour went by between the two, or when the
+-- session was set aside meanwhile, as its active time leaves that out.
 local function addCycles(list)
   for position, run in ipairs(list) do
     local after = list[position + 1]
-    if after and run.parts[#run.parts].index < after.index and after.activeAt - run.activeEnd <= Runs.HOUR then
+    if after and not run.wasAside and run.parts[#run.parts].index < after.index
+      and after.activeAt - run.activeEnd <= Runs.HOUR then
       run.cycle = after.activeAt - run.activeAt
     end
   end
@@ -624,7 +647,7 @@ function Runs.summary(session)
     run.repairShare = each + (number <= left and 1 or 0)
     run.costs = run.spent + run.consumedValue + run.repairShare
     run.net = run.loot - run.costs
-    run.activeAt, run.activeEnd = nil, nil
+    run.activeAt, run.activeEnd, run.wasAside = nil, nil, nil
   end
 
   local loot = session.rawGold + ns.Items.value(session.items) + netReals * realValue - inRuns.loot
