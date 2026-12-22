@@ -83,13 +83,13 @@ end
 -- The line on it: "+12% on your usual 54g here (9 sessions)"; "Over 10
 -- times your usual 2g here (3 sessions)"; with a usual of 0 or below,
 -- "Better than your usual -2g here (4 sessions)"; and for a session too
--- short to compare, "Your usual here: 54g an hour (9 sessions)".
+-- short to compare, "Your usual here: 54g/h (9 sessions)".
 -- moneyText(copper): money as the line shows it.
 function Compare.line(usual, moneyText)
   local money = moneyText(usual.median)
   local count = ("(%d sessions)"):format(usual.sessions)
   if usual.tooShort then
-    return ("Your usual here: %s an hour %s"):format(money, count)
+    return ("Your usual here: %s/h %s"):format(money, count)
   elseif usual.change and usual.change >= MAX_CHANGE then
     return ("Over %d times your usual %s here %s"):format(MAX_CHANGE, money, count)
   elseif usual.change then

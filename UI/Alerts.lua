@@ -26,7 +26,7 @@ local MESSAGE_SECONDS = 6
 local WAIT_SECONDS = 10
 
 local function announce(link, quantity, value)
-  local item = quantity > 1 and ("%sx%d"):format(link, quantity) or link
+  local item = quantity > 1 and ("%s x%d"):format(link, quantity) or link
   local text = ("Valuable drop: %s, worth %s"):format(item, GetMoneyString(value))
   if SOUNDKIT and SOUNDKIT.RAID_WARNING then
     pcall(PlaySound, SOUNDKIT.RAID_WARNING)
