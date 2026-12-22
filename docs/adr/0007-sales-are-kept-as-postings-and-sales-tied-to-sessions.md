@@ -103,7 +103,8 @@ What it can get wrong:
 
 - Units bought or crafted are the same as units looted: when the player has both, the looted ones are taken to leave first.
 - Two things done to one item within one bag update, such as a stack sold and another bought back, are seen as their difference. When that is nothing, neither is recorded.
-- When different things done to one item in quick succession have the same units, which of them left is a guess until all have: a sale the merchant refused can be taken for one it made, and two deletions whose units add up to a sale's can take its place.
+- Before a sale is answered, a deletion and something else done after it can add up to its units. They are then taken to be what left, and that sale is missing.
+- A sale the merchant refused waits half a minute. An item that leaves in that time by a way nothing tells of, such as one worn, can be recorded as sold.
 - Loot mailed to another character and sold there stays mailed: that sale is another character's.
 
 ## Amendment, 22 December 2026: a session is named by its id
