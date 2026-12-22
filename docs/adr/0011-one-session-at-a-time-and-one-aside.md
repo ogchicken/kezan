@@ -10,7 +10,7 @@ A character still has one current session, and everything it does goes there. Be
 
 A session set aside is a paused one kept in another place. It gains no time, loot, costs, Reals or kills. What arrives meanwhile belongs to the session that runs, or to none (ADR 0004). `/kz back` brings it back in the state it was in: one that was running runs again. If another session is current by then, that one stops and goes into the history.
 
-It has not stopped, so it is not in the history, the zones, the records or the raids table. Everything that already counts the current session counts it too, once: mobs, nodes, drop tables, dungeon runs and the sessions a sale is tied to (ADR 0007). A goal's rate and farms count it as if it had stopped when it was set aside.
+It has not stopped, so it is not in the history, the zones, the records or the raids table. Everything that already counts the current session counts it too, once: mobs, nodes, drop tables, dungeon runs, item pages, and the sessions that a sale and what else leaves the bags are tied to (ADR 0007). A goal's rate and farms count it as if it had stopped when it was set aside.
 
 The slot is `KezanDB.setAside`, an optional table with one entry per character, removed when empty. A version before it doesn't see it: it neither shows nor harms the session, which is there again after an update.
 
