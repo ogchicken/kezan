@@ -7,7 +7,8 @@
 -- - GPH frame: whether the frame is shown, and under it its layout, its
 --   optional rows and its lock, greyed while the frame is hidden; and a
 --   button that resets the frame's and the main window's positions;
--- - Sessions: AFK auto-pause and raid night auto-start;
+-- - Sessions: AFK auto-pause, raid night auto-start and following what
+--   becomes of the loot;
 -- - Alerts: the valuable-drop alert and its threshold, and the line at
 --   login on what waits in the mail;
 -- - Bags: the warning before vendoring and its least gain, the full-bags
@@ -16,9 +17,10 @@
 --   tooltips and the minimap button.
 -- All are proxy settings: the tracker, Integrations/TsmPrices.lua,
 -- UI/Tooltip.lua, Game/Bags.lua, UI/MerchantWarning.lua, UI/FullBags.lua,
--- UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua, Game/Reminders.lua,
--- UI/Raid.lua and UI/MinimapButton.lua keep the values, so the panel never
--- holds a copy that could disagree with /kz tsm, cut, show, hide and alert.
+-- UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua, Game/Outcomes.lua,
+-- Game/Reminders.lua, UI/Raid.lua and UI/MinimapButton.lua keep the values,
+-- so the panel never holds a copy that could disagree with /kz tsm, cut,
+-- show, hide and alert.
 
 local addonName, ns = ...
 
@@ -51,6 +53,7 @@ local MERCHANT_WARNING_VARIABLE = "KEZAN_MERCHANT_WARNING"
 local MERCHANT_WARNING_GAIN_VARIABLE = "KEZAN_MERCHANT_WARNING_GAIN"
 local FULL_BAGS_VARIABLE = "KEZAN_FULL_BAGS"
 local BAG_FIGURES_VARIABLE = "KEZAN_BAG_FIGURES"
+local FOLLOW_LOOT_VARIABLE = "KEZAN_FOLLOW_LOOT"
 local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
@@ -394,6 +397,16 @@ local function addBagFigures(category)
       .. " your bags would bring, what you keep left out.")
 end
 
+-- The loot outcomes checkbox, kept by Game/Outcomes.lua.
+local function addFollowLoot(category)
+  local setting = Settings.RegisterProxySetting(category, FOLLOW_LOOT_VARIABLE,
+    Settings.VarType.Boolean, "Follow what becomes of my loot", Settings.Default.True,
+    ns.isFollowingLoot, ns.setFollowingLoot)
+  Settings.CreateCheckbox(category, setting,
+    "A session shows how much of its loot you sold, vendored, traded, mailed, destroyed or used, and how much"
+      .. " you still hold. It changes no total and no GPH.")
+end
+
 -- The mob tooltip checkbox. Its value is KezanDB.mobTooltips, kept by
 -- UI/Sections/Mobs.lua.
 local function addMobTooltipsShown(category)
@@ -635,6 +648,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Sessions"))
   addAfkPause(category)
   addRaidAutoStart(category)
+  addFollowLoot(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Alerts"))
   addValuableDrops(category)

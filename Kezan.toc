@@ -57,6 +57,8 @@ Core\Ledger.lua
 Core\Consumption.lua
 Core\NetWorth.lua
 Core\Sales.lua
+Core\Outcomes.lua
+Core\Departures.lua
 Core\Reminders.lua
 Core\BagPlan.lua
 Core\Goals.lua
@@ -83,6 +85,7 @@ Game\Spending.lua
 Game\Inventory.lua
 Integrations\SyndicatorInventory.lua
 Game\Sales.lua
+Game\Outcomes.lua
 Game\Reminders.lua
 Game\Bags.lua
 Game\DungeonRuns.lua
@@ -130,5 +133,6 @@ UI\Sections\Ledger.lua
 UI\Sections\Sales.lua
 UI\ItemPage.lua
 UI\Sections\Items.lua
+UI\Outcomes.lua
 UI\TodayPrices.lua
 Integrations\DataBroker.lua

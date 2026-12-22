@@ -239,4 +239,25 @@ function Characters.fullNames(savedState)
   return (savedKeys(savedState))
 end
 
+-- The key of the player's own character of this full name, as typed on a
+-- mail: any case, with spaces around it or not. Nil when none has it; a
+-- first name alone tells no character from another, so it has none.
+function Characters.byFullName(savedState, name)
+  if type(name) ~= "string" then
+    return nil
+  end
+  local names = savedKeys(savedState)
+  local wanted = name:match("^%s*(.-)%s*$")
+  if names[wanted] then
+    return names[wanted]
+  end
+  wanted = wanted:lower()
+  for fullName, key in pairs(names) do
+    if fullName:lower() == wanted then
+      return key
+    end
+  end
+  return nil
+end
+
 ns.Characters = Characters

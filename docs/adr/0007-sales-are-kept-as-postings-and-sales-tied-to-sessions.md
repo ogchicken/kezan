@@ -77,3 +77,28 @@ What it can still get wrong:
 ## Amendment, 22 December 2026: the durations are 2, 8 and 24 hours
 
 This ADR was written with the durations 12, 24 and 48 hours. Forever's auction house offers 2, 8 and 24: its client's texts for the three choices say so. A posting without an end from the owned auctions stayed a listing for up to a day after its auction had ended, and counted in net worth meanwhile. A posting keeps the duration's index, not its hours, so the postings already saved read right with no change to them.
+
+## Amendment, 22 December 2026: one tally with what else became of the loot
+
+Kezan now keeps what else became of a session's loot (`Core/Outcomes.lua`): sold to a merchant, traded, mailed, destroyed, used or disenchanted. With two records of units leaving, one unit could count in both: ten cloth vendored, ten more bought and posted, and the session that looted the first ten would read as twenty gone. So the two share one tally for each session and item:
+
+- `Sales.allot` ties units to sessions for both, oldest session first, each up to what it looted less what both records already hold: `Sales:unitsTaken`, the units posted that have not come back, and `Outcomes:unitsGone`. A posting made after some of the loot was vendored therefore takes fewer units from that session than it did before, and the rest of it is unattributed.
+- A guessed return that a sale moves gives a session its units again. What the session then holds beyond its loot, what else became of it counted, comes off its postings' open units, as before.
+- Units mailed to another of the player's characters may come back. When a character posts, sells or uses more of an item than its sessions have left, the units it mailed are taken to be here again, and are taken off that record first.
+
+The Sales section's own figures go by postings, not by shares, so none of them changes. Neither does a session's value, total or GPH: vendored or destroyed loot was still looted.
+
+An item counts as gone only once the bags hold fewer of it. What the player did, a right click at a merchant or a trade accepted, is a hint (`Core/Departures.lua`), and a hint the bags don't bear out within its time is dropped. A fall in the bags that no hint explains is recorded nowhere: the session's detail shows those units as still held, when the bags or the bank have them, or as unaccounted.
+
+Records are kept 90 days, then folded into their sessions' totals, as postings are.
+
+Considered and rejected:
+
+- **Reading the vendor sale from the money received.** One change of money can be a whole bag of junk, and says nothing of which items.
+- **Guessing what became of unaccounted units.** Worn, crafted with, handed in and sold on another character all look the same from the bags. Kezan says it doesn't know.
+
+What it can get wrong:
+
+- Units bought or crafted are the same as units looted: when the player has both, the looted ones are taken to leave first.
+- Two things done to one item within one bag update, such as a stack sold and another bought back, are seen as their difference.
+- Loot mailed to another character and sold there stays mailed: that sale is another character's.
