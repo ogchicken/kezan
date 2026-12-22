@@ -126,6 +126,35 @@ describe("the departures watch", function()
     assert.are.same({ "destroyed 20" }, told(watch, {}))
   end)
 
+  it("tells of the last thing done, though a hint before it knew its units", function()
+    -- A cancelled trade, a refused sale or an opening cut short still waits.
+    for _, stale in ipairs({ { "trade", "traded", 1 }, { "merchant", "vendored", 1 }, { nil, "opened", 1 } }) do
+      for _, units in ipairs({ 1, 5 }) do
+        local watch = newWatch()
+        told(watch, { [CLAM] = 5 })
+        if stale[1] then
+          watch:opened(stale[1])
+        end
+        watch:expect({ kind = stale[2], itemID = CLAM, units = stale[3] })
+        if stale[1] then
+          watch:closed(stale[1])
+        end
+        watch:expect({ kind = "destroyed", itemID = CLAM })
+        assert.are.same({ "destroyed " .. units }, told(watch, { [CLAM] = 5 - units }))
+      end
+    end
+  end)
+
+  it("forgets one mail's items and keeps another's", function()
+    local watch = newWatch()
+    told(watch, { [SILK] = 20, [CLAM] = 1 })
+    watch:opened("mail")
+    watch:expect({ kind = "sent", itemID = SILK, units = 20, group = 1 })
+    watch:expect({ kind = "sent", itemID = CLAM, units = 1, group = 2 })
+    watch:forget("sent", 2)
+    assert.are.same({ "sent 20" }, told(watch, {}))
+  end)
+
   it("tells of a buyback when the bags hold it again", function()
     local watch = newWatch()
     watch:opened("merchant")

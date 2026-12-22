@@ -6,7 +6,9 @@
 --
 -- What the player did is only a hint: a merchant can refuse an item, a
 -- trade can be cancelled, a mail can fail. So nothing counts until the bags
--- hold that many fewer. A fall no hint explains is told of nobody: a move
+-- hold that many fewer, and the last thing done counts first: a hint that
+-- never came true can still wait when the item leaves another way. A fall
+-- no hint explains is told of nobody: a move
 -- to the bank, an auction posted (the sales know it), an item worn, crafted
 -- with or handed in.
 --
@@ -18,6 +20,8 @@
 --   the whole fall is it;
 -- - slot: optional, what it was said of, such as a bag slot: a second hint
 --   of the same kind and slot replaces the first;
+-- - group: optional, which of several it was said with, such as one mail's
+--   items, to forget them alone;
 -- - anything else is kept and handed back with the departure.
 
 local _, ns = ...
@@ -132,10 +136,12 @@ function Departures:expect(hint)
   return true
 end
 
--- Drops every hint of a kind: a trade's items were read anew.
-function Departures:forget(kind)
+-- Drops every hint of a kind, or those of `group` when it is given: a
+-- trade's items were read anew, a trade was cancelled, a mail failed.
+function Departures:forget(kind, group)
   for index = #self.hints, 1, -1 do
-    if self.hints[index].kind == kind then
+    local hint = self.hints[index]
+    if hint.kind == kind and (group == nil or hint.group == group) then
       table.remove(self.hints, index)
     end
   end
@@ -161,24 +167,20 @@ function Departures:explain(itemID, units)
 end
 
 -- Gives `change` units of an item, all fallen or all risen, to its hints,
--- the newest first: those of known units first, each only when it fits
--- whole, then one of unknown units takes the rest. Adds { hint, units }
--- each to `list`.
+-- the newest first: one of known units only when it fits whole, one of
+-- unknown units takes all that is left. Adds { hint, units } each to
+-- `list`.
 local function match(self, itemID, change, rise, list)
-  local function take(known)
-    for index = #self.hints, 1, -1 do
-      local hint = self.hints[index]
-      if change > 0 and hint.itemID == itemID and (KINDS[hint.kind].rise or false) == rise
-        and (hint.units ~= nil) == known and (hint.units or 1) <= change then
-        local units = hint.units or change
-        change = change - units
-        table.remove(self.hints, index)
-        table.insert(list, { hint = hint, units = units })
-      end
+  for index = #self.hints, 1, -1 do
+    local hint = self.hints[index]
+    if change > 0 and hint.itemID == itemID and (KINDS[hint.kind].rise or false) == rise
+      and (hint.units or 1) <= change then
+      local units = hint.units or change
+      change = change - units
+      table.remove(self.hints, index)
+      table.insert(list, { hint = hint, units = units })
     end
   end
-  take(true)
-  take(false)
 end
 
 -- Takes a new count of everything in the bags, { [itemID] = <units> }, and
