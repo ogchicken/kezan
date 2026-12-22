@@ -217,7 +217,13 @@ function ns.sayDungeonSession(did, stopped)
   if did == "taken" then
     sayTaken(current, aside)
   elseif did == "aside" or did == "continued" then
-    local text = (did == "aside" and "Your %s started." or "Your %s goes on."):format(SetAside.name(current))
+    local text = "Your %s goes on."
+    if did == "aside" then
+      text = "Your %s started."
+    elseif current.state == "paused" then
+      text = "Back to your %s, paused as it was; /kz resume continues it."
+    end
+    text = text:format(SetAside.name(current))
     if aside then
       text = ("%s Your %s is set aside until you leave."):format(text, SetAside.name(aside))
     end

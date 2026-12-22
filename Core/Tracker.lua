@@ -151,9 +151,8 @@ end
 -- Keeps the price source choice, a source's id or "none", in saved state,
 -- and re-values the current session's items from it at once, as every
 -- setting that values items does, and those of the one set aside
--- (Tracker:refresh). nil clears
--- the choice, so that the first loaded source in order of preference is
--- used, as when no choice was ever made.
+-- (Tracker:refresh). nil clears the choice, so that the first loaded source
+-- in order of preference is used, as when no choice was ever made.
 function Tracker:setPriceSource(name)
   self.saved.priceSource = name
   self:refresh()
