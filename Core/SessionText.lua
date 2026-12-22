@@ -166,12 +166,6 @@ local function costs(detail)
   return (detail.spent or 0) + (detail.consumedValue or 0)
 end
 
--- A character key as the player reads it: "Name-Realm", or the name alone
--- when the realm is empty (see UI/Text.lua, ns.characterText).
-local function characterText(character)
-  return (character:gsub("%-$", ""))
-end
-
 -- An item's name from its link, "[Silk Cloth]" read as "Silk Cloth": a
 -- link's escape codes paste as noise outside the game.
 local function itemName(link)
@@ -293,11 +287,12 @@ end
 -- price settings now. detail: a session detail as the tracker gives it, of a
 -- stopped session or of the current one, which reads "in progress".
 -- settings: { priceSource (an id, or "none"), sourceLabel(id), ahCut,
--- stalePrices, timestamp(seconds), a moment as the player reads it }.
+-- stalePrices, timestamp(seconds), a moment as the player reads it,
+-- character, optional, the session's as the player reads it }.
 function SessionText.of(detail, settings)
   local lines = {
     ("Kezan session%s: %s, %s"):format(detail.current and " (in progress)" or "",
-      detail.startZone or "Unknown", characterText(detail.character)),
+      detail.startZone or "Unknown", settings.character or ns.Characters.displayName({}, detail.character)),
   }
   if detail.note then
     table.insert(lines, "Note: " .. detail.note)

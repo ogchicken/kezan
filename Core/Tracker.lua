@@ -27,7 +27,8 @@ local NO_SESSION = "none"
 -- - savedState: the table the in-game layer stores as KezanDB. The tracker
 --   keeps its state there as it changes, so a tracker built later on the
 --   same table carries on where this one left off.
--- - character: "Name-Realm", the key of this character's current session.
+-- - character: the key of the character logged in (Core/Characters.lua),
+--   whose current session this is; Tracker:playAs gives it another.
 -- - saleRates: the sale-rate port (see Core/SaleRate.lua), optional: with
 --   none, every item's sales are unknown.
 -- - currencies: the currency port, optional: quantity(currencyID) returns
@@ -36,7 +37,6 @@ local NO_SESSION = "none"
 function Tracker.new(ports)
   local tracker = setmetatable({}, Tracker)
   tracker.ports = ports
-  tracker.character = ports.character
   tracker.saved = ports.savedState
   tracker.saved.currentSessions = tracker.saved.currentSessions or {}
   tracker.saved.history = tracker.saved.history or {}
@@ -52,12 +52,19 @@ function Tracker.new(ports)
   tracker.lines = ns.LootLines.new(ports.lootStrings)
   -- Loot read in windows, waiting for its chat lines (Core/Kills.lua).
   tracker.pendingLoot = {}
-  -- A session running from before this load keeps its last run until
-  -- the game has loaded (Tracker:gameLoaded): no currency read counts
-  -- meanwhile (Tracker:readCurrencies).
-  local current = tracker:currentSession()
-  tracker.awaitingLoad = current ~= nil and current.state == RUNNING or nil
+  tracker:playAs(ports.character)
   return tracker
+end
+
+-- Takes `character`, a key, as the one logged in: when the tracker is
+-- built, and before the game has loaded (Tracker:gameLoaded) should the
+-- client have told the whole name only then. A session running from before
+-- this load keeps its last run until the game has loaded: no currency
+-- read counts meanwhile (Tracker:readCurrencies).
+function Tracker:playAs(character)
+  self.character = character
+  local current = self:currentSession()
+  self.awaitingLoad = current ~= nil and current.state == RUNNING or nil
 end
 
 -- The character's current session (running or paused) in saved state, or

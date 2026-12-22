@@ -398,27 +398,80 @@ function NetWorth.valueHolding(holding, itemValue)
   return valued
 end
 
--- The name part of a character key, "Name" of "Name-Realm".
+-- The part of a character's name or key before its hyphen, "Name" of
+-- "Name-Realm".
 local function namePart(character)
   return (character:match("^([^-]*)")) or character
 end
 
 -- Which of `keys`, Kezan's own character keys, a character Syndicator
--- knows by `name` is: the key that equals it, else the only key with the
--- same name before the hyphen. Kezan keys a character "Name-Realm" by
--- GetRealmName(), which is empty on Forever, while Syndicator names it its
--- own way. Nil when none matches, or more than one does by name alone.
-function NetWorth.matchCharacter(keys, name)
-  local byName, count = nil, 0
+-- knows by `name` is. On Forever Syndicator names one by its full name
+-- and its kind of realm, "Name Surname-PvE", while a key is only an id
+-- (Core/Characters.lua). `fullNames`, optional: the full names Kezan
+-- knows, { [fullName] = key }. In this order:
+-- - the key that equals the name;
+-- - the key of its full name;
+-- - the only key with the same name before the hyphen;
+-- - the only key of its first name that has no full name yet, as a
+--   character not played since Kezan began to keep them. That is a guess,
+--   and the second value returned is true.
+-- Nil when none matches, or more than one does by name alone.
+function NetWorth.matchCharacter(keys, name, fullNames)
+  fullNames = fullNames or {}
+  local part = namePart(name)
+  local ofFullName = fullNames[name] or fullNames[part]
+  local isNamed = {}
+  for _, key in pairs(fullNames) do
+    isNamed[key] = true
+  end
+  local firstName = part:match("^(%S+)%s")
+  local found = {}
   for _, key in ipairs(keys) do
     if key == name then
       return key
     end
-    if namePart(key) == namePart(name) then
-      byName, count = key, count + 1
+    local rule = key == ofFullName and "fullName"
+      or namePart(key) == part and "name"
+      or namePart(key) == firstName and not isNamed[key] and "firstName"
+    if rule then
+      found[rule] = found[rule] == nil and key or false
     end
   end
-  return count == 1 and byName or nil
+  if found.fullName then
+    return found.fullName
+  elseif found.name ~= nil then
+    return found.name or nil
+  elseif found.firstName and not ofFullName then
+    return found.firstName, true
+  end
+  return nil
+end
+
+-- Pairs Syndicator's records with Kezan's characters: { [record] = key }
+-- for each that is one of `keys`. A key takes one record at most; a
+-- second one matched to it stands as a character of its own. A guess by
+-- first name alone counts only when one record makes it and `rows`, the
+-- report's by key, has no other class for the character.
+local function pairRecords(records, keys, rows, fullNames)
+  local paired, taken, guesses = {}, {}, {}
+  for _, record in ipairs(records) do
+    if type(record.name) == "string" then
+      local key, isGuess = NetWorth.matchCharacter(keys, record.name, fullNames)
+      if isGuess then
+        guesses[key] = guesses[key] or {}
+        table.insert(guesses[key], record)
+      elseif key and not taken[key] then
+        paired[record], taken[key] = key, true
+      end
+    end
+  end
+  for key, itsRecords in pairs(guesses) do
+    local record, class = itsRecords[1], rows[key].class
+    if #itsRecords == 1 and not taken[key] and (not class or not record.class or class == record.class) then
+      paired[record] = key
+    end
+  end
+  return paired
 end
 
 -- "YYYY-MM-DD" as a count of days since 1970-01-01, by the proleptic
@@ -796,6 +849,8 @@ end
 --   has no listings at all;
 -- - itemValue: the value port, as NetWorth.valueHolding's, asked once
 --   for each item, link and binding in a report;
+-- - fullNames, optional: the full names Kezan knows, { [fullName] = key }
+--   (Characters.fullNames), to match Syndicator's characters by;
 -- - today, optional: "YYYY-MM-DD", for the change over each of PERIODS.
 --   Old snapshots are pruned first (NetWorth:prune), so that every report
 --   of a day reads the same ones.
@@ -874,15 +929,10 @@ function NetWorth:report(input)
   end
   table.sort(keys)
   table.sort(order)
-  -- A Kezan character takes one Syndicator record at most; a second one
-  -- matched to it by name stands as a character of its own.
+  local paired = pairRecords(input.syndicator or {}, keys, rows, input.fullNames)
   for _, record in ipairs(input.syndicator or {}) do
     if type(record.name) == "string" then
-      local character = NetWorth.matchCharacter(keys, record.name)
-      if not character or rows[character].syndicator then
-        character = record.name
-      end
-      fillSyndicator(row(character), record)
+      fillSyndicator(row(paired[record] or record.name), record)
     end
   end
 

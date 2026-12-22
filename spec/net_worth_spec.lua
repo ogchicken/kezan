@@ -451,6 +451,38 @@ describe("net worth", function()
       assert.is_nil(NetWorth.matchCharacter(keys, "Nobody-PvP"))
     end)
 
+    it("matches Syndicator's full names to the keys Kezan gave them", function()
+      local _, _, _, NetWorth = newNetWorth()
+      local keys = { "Grim-", "Grim Vale-", "Zap-" }
+      local fullNames = { ["Grim Stone"] = "Grim-", ["Grim Vale"] = "Grim Vale-" }
+
+      assert.are.equal("Grim-", NetWorth.matchCharacter(keys, "Grim Stone-PvE", fullNames))
+      assert.are.equal("Grim Vale-", NetWorth.matchCharacter(keys, "Grim Vale-PvE", fullNames))
+      -- Another of the first name, whose key has a full name already.
+      assert.is_nil(NetWorth.matchCharacter(keys, "Grim Reed-PvE", fullNames))
+      -- A character not played since its full name began to be kept.
+      local key, isGuess = NetWorth.matchCharacter(keys, "Zap Reed-PvE", fullNames)
+      assert.are.same({ "Zap-", true }, { key, isGuess })
+    end)
+
+    it("counts a character once though Syndicator knows it by its full name", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      local function worthOf(records, class)
+        local report = netWorth:report({
+          known = { { character = ALT, money = 1, class = class } }, syndicator = records, itemValue = itemValue,
+        })
+        return #report.characters, report.total.worth
+      end
+      local bags = holding(NetWorth, { { PEACEBLOOM, 1 } })
+      local one = { name = "Fizzle Reed-PvE", class = "MAGE", money = 2, bags = bags }
+
+      assert.are.same({ 1, 101 }, { worthOf({ one }, "MAGE") })
+      assert.are.same({ 1, 101 }, { worthOf({ one }) })
+      -- By first name alone, another class or two records say nothing.
+      assert.are.same({ 2, 103 }, { worthOf({ one }, "ROGUE") })
+      assert.are.same({ 3, 106 }, { worthOf({ one, { name = "Fizzle Vale-PvE", class = "MAGE", money = 3 } }, "MAGE") })
+    end)
+
     it("keeps a second Syndicator character matched to the same one apart", function()
       local netWorth, itemValue, _, NetWorth = newNetWorth()
 

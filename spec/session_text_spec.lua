@@ -193,6 +193,12 @@ describe("a session as text", function()
     assert.are.equal("Net GPH: -24s", text[10])
   end)
 
+  it("names the character as the caller reads it", function()
+    local text = lines(SessionText.of(detail(), settings({ character = "Farmer Stone" })))
+
+    assert.are.equal("Kezan session: Elwynn Forest, Farmer Stone", text[1])
+  end)
+
   it("reads — for the costs of a session stored before they were counted", function()
     local old = detail()
     old.spent, old.consumedValue, old.net, old.netGph = nil, nil, nil, nil

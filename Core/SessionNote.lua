@@ -69,14 +69,16 @@ end
 -- Whether a history row (see Core/StoredSession.lua) matches the history
 -- list's filter: its note, start zone or character contains `query`,
 -- ignoring case and the white space around it, a start zone that is
--- unknown reading "Unknown" as the list shows it. An empty or nil query
--- matches every row.
-function SessionNote.matches(row, query)
+-- unknown reading "Unknown" as the list shows it. `character`: the
+-- character's name as the list shows it; its key when left out. An empty
+-- or nil query matches every row.
+function SessionNote.matches(row, query, character)
   query = trimmed(query or ""):lower()
   if query == "" then
     return true
   end
-  return contains(row.note, query) or contains(row.startZone or "Unknown", query) or contains(row.character, query)
+  return contains(row.note, query) or contains(row.startZone or "Unknown", query)
+    or contains(character or row.character, query)
 end
 
 ns.SessionNote = SessionNote
