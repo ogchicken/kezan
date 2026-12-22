@@ -84,6 +84,7 @@ UI\Frame.lua
 UI\MinimapButton.lua
 UI\Settings.lua
 UI\MainWindow.lua
+UI\Trail.lua
 UI\ListView.lua
 UI\SortableTable.lua
 UI\SessionDetail.lua
@@ -95,6 +96,7 @@ UI\Sections\History.lua
 UI\Sections\ItemRules.lua
 UI\Sections\Zones.lua
 UI\DropTable.lua
+UI\PatchFilter.lua
 UI\Sections\Mobs.lua
 UI\Sections\Nodes.lua
 UI\OverTime.lua

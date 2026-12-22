@@ -8,7 +8,8 @@
 -- - the drop detail blocks, each only when it has something to show, in
 --   BLOCK_ORDER's order: the figures (a mob's kills, sessions, value per
 --   kill and loot value; a node's opened, sessions, nodes per hour, value
---   per node, time per node and loot value), a grey note when a chance
+--   per node, time per node and loot value), a line when they mix both
+--   sides of a hotfix (UI/PatchFilter.lua), a grey note when a chance
 --   was worked out from units, and a mob's drops over session time
 --   (UI/OverTime.lua);
 -- - the drop table, one row per item, sorted by any column, most
@@ -64,7 +65,7 @@ local BUTTON_WIDTH = 80
 local BUTTON_HEIGHT = 22
 local SECTION_GAP = 8
 
-local BLOCK_ORDER = { "figures", "estimated", "overTime" }
+local BLOCK_ORDER = { "figures", "patch", "estimated", "overTime" }
 local COLUMN_ORDER = { "item", "units", "chance", "mark", "value", "dry" }
 
 -- The colour of each mark: how far to trust a chance.
