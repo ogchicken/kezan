@@ -83,7 +83,7 @@ end)
 -- they pick the item up (C_Container.PickupContainerItem) and call
 -- DeleteCursorItem at once. So the last item picked up from the bags, a
 -- moment before, is the fallback.
-local deleting -- what was asked about, { itemID, units }, or nil
+local deleting -- what was asked about, { itemID, units, onCursor }, or nil
 local PICKUP_SECONDS = 2
 local pickedUp -- the last item picked up from the bags: { itemID, units, at }
 
@@ -125,7 +125,7 @@ ns.on("DELETE_ITEM_CONFIRM", function(_, _, _, _, itemGUID)
   elseif itemID then
     units = unitsOf(guid)
   end
-  deleting = itemID and { itemID = itemID, units = units or nil }
+  deleting = itemID and { itemID = itemID, units = units or nil, onCursor = held ~= nil }
 end)
 
 -- An item, or `amount` units of its stack, was picked up from a bag slot, or
@@ -134,6 +134,12 @@ end)
 -- from the slot, where it stays locked until it is put down or deleted.
 local function slotClicked(bag, slot, amount)
   pickedUp = nil
+  -- A question about an item that was on the cursor has had its answer, No:
+  -- the next deletion asks again after the pickup. One asked with a gamepad
+  -- needs no cursor, and may still be open.
+  if deleting and deleting.onCursor then
+    deleting = nil
+  end
   local held = cursorItemID()
   local info = not isSecret(bag) and not isSecret(slot) and C_Container.GetContainerItemInfo(bag, slot) or nil
   local inSlot = info and readable(info.itemID)
