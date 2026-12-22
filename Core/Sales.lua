@@ -111,7 +111,7 @@ local SOLD, EXPIRED, CANCELLED = "sold", "expired", "cancelled"
 -- - clock: now() in whole seconds of the wall clock.
 -- - sessions(character, itemID): the character's sessions that looted the
 --   item, stopped ones and the current one, oldest first, as
---   { startedAt, quantity } each (Tracker:sessionsThatLooted).
+--   { id, quantity } each (Tracker:sessionsThatLooted).
 -- - gone(itemID), optional: units of the item that left each session's loot
 --   another way, vendored or destroyed, { [sessionKey] = <units> }
 --   (Outcomes:unitsGone), so that a unit is never counted there and here.
@@ -130,10 +130,12 @@ function Sales.new(ports)
   return sales
 end
 
--- The key a posting's share names a session by: its character and start
--- time, which the session keeps from start to stop and in the history.
-function Sales.sessionKey(character, startedAt)
-  return ("%s|%s"):format(character, tostring(startedAt))
+-- The key a posting's share names a session by: its character and its id
+-- (StoredSession.id), which the session keeps from start to stop and in the
+-- history. One from before sessions had an id goes by its start time,
+-- which is what its shares were given.
+function Sales.sessionKey(character, id)
+  return ("%s|%s"):format(character, tostring(id))
 end
 
 local function isCount(value)
@@ -312,7 +314,7 @@ function Sales.allot(sessions, character, units, taken, gone, comeBack)
   local function pass(available)
     for index, session in ipairs(sessions or {}) do
       if left > 0 then
-        local key = Sales.sessionKey(character, session.startedAt)
+        local key = Sales.sessionKey(character, ns.StoredSession.id(session))
         local got = math.max(0, math.min(left, available(key, session.quantity or 0)))
         given[index] = (given[index] or 0) + got
         left = left - got
@@ -330,7 +332,8 @@ function Sales.allot(sessions, character, units, taken, gone, comeBack)
   local parts = {}
   for index, session in ipairs(sessions or {}) do
     if (given[index] or 0) > 0 then
-      table.insert(parts, { session = Sales.sessionKey(character, session.startedAt), units = given[index] })
+      table.insert(parts,
+        { session = Sales.sessionKey(character, ns.StoredSession.id(session)), units = given[index] })
     end
   end
   return parts
@@ -766,7 +769,7 @@ end
 -- character's sessions no longer hold it.
 local function looted(self, character, itemID, key)
   for _, session in ipairs(self.ports.sessions(character, itemID) or {}) do
-    if Sales.sessionKey(character, session.startedAt) == key then
+    if Sales.sessionKey(character, ns.StoredSession.id(session)) == key then
       return session.quantity or 0
     end
   end
@@ -1439,7 +1442,7 @@ function Sales.lootValues(items)
 end
 
 -- Estimated versus sold for one session, computed when asked, from the
--- postings tied to it and its item values at stop: character and startedAt
+-- postings tied to it and its item values at stop: character and id
 -- name the session, items are its detail's items, and stopValues, nil
 -- unless it was re-priced, the values it had at stop (Sales.lootValues),
 -- which then stand instead of its items' values; repricedAt, its detail's,
@@ -1452,9 +1455,9 @@ end
 -- (StoredSession.stopValuesKnown); items the same counts per item ID.
 -- Deposits are not in it: the ledger counts them as auction house
 -- spending.
-function Sales:sessionFigures(character, startedAt, items, stopValues, repricedAt)
+function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
   local saved = self:saved()
-  local key = Sales.sessionKey(character, startedAt)
+  local key = Sales.sessionKey(character, id)
   local byItem = {}
   for itemID, archived in pairs(saved.archive.sessions[key] or {}) do
     byItem[itemID] = byItem[itemID] or {}

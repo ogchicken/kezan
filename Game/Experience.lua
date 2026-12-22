@@ -7,7 +7,8 @@
 -- core never sees it.
 --
 -- The XP gained is kept in KezanDB.experience[character] = { startedAt,
--- gained, aside }: the start of the session it was gained in, and how much;
+-- gained, aside }: the session it was gained in, by its id, which is all
+-- but always its start time (StoredSession.id), and how much;
 -- aside, the same two of the session set aside (Core/SetAside.lua), if it
 -- gained any. An optional table, made on first use; no schema change. A new
 -- session starts again from 0, and a reload carries on. XP gained while
@@ -40,7 +41,7 @@ function ns.isGainingExperience()
   return not ns.isSecret(maxLevel) and type(maxLevel) == "number" and level < maxLevel
 end
 
--- The XP gained in the current session, kept with the session's start;
+-- The XP gained in the current session, kept with the session's id;
 -- nil with no current session.
 local function sessionExperience()
   local session = ns.tracker and ns.tracker:currentSession()
@@ -49,15 +50,16 @@ local function sessionExperience()
   end
   local saved = ns.savedTable("experience", {})
   local character = ns.characterKey()
+  local id = ns.StoredSession.id(session)
   local entry = saved[character]
-  if not entry or entry.startedAt ~= session.startedAt then
+  if not entry or entry.startedAt ~= id then
     -- Another session is current: it may be back from being set aside, and
     -- the one before it may be set aside now.
     local before, setAside = entry, ns.tracker:sessionAside()
     local kept = before and before.aside
-    entry = kept and kept.startedAt == session.startedAt and kept or { startedAt = session.startedAt, gained = 0 }
+    entry = kept and kept.startedAt == id and kept or { startedAt = id, gained = 0 }
     for _, other in ipairs({ before or false, kept or false }) do
-      if other and other ~= entry and setAside and other.startedAt == setAside.startedAt then
+      if other and other ~= entry and setAside and other.startedAt == ns.StoredSession.id(setAside) then
         entry.aside = { startedAt = other.startedAt, gained = other.gained }
       end
     end

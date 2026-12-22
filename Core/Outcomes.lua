@@ -463,8 +463,9 @@ local function heldOf(self, input, itemID, left, taken)
   end
   local takenOfItem, gone = taken[itemID] or {}, self:unitsGone(itemID)
   for _, session in ipairs(self.ports.sessions(input.character, itemID) or {}) do
-    if session.startedAt > input.startedAt then
-      local key = ns.Sales.sessionKey(input.character, session.startedAt)
+    local id = ns.StoredSession.id(session)
+    if id > ns.StoredSession.id(input) then
+      local key = ns.Sales.sessionKey(input.character, id)
       held = held - math.max(0, session.quantity - (takenOfItem[key] or 0) - (gone[key] or 0))
     end
   end
@@ -472,7 +473,7 @@ local function heldOf(self, input, itemID, left, taken)
 end
 
 -- What became of one session's loot, worked out when asked. input = {
--- character, startedAt, which name the session, items (its detail's),
+-- character, id, which name the session, items (its detail's),
 -- sales (Sales:sessionFigures, or nil), held (NetWorth:held, or nil when
 -- the character's bags were never seen) }. Returns nil when it looted
 -- nothing, else {
@@ -501,7 +502,7 @@ function Outcomes:sessionFigures(input)
     return nil
   end
   local saved = self:saved()
-  local recorded = recordedOf(saved, ns.Sales.sessionKey(input.character, input.startedAt))
+  local recorded = recordedOf(saved, ns.Sales.sessionKey(input.character, ns.StoredSession.id(input)))
   local taken = self.ports.taken()
   local figures = {
     looted = 0, parts = {}, items = {}, soldCopper = 0, vendoredCopper = 0, vendoredUnpriced = 0,

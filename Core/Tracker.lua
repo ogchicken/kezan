@@ -418,7 +418,7 @@ function Tracker:lootedQuantity(itemID)
 end
 
 -- What the stopped sessions looted, by item ID: { [itemID] = {
--- { character, startedAt, quantity }, ... } }, in the history's order. A
+-- { character, id, quantity }, ... } }, in the history's order. A
 -- stopped session's quantities never change, so it is kept until the
 -- history does (PriceHistory.indexKey): items leaving the bags ask for it
 -- (Core/Outcomes.lua), and each arrow shot is one.
@@ -438,7 +438,7 @@ local function lootIndex(self)
       for itemID, quantity in pairs(quantities) do
         byItem[itemID] = byItem[itemID] or {}
         table.insert(byItem[itemID],
-          { character = stored.character, startedAt = stored.startedAt, quantity = quantity })
+          { character = stored.character, id = ns.StoredSession.id(stored), quantity = quantity })
       end
     end
     self.lootedByItem = { key = key, byItem = byItem }
@@ -449,25 +449,25 @@ end
 -- Every session of `character` ("Name-Realm") that looted the item with
 -- this item ID, its stopped sessions, its current one and the one it set
 -- aside, oldest first:
--- { startedAt, quantity } each, quantity being how many it looted. For
+-- { id, quantity } each, quantity being how many it looted. For
 -- tying the character's AH postings, and what else leaves its bags, to the
 -- sessions that looted them (Core/Sales.lua, Core/Outcomes.lua).
 function Tracker:sessionsThatLooted(character, itemID)
   local list = {}
   for _, session in ipairs(lootIndex(self)[itemID] or {}) do
     if session.character == character and session.quantity > 0 then
-      table.insert(list, { startedAt = session.startedAt, quantity = session.quantity })
+      table.insert(list, { id = session.id, quantity = session.quantity })
     end
   end
   for _, sessions in ipairs({ self.saved.currentSessions, self.saved.setAside or {} }) do
     local session = sessions[character]
     local quantity = session and ns.Items.quantity(session.items, itemID) or 0
     if quantity > 0 then
-      table.insert(list, { startedAt = session.startedAt, quantity = quantity })
+      table.insert(list, { id = ns.StoredSession.id(session), quantity = quantity })
     end
   end
   table.sort(list, function(a, b)
-    return a.startedAt < b.startedAt
+    return a.id < b.id
   end)
   return list
 end
@@ -568,6 +568,30 @@ local function withAside(tracker, reason)
   return ("%s Your %s is set aside: /kz back returns to it."):format(reason, ns.SetAside.name(aside))
 end
 
+-- An id for a session the character starts now (StoredSession.id): the
+-- time, or the number after the last one given, whichever is higher. The
+-- last is kept in KezanDB.sessionIds[character], an optional table, since
+-- a session that is discarded or deleted leaves shares of its loot that
+-- name it (Core/Sales.lua, Core/Outcomes.lua). A session started without
+-- it, before ids were kept or by a version that doesn't, counts too.
+local function newSessionId(tracker, now)
+  local character = tracker.character
+  local ids = tracker.saved.sessionIds or {}
+  local last = ids[character] or 0
+  for _, stored in ipairs(tracker.saved.history) do
+    if stored.character == character then
+      last = math.max(last, ns.StoredSession.id(stored) or 0)
+    end
+  end
+  local aside = tracker:sessionAside()
+  if aside then
+    last = math.max(last, ns.StoredSession.id(aside))
+  end
+  ids[character] = math.max(now, last + 1)
+  tracker.saved.sessionIds = ids
+  return ids[character]
+end
+
 -- Commands return a true value on success, or nil and a reason the slash
 -- command can print.
 --
@@ -583,13 +607,11 @@ function Tracker:start(zone, kind, instance)
     return nil, "A session is already running."
   end
   local now = self.ports.clock.now()
-  -- Its start names a session among its character's (Sales.sessionKey), so
-  -- it never has that of the one set aside, started the same second.
-  local aside = self:sessionAside()
   self:setCurrentSession({
     state = RUNNING,
+    id = newSessionId(self, now),
     startZone = zone,
-    startedAt = aside and aside.startedAt == now and now + 1 or now,
+    startedAt = now,
     runStartedAt = now,
     accumulatedSeconds = 0,
     rawGold = 0,
@@ -761,8 +783,8 @@ function Tracker:back()
 end
 
 -- What is shown of the session set aside: its figures (as frameFigures),
--- with `state` the one it goes back to, and its startZone, kind, instance
--- and startedAt; isWaiting when it is a dungeon's that waits for the next
+-- with `state` the one it goes back to, and its id, startZone, kind,
+-- instance and startedAt; isWaiting when it is a dungeon's that waits for the next
 -- run, and returnsOnLeaving when it comes back by itself once the player
 -- leaves the dungeon they are in. Nil when none is.
 function Tracker:asideFigures()
@@ -772,7 +794,8 @@ function Tracker:asideFigures()
   end
   local figures = figuresOf(session, self.ports.clock.now())
   figures.state = session.aside.from
-  figures.startZone, figures.startedAt = session.startZone, session.startedAt
+  figures.id, figures.startZone = ns.StoredSession.id(session), session.startZone
+  figures.startedAt = session.startedAt
   figures.kind, figures.instance = session.kind, session.instance
   figures.isWaiting = ns.SetAside.isWaiting(session)
   figures.returnsOnLeaving = self.dungeon ~= nil and ns.SetAside.returnsOnLeaving(self)

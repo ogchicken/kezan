@@ -1,0 +1,208 @@
+-- Which session is which (StoredSession.id): sessions started or stopped the
+-- same second are told apart, wherever one is named.
+
+local outcomesSupport = require("spec.support.outcomes")
+local salesSupport = require("spec.support.sales")
+local trackerSupport = require("spec.support.tracker")
+
+local MAIN, ALT = "Farmer-Realm", "Banker-Realm"
+local START = 1000000
+local SILK_ID = 4306
+local SILK = trackerSupport.itemLink(SILK_ID, "Silk Cloth")
+
+local function loot(world, quantity)
+  world.tracker:chatLine("loot", "You receive loot: " .. SILK .. (quantity and "x" .. quantity or ""))
+end
+
+local function vendored(world, units)
+  world.outcomes:left({ kind = "vendored", character = MAIN, itemID = SILK_ID, units = units, copper = units * 10 })
+end
+
+-- One part of what became of each stopped session's loot, oldest first.
+local function parts(world, part)
+  local list = {}
+  for _, stored in ipairs(world.ports.savedState.history) do
+    local detail = world.tracker:sessionDetail(world.ns.StoredSession.key(stored))
+    table.insert(list, outcomesSupport.figures(world, detail).parts[part])
+  end
+  return list
+end
+
+describe("a session's id", function()
+  local world, tracker
+  before_each(function()
+    world = outcomesSupport.new()
+    tracker = world.tracker
+  end)
+
+  local function idNow()
+    return tracker:currentDetail().id
+  end
+
+  it("is its start time, kept as it is set aside, stopped and reloaded", function()
+    tracker:start()
+    assert.are.equal(START, idNow())
+    tracker:aside()
+    assert.are.equal(START, tracker:asideFigures().id)
+    tracker:back()
+    world.clock.set(START + 60)
+    local stopped = tracker:stop()
+    assert.are.equal(START, stopped.id)
+    tracker = trackerSupport.newTracker({ savedState = world.ports.savedState, clock = world.clock })
+    assert.are.equal(START, tracker:sessionDetail(stopped.key).id)
+  end)
+
+  it("is no other's, however the sessions of one second ended", function()
+    local ids, keys = {}, {}
+    local function note(session)
+      assert.is_nil(ids[session.id])
+      ids[session.id] = true
+      assert.are.equal(START, session.startedAt)
+    end
+    tracker:start()
+    note(tracker:currentDetail())
+    tracker:aside()
+    tracker:start()
+    note(tracker:currentDetail())
+    tracker:discard()
+    for index = 1, 3 do
+      tracker:start()
+      local stopped = tracker:stop()
+      note(stopped)
+      assert.is_nil(keys[stopped.key])
+      keys[stopped.key] = true
+      if index == 2 then
+        assert(tracker:deleteSession(stopped.key))
+      end
+    end
+  end)
+
+  it("goes on from the last one when the clock was set back", function()
+    tracker:start()
+    tracker:stop()
+    world.clock.set(START - 3600)
+    tracker:start()
+    assert.are.equal(START + 1, idNow())
+    assert.are.equal(START - 3600, tracker:currentDetail().startedAt)
+  end)
+
+  it("is higher than those of sessions that a version without ids started", function()
+    local saved = world.ports.savedState
+    tracker:start()
+    tracker:stop()
+    saved.history[1].id, saved.history[1].startedAt = nil, START + 5
+    world.clock.set(START + 5)
+    tracker:start()
+    assert.are.equal(START + 6, idNow())
+  end)
+
+  it("counts each character's own sessions", function()
+    tracker:start()
+    tracker:playAs(ALT)
+    tracker:start()
+    assert.are.equal(START, idNow())
+  end)
+
+  it("names one session of two started and stopped the same second", function()
+    tracker:start("Felwood")
+    tracker:stop()
+    tracker:start("Tanaris")
+    tracker:stop()
+    local rows = tracker:history()
+    assert(tracker:setStoredNote(rows[2].key, "first"))
+    assert.is_nil(tracker:sessionDetail(rows[1].key).note)
+    assert(tracker:deleteSession(rows[2].key))
+    assert.are.equal("Tanaris", tracker:history()[1].startZone)
+  end)
+end)
+
+describe("what a session's loot became, for sessions started the same second", function()
+  local world, tracker
+  before_each(function()
+    world = outcomesSupport.new()
+    tracker = world.tracker
+  end)
+
+  it("is told apart after one was set aside and another stopped", function()
+    tracker:start()
+    loot(world)
+    tracker:aside()
+    tracker:start()
+    loot(world)
+    world.clock.set(START + 1)
+    tracker:stop()
+    vendored(world, 2)
+    tracker:start()
+    loot(world)
+    tracker:stop()
+    tracker:back()
+    tracker:stop()
+    assert.are.same({ 1, 0, 1 }, parts(world, "vendored"))
+  end)
+
+  it("ties postings to the session that looted them, the oldest first", function()
+    for _ = 1, 2 do
+      tracker:start()
+      loot(world, 3)
+      tracker:stop()
+    end
+    salesSupport.postNow(world.sales, salesSupport.post(MAIN, SILK_ID, "Silk Cloth", 4, 100))
+    assert.are.same({ 3, 1 }, parts(world, "listed"))
+  end)
+
+  it("holds the newest one's units", function()
+    for _ = 1, 2 do
+      tracker:start()
+      loot(world, 3)
+      tracker:stop()
+    end
+    outcomesSupport.bags(world, MAIN, { [SILK_ID] = 4 })
+    assert.are.same({ 1, 3 }, parts(world, "held"))
+  end)
+
+  it("isn't left to the next by a session that was discarded or deleted", function()
+    tracker:start()
+    loot(world, 2)
+    vendored(world, 2)
+    tracker:discard()
+    tracker:start()
+    loot(world, 2)
+    vendored(world, 1)
+    assert(tracker:deleteSession(tracker:stop().key))
+    tracker:start()
+    loot(world, 2)
+    tracker:stop()
+    assert.are.same({ 0 }, parts(world, "vendored"))
+  end)
+end)
+
+describe("sessions stored before they had an id", function()
+  it("keep their key, their postings and what became of their loot", function()
+    local savedState = {
+      currentSessions = {
+        [MAIN] = { state = "paused", startedAt = START + 100, runStartedAt = START + 100, accumulatedSeconds = 5,
+          rawGold = 0, items = { [SILK] = { quantity = 2, itemValue = 10, pricing = "vendor" } } },
+      },
+      history = {
+        { character = MAIN, startedAt = START, stoppedAt = START + 50, activeTime = 50, rawGold = 0, total = 50,
+          lootedItemValue = 50, gph = 3600, unreadableLines = 0,
+          items = { [SILK] = { quantity = 5, itemValue = 10, pricing = "vendor" } } },
+      },
+      outcomes = { since = START - 10, archive = {}, records = {
+        { kind = "vendored", character = MAIN, itemID = SILK_ID, units = 3, copper = 30, at = START + 60,
+          shares = { { session = MAIN .. "|" .. START, units = 3 } } },
+      } },
+    }
+    local world = outcomesSupport.new({ savedState = savedState, clock = trackerSupport.fakeClock(START + 200) })
+    local tracker = world.tracker
+    assert.are.equal(("%s|%d|%d"):format(MAIN, START, START + 50), tracker:history()[1].key)
+    assert.are.same({ 3 }, parts(world, "vendored"))
+    vendored(world, 4)
+    assert.are.same({ 5 }, parts(world, "vendored"))
+    assert.are.equal(START + 100, tracker:currentDetail().id)
+    tracker:stop()
+    assert.are.same({ 5, 2 }, parts(world, "vendored"))
+    tracker:start()
+    assert.are.equal(START + 200, tracker:currentDetail().id)
+  end)
+end)

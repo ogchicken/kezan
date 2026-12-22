@@ -8,6 +8,7 @@
 -- it (see Core/Repricing.lua):
 -- {
 --   character = "Name-Realm", startZone = <name or nil>,
+--   id = <n>: which of the character's sessions it is (StoredSession.id),
 --   startedAt = <s>, stoppedAt = <s>, activeTime = <s>,
 --   rawGold = <copper>, lootedItemValue = <copper>, total = <copper>,
 --   gph = <copper>, unreadableLines = <n>,
@@ -75,11 +76,24 @@
 -- until the session is re-priced, and no timeBuckets, on the session or
 -- its mobs: their detail has no Over time rows. Those stored before
 -- other gold and dungeon runs were kept (#82), and those with none, have
--- no otherGold and no runs, and their detail none.
+-- no otherGold and no runs, and their detail none. Those started before
+-- sessions had an id (#82) have none, and go by their start time.
 
 local _, ns = ...
 
 local StoredSession = {}
+
+-- Which session of its character this is, current, set aside or stopped:
+-- a number that no other session of the character has and that the
+-- session keeps for good, higher for one started later. It is the time
+-- the session was started, in seconds, or the next free number when the
+-- one before was started the same second (Tracker:start), so that what
+-- names a session by its start, as versions before the id did, finds it
+-- all but always. A session, a detail or a row of the sessions port
+-- (Tracker:sessionsThatLooted) without one goes by its start time.
+function StoredSession.id(session)
+  return session.id or session.startedAt
+end
 
 -- The stored session's items as a list, most valuable first. Each is
 -- { link, quantity, itemValue, value, pricing, source, ageDays, rule,
@@ -180,6 +194,7 @@ function StoredSession.new(session, figures, character, now)
   local stored = {
     character = character,
     startZone = session.startZone,
+    id = session.id,
     startedAt = session.startedAt,
     stoppedAt = now,
     note = session.note,
@@ -205,11 +220,12 @@ function StoredSession.new(session, figures, character, now)
 end
 
 -- The key of a stored session: an opaque string, built from its
--- character, start time and stop time, so that it needs no stored field
--- and names the same session whatever is deleted around it. Only the
+-- character, id and stop time, so that it names the same session whatever
+-- is deleted around it. Only the
 -- session core reads it; the in-game layer passes it back unparsed.
 function StoredSession.key(stored)
-  return ("%s|%s|%s"):format(stored.character, tostring(stored.startedAt), tostring(stored.stoppedAt))
+  return ("%s|%s|%s"):format(stored.character, tostring(StoredSession.id(stored)),
+    tostring(stored.stoppedAt))
 end
 
 -- Whether a stored session's looted item values at stop are known: its
@@ -251,8 +267,8 @@ local function copyStopValues(stopValues)
   return copy
 end
 
--- The session detail of a stored session: its key, character, start zone
--- (nil when it wasn't known), start and stop times, figures, `items` and
+-- The session detail of a stored session: its key, its id, character, start
+-- zone (nil when it wasn't known), start and stop times, figures, `items` and
 -- `consumed`, every item by value (see itemsByValue), `spending` (see
 -- spendingByAmount), its other gold (see Core/OtherGold.lua), its note,
 -- when it was re-priced and its values at stop (each nil when it has
@@ -269,6 +285,7 @@ function StoredSession.detail(stored)
   local topDropValue, gphWithoutTop = topDropFigures(stored)
   local detail = {
     key = StoredSession.key(stored),
+    id = StoredSession.id(stored),
     character = stored.character,
     startZone = stored.startZone,
     startedAt = stored.startedAt,

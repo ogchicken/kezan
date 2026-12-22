@@ -49,12 +49,12 @@ end
 -- What became of a session's loot, from its detail, the way the in-game
 -- layer asks: the sales' figures and what the character holds beside it.
 function support.figures(world, detail)
-  local character, startedAt = detail.character, detail.startedAt
+  local character, id = detail.character, detail.id
   return world.outcomes:sessionFigures({
     character = character,
-    startedAt = startedAt,
+    id = id,
     items = detail.items,
-    sales = world.sales:sessionFigures(character, startedAt, detail.items, detail.stopValues, detail.repricedAt),
+    sales = world.sales:sessionFigures(character, id, detail.items, detail.stopValues, detail.repricedAt),
     held = world.netWorth:held(character),
   })
 end

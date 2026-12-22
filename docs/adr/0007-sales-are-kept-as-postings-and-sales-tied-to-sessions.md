@@ -102,3 +102,9 @@ What it can get wrong:
 - Units bought or crafted are the same as units looted: when the player has both, the looted ones are taken to leave first.
 - Two things done to one item within one bag update, such as a stack sold and another bought back, are seen as their difference.
 - Loot mailed to another character and sold there stays mailed: that sale is another character's.
+
+## Amendment, 22 December 2026: a session is named by its id
+
+A share named its session by the character and the time the session was started. Two sessions started within one second had one name, and each showed what became of the other's loot. Setting a session aside (ADR 0011) made that easy to do.
+
+A session now keeps an id: the second it was started, or the next free number when the character's last session already has that one. `KezanDB.sessionIds` keeps the last one given to each character, as a session discarded or deleted leaves its shares behind and its id must not come again. Shares, a stopped session's key and everything else that names a session go by it. A session stored without an id goes by its start time, which is what its shares were given, so nothing saved changes; and a version that knows no ids still finds the shares of every session that has a second to itself.
