@@ -33,6 +33,7 @@ Core\Kills.lua
 Core\Currency.lua
 Core\DropTables.lua
 Core\Watch.lua
+Core\OtherGold.lua
 Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
@@ -85,6 +86,7 @@ UI\SortableTable.lua
 UI\SessionDetail.lua
 UI\Raid.lua
 UI\Reals.lua
+UI\OtherGold.lua
 UI\Sections\Session.lua
 UI\Sections\History.lua
 UI\Sections\ItemRules.lua

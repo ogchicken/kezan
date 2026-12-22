@@ -279,7 +279,8 @@ end
 -- A session as plain text, one figure per line: its start zone and
 -- character, its note when it has one, its start and active time, when
 -- it was re-priced if it was, its figures from raw gold to net GPH, with
--- its Reals before the total when it has any, its kills and nodes when it
+-- its Reals before the total when it has any, its other gold when it
+-- has any, its kills and nodes when it
 -- has any, its income by source when it has any, a raid night's pulls
 -- and cost per boss, its top 5 items with their value and how they were
 -- priced, what of its haul is safe and what needs the AH (Core/Haul.lua),
@@ -317,6 +318,10 @@ function SessionText.of(detail, settings)
     "Net GPH: " .. moneyText(detail.netGph),
   }) do
     table.insert(lines, line)
+  end
+  local otherGold = ns.OtherGold.text(detail.otherGold, ns.Money.text)
+  if otherGold then
+    table.insert(lines, "Other gold: " .. otherGold)
   end
   local killsLine = SessionText.killsLine(detail)
   if killsLine then

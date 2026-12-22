@@ -978,6 +978,18 @@ function Tracker:spent(category, copper)
   ns.Raid.spent(session, category, copper)
 end
 
+-- Other gold: `delta` copper, positive when received and negative when
+-- given, that a money category moved while the session runs. Quests and
+-- trades are kept beside the session's figures, in none of them
+-- (Core/OtherGold.lua); any other category, and money with no session
+-- running, is ignored.
+function Tracker:otherMoney(category, delta)
+  local session = self:runningSession()
+  if session then
+    ns.OtherGold.add(session, category, delta)
+  end
+end
+
 local function isCount(quantity)
   return type(quantity) == "number" and quantity > 0 and quantity == math.floor(quantity)
 end
