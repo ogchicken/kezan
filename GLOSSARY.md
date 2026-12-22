@@ -198,7 +198,7 @@ A dungeon run its session can't have seen whole: the session started, resumed or
 What a session with dungeon runs counted outside them. The repairs paid there are shared evenly over the runs.
 
 **full cycle**:
-The active time from one dungeon run's entry to the next run's: the run, the way out, the reset and the way back. Shown as the time with resets; a dungeon's net GPH is its median net gold over its median full cycle.
+The active time from one dungeon run's entry to the next run's: the run, the way out, the reset and the way back. Where the session was set aside outside between them, that time counts by the clock, up to 10 minutes; after a longer break the run has none. Shown as the time with resets; a dungeon's net GPH is its median net gold over its median full cycle.
 
 **this hour**:
 The copies of a dungeon a character entered in the last 60 minutes, shown beside Blizzard's limit of 5. Never how many are left, as Blizzard hasn't said how it counts.
