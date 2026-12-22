@@ -130,6 +130,18 @@ local lootStrings = {
   COPPER_AMOUNT = COPPER_AMOUNT,
 }
 
+-- The client's lines on dungeons (Tracker:systemLine). Neither is in
+-- Blizzard's UI source, which carries no strings, so one that is missing
+-- is left out, and the tracker then never recognises it.
+local function clientString(value)
+  return type(value) == "string" and value or nil
+end
+
+local dungeonStrings = {
+  reset = clientString(INSTANCE_RESET_SUCCESS),
+  refused = clientString(TRANSFER_ABORT_TOO_MANY_INSTANCES),
+}
+
 -- A value from the game, or nil when it arrived secret.
 local function readable(value)
   if ns.isSecret(value) then
@@ -288,6 +300,7 @@ ns.on("ADDON_LOADED", function(loadedName)
     -- The character's Reals (UI/Reals.lua), for the session's value.
     currencies = ns.currencies,
     lootStrings = lootStrings,
+    dungeonStrings = dungeonStrings,
     savedState = KezanDB,
     character = resolveCharacter(true),
   })
@@ -312,7 +325,7 @@ local commands = {}
 -- The session commands, then the windows', then the settings', with
 -- /kz tsm, for some players only, last.
 local HELP_ORDER = {
-  "start", "pause", "resume", "stop", "discard", "note", "raid", "last", "report", "watch", "unwatch",
+  "start", "pause", "resume", "stop", "discard", "note", "raid", "run", "last", "report", "watch", "unwatch",
   "show", "hide", "open", "reset",
   "goal", "value", "cut", "alert", "real", "tsm",
 }

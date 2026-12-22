@@ -42,6 +42,9 @@ Core\TodayValues.lua
 Core\Haul.lua
 Core\PriceHistory.lua
 Core\Raid.lua
+Core\Runs.lua
+Core\DungeonHour.lua
+Core\DungeonStats.lua
 Core\SessionText.lua
 Core\Tracker.lua
 Core\MoneyContext.lua
@@ -77,6 +80,7 @@ Integrations\SyndicatorInventory.lua
 Game\Sales.lua
 Game\Reminders.lua
 Game\Bags.lua
+Game\DungeonRuns.lua
 UI\Commands.lua
 UI\AhCut.lua
 UI\Report.lua
@@ -95,11 +99,13 @@ UI\SessionDetail.lua
 UI\Raid.lua
 UI\Reals.lua
 UI\OtherGold.lua
+UI\Runs.lua
 UI\Sections\Session.lua
 UI\Sections\History.lua
 UI\Sections\ItemRules.lua
 UI\Sections\BagPlan.lua
 UI\Sections\Zones.lua
+UI\Sections\Dungeons.lua
 UI\DropTable.lua
 UI\Sections\Mobs.lua
 UI\Sections\Nodes.lua

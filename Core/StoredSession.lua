@@ -38,6 +38,8 @@
 --   sources = { [kind] = { coin, items = { [itemLink] = <n> } } }: income
 --     by source (see Core/Sources.lua),
 --   kind, instance, deaths, pulls: a raid night's (see Core/Raid.lua),
+--   runs, runsFull: its dungeon runs, kept only when it has any (see
+--     Core/Runs.lua),
 --   currencies = { [currencyID] = { net, earned, byEncounter } }: its
 --     Reals, and reals, realsEarned, realsPerHour, realsValue, realValue,
 --     its Reals figures, kept only when it has any (see Core/Currency.lua),
@@ -72,7 +74,8 @@
 -- stored before #74 have no costsPerKill or netPerKill, which read as nil
 -- until the session is re-priced, and no timeBuckets, on the session or
 -- its mobs: their detail has no Over time rows. Those stored before
--- other gold was counted (#82), and those with none, have no otherGold.
+-- other gold and dungeon runs were kept (#82), and those with none, have
+-- no otherGold and no runs, and their detail none.
 
 local _, ns = ...
 
@@ -190,6 +193,8 @@ function StoredSession.new(session, figures, character, now)
   stored.timeBucketsSince = ns.SessionTime.since(session)
   stored.sources = ns.Sources.copy(session.sources)
   ns.Raid.copy(session, stored)
+  stored.runs = ns.Runs.copy(session, figures.activeTime)
+  stored.runsFull = session.runsFull
   ns.Currency.store(stored, session)
   for key, value in pairs(figures) do
     if key ~= "state" then
@@ -256,7 +261,8 @@ end
 -- Kills.nodeList), `sources`, its income by source (Sources.list; nil
 -- when it has none), `overTime`, its quarter hours (SessionTime.rows;
 -- nil when it has none), a raid night's `kind`, `deaths` and `raid` (see
--- Raid.addToDetail), and its Reals figures and `realsByBoss` (see
+-- Raid.addToDetail), its dungeon `runs` (Runs.summary; nil when it has
+-- none), and its Reals figures and `realsByBoss` (see
 -- Currency.addToDetail). New tables throughout, so a caller can't change
 -- the history through it.
 function StoredSession.detail(stored)
@@ -297,6 +303,7 @@ function StoredSession.detail(stored)
     objects = ns.Kills.nodeList(stored),
     sources = ns.Sources.list(stored),
     overTime = ns.SessionTime.rows(stored),
+    runs = ns.Runs.summary(stored),
   }
   ns.Raid.addToDetail(detail, stored)
   ns.Currency.addToDetail(detail, stored)

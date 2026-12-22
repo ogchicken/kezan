@@ -11,13 +11,14 @@
 --   that couldn't be read, here, and hidden loot, UI/Sections/Mobs.lua),
 --   the sold line (UI/Sections/Sales.lua), the lines on today's prices and
 --   on the safe share (UI/TodayPrices.lua), the note and when the session
---   was re-priced, then the raid night box (UI/Raid.lua);
+--   was re-priced, the raid night box (UI/Raid.lua), then the dungeon runs'
+--   medians (UI/Runs.lua);
 -- - a row of tab buttons, each as wide as its label, wrapping to a second
 --   row when they would pass the pane's width, over a table in a
 --   ScrollBox that shows the tab chosen: every item looted, or the
 --   session's spending (each money category, then each consumable used,
---   most first), or a tab another file adds (Sources, Over time, the raid
---   night's Bosses and Pulls, Mobs & nodes). Looted items are listed by
+--   most first), or a tab another file adds (Sources, Over time, Runs, the
+--   raid night's Bosses and Pulls, Mobs & nodes). Looted items are listed by
 --   value; the current session's can be listed newest looted first
 --   instead, as two buttons choose, and are until the player picks By
 --   value. The two buttons sit at the right of the tab row, or on a row of
@@ -218,8 +219,9 @@ local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 -- right, by id.
 local BLOCK_ORDER = {
   "kills", "reals", "otherGold", "unreadable", "hiddenLoot", "sold", "today", "haul", "note", "raidNight",
+  "runs",
 }
-local TAB_ORDER = { "items", "spending", "sources", "overTime", "bosses", "pulls", "mobs" }
+local TAB_ORDER = { "items", "spending", "sources", "overTime", "runs", "bosses", "pulls", "mobs" }
 
 -- The blocks and tabs, each list in its order once the first view is
 -- built.
