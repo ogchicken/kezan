@@ -22,7 +22,7 @@
 -- keeps its scroll position unless a choice changed.
 --
 -- Hovering a row with an item shows the item's tooltip, and right-clicking
--- it opens the item's page (UI/Sections/Items.lua). Right-clicking an
+-- it opens the item menu (UI/Sections/Items.lua). Right-clicking an
 -- Items row whose item has sold at least 3 units with an estimate, on
 -- average below its estimate with no item rule, offers a realised rule
 -- (#75): "Value at what it sells for (83%)", the percent being what such
