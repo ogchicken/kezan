@@ -16,11 +16,13 @@
 --   line.
 -- A change nothing explains is checked again a moment later, since the
 -- chat line or the quest can come after the change; then it is "other".
+-- The session it belongs to is the one of when the money moved.
 --
 -- For other modules:
---   ns.onMoneyChange(handler) calls handler(category, delta) after each
---     change is recorded: category is one of Ledger.CATEGORIES, delta the
---     change in whole copper, positive when gained and negative when spent.
+--   ns.onMoneyChange(handler) calls handler(category, delta, owner) after
+--     each change is recorded: category is one of Ledger.CATEGORIES, delta
+--     the change in whole copper, positive when gained and negative when
+--     spent, and owner whose it was when it moved (tracker:moneyOwner).
 --     Handlers run in the order they were added.
 --   ns.onWindow(handler) calls handler(window, isOpen) whenever a window
 --     this file watches opens or closes: a money category's window, as
@@ -84,12 +86,12 @@ local function noteCharacter(money)
   })
 end
 
-local function record(category, delta)
+local function record(category, delta, owner)
   local recorded = ns.ledger:record(ns.characterKey(), category, delta, today())
-  ns.callEach(listeners, recorded, delta)
+  ns.callEach(listeners, recorded, delta, owner)
 end
 
--- Changes waiting for their late check, each { delta, recorded }, so
+-- Changes waiting for their late check, each { delta, owner, recorded }, so
 -- that a reload or logout within it still records them, once.
 local lateChanges = {}
 
@@ -98,7 +100,7 @@ local function recordLate(change)
     return
   end
   change.recorded = true
-  record(context:lateCategory(change.delta), change.delta)
+  record(context:lateCategory(change.delta), change.delta, change.owner)
 end
 
 local function inRepairMode()
@@ -122,11 +124,11 @@ local function moneyChanged()
   if delta < 0 and inRepairMode() then
     context:repairing()
   end
-  local category = context:category(delta)
+  local category, owner = context:category(delta), ns.tracker:moneyOwner()
   if category then
-    record(category, delta)
+    record(category, delta, owner)
   else
-    local change = { delta = delta }
+    local change = { delta = delta, owner = owner }
     table.insert(lateChanges, change)
     C_Timer.After(LATE_CHECK, function()
       recordLate(change)

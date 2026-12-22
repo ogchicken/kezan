@@ -123,6 +123,18 @@ local function stoppedWithId(tracker, id)
   return nil
 end
 
+-- The character's session with this id: the current one, the one set aside,
+-- or one stopped, and then true after it; nil when it is gone.
+local function sessionWithId(tracker, id)
+  if tracker:currentId() == id then
+    return tracker:currentSession()
+  elseif tracker:asideId() == id then
+    return tracker:sessionAside()
+  end
+  local stopped = stoppedWithId(tracker, id)
+  return stopped, stopped ~= nil
+end
+
 -- Why nothing is done to the session with this id: another is current
 -- since it was asked for, or none is. Nil when it is the current one, or
 -- when `id` is nil, as for a command, which means the one current now.
@@ -930,8 +942,8 @@ end
 -- or stopped while the player typed.
 function Tracker:setNote(text, id)
   local session = self:currentSession()
-  if id ~= nil and id ~= self:currentId() then
-    session = id == self:asideId() and self:sessionAside() or stoppedWithId(self, id)
+  if id ~= nil then
+    session = sessionWithId(self, id)
     if not session then
       return nil, "That session is gone, so your note wasn't kept."
     end
@@ -1332,14 +1344,31 @@ function Tracker:spendingSession()
   return nil
 end
 
+-- Whose money moves now: what the in-game layer keeps of a change whose
+-- category it learns only a moment later, for Tracker:spent and
+-- Tracker:otherMoney to take then. The session running and the one
+-- spending goes to (Tracker:spendingSession), by id, each false for none.
+function Tracker:moneyOwner()
+  local running, spending = self:runningSession(), self:spendingSession()
+  return {
+    running = running and ns.StoredSession.id(running) or false,
+    spending = spending and ns.StoredSession.id(spending) or false,
+  }
+end
+
 -- Spending: `copper` (a positive whole number) paid in a money category
 -- while the session runs (see Tracker:spendingSession). Only purchases,
 -- repairs and flights count (isSpendingCategory); any other category, and
 -- spending with no session running, is ignored. The session keeps the
--- total per category.
-function Tracker:spent(category, copper)
-  local session = self:spendingSession()
-  if not session or not isSpendingCategory[category] then
+-- total per category. `owner`, optional: whose money it was when it moved
+-- (Tracker:moneyOwner). A session stopped since keeps the figures it
+-- stopped with.
+function Tracker:spent(category, copper, owner)
+  local session, isStopped = self:spendingSession(), nil
+  if owner then
+    session, isStopped = sessionWithId(self, owner.spending)
+  end
+  if not session or isStopped or not isSpendingCategory[category] then
     return
   end
   if type(copper) ~= "number" or copper <= 0 or copper ~= math.floor(copper) then
@@ -1355,9 +1384,13 @@ end
 -- given, that a money category moved while the session runs. Quests and
 -- trades are kept beside the session's figures, in none of them
 -- (Core/OtherGold.lua); any other category, and money with no session
--- running, is ignored.
-function Tracker:otherMoney(category, delta)
+-- running, is ignored. `owner`, optional, as Tracker:spent's; the session
+-- may have stopped since, as this is in none of its figures.
+function Tracker:otherMoney(category, delta, owner)
   local session = self:runningSession()
+  if owner then
+    session = sessionWithId(self, owner.running)
+  end
   if session then
     ns.OtherGold.add(session, category, delta)
   end
