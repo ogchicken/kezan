@@ -21,10 +21,10 @@
 --   ScrollBox that shows the tab chosen: every item looted, or the
 --   session's spending (each money category, then each consumable used,
 --   most first), or a tab another file adds (What became of it, Sources,
---   Over time, Runs, the raid night's Bosses and Pulls, Mobs & nodes). Looted items are listed by
---   value; the current session's can be listed newest looted first
---   instead, as two buttons choose, and are until the player picks By
---   value. The two buttons sit at the right of the tab row, or on a row of
+--   Over time, Runs, the raid night's Bosses and Pulls, Mobs & nodes).
+--   Looted items are listed by value; the current session's can be listed
+--   newest looted first instead, as two buttons choose, and are until the
+--   player picks By value. The two buttons sit at the right of the tab row, or on a row of
 --   their own under it when the tabs leave no room.
 -- It reads nothing but the tracker's calls.
 --
