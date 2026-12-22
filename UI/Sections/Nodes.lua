@@ -14,8 +14,8 @@
 -- tracker:nodeDropTable(); Back returns to the list.
 --
 -- The table, and the drill-down when it is open, is rebuilt when its pane
--- is shown and whenever the Zones table is (ns.refreshZones: a session
--- stopped, discarded or deleted). Since it counts the current session,
+-- is shown and whenever the Zones table is (ns.refreshZones: anything
+-- became of a session). Since it counts the current session,
 -- it is also rebuilt, with the Mobs section, a second after a loot window
 -- closes, once for a burst of windows. It reads nothing but the tracker's
 -- calls.

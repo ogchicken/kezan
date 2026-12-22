@@ -40,22 +40,12 @@ local function figuresText(figures, separator)
   return ns.durationText(figures.activeTime) .. (separator or ", ") .. ns.wholeMoneyText(figures.net)
 end
 
--- Redraws what shows the current session and the one set aside; the frame
--- redraws itself every second.
-local function refresh()
-  ns.refreshSessionSection()
-  ns.refreshRaids()
-  ns.refreshDungeons()
-end
-
 function ns.canSetAside()
   local aside = ns.tracker:sessionAside()
   return ns.tracker:currentSession() ~= nil and (aside == nil or SetAside.isWaiting(aside))
 end
 
 function ns.saySessionStopped(stopped)
-  ns.refreshHistory()
-  ns.refreshZones()
   ns.print(("Your %s is stopped and in the history: %s net."):format(SetAside.name(stopped), figuresText(stopped)))
   ns.printRecordsBeaten(stopped.key)
 end
@@ -72,7 +62,6 @@ function ns.setSessionAside(id)
   local figures = ns.tracker:asideFigures()
   ns.print(("Your %s is set aside at %s net. /kz start starts another; /kz back returns to it."):format(
     SetAside.name(figures), figuresText(figures)))
-  refresh()
   return true
 end
 
@@ -92,7 +81,6 @@ function ns.bringSessionBack(asked)
     text = "Back to your %s at %s net. It is paused, as it was; /kz resume continues it."
   end
   ns.print(text:format(SetAside.name(ns.tracker:currentSession()), figuresText(figures)))
-  refresh()
   return true
 end
 
@@ -251,7 +239,6 @@ function ns.sayDungeonSession(did, stopped)
     ns.print(text)
   end
   ns.watchDungeonSession()
-  refresh()
 end
 
 -- Stops the dungeon's session once its hour is over, and says so.
@@ -259,7 +246,6 @@ local function finishDungeonSession()
   local stopped = ns.tracker and ns.tracker:finishDungeonSession()
   if stopped then
     ns.saySessionStopped(stopped)
-    refresh()
   end
 end
 

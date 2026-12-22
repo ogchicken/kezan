@@ -119,6 +119,8 @@ local COLUMNS = {
     text = function(row)
       if row.current then
         return "Now"
+      elseif row.aside then
+        return "Set aside"
       end
       return row.lastAt and ns.shortTimestampText(row.lastAt) or "—"
     end,
@@ -375,8 +377,8 @@ ns.addTrailPlace("items", function()
   end
 end)
 
--- Whenever the Zones table would be rebuilt: a session stopped, was
--- deleted or re-priced, or a value changed.
+-- Whenever the Zones table would be rebuilt: anything became of a session,
+-- or a value changed.
 hooksecurefunc(ns, "refreshZones", ns.refreshItems)
 ns.onChange(function(changes)
   local loot = changes.loot

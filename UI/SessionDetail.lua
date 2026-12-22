@@ -398,10 +398,10 @@ local function sameSession(a, b)
 end
 
 -- Keeps the note typed in the note box for the session it was typed for,
--- through the tracker, and shows it as kept. ns.refreshHistory shows it
--- in the history list. The tracker keeps it on a session set aside or
--- stopped meanwhile, and refuses only when that session is gone, discarded
--- or deleted: it says so, and the box goes back to the note as it was.
+-- through the tracker, and shows it as kept. The tracker keeps it on a
+-- session set aside or stopped meanwhile, and refuses only when that
+-- session is gone, discarded or deleted: it says so, and the box goes back
+-- to the note as it was.
 local function saveNote(box)
   local detail = box.detail
   local text = box:GetText()
@@ -420,7 +420,6 @@ local function saveNote(box)
   end
   detail.note = note
   box:SetText(note or "")
-  ns.refreshHistory()
 end
 
 ns.addSessionDetailBlock({

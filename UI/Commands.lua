@@ -49,8 +49,7 @@ local STOP_FIGURE = "  |cffffd100%s:|r %s"
 -- Stops the session, prints what it earned, how that stands against your
 -- usual there (UI/UsualHere.lua) and each record it beat
 -- (UI/Sections/Records.lua), offers the session set aside, if any
--- (UI/SetAside.lua), rebuilds the History list or the Zones table if the
--- main window shows it, and opens the main window on the session's detail
+-- (UI/SetAside.lua), and opens the main window on the session's detail
 -- (UI/Sections/History.lua). Returns true, or prints the tracker's reason and
 -- returns nil. /kz stop runs it, and so does a confirmed Stop, with the id
 -- of the session it asked about (tracker:currentId): it stops no other.
@@ -60,8 +59,6 @@ function ns.stopSessionAndShowDetail(id)
     ns.print(reason)
     return nil
   end
-  ns.refreshHistory()
-  ns.refreshZones()
   ns.print(("Session stopped after %s of active time."):format(ns.activeTimeText(stopped.activeTime)))
   local figures = {
     { "Raw gold", GetMoneyString(stopped.rawGold) },
@@ -108,9 +105,6 @@ StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
     if ok then
       ns.offerSetAside()
     end
-    ns.refreshSessionSection()
-    -- The Mobs and Nodes sections count the current session.
-    ns.refreshZones()
   end,
   timeout = 0,
   whileDead = true,
@@ -143,7 +137,6 @@ ns.addCommand("note", "give the session a short note; /kz note alone clears it",
   else
     ns.print("Note cleared.")
   end
-  ns.refreshSessionSection()
 end)
 
 ns.addCommand("last", "show your latest session's detail again", function()

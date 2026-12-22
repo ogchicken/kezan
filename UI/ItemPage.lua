@@ -289,7 +289,7 @@ local function addSold(add, sold)
 end
 
 -- "12-20 18:05 · Westfall · Farmer"; "Now" for a session still going, or
--- "Set aside".
+-- "Set aside", which opens nothing, as no view shows one.
 local function sessionLine(row)
   local when = row.aside and "Set aside" or row.current and "Now" or ns.shortTimestampText(row.startedAt)
   local own = row.current and row.character == ns.tracker.character
@@ -298,11 +298,9 @@ local function sessionLine(row)
     onClick = function()
       ns.openLinkedSession(row.key)
     end
-  elseif own then
+  elseif own and not row.aside then
     onClick = function()
-      ns.followLink(function()
-        ns.openMainWindow("session")
-      end)
+      ns.openOwnSession(row.id)
     end
   end
   return {
@@ -316,6 +314,7 @@ local function sessionLine(row)
         if own then
           text = (row.aside and "Your session set aside" or "Your current session")
             .. ": its value at stop isn't known yet."
+            .. (row.aside and " /kz back returns to it." or "")
         end
         tooltip:AddLine(text, 1, 1, 1, true)
       else

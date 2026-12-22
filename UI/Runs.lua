@@ -275,19 +275,13 @@ local function showRunTooltip(owner)
 end
 
 -- Joins or splits a run of the session `detail` shows, through the
--- tracker's method of that name, and shows the session again.
+-- tracker's method of that name; the views that show it follow
+-- (Game/Changes.lua).
 local function changeRuns(method, detail, index)
   local ok, reason = ns.tracker[method](ns.tracker, detail.key, index, detail.id)
   if not ok then
     ns.print(reason)
-    return
   end
-  if detail.current then
-    ns.refreshSessionSection()
-  else
-    ns.openSessionDetail(ns.tracker:sessionDetail(detail.key))
-  end
-  ns.refreshDungeons()
 end
 
 local function openRunMenu(owner)
@@ -358,8 +352,6 @@ ns.addCommand("run", "count a new dungeon run when Kezan missed a reset, with /k
   end
   ns.print(did == "split" and "A new run is counted from your last entry."
     or "The next dungeon you enter counts as a new run.")
-  ns.refreshSessionSection()
-  ns.refreshDungeons()
 end)
 
 -- The frame's row (UI/Frame.lua), from tracker:dungeonHour().

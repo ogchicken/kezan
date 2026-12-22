@@ -30,7 +30,7 @@
 -- Mobs are named by ns.mobName (Game/LootSources.lua); a node by the item it
 -- gave most of. The Mobs table, and the drill-down when it is open, is
 -- rebuilt when its pane is shown, whenever the Zones table is
--- (ns.refreshZones: a session stopped, discarded or deleted), a second
+-- (ns.refreshZones: anything became of a session), a second
 -- after a loot window closes (UI/Sections/Nodes.lua), and through ns.refreshMobs.
 --
 -- For other modules:

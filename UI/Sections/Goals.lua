@@ -13,8 +13,9 @@
 -- weeks it takes at what its scope farms a week less what raids cost.
 -- Hovering a row says its progress, ETA and plan in full. The list is
 -- rebuilt when its pane is shown, after every change of money and, while
--- it is on screen, every few seconds when what it shows has changed, since
--- a running session moves the ETA.
+-- it is on screen, when anything becomes of a session (Game/Changes.lua)
+-- and every few seconds, when what it shows has changed, since a running
+-- session moves the ETA.
 --
 -- A goal reached for the first time prints a message and plays a sound,
 -- once: checked after every change of money, at login and when a goal is
@@ -534,6 +535,12 @@ function ns.checkGoals()
 end
 
 ns.onMoneyChange(ns.checkGoals)
+
+ns.onChange(function(changes)
+  if changes.sessions and pane and pane:IsVisible() then
+    rebuild(true)
+  end
+end)
 
 -- At login, once Game/Money.lua has noted the character's gold: a goal can be
 -- reached by gold made on another character, or before Kezan counted. The
