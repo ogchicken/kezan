@@ -131,6 +131,15 @@ function Currency.read(session, currencyID, quantity, now, risesOnly)
   return change
 end
 
+-- The session is set aside: its next read is a baseline, even one in the
+-- same second, so that what the character's other session gains or spends
+-- meanwhile is never its own.
+function Currency.endRun(session)
+  for _, entry in pairs(session.currencies or {}) do
+    entry.seen, entry.run = nil, nil
+  end
+end
+
 -- A boss was killed at `now` (ENCOUNTER_END with success): the rises of
 -- the next BOSS_SECONDS are its.
 function Currency.bossKilled(session, encounterID, name, now)

@@ -75,8 +75,8 @@ local BUTTON_LABELS = {
 -- is (see ns.setFrameRowsShown), and one with `available` only while
 -- available(figures) is true, given the figures last shown (nil before
 -- the first). Every row's text is read, shown or not. A row with
--- `labelText` has a label that changes, cut short to LABEL_WIDTH, and one
--- with `tooltip` has a tooltip of its own in the full layout, which
+-- `labelText` has a label that changes, cut short to `labelWidth` or else
+-- LABEL_WIDTH, and one with `tooltip` has a tooltip of its own in the full layout, which
 -- tooltip(GameTooltip) adds its lines to. The compact layout shows only
 -- rows with `compact` set, under its two lines; its tooltip shows them
 -- all.
@@ -132,6 +132,15 @@ local ROWS = {
     available = function() return ns.tracker ~= nil and ns.tracker:dungeonHour() ~= nil end,
     text = function() return ns.dungeonHourText() end,
     tooltip = function(tooltip) ns.addDungeonHourLines(tooltip) end,
+  },
+  -- The session set aside (UI/SetAside.lua), only while there is one. It
+  -- has no setting and is in both layouts, so that it isn't forgotten.
+  {
+    label = "Set aside", compact = true, labelWidth = 130,
+    labelText = function() return ns.setAsideLabel() end,
+    available = function() return ns.tracker ~= nil and ns.tracker:sessionAside() ~= nil end,
+    text = function() return ns.setAsideText() end,
+    tooltip = function(tooltip) ns.addSetAsideLines(tooltip) end,
   },
 }
 
@@ -548,11 +557,11 @@ local function build()
   frame:SetFrameStrata("MEDIUM")
   frame:SetClampedToScreen(true)
   ns.styleWindow(frame, 0.8, savePosition, isLocked)
-  -- Right-clicking the frame marks the session as a raid night, or not
-  -- (UI/Raid.lua).
+  -- Right-clicking the frame marks the session as a raid night, or not, and
+  -- sets it aside or brings back the one set aside (UI/Raid.lua).
   frame:SetScript("OnMouseUp", function(self, button)
     if button == "RightButton" then
-      ns.openRaidNightMenu(self)
+      ns.openSessionMenu(self)
     end
   end)
 
@@ -562,7 +571,7 @@ local function build()
 
   -- The open button, placed and sized for the layout by applyLayout. A
   -- button takes its own clicks, so right-clicking it opens the settings,
-  -- not the frame's raid night menu. Its tooltip leaves out the minimap
+  -- not the frame's session menu. Its tooltip leaves out the minimap
   -- button's session figures, which the frame already shows.
   openButton = CreateFrame("Button", nil, frame)
   openButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -658,7 +667,7 @@ local function build()
       value:SetWordWrap(false)
     end
     if row.labelText then
-      label:SetWidth(LABEL_WIDTH)
+      label:SetWidth(row.labelWidth or LABEL_WIDTH)
       label:SetJustifyH("LEFT")
       label:SetWordWrap(false)
     end

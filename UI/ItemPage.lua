@@ -289,9 +289,10 @@ local function addSold(add, sold)
   end
 end
 
--- "12-20 18:05 · Westfall · Farmer"; "Now" for a session still going.
+-- "12-20 18:05 · Westfall · Farmer"; "Now" for a session still going, or
+-- "Set aside".
 local function sessionLine(row)
-  local when = row.current and "Now" or ns.shortTimestampText(row.startedAt)
+  local when = row.aside and "Set aside" or row.current and "Now" or ns.shortTimestampText(row.startedAt)
   local own = row.current and row.character == ns.tracker.character
   local onClick
   if row.key then
@@ -312,8 +313,12 @@ local function sessionLine(row)
     tooltip = function(tooltip)
       tooltip:SetText(ns.startZoneText(row.startZone))
       if row.current then
-        tooltip:AddLine(own and "Your current session: its value at stop isn't known yet."
-          or "That character's session hasn't stopped yet.", 1, 1, 1, true)
+        local text = "That character's session hasn't stopped yet."
+        if own then
+          text = (row.aside and "Your session set aside" or "Your current session")
+            .. ": its value at stop isn't known yet."
+        end
+        tooltip:AddLine(text, 1, 1, 1, true)
       else
         tooltip:AddLine(("Started %s"):format(ns.timestampText(row.startedAt)), 1, 1, 1)
         if not row.unitValue then

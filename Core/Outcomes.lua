@@ -454,15 +454,12 @@ end
 
 -- How many of the units the character holds are this session's, up to
 -- `left`: the oldest loot leaves first, so what is held is the newest
--- sessions'.
+-- sessions'. The current one isn't always the newest: it may have been set
+-- aside while another ran (Core/SetAside.lua).
 local function heldOf(self, input, itemID, left, taken)
   local held = input.held and input.held.items[itemID] or 0
   if held == 0 or left == 0 then
     return 0
-  end
-  -- No session is newer than the current one.
-  if input.current then
-    return math.min(left, held)
   end
   local takenOfItem, gone = taken[itemID] or {}, self:unitsGone(itemID)
   for _, session in ipairs(self.ports.sessions(input.character, itemID) or {}) do
@@ -475,8 +472,7 @@ local function heldOf(self, input, itemID, left, taken)
 end
 
 -- What became of one session's loot, worked out when asked. input = {
--- character, startedAt, which name the session, current (true for the
--- current one), items (its detail's),
+-- character, startedAt, which name the session, items (its detail's),
 -- sales (Sales:sessionFigures, or nil), held (NetWorth:held, or nil when
 -- the character's bags were never seen) }. Returns nil when it looted
 -- nothing, else {

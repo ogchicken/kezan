@@ -21,22 +21,31 @@ local ItemPage = {}
 -- startZone, startedAt, quantity, unitValue, current } each: quantity the
 -- units the session holds, unitValue its value per unit at stop
 -- (PriceHistory.unitValue; nil when unknown), and current true, with no
--- key or unitValue, for a session still going, first. total is how many
+-- key or unitValue, for a session still going, first; aside is true too
+-- for one of `setAside`, optional and kept as `current` is
+-- (Core/SetAside.lua), after its character's current one. total is how many
 -- sessions there are, units what they all hold.
-function ItemPage.sessions(stored, current, itemID, limit)
+function ItemPage.sessions(stored, current, itemID, limit, setAside)
   local rows, total, units = {}, 0, 0
-  for character, session in pairs(current or {}) do
-    local quantity = ns.Items.quantity(session.items, itemID)
-    if quantity > 0 then
-      total, units = total + 1, units + quantity
-      table.insert(rows, {
-        character = character, startZone = session.startZone, startedAt = session.startedAt,
-        quantity = quantity, current = true,
-      })
+  local function add(sessions, isAside)
+    for character, session in pairs(sessions or {}) do
+      local quantity = ns.Items.quantity(session.items, itemID)
+      if quantity > 0 then
+        total, units = total + 1, units + quantity
+        table.insert(rows, {
+          character = character, startZone = session.startZone, startedAt = session.startedAt,
+          quantity = quantity, current = true, aside = isAside,
+        })
+      end
     end
   end
+  add(current)
+  add(setAside, true)
   table.sort(rows, function(a, b)
-    return a.character < b.character
+    if a.character ~= b.character then
+      return a.character < b.character
+    end
+    return not a.aside and b.aside == true
   end)
   for index = #stored, 1, -1 do
     local session = stored[index]

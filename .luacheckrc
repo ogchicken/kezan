@@ -121,6 +121,7 @@ stds.wow = {
     "UnitFactionGroup",
     "UnitGUID",
     "UnitIsAFK",
+    "UnitIsGhost",
     "UnitLevel",
     "UnitName",
     "UnitXP",
@@ -133,6 +134,7 @@ stds.wow = {
     -- Kezan's own dialogs, each added at file load.
     StaticPopupDialogs = {
       fields = {
+        KEZAN_BACK_TO_SESSION = { read_only = false },
         KEZAN_DISCARD_SESSION = { read_only = false },
         KEZAN_LEAVE_OUT_CHARACTER = { read_only = false },
         KEZAN_REMOVE_GOAL = { read_only = false },

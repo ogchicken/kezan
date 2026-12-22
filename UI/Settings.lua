@@ -7,8 +7,8 @@
 -- - GPH frame: whether the frame is shown, and under it its layout, its
 --   optional rows and its lock, greyed while the frame is hidden; and a
 --   button that resets the frame's and the main window's positions;
--- - Sessions: AFK auto-pause, raid night auto-start and following what
---   becomes of the loot;
+-- - Sessions: AFK auto-pause, raid night auto-start, a session of its own
+--   for each dungeon and following what becomes of the loot;
 -- - Alerts: the valuable-drop alert and its threshold, and the line at
 --   login on what waits in the mail;
 -- - Bags: the warning before vendoring and its least gain, the full-bags
@@ -18,9 +18,9 @@
 -- All are proxy settings: the tracker, Integrations/TsmPrices.lua,
 -- UI/Tooltip.lua, Game/Bags.lua, UI/MerchantWarning.lua, UI/FullBags.lua,
 -- UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua, Game/Outcomes.lua,
--- Game/Reminders.lua, UI/Raid.lua and UI/MinimapButton.lua keep the values,
--- so the panel never holds a copy that could disagree with /kz tsm, cut,
--- show, hide and alert.
+-- Game/Reminders.lua, UI/Raid.lua, UI/SetAside.lua and UI/MinimapButton.lua
+-- keep the values, so the panel never holds a copy that could disagree with
+-- /kz tsm, cut, show, hide and alert.
 
 local addonName, ns = ...
 
@@ -33,6 +33,7 @@ local SLOW_SELLERS_VARIABLE = "KEZAN_SLOW_SELLERS"
 local SLOW_SELLER_THRESHOLD_VARIABLE = "KEZAN_SLOW_SELLER_THRESHOLD"
 local CONSUMABLE_VALUE_VARIABLE = "KEZAN_CONSUMABLE_VALUE"
 local RAID_AUTO_START_VARIABLE = "KEZAN_RAID_AUTO_START"
+local DUNGEON_ASIDE_VARIABLE = "KEZAN_DUNGEON_ASIDE"
 local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
 local MOB_TOOLTIPS_SHOWN_VARIABLE = "KEZAN_MOB_TOOLTIPS_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
@@ -504,9 +505,20 @@ local function addRaidAutoStart(category)
     Settings.VarType.Boolean, "Start a raid night when I enter a raid", Settings.Default.False,
     ns.isRaidAutoStartOn, ns.setRaidAutoStart)
   Settings.CreateCheckbox(category, setting,
-    "Starts a raid night when you enter a raid while no session is running or paused, pauses it when you"
-      .. " leave the raid, and resumes it when you go back into the same raid within 12 hours, in the same raid"
-      .. " week; later or elsewhere, it stops that night and starts a new one.")
+    "Starts a raid night when you enter a raid, pauses it when you leave the raid, and resumes it when you go"
+      .. " back into the same raid within 12 hours, in the same raid week; later or elsewhere, it stops that"
+      .. " night and starts a new one. A session you had is set aside, and /kz back returns to it.")
+end
+
+-- The dungeon checkbox, kept by the tracker (UI/SetAside.lua).
+local function addDungeonAside(category)
+  local setting = Settings.RegisterProxySetting(category, DUNGEON_ASIDE_VARIABLE,
+    Settings.VarType.Boolean, "Give each dungeon a session of its own", Settings.Default.False,
+    ns.isDungeonAsideOn, ns.setDungeonAside)
+  Settings.CreateCheckbox(category, setting,
+    "When you enter a five-player dungeon, sets your session aside and starts one for the dungeon. When you"
+      .. " leave, yours goes on, and the dungeon's waits an hour for your next run. Does nothing with no"
+      .. " session running or paused.")
 end
 
 -- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,
@@ -648,6 +660,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Sessions"))
   addAfkPause(category)
   addRaidAutoStart(category)
+  addDungeonAside(category)
   addFollowLoot(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Alerts"))

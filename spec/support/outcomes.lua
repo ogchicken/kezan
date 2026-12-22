@@ -53,7 +53,6 @@ function support.figures(world, detail)
   return world.outcomes:sessionFigures({
     character = character,
     startedAt = startedAt,
-    current = detail.current,
     items = detail.items,
     sales = world.sales:sessionFigures(character, startedAt, detail.items, detail.stopValues, detail.repricedAt),
     held = world.netWorth:held(character),

@@ -33,7 +33,6 @@ function ns.addOutcomesToDetail(detail)
   detail.outcomes = ns.outcomes:sessionFigures({
     character = detail.character,
     startedAt = detail.startedAt,
-    current = detail.current,
     items = detail.items,
     sales = detail.sales,
     held = ns.netWorth and ns.netWorth:held(detail.character),
