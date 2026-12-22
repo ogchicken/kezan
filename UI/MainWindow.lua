@@ -21,6 +21,8 @@
 --     closes it.
 --   ns.openMainWindow(id) opens the window on section `id`, or on the
 --     selected section when `id` is nil.
+--   ns.mainWindowSection() is the id of the section selected, nil before
+--     the window is built.
 --   ns.MAIN_WINDOW_PANE_WIDTH, the width of a section's pane in pixels.
 --   ns.resetPositions() puts the frame and the main window back at their
 --     default places, for the settings' Reset positions and /kz reset.
@@ -55,8 +57,8 @@ end
 
 -- The sidebar's order, top to bottom, by section id.
 local SECTION_ORDER = {
-  "session", "bags", "history", "zones", "dungeons", "mobs", "nodes", "raids", "sales", "ledger", "gold",
-  "goals", "records", "values",
+  "session", "bags", "history", "zones", "dungeons", "mobs", "nodes", "items", "raids", "sales", "ledger",
+  "gold", "goals", "records", "values",
 }
 
 -- Each section: { id, label, buildPane, added, button, pane }; button and
@@ -91,6 +93,7 @@ end
 
 local function buildSection(section, index)
   local button = ns.selectableButton(sidebar, SIDEBAR_WIDTH, SECTION_HEIGHT, section.label, function()
+    ns.clearTrail()
     selectSection(section.id)
   end)
   button:SetPoint("TOPLEFT", 0, -(index - 1) * SECTION_HEIGHT)
@@ -239,6 +242,10 @@ end
 
 function ns.addMainWindowSection(id, label, buildPane)
   table.insert(sections, { id = id, label = label, buildPane = buildPane, added = #sections + 1 })
+end
+
+function ns.mainWindowSection()
+  return window and selected
 end
 
 function ns.openMainWindow(id)

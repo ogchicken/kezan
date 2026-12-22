@@ -16,12 +16,43 @@
 -- elixirs, scrolls, bandages) and of the Projectile class (arrows and
 -- bullets). An item that holds loot, such as a clam, is an opened item
 -- (ADR 0004), never a consumable used.
+--
+-- For other modules, so that the bags are counted once and each hook is
+-- there once (Game/Outcomes.lua):
+--   ns.onBagsCounted(handler) calls handler(counts, heldItemID) after each
+--     bag update: every item in the bags, { [itemID] = <units> }, and the
+--     item on the cursor, or nil. Not called while a slot can't be read.
+--   ns.onConsumableUsed(handler) calls handler(itemID, units) for each
+--     consumable used, session or not, before the bags' count is passed on.
+--   ns.onItemDeleted(handler) calls handler(itemID) when the player deletes
+--     an item, before the bags are counted.
+--   ns.onItemPickedUp(handler) calls handler(itemID) when the player picks
+--     an item, or part of its stack, up from the bags, and with nil when a
+--     click there leaves the cursor empty.
 
 local _, ns = ...
 
 local isSecret = ns.isSecret
 
 local watch = ns.Consumption.new({ clock = { now = GetTime } })
+
+local countListeners, useListeners, deleteListeners, pickupListeners = {}, {}, {}, {}
+
+function ns.onBagsCounted(handler)
+  table.insert(countListeners, handler)
+end
+
+function ns.onConsumableUsed(handler)
+  table.insert(useListeners, handler)
+end
+
+function ns.onItemDeleted(handler)
+  table.insert(deleteListeners, handler)
+end
+
+function ns.onItemPickedUp(handler)
+  table.insert(pickupListeners, handler)
+end
 
 -- Spending.
 ns.onMoneyChange(function(category, delta)
@@ -83,6 +114,10 @@ ns.on("DELETE_ITEM_CONFIRM", function(_, _, _, _, itemGUID)
   deleting = deleting or cursorItemID()
 end)
 
+local function tellPickedUp()
+  ns.callEach(pickupListeners, cursorItemID())
+end
+
 -- A read-only hook, run after the pickup, that calls nothing protected.
 -- The item picked up is on the cursor; failing that, it is read from the
 -- slot, where it stays locked until it is put down or deleted.
@@ -95,7 +130,11 @@ hooksecurefunc(C_Container, "PickupContainerItem", function(bag, slot)
   if itemID then
     pickedUp = { itemID = itemID, at = GetTime() }
   end
+  tellPickedUp()
 end)
+if type(C_Container.SplitContainerItem) == "function" then
+  hooksecurefunc(C_Container, "SplitContainerItem", tellPickedUp)
+end
 
 local bagsUpdated -- counts the bags again; defined below
 
@@ -107,6 +146,7 @@ local function deleted()
   deleting, pickedUp = nil, nil
   if itemID then
     watch:leaving(itemID)
+    ns.callEach(deleteListeners, itemID)
     -- Part of a stack deleted from the cursor changes no bag slot, so the
     -- bags are counted now, while it is known to be leaving.
     bagsUpdated()
@@ -144,11 +184,11 @@ local function isConsumable(itemID)
   return known
 end
 
--- The consumables in the bags, { [itemID] = { count, link } }, or nil when
--- a slot could not be read (secret values), so that no count is compared
--- with a partial one.
-local function countConsumables()
-  local counts = {}
+-- The consumables in the bags, { [itemID] = { count, link } }, and every
+-- item there, { [itemID] = <units> }; or nil when a slot could not be read
+-- (secret values), so that no count is compared with a partial one.
+local function countBags()
+  local counts, all = {}, {}
   for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
     local slots = C_Container.GetContainerNumSlots(bag)
     if isSecret(slots) then
@@ -161,6 +201,7 @@ local function countConsumables()
           or isSecret(info.hyperlink) then
           return nil
         end
+        all[info.itemID] = (all[info.itemID] or 0) + info.stackCount
         if not info.hasLoot and isConsumable(info.itemID) then
           local entry = counts[info.itemID]
           if entry then
@@ -172,7 +213,7 @@ local function countConsumables()
       end
     end
   end
-  return counts
+  return counts, all
 end
 
 -- A consumable on the cursor keeps its last count (Consumption:
@@ -180,15 +221,12 @@ end
 -- used. Deleting it counts the bags at once; it is counted again at the
 -- next bag update after it is put down.
 function bagsUpdated()
-  local counts = countConsumables()
+  local counts, all = countBags()
   if not counts then
     return
   end
   local held = cursorItemID()
-  if held and not isConsumable(held) then
-    held = nil
-  end
-  local used, bought = watch:bagsCounted(counts, held)
+  local used, bought = watch:bagsCounted(counts, held and isConsumable(held) and held or nil)
   if ns.tracker then
     for _, purchase in ipairs(bought) do
       ns.tracker:bought(purchase.link, purchase.quantity)
@@ -197,6 +235,13 @@ function bagsUpdated()
       ns.tracker:consumed(use.link, use.quantity)
     end
   end
+  for _, use in ipairs(used) do
+    local itemID = ns.ItemLinks.itemID(use.link)
+    if itemID then
+      ns.callEach(useListeners, itemID, use.quantity)
+    end
+  end
+  ns.callEach(countListeners, all, held)
 end
 
 ns.on("PLAYER_ENTERING_WORLD", bagsUpdated)

@@ -85,6 +85,7 @@ local function watch(link, rate, npcID)
     ns.print(text)
   end
   ns.refreshMobs()
+  ns.refreshItems()
   return true
 end
 
@@ -104,6 +105,7 @@ local function unwatch(itemID, link)
     ns.print(ok and ("No longer watching %s."):format(link) or reason)
   end
   ns.refreshMobs()
+  ns.refreshItems()
 end
 
 local function printWatched()
@@ -169,21 +171,30 @@ ns.addDropDetailColumn({
   sortValue = function(row) return ns.tracker:dryKills(row.itemID) or -1 end,
 })
 
--- A drop row's right-click menu in a mob's drill-down: Watch, counting
--- that mob's kills, or Unwatch.
+-- Adds Watch to an item's right-click menu, counting the kills of the mob
+-- with this NPC ID, or, when nil, of the mobs its drop tables name; or
+-- Unwatch, when it is watched.
+function ns.addWatchButton(rootDescription, itemID, link, npcID)
+  if ns.tracker:isWatched(itemID) then
+    local label = hasStreaks(itemID) and "Unwatch (forgets its streaks)" or "Unwatch"
+    rootDescription:CreateButton(label, function()
+      unwatch(itemID, link)
+    end)
+  else
+    rootDescription:CreateButton("Watch", function()
+      watch(link, nil, npcID)
+    end)
+  end
+end
+
+-- A drop row's right-click menu in a drill-down: its item's page and, for
+-- a mob, whose `entry` has its npcID, Watch, counting that mob's kills.
 function ns.openDropRowMenu(row, element, entry)
-  local name = ns.Watch.itemName(element.link)
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
-    rootDescription:CreateTitle(name)
-    if ns.tracker:isWatched(element.itemID) then
-      local label = hasStreaks(element.itemID) and "Unwatch (forgets its streaks)" or "Unwatch"
-      rootDescription:CreateButton(label, function()
-        unwatch(element.itemID, element.link)
-      end)
-    else
-      rootDescription:CreateButton("Watch", function()
-        watch(element.link, nil, entry.npcID)
-      end)
+    rootDescription:CreateTitle(ns.Watch.itemName(element.link))
+    ns.addItemPageButton(rootDescription, element.itemID, element.link)
+    if entry.npcID then
+      ns.addWatchButton(rootDescription, element.itemID, element.link, entry.npcID)
     end
   end)
 end

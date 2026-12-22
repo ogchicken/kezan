@@ -411,18 +411,46 @@ function Tracker:lootedQuantity(itemID)
   return ns.Items.quantity(session.items, itemID)
 end
 
+-- What the stopped sessions looted, by item ID: { [itemID] = {
+-- { character, startedAt, quantity }, ... } }, in the history's order. A
+-- stopped session's quantities never change, so it is kept until the
+-- history does (PriceHistory.indexKey): items leaving the bags ask for it
+-- (Core/Outcomes.lua), and each arrow shot is one.
+local function lootIndex(self)
+  local history = self.saved.history
+  local key = ns.PriceHistory.indexKey(history)
+  if not self.lootedByItem or self.lootedByItem.key ~= key then
+    local byItem = {}
+    for _, stored in ipairs(history) do
+      local quantities = {}
+      for link, item in pairs(stored.items or {}) do
+        local itemID = ns.ItemLinks.itemID(link)
+        if itemID then
+          quantities[itemID] = (quantities[itemID] or 0) + item.quantity
+        end
+      end
+      for itemID, quantity in pairs(quantities) do
+        byItem[itemID] = byItem[itemID] or {}
+        table.insert(byItem[itemID],
+          { character = stored.character, startedAt = stored.startedAt, quantity = quantity })
+      end
+    end
+    self.lootedByItem = { key = key, byItem = byItem }
+  end
+  return self.lootedByItem.byItem
+end
+
 -- Every session of `character` ("Name-Realm") that looted the item with
 -- this item ID, its stopped sessions, its current one and the one it set
 -- aside, oldest first:
 -- { startedAt, quantity } each, quantity being how many it looted. For
--- tying the character's AH postings to the sessions that looted them
--- (Core/Sales.lua).
+-- tying the character's AH postings, and what else leaves its bags, to the
+-- sessions that looted them (Core/Sales.lua, Core/Outcomes.lua).
 function Tracker:sessionsThatLooted(character, itemID)
   local list = {}
-  for _, stored in ipairs(self.saved.history) do
-    local quantity = stored.character == character and ns.Items.quantity(stored.items, itemID) or 0
-    if quantity > 0 then
-      table.insert(list, { startedAt = stored.startedAt, quantity = quantity })
+  for _, session in ipairs(lootIndex(self)[itemID] or {}) do
+    if session.character == character and session.quantity > 0 then
+      table.insert(list, { startedAt = session.startedAt, quantity = session.quantity })
     end
   end
   for _, sessions in ipairs({ self.saved.currentSessions, self.saved.setAside or {} }) do
@@ -1174,6 +1202,10 @@ end
 -- (Currency.learnCrate).
 --
 -- The window is not saved: a reload or logout closes it.
+--
+-- Returns true when a unit left the session, which then no longer counts
+-- as its loot, so that nothing else is to be said of it
+-- (Core/Outcomes.lua).
 function Tracker:lootWindowOpened(itemID, link)
   self:lootWindowClosed()
   local session = self:runningSession()
@@ -1189,6 +1221,7 @@ function Tracker:lootWindowOpened(itemID, link)
       ns.Runs.removeItem(session, held)
     end
     self.crateWindow = ns.Currency.crateWindow(itemID)
+    return removed and true or nil
   end
 end
 
@@ -1361,18 +1394,48 @@ end
 
 -- The history grouped by start zone, for `character` ("Name-Realm") or
 -- for every character when it is nil: one row per zone, highest GPH first
--- (see Core/ZoneStats.lua). The current session is not in it.
-function Tracker:zoneStats(character)
-  return ns.ZoneStats.rows(self.saved.history, character)
+-- (see Core/ZoneStats.lua). The current session is not in it. since: only
+-- the sessions started then or later, for the figures since a patch
+-- marker (PatchMarkers.sessionsSince), as for every `since` below; every
+-- one when it is nil.
+function Tracker:zoneStats(character, since)
+  return ns.ZoneStats.rows(ns.PatchMarkers.sessionsSince(self.saved.history, since), character)
+end
+
+-- One start zone of that comparison opened, an unknown one when `zone` is
+-- nil: its row, sessions, mobs, nodes and income by source (see
+-- ZonePage.page), with `today`, its entry of zoneTodayValues. Nil when no
+-- stopped session is left there.
+function Tracker:zonePage(zone, character, since)
+  local history = ns.PatchMarkers.sessionsSince(self.saved.history, since)
+  local page = ns.ZonePage.page(history, zone, character)
+  if page then
+    local inZone = {}
+    for _, stored in ipairs(history) do
+      if stored.startZone == zone then
+        table.insert(inZone, stored)
+      end
+    end
+    page.today = ns.TodayValues.zones(inZone, character, ns.TodayValues.valuer(self:valuationContext()),
+      (self:realValue()))[zone or false]
+  end
+  return page
+end
+
+-- The usual net GPH where a session started and how it stands against it
+-- (see Compare.usual), of a session detail, stopped or current. Nil when
+-- there is nothing to compare.
+function Tracker:usualHere(detail)
+  return ns.Compare.usual(self.saved.history, detail)
 end
 
 -- The history grouped by mob, for `character` ("Name-Realm") or for every
 -- character when it is nil: one row per mob killed, most kills first (see
 -- Kills.mobRows). The current sessions and those set aside are in it, each
 -- as one session more (Kills.withCurrent).
-function Tracker:mobStats(character)
-  return ns.Kills.mobRows(
-    ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions, nil, self.saved.setAside), character)
+function Tracker:mobStats(character, since)
+  local sessions = ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions, nil, self.saved.setAside)
+  return ns.Kills.mobRows(ns.PatchMarkers.sessionsSince(sessions, since), character)
 end
 
 -- The kills of the mob with this NPC ID over the history and the current
@@ -1402,9 +1465,9 @@ end
 -- for `character` ("Name-Realm") or for every character when it is nil
 -- (see TodayValues.zones): { [zone] = { nowTotal, todayGph, faller, riser } },
 -- an unknown start zone under false.
-function Tracker:zoneTodayValues(character)
-  return ns.TodayValues.zones(self.saved.history, character, ns.TodayValues.valuer(self:valuationContext()),
-    (self:realValue()))
+function Tracker:zoneTodayValues(character, since)
+  return ns.TodayValues.zones(ns.PatchMarkers.sessionsSince(self.saved.history, since), character,
+    ns.TodayValues.valuer(self:valuationContext()), (self:realValue()))
 end
 
 -- The item with this item ID's value per unit at stop in each stopped
@@ -1443,25 +1506,156 @@ end
 
 -- The drop table of the mob with this NPC ID (DropTables.mob), with
 -- `overTime`, the mob over session time (SessionTime.mobBands; nil when
--- no session kept it), nil when no session killed it.
-function Tracker:mobDropTable(npcID, character)
-  local sessions = self:sessionsWithCurrent()
+-- no session kept it), and `patch`, how its kills split at a patch
+-- marker (PatchMarkers.sides; nil when they are all on one side); nil
+-- when no session killed it.
+function Tracker:mobDropTable(npcID, character, since)
+  local sessions = ns.PatchMarkers.sessionsSince(self:sessionsWithCurrent(), since)
   local entry = ns.DropTables.mob(sessions, npcID, character)
   if entry then
     entry.overTime = ns.SessionTime.mobBands(sessions, npcID, character)
+    entry.patch = ns.PatchMarkers.sides(sessions, "mobs", "kills", npcID, character)
   end
   return entry
 end
 
 -- One row per kind of node opened, most opened first (DropTables.nodeRows).
-function Tracker:nodeStats(character)
-  return ns.DropTables.nodeRows(self:sessionsWithCurrent(), character)
+function Tracker:nodeStats(character, since)
+  return ns.DropTables.nodeRows(ns.PatchMarkers.sessionsSince(self:sessionsWithCurrent(), since), character)
 end
 
 -- The yields of the kind of node with this object ID (DropTables.node),
--- nil when no session opened one.
-function Tracker:nodeDropTable(objectID, character)
-  return ns.DropTables.node(self:sessionsWithCurrent(), objectID, character)
+-- with `patch` as a mob's drop table has it; nil when no session opened
+-- one.
+function Tracker:nodeDropTable(objectID, character, since)
+  local sessions = ns.PatchMarkers.sessionsSince(self:sessionsWithCurrent(), since)
+  local entry = ns.DropTables.node(sessions, objectID, character)
+  if entry then
+    entry.patch = ns.PatchMarkers.sides(sessions, "objects", "count", objectID, character)
+  end
+  return entry
+end
+
+-- The Items section (see Core/ItemIndex.lua and Core/ItemPage.lua): every
+-- item Kezan knows, searched, and one item's page.
+
+-- Every character's current session and the one it set aside.
+local function unstoppedSessions(self)
+  local list = {}
+  for _, sessions in ipairs({ self.saved.currentSessions, self.saved.setAside or {} }) do
+    for _, session in pairs(sessions) do
+      table.insert(list, session)
+    end
+  end
+  return list
+end
+
+-- The item index, brought up to the history.
+local function itemIndex(self)
+  self.index = self.index or ns.ItemIndex.new(function(itemID)
+    return self.itemName and self.itemName(itemID)
+  end)
+  self.index:sync(self.saved.history)
+  return self.index
+end
+
+-- Hands the index the items the history doesn't have, read again: those
+-- of the current sessions and those set aside, the watched items and the
+-- item rules, and
+-- `held` and `sales`, what the net worth and the sales know, as lists of
+-- { itemID, link, name, count } (ItemIndex:setOthers), nil for none.
+-- itemName(itemID): an item's name, nil while the client has not loaded
+-- it. To be called when the search is opened, not on every key.
+function Tracker:readItems(held, sales, itemName)
+  self.itemName = itemName
+  local index = itemIndex(self)
+  local current, watched, rules = {}, {}, {}
+  for _, session in ipairs(unstoppedSessions(self)) do
+    for link in pairs(session.items or {}) do
+      -- A link that is no item, as a caged pet's, has no item ID.
+      local itemID = ns.ItemLinks.itemID(link)
+      if itemID then
+        table.insert(current, { itemID = itemID, link = link })
+      end
+    end
+  end
+  for itemID, watch in pairs(self.saved.watched or {}) do
+    table.insert(watched, { itemID = itemID, link = watch.link })
+  end
+  for itemID in pairs(self.saved.itemRules or {}) do
+    table.insert(rules, { itemID = itemID })
+  end
+  index:setOthers("current", current)
+  index:setOthers("watched", watched)
+  index:setOthers("rules", rules)
+  index:setOthers("held", held or {})
+  index:setOthers("sales", sales or {})
+end
+
+-- The items found by `text`, at most `limit` (see ItemIndex:search).
+function Tracker:searchItems(text, limit)
+  return itemIndex(self):search(text, limit)
+end
+
+-- What the tracker knows of the item with this item ID: { itemID,
+-- versions, drops, elsewhere, values, sessions, watch, rule }:
+-- - versions: the item under each name it was looted under, { name, link,
+--   itemValue, pricing, detail, known } each, by name, valued now
+--   (Tracker:itemValue), known false while the client has not loaded it;
+--   `link`, one more link of the item, or nil, is a version too;
+-- - drops: what gave it (DropTables.ofItem), each node with its topLink
+--   (DropTables.node); elsewhere: the units nothing there gave
+--   (ItemPage.elsewhere);
+-- - values: its price history (Tracker:priceHistory);
+-- - sessions: the newest `limit` that looted it (ItemPage.sessions);
+-- - watch: its status when it is watched (Tracker:watchStatus);
+-- - rule: its item rule (Tracker:itemRule).
+-- Every character's sessions are in it.
+function Tracker:itemPage(itemID, link, limit)
+  local index = itemIndex(self)
+  local links = {}
+  for name, version in pairs(index:versionsOf(itemID)) do
+    links[name] = version
+  end
+  local function addLink(version)
+    local name = ns.ItemIndex.linkName(version)
+    if name and links[name] == nil then
+      links[name] = version
+    end
+  end
+  for _, session in ipairs(unstoppedSessions(self)) do
+    for looted in pairs(session.items or {}) do
+      if ns.ItemLinks.itemID(looted) == itemID then
+        addLink(looted)
+      end
+    end
+  end
+  if link then
+    addLink(link)
+  end
+  local versions = {}
+  for name, version in pairs(links) do
+    local itemValue, pricing, detail = self:itemValue(version)
+    local _, known = self:itemValueKnown(version)
+    table.insert(versions, {
+      name = name, link = version, itemValue = itemValue, pricing = pricing, detail = detail, known = known,
+    })
+  end
+  table.sort(versions, function(a, b)
+    return a.name < b.name
+  end)
+  local sessions = self:sessionsWithCurrent()
+  local drops = ns.DropTables.ofItem(sessions, itemID)
+  for _, node in ipairs(drops.nodes) do
+    node.topLink = ns.DropTables.node(sessions, node.objectID).topLink
+  end
+  return {
+    itemID = itemID, versions = versions, drops = drops, elsewhere = ns.ItemPage.elsewhere(sessions, itemID),
+    values = self:priceHistory(itemID),
+    sessions = ns.ItemPage.sessions(index:sessionsOf(itemID), self.saved.currentSessions, itemID, limit,
+      self.saved.setAside),
+    watch = self:watchStatus(itemID), rule = self:itemRule(itemID),
+  }
 end
 
 -- The mob with this NPC ID over session time (SessionTime.mobBands): its

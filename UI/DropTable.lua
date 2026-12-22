@@ -8,7 +8,8 @@
 -- - the drop detail blocks, each only when it has something to show, in
 --   BLOCK_ORDER's order: the figures (a mob's kills, sessions, value per
 --   kill and loot value; a node's opened, sessions, nodes per hour, value
---   per node, time per node and loot value), a grey note when a chance
+--   per node, time per node and loot value), a line when they mix both
+--   sides of a hotfix (UI/PatchFilter.lua), a grey note when a chance
 --   was worked out from units, and a mob's drops over session time
 --   (UI/OverTime.lua);
 -- - the drop table, one row per item, sorted by any column, most
@@ -17,8 +18,8 @@
 --   38" from units), its mark (Rough, Fair or Solid) and its value per
 --   kill, in COLUMN_ORDER's order, then a mob's Dry column (UI/Watch.lua).
 --   Hovering a row shows the item and its figures in full; right-clicking
---   a mob's row opens ns.openDropRowMenu(row, element, entry), when a
---   file defines it: UI/Watch.lua's watches the item from that mob.
+--   it opens ns.openDropRowMenu(row, element, entry) (UI/Watch.lua): the
+--   item's page and, for a mob, watching the item from that mob.
 -- It reads nothing but what it is given.
 --
 -- Extension points, for files that add to the drill-down (call them at
@@ -64,15 +65,18 @@ local BUTTON_WIDTH = 80
 local BUTTON_HEIGHT = 22
 local SECTION_GAP = 8
 
-local BLOCK_ORDER = { "figures", "estimated", "overTime" }
+local BLOCK_ORDER = { "figures", "patch", "estimated", "overTime" }
 local COLUMN_ORDER = { "item", "units", "chance", "mark", "value", "dry" }
 
--- The colour of each mark: how far to trust a chance.
+-- The colour of each mark: how far to trust a chance. The item page
+-- (UI/ItemPage.lua) uses them too.
 local MARK_COLORS = {
   Rough = { r = 0.6, g = 0.6, b = 0.6 },
   Fair = { r = 1, g = 0.82, b = 0 },
   Solid = { r = 0.25, g = 0.75, b = 0.25 },
 }
+
+ns.MARK_COLORS = MARK_COLORS
 
 -- What one kill or node is called, by kind.
 local EACH = { mob = "kill", node = "node" }
@@ -266,10 +270,12 @@ function DropDetail:showRowTooltip(row)
       tooltip:AddLine("Some sessions are from before Kezan counted each one that gave it: their units"
         .. " stand in.", 0.6, 0.6, 0.6, true)
     end
-    if kind == "mob" and ns.openDropRowMenu then
-      tooltip:AddLine(ns.tracker:isWatched(shown.itemID) and "Right-click to stop watching it."
-        or "Right-click to watch it: count the kills since it last dropped.", 0.6, 0.6, 0.6, true)
+    local hint = "Right-click for its page."
+    if kind == "mob" then
+      hint = ns.tracker:isWatched(shown.itemID) and "Right-click for its page, or to stop watching it."
+        or "Right-click for its page, or to watch it: count the kills since it last dropped."
     end
+    tooltip:AddLine(hint, 0.6, 0.6, 0.6, true)
   end)
 end
 
@@ -285,9 +291,7 @@ function DropDetail:initRow(row, element)
     end)
     row:RegisterForClicks("RightButtonUp")
     row:SetScript("OnClick", function(shownRow)
-      if self.kind == "mob" and ns.openDropRowMenu then
-        ns.openDropRowMenu(shownRow, shownRow.element, self.entry)
-      end
+      ns.openDropRowMenu(shownRow, shownRow.element, self.entry)
     end)
   end
   row.element = element

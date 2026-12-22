@@ -6,13 +6,15 @@
 -- own view under a header of its own buttons. Top to bottom, a view has:
 -- - the figures, in two columns;
 -- - the detail blocks, each only when it has something to show, in
---   BLOCK_ORDER's order: the kill figures (UI/Sections/Mobs.lua), the Reals
+--   BLOCK_ORDER's order: how it stands against your usual there
+--   (UI/UsualHere.lua), the kill figures (UI/Sections/Mobs.lua), the Reals
 --   (UI/Reals.lua), the other gold (UI/OtherGold.lua), the warnings (lines
 --   that couldn't be read, here, and hidden loot, UI/Sections/Mobs.lua),
---   the sold line (UI/Sections/Sales.lua), the lines on today's prices and
---   on the safe share (UI/TodayPrices.lua), the note and when the session
---   was re-priced, the raid night box (UI/Raid.lua), then the dungeon runs'
---   medians (UI/Runs.lua);
+--   the sold line (UI/Sections/Sales.lua), what became of the loot
+--   (UI/Outcomes.lua), the lines on today's prices and on the safe share
+--   (UI/TodayPrices.lua), the note and when the session was re-priced, the
+--   raid night box (UI/Raid.lua), then the dungeon runs' medians
+--   (UI/Runs.lua);
 -- - a row of tab buttons, each as wide as its label, wrapping to a second
 --   row when they would pass the pane's width, over a table in a
 --   ScrollBox that shows the tab chosen: every item looted, or the
@@ -26,8 +28,9 @@
 -- It reads nothing but the tracker's calls.
 --
 -- Item rows show how each item was priced in the Priced column, and their
--- tooltip says it in full. Right-clicking one opens a menu that gives the
--- item an item rule, or removes its rule, through the tracker. A rule
+-- tooltip says it in full. Right-clicking one opens a menu that opens the
+-- item's page (UI/Sections/Items.lua), and gives the item an item rule, or
+-- removes its rule, through the tracker. A rule
 -- changes values from now on: a stopped session keeps its frozen values,
 -- and the current session takes the new ones at its next refresh.
 --
@@ -218,8 +221,8 @@ local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
 local BLOCK_ORDER = {
-  "kills", "reals", "otherGold", "unreadable", "hiddenLoot", "sold", "today", "haul", "note", "raidNight",
-  "runs",
+  "usual", "kills", "reals", "otherGold", "unreadable", "hiddenLoot", "sold", "outcomes", "today", "haul",
+  "note", "raidNight", "runs",
 }
 local TAB_ORDER = { "items", "spending", "sources", "overTime", "runs", "bosses", "pulls", "mobs" }
 
@@ -268,8 +271,9 @@ local function fontString(parent, template, width)
   return text
 end
 
--- The right-click menu of an item row: the item rules it can be given
--- (ns.addItemRuleChoices, UI/Sections/ItemRules.lua).
+-- The right-click menu of an item row: its page (UI/Sections/Items.lua)
+-- and the item rules it can be given (ns.addItemRuleChoices,
+-- UI/Sections/ItemRules.lua).
 local function openItemMenu(row)
   local link = row.item.link
   local itemID = link and ns.ItemLinks.itemID(link)
@@ -279,6 +283,7 @@ local function openItemMenu(row)
   local name = link:match("|h%[(.-)%]|h") or link
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
     rootDescription:CreateTitle(name)
+    ns.addItemPageButton(rootDescription, itemID, link)
     ns.addItemRuleChoices(rootDescription, itemID, link)
   end)
 end
@@ -322,7 +327,7 @@ local function initItemRow(row, item)
               shown.sold, looted)
             or ("%d of the %d looted sold at the auction house."):format(shown.sold, looted), 1, 1, 1, true)
         end
-        tooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
+        tooltip:AddLine("Right-click for its page and item rules.", 0.6, 0.6, 0.6)
       end)
     end)
     row:SetScript("OnLeave", function()

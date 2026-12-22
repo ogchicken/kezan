@@ -134,8 +134,10 @@ function update()
   noSession:SetShown(detail == nil)
   sessionDetail.frame:SetShown(detail ~= nil)
   if detail then
-    -- What of its loot was posted and sold so far (UI/Sections/Sales.lua).
+    -- What of its loot was posted and sold so far (UI/Sections/Sales.lua),
+    -- and what else became of it (UI/Outcomes.lua).
     ns.addSalesToDetail(detail)
+    ns.addOutcomesToDetail(detail)
     sessionDetail:show(detail, true)
   end
 end

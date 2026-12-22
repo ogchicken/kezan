@@ -798,7 +798,8 @@ function Kills.withCurrent(history, currentSessions, activeTimeOf, setAside)
       spent = spent + copper
     end
     table.insert(list, {
-      character = character, startZone = session.startZone, mobs = session.mobs, objects = session.objects,
+      character = character, startZone = session.startZone, startedAt = session.startedAt,
+      mobs = session.mobs, objects = session.objects, sources = session.sources,
       items = session.items, activeTime = activeTimeOf and activeTimeOf(session) or 0,
       kills = session.kills, spent = spent, consumedValue = ns.Items.value(session.consumed),
     })
