@@ -30,7 +30,7 @@ A session's figures are worked out when asked, never frozen: units listed, sold,
 
 Each share of a posting keeps its own counters, units sold, expired and cancelled and the money received, added to when each sale or return is recorded: the oldest share with units still out first, the unattributed units last, and a sale's money split between shares by units. So a partial sale settles the oldest session's units first, and what was recorded stays where it was: a return recorded before a later sale of the same posting is not moved onto another share by it. Postings saved before shares kept counters are given them once, as their totals were then read, sold first, then expired, then cancelled, in share order. Deposits are not taken off: the ledger already counts them as auction house spending, and a sale gives its deposit back.
 
-Postings settled, and postings made, more than 90 days ago are folded into an archive that keeps their counts per session and per item, so the figures outlive them; the activity list keeps 90 days.
+Postings settled, and postings made, more than 90 days ago are folded into an archive that keeps their counts per session and per item, and per item the duration and deposits last posted for, so the figures and the bag plan's advice (ADR 0009) outlive them; the activity list keeps 90 days.
 
 ## What Kezan does not do
 
