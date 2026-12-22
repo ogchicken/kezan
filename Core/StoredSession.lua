@@ -17,6 +17,8 @@
 --     slowSeller, saleRate, soldPerDay, buyingPrice, rulePercent } },
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
+--   otherGold = { [category] = <copper> } or nil: what quests and trades
+--     brought, in none of the figures (see Core/OtherGold.lua),
 --   note = <text or nil>, repricedAt = <s or nil>,
 --   stopValues = { [itemID] = { value, quantity } } or nil: the looted
 --     items' values at stop, kept from the first re-pricing on (see
@@ -69,7 +71,8 @@
 -- Core/DropTables.lua); and no sources: their detail has none. Those
 -- stored before #74 have no costsPerKill or netPerKill, which read as nil
 -- until the session is re-priced, and no timeBuckets, on the session or
--- its mobs: their detail has no Over time rows.
+-- its mobs: their detail has no Over time rows. Those stored before
+-- other gold was counted (#82), and those with none, have no otherGold.
 
 local _, ns = ...
 
@@ -180,6 +183,7 @@ function StoredSession.new(session, figures, character, now)
     items = copyItems(session.items),
     consumed = copyItems(session.consumed),
     spending = copySpending(session.spending),
+    otherGold = ns.OtherGold.copy(session.otherGold),
   }
   ns.Kills.store(stored, session)
   stored.timeBuckets = ns.SessionTime.copy(session.timeBuckets)
@@ -245,9 +249,10 @@ end
 -- The session detail of a stored session: its key, character, start zone
 -- (nil when it wasn't known), start and stop times, figures, `items` and
 -- `consumed`, every item by value (see itemsByValue), `spending` (see
--- spendingByAmount), its note, when it was re-priced and its values at
--- stop (each nil when it has none), its kill figures, `mobs`, each mob killed by value,
--- `objects`, each kind of gathering node by value (see Kills.mobList and
+-- spendingByAmount), its other gold (see Core/OtherGold.lua), its note,
+-- when it was re-priced and its values at stop (each nil when it has
+-- none), its kill figures, `mobs`, each mob killed by value, `objects`,
+-- each kind of gathering node by value (see Kills.mobList and
 -- Kills.nodeList), `sources`, its income by source (Sources.list; nil
 -- when it has none), `overTime`, its quarter hours (SessionTime.rows;
 -- nil when it has none), a raid night's `kind`, `deaths` and `raid` (see
@@ -277,6 +282,7 @@ function StoredSession.detail(stored)
     items = itemsByValue(stored.items),
     consumed = itemsByValue(stored.consumed),
     spending = spendingByAmount(stored.spending),
+    otherGold = ns.OtherGold.copy(stored.otherGold),
     note = stored.note,
     repricedAt = stored.repricedAt,
     stopValues = copyStopValues(stored.stopValues),

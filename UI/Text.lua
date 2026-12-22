@@ -138,12 +138,11 @@ function ns.weekdayTimeText(seconds)
   return date("%a %H:%M", seconds)
 end
 
--- A character as the player reads it. The tracker keys characters
--- "Name-Realm"; Forever has no realms in the usual sense and GetRealmName()
--- comes back empty, which leaves "Name-": show the name alone then. The key
--- itself stays as stored.
+-- A character as the player reads it, from its key: its first name, or its
+-- full name where another character shares the first
+-- (Core/Characters.lua). The key itself stays as stored.
 function ns.characterText(character)
-  return (character:gsub("%-$", ""))
+  return ns.Characters.displayName(ns.db, character)
 end
 
 -- A session's start zone as the player reads it: "Unknown" when the
@@ -253,6 +252,7 @@ function ns.sessionCopyText(detail)
     ahCut = tracker:ahCut(),
     stalePrices = tracker:stalePrices(),
     timestamp = ns.timestampText,
+    character = ns.characterText(detail.character),
   })
 end
 

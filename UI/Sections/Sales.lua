@@ -4,18 +4,22 @@
 -- The Sales section of the main window has four views, as a row of
 -- choice buttons picks, each one table in a ScrollBox list view:
 -- - Listings: the postings whose auctions can still be up, newest first,
---   with when the owned auctions last showed each still listed;
+--   with when each ends ("about" when worked out rather than read;
+--   Core/Reminders.lua) and when the owned auctions last showed it still
+--   listed;
 -- - Awaiting mail: the postings whose auctions have ended, sold, expired
 --   or cancelled, until the player takes their mail; not in net worth;
 -- - Activity: the sales, expiries and cancellations kept, newest first;
--- - Items: per item, units posted, sold and expired, sell-through, and
---   what a unit sold brought against Kezan's estimate at posting.
+-- - Items: per item, units posted, sold and expired, sell-through, what a
+--   unit sold brought against Kezan's estimate at posting, and the
+--   deposits lost on auctions that expired or were cancelled.
 -- A second row of choice buttons, This character and All characters, as
 -- the History's, picks whose. Neither choice is saved: the section opens
 -- on Listings for all characters after a reload. The table is rebuilt
 -- whenever the pane is shown, a choice changes, and, while it is on
--- screen, after every posting, sale or return (ns.onSalesChange); it keeps
--- its scroll position unless a choice changed.
+-- screen, after every posting, sale or return (ns.onSalesChange), and once
+-- a minute while Listings shows, as the time to each end goes by; it
+-- keeps its scroll position unless a choice changed.
 --
 -- Hovering a row with an item shows the item's tooltip. Right-clicking an
 -- Items row whose item has sold at least 3 units with an estimate, on
@@ -48,6 +52,8 @@ local BUTTON_GAP = 4
 local SECTION_GAP = 8
 local VIEW_BUTTON_WIDTH = 100
 local SCOPE_BUTTON_WIDTH = 120
+-- How often Listings is rebuilt while it shows, in seconds.
+local REBUILD_SECONDS = 60
 
 -- The session detail.
 
@@ -167,6 +173,28 @@ local function seenText(seconds)
   return seconds and ns.shortTimestampText(seconds) or "—"
 end
 
+-- What an item's auctions that expired or were cancelled lost in deposits,
+-- or "—" when none did, or when no deposit is known.
+local function lostDepositText(row)
+  return row.lostDepositUnits > 0 and ns.shortMoneyText(row.lostDeposit) or "—"
+end
+
+-- The same in full, for an Items row's tooltip; nil when nothing came back.
+local function lostDepositLine(row)
+  local returned = row.expired + row.cancelled
+  if returned == 0 then
+    return nil
+  elseif row.lostDepositUnits == 0 then
+    return "Lost deposits: not known, as Kezan didn't see what these auctions cost to post."
+  end
+  local line = ("Lost deposits: %s on %d expired or cancelled."):format(GetMoneyString(row.lostDeposit),
+    row.lostDepositUnits)
+  if row.lostDepositUnits < returned then
+    line = ("%s The deposit of %d more isn't known."):format(line, returned - row.lostDepositUnits)
+  end
+  return line
+end
+
 -- How each event reads.
 local EVENT_TEXT = { sold = "Sold", expired = "Expired", cancelled = "Cancelled" }
 
@@ -176,10 +204,10 @@ local VIEWS = {
   {
     id = "listings", label = "Listings",
     columns = {
-      { heading = "Item", width = 170, justify = "LEFT", text = itemText },
-      { heading = "Qty", width = 40, justify = "RIGHT", text = function(row) return tostring(row.quantity) end },
+      { heading = "Item", width = 130, justify = "LEFT", text = itemText },
+      { heading = "Qty", width = 34, justify = "RIGHT", text = function(row) return tostring(row.quantity) end },
       {
-        heading = "Each", width = 80, justify = "RIGHT",
+        heading = "Each", width = 70, justify = "RIGHT",
         text = function(row) return ns.shortMoneyText(row.unitPrice) end,
       },
       {
@@ -187,11 +215,15 @@ local VIEWS = {
         text = function(row) return ns.shortTimestampText(row.postedAt) end,
       },
       {
+        heading = "Ends", width = 58, justify = "LEFT",
+        text = function(row) return ns.Reminders.endsText(row, time()) end,
+      },
+      {
         heading = "Seen listed", width = 66, justify = "LEFT",
         text = function(row) return seenText(row.seenListedAt) end,
       },
       {
-        heading = "Character", width = 80, justify = "LEFT",
+        heading = "Character", width = 74, justify = "LEFT",
         text = function(row) return ns.characterText(row.character) end,
       },
     },
@@ -248,43 +280,57 @@ local VIEWS = {
   {
     id = "items", label = "Items",
     columns = {
-      { heading = "Item", width = 160, justify = "LEFT", text = itemText },
-      { heading = "Posted", width = 46, justify = "RIGHT", text = function(row) return tostring(row.posted) end },
-      { heading = "Sold", width = 40, justify = "RIGHT", text = function(row) return tostring(row.sold) end },
-      { heading = "Expired", width = 46, justify = "RIGHT", text = function(row) return tostring(row.expired) end },
+      { heading = "Item", width = 116, justify = "LEFT", text = itemText },
+      { heading = "Posted", width = 42, justify = "RIGHT", text = function(row) return tostring(row.posted) end },
+      { heading = "Sold", width = 36, justify = "RIGHT", text = function(row) return tostring(row.sold) end },
+      { heading = "Expired", width = 44, justify = "RIGHT", text = function(row) return tostring(row.expired) end },
       {
-        heading = "Sell-through", width = 70, justify = "RIGHT",
+        heading = "Sell-through", width = 66, justify = "RIGHT",
         text = function(row) return sellThroughText(row.sellThrough) end,
       },
       {
-        heading = "Sold at", width = 68, justify = "RIGHT",
+        heading = "Sold at", width = 60, justify = "RIGHT",
         text = function(row) return row.realisedUnit and ns.shortMoneyText(row.realisedUnit) or "—" end,
       },
       {
-        heading = "Estimate", width = 68, justify = "RIGHT",
+        heading = "Estimate", width = 60, justify = "RIGHT",
         text = function(row) return row.estimateUnit and ns.shortMoneyText(row.estimateUnit) or "—" end,
       },
+      { heading = "Lost deposits", width = 70, justify = "RIGHT", text = lostDepositText },
     },
     rows = function(character) return ns.sales:itemTotals(character) end,
     empty = "Nothing posted yet.",
   },
 }
 
+-- When a listing's auction ends, in full, for its tooltip.
+local function endsLine(row)
+  local now = time()
+  local verb = now < row.endsAt and "Ends" or "Ended"
+  if row.endIsRead then
+    return ("%s %s, as the auction house said."):format(verb, ns.timestampText(row.endsAt))
+  elseif ns.Reminders.isEndUnknown(row, now) then
+    return "It was still up after the end Kezan worked out, so its end isn't known."
+  end
+  return ("%s about %s, worked out from when it was posted."):format(verb, ns.timestampText(row.endsAt))
+end
+
 -- What each item view's row says in its tooltip, under the item.
 local TOOLTIP_LINES = {
   listings = function(row)
-    if row.seenListedAt then
-      return "Seen listed " .. ns.timestampText(row.seenListedAt) .. "."
-    end
-    return "Not seen listed since it was posted. Open the auction house's Auctions tab to check."
+    local seen = row.seenListedAt and "Seen listed " .. ns.timestampText(row.seenListedAt) .. "."
+      or "Not seen listed since it was posted. Open the auction house's Auctions tab to check."
+    return ("Posted by %s. %s %s"):format(ns.characterText(row.character), endsLine(row), seen)
   end,
-  awaiting = function()
-    return "Its auction has ended: sold, expired or cancelled. It counts when you take its mail;"
-      .. " net worth counts a sale's gold once you open the mailbox."
+  awaiting = function(row)
+    return ("Posted by %s. Its auction has ended: sold, expired or cancelled. It counts when you take its"
+      .. " mail; net worth counts a sale's gold once you open the mailbox."):format(ns.characterText(row.character))
   end,
-  items = function()
-    return "Sell-through: sold over sold plus expired. Sold at: what a unit brought, net of the AH cut."
+  items = function(row)
+    local text = "Sell-through: sold over sold plus expired. Sold at: what a unit brought, net of the AH cut."
       .. " Estimate: Kezan's item value when it was posted."
+    local lost = lostDepositLine(row)
+    return lost and text .. "\n" .. lost or text
   end,
 }
 
@@ -451,7 +497,19 @@ end)
 ns.addMainWindowSection("sales", "Sales", function(builtPane)
   pane = builtPane
   build()
+  local sinceRebuild = 0
   pane:SetScript("OnShow", function()
+    sinceRebuild = 0
     rebuild(true)
+  end)
+  -- OnUpdate runs only while the pane is shown.
+  pane:SetScript("OnUpdate", function(_, elapsed)
+    sinceRebuild = sinceRebuild + elapsed
+    if sinceRebuild >= REBUILD_SECONDS then
+      sinceRebuild = 0
+      if view == "listings" then
+        rebuild(true)
+      end
+    end
   end)
 end)

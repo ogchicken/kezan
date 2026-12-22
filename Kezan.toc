@@ -16,6 +16,7 @@
 
 # The session core: plain Lua 5.1, no WoW global (ADR 0003). The specs load
 # these lines, in this order, outside the game.
+Core\Characters.lua
 Core\LootLines.lua
 Core\ItemLinks.lua
 Core\Money.lua
@@ -32,6 +33,7 @@ Core\Kills.lua
 Core\Currency.lua
 Core\DropTables.lua
 Core\Watch.lua
+Core\OtherGold.lua
 Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
@@ -47,6 +49,7 @@ Core\Ledger.lua
 Core\Consumption.lua
 Core\NetWorth.lua
 Core\Sales.lua
+Core\Reminders.lua
 Core\Goals.lua
 Core\Records.lua
 
@@ -71,7 +74,10 @@ Game\Spending.lua
 Game\Inventory.lua
 Integrations\SyndicatorInventory.lua
 Game\Sales.lua
+Game\Reminders.lua
 UI\Commands.lua
+UI\AhCut.lua
+UI\Report.lua
 Game\AfkPause.lua
 Game\Experience.lua
 UI\Alerts.lua
@@ -84,6 +90,7 @@ UI\SortableTable.lua
 UI\SessionDetail.lua
 UI\Raid.lua
 UI\Reals.lua
+UI\OtherGold.lua
 UI\Sections\Session.lua
 UI\Sections\History.lua
 UI\Sections\ItemRules.lua

@@ -29,10 +29,15 @@ local function isOtherPlayers(senderName, senderGUID)
   end
   local name = readableString(senderName)
   if name then
-    local playerName = UnitName("player")
+    local playerName, surname = UnitName("player")
     if not isSecret(playerName) and playerName then
-      -- The name may carry the realm: "Name-Realm".
-      return name:match("^[^%-]+") ~= playerName
+      -- The name may carry the surname and the realm: "Name Surname-Realm".
+      local sender = name:match("^[^%-]+")
+      surname = readableString(surname)
+      if surname and sender ~= playerName then
+        return sender ~= playerName .. " " .. surname
+      end
+      return sender ~= playerName
     end
   end
   return false

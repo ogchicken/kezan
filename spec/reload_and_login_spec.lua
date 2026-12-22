@@ -134,4 +134,32 @@ describe("two characters on one account", function()
     assert.are.equal(900, mainFigures.activeTime)
     assert.are.equal(0, mainFigures.rawGold)
   end)
+
+  it("takes the character's own session once the client tells who is playing", function()
+    local clock, savedState = support.fakeClock(0), {}
+    local alt = support.newTracker({ clock = clock, savedState = savedState, character = "Grim-" })
+    alt:start()
+    alt:chatLine("coin", "You loot 5 Silver")
+    clock.set(1000)
+    alt:gameUnloading()
+
+    -- Built under the first name's key, and told of the other key before
+    -- the game has loaded.
+    clock.set(2000)
+    local main = support.newTracker({ clock = clock, savedState = savedState, character = "Grim-" })
+    main:playAs("Grim Vale-")
+    main:gameLoaded("login")
+    assert.is_nil(main:currentSession())
+    main:start()
+    main:chatLine("coin", "You loot 7 Silver")
+    main:gameUnloading()
+    assert.are.equal("Grim Vale-", main:stop().character)
+
+    clock.set(3000)
+    alt = support.newTracker({ clock = clock, savedState = savedState, character = "Grim Vale-" })
+    alt:playAs("Grim-")
+    alt:gameLoaded("login")
+    assert.are.same({ "paused", 500, 1000 },
+      { alt:frameFigures().state, alt:frameFigures().rawGold, alt:frameFigures().activeTime })
+  end)
 end)

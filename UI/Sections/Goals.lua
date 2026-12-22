@@ -515,7 +515,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   ns.goals = Goals.new({
     savedState = ns.db,
     clock = { now = time },
-    character = ns.characterKey(),
+    character = ns.tracker.character,
     money = money,
     history = function()
       return ns.db.history
@@ -532,8 +532,14 @@ end
 ns.onMoneyChange(ns.checkGoals)
 
 -- At login, once Game/Money.lua has noted the character's gold: a goal can be
--- reached by gold made on another character, or before Kezan counted.
-ns.on("PLAYER_ENTERING_WORLD", announceReached)
+-- reached by gold made on another character, or before Kezan counted. The
+-- character's key is settled by then (Kezan.lua).
+ns.on("PLAYER_ENTERING_WORLD", function()
+  if ns.goals then
+    ns.goals:playAs(ns.characterKey())
+  end
+  announceReached()
+end)
 
 -- /kz goal alone lists the goals; with an amount of gold and an optional
 -- name it adds one for this character.

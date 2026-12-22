@@ -424,6 +424,8 @@ describe("the history list's filter", function()
     assert.is_true(SessionNote.matches(ROW, "plague"))
     assert.is_true(SessionNote.matches(ROW, "grimble"))
     assert.is_false(SessionNote.matches(ROW, "felwood"))
+    -- By the name the list shows, where it gives one.
+    assert.is_true(SessionNote.matches(ROW, "stone", "Grimble Stone"))
   end)
 
   it("matches every row when empty, and takes text literally", function()

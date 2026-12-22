@@ -477,17 +477,17 @@ describe("estimated versus sold", function()
       sales:inboxChanged(function() return 0 end)
     end
 
-    -- Two sessions loot 20 silk each; A posts 20 at 60c for 12 hours, and
-    -- two hours later B posts 20 at 55c for 12 hours.
+    -- Two sessions loot 20 silk each; A posts 20 at 60c for 8 hours, and
+    -- two hours later B posts 20 at 55c for 8 hours.
     local function twoPostings()
       local sales, built, ports = newSales()
       support.lootSession(built, ports.clock, 1000, SILK, 20)
       support.lootSession(built, ports.clock, 5000, SILK, 20)
       local postedAt = 1000000
       ports.clock.set(postedAt)
-      local a = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 1 }))
+      local a = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 2 }))
       ports.clock.set(postedAt + 2 * HOUR)
-      local b = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 55, { duration = 1 }))
+      local b = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 55, { duration = 2 }))
       return sales, built, ports, a, b, postedAt
     end
 
@@ -511,7 +511,7 @@ describe("estimated versus sold", function()
 
     it("gives an expiry only to a posting whose auction has ended", function()
       local sales, _, ports, a, b, postedAt = twoPostings()
-      a.duration = 3 -- A lasts 48 hours and is still up.
+      a.duration = 3 -- A lasts 24 hours and is still up.
       ports.clock.set(postedAt + 15 * HOUR)
 
       returnedSilk(sales, "expired")
@@ -666,10 +666,10 @@ describe("estimated versus sold", function()
       support.lootSession(built, ports.clock, 1000, SILK, 20)
       local postedAt = 1000000
       ports.clock.set(postedAt)
-      -- A: the session's 20 silk for 24 hours; B: 20 bought silk for 12.
-      local a = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 2 }))
+      -- A: the session's 20 silk for 24 hours; B: 20 bought silk for 8.
+      local a = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 3 }))
       ports.clock.set(postedAt + HOUR)
-      local b = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 55, { duration = 1 }))
+      local b = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 55, { duration = 2 }))
       assert.are.same({}, b.shares)
 
       -- Both have ended; B's expiry is taken first and guessed onto A,
@@ -850,48 +850,54 @@ describe("estimated versus sold", function()
     it("lists a posting until its auction ends, then as awaiting mail", function()
       local sales, _, ports = newSales()
       local postedAt = ports.clock.now()
-      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 1 }))
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 2 }))
 
-      ports.clock.set(postedAt + 11 * HOUR)
+      ports.clock.set(postedAt + 7 * HOUR)
       assert.are.equal(1, #sales:openListings(MAIN))
       assert.are.equal(0, #sales:awaitingMail(MAIN))
 
-      ports.clock.set(postedAt + 13 * HOUR)
+      ports.clock.set(postedAt + 9 * HOUR)
       assert.are.equal(0, #sales:openListings(MAIN))
       local awaiting = sales:awaitingMail(MAIN)
       assert.are.equal(1, #awaiting)
-      assert.are.same({ 20, postedAt + 12 * HOUR }, { awaiting[1].quantity, awaiting[1].endsAt })
+      assert.are.same({ 20, postedAt + 8 * HOUR }, { awaiting[1].quantity, awaiting[1].endsAt })
     end)
 
     it("gives each duration its hours, and the longest when it is unknown", function()
       local sales, _, ports = newSales()
       local postedAt = ports.clock.now()
-      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 1, 60, { duration = 2 }))
-      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 2, 60, { duration = 3 }))
-      local unknown = support.post(MAIN, SILK_ID, "Silk Cloth", 3, 60)
+      for duration = 1, 3 do
+        support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", duration, 60, { duration = duration }))
+      end
+      local unknown = support.post(MAIN, SILK_ID, "Silk Cloth", 4, 60)
       unknown.duration = nil
       support.postNow(sales, unknown)
 
-      ports.clock.set(postedAt + 30 * HOUR)
+      -- The durations the auction house offers on Forever: 2, 8 and 24
+      -- hours.
+      local hours = {}
+      for _, posting in ipairs(sales:openListings(MAIN)) do
+        hours[posting.quantity] = (posting.endsAt - postedAt) / HOUR
+      end
+      assert.are.same({ 2, 8, 24, 24 }, hours)
 
-      local listed = sales:openListings(MAIN)
-      assert.are.same({ 3, 2 }, { listed[1].quantity, listed[2].quantity })
-      assert.are.same({ 48 * HOUR, 48 * HOUR }, { listed[1].endsAt - postedAt, listed[2].endsAt - postedAt })
-      assert.are.equal(1, sales:awaitingMail(MAIN)[1].quantity)
+      ports.clock.set(postedAt + 10 * HOUR)
+      assert.are.equal(2, #sales:openListings(MAIN))
+      assert.are.equal(2, #sales:awaitingMail(MAIN))
     end)
 
     it("takes when an auction ends from the owned auctions when they say", function()
       local sales, _, ports = newSales()
       local postedAt = ports.clock.now()
-      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 1 }))
+      local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 2 }))
       posting.auctionIDs = { 7001 }
 
-      ports.clock.set(postedAt + 11 * HOUR)
+      ports.clock.set(postedAt + 7 * HOUR)
       sales:ownedAuctions(MAIN, { { auctionID = 7001, itemID = SILK_ID, active = true, timeLeftSeconds = 3 * HOUR } })
 
-      ports.clock.set(postedAt + 13 * HOUR)
+      ports.clock.set(postedAt + 9 * HOUR)
       assert.are.equal(1, #sales:openListings(MAIN))
-      ports.clock.set(postedAt + 15 * HOUR)
+      ports.clock.set(postedAt + 11 * HOUR)
       assert.are.equal(0, #sales:openListings(MAIN))
       assert.are.equal(1, #sales:awaitingMail(MAIN))
     end)
@@ -1199,6 +1205,48 @@ describe("estimated versus sold", function()
 
       local item = sales:itemTotals(MAIN)[1]
       assert.are.same({ 6, 830, 1000 }, { item.baseSold, item.baseRealisedUnit, item.baseEstimateUnit })
+    end)
+  end)
+
+  describe("lost deposits", function()
+    -- Posts 20 silk with this deposit, nil for one never seen.
+    local function postWith(sales, deposit)
+      sales:postStarted(support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { expectedDeposit = deposit }))
+      if deposit then
+        sales:moneyChanged(MAIN, -deposit, "auction")
+      end
+      return sales:auctionCreated(7000 + sales:saved().nextId)
+    end
+
+    local function lost(sales)
+      local item = sales:itemTotals(MAIN)[1]
+      return { item.lostDeposit, item.lostDepositUnits, item.expired + item.cancelled }
+    end
+
+    it("adds up the deposits of the units expired and cancelled, not of those sold", function()
+      local sales = newSales()
+      local a, b = postWith(sales, 300), postWith(sales, 200)
+      assert.are.same({ 0, 0, 0 }, lost(sales))
+
+      a.expired = 20
+      b.sold, b.cancelled = 15, 5
+      assert.are.same({ 350, 25, 25 }, lost(sales))
+    end)
+
+    it("counts the units whose deposit wasn't seen apart, archived ones included", function()
+      local sales, _, ports = newSales()
+      local a, b = postWith(sales, 300), postWith(sales, nil)
+      a.expired, b.expired = 20, 20
+      assert.are.same({ 300, 20, 40 }, lost(sales))
+
+      ports.clock.set(ports.clock.now() + 91 * DAY)
+      sales:prune()
+      assert.are.same({ 300, 20, 40 }, lost(sales))
+
+      -- Archived before lost deposits were counted.
+      local archived = ports.savedState.sales.archive.items[MAIN]["Silk Cloth"]
+      archived.lostDeposit, archived.lostDepositUnits = nil, nil
+      assert.are.same({ 0, 0, 40 }, lost(sales))
     end)
   end)
 

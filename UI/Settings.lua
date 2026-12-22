@@ -8,13 +8,15 @@
 --   optional rows and its lock, greyed while the frame is hidden; and a
 --   button that resets the frame's and the main window's positions;
 -- - Sessions: AFK auto-pause and raid night auto-start;
--- - Alerts: the valuable-drop alert and its threshold;
+-- - Alerts: the valuable-drop alert and its threshold, and the line at
+--   login on what waits in the mail;
 -- - Display: values in item tooltips, value per kill in mob tooltips and
 --   the minimap button.
--- All are proxy settings: the tracker, Integrations/TsmPrices.lua, UI/Tooltip.lua,
--- UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua, UI/Raid.lua and UI/MinimapButton.lua keep
--- the values, so the panel never holds a copy that could disagree with
--- /kz tsm, show, hide and alert.
+-- All are proxy settings: the tracker, Integrations/TsmPrices.lua,
+-- UI/Tooltip.lua, UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua,
+-- Game/Reminders.lua, UI/Raid.lua and UI/MinimapButton.lua keep the values,
+-- so the panel never holds a copy that could disagree with /kz tsm, cut,
+-- show, hide and alert.
 
 local addonName, ns = ...
 
@@ -40,6 +42,7 @@ local FRAME_REALS_VARIABLE = "KEZAN_FRAME_REALS"
 local FRAME_WATCHED_VARIABLE = "KEZAN_FRAME_WATCHED"
 local VALUABLE_DROPS_VARIABLE = "KEZAN_VALUABLE_DROPS"
 local VALUABLE_DROP_THRESHOLD_VARIABLE = "KEZAN_VALUABLE_DROP_THRESHOLD"
+local LOGIN_REMINDER_VARIABLE = "KEZAN_LOGIN_REMINDER"
 local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
 local MINIMAP_BUTTON_SHOWN_VARIABLE = "KEZAN_MINIMAP_BUTTON_SHOWN"
 
@@ -151,24 +154,33 @@ end
 
 -- A dropdown over a value the tracker keeps. dropdown: { variable,
 -- varType, name, default, get(), set(value), tooltip, and choices, each
--- { value, label }, in order }. The tracker re-values the running session
--- when the value changes.
+-- { value, label }, in order }, and optionally label(value), for a value
+-- set some other way that is none of the choices, which is then one more.
+-- The tracker re-values the running session when the value changes.
+-- Returns the setting.
 local function addTrackerDropdown(category, dropdown)
   local setting = Settings.RegisterProxySetting(category, dropdown.variable, dropdown.varType,
     dropdown.name, dropdown.default, dropdown.get, dropdown.set)
   local function options()
     local container = Settings.CreateControlTextContainer()
+    local current, isChoice = dropdown.get(), false
     for _, choice in ipairs(dropdown.choices) do
       container:Add(choice[1], choice[2])
+      isChoice = isChoice or choice[1] == current
+    end
+    if not isChoice and dropdown.label then
+      container:Add(current, dropdown.label(current))
     end
     return container:GetData()
   end
   Settings.CreateDropdown(category, setting, options, dropdown.tooltip)
+  return setting
 end
 
--- The AH cut dropdown: tracker:ahCut, a whole percent.
+-- The AH cut dropdown: tracker:ahCut, a whole percent. /kz cut also goes
+-- through ns.setAhCut (UI/AhCut.lua); the hook tells the dropdown.
 local function addAhCut(category)
-  addTrackerDropdown(category, {
+  local setting = addTrackerDropdown(category, {
     variable = AH_CUT_VARIABLE,
     varType = Settings.VarType.Number,
     name = "Auction house cut",
@@ -177,12 +189,18 @@ local function addAhCut(category)
       return ns.tracker:ahCut()
     end,
     set = function(percent)
-      ns.tracker:setAhCut(percent)
+      ns.setAhCut(percent)
     end,
     choices = { { 0, "None" }, { 5, "Faction auction house (5%)" }, { 15, "Blackwater (15%)" } },
+    label = function(percent)
+      return ("%d%%"):format(percent)
+    end,
     tooltip = "AH values are taken net of the share of a sale the auction house keeps."
-      .. " Vendor values and fixed prices are not. Stopped sessions keep their values.",
+      .. " Vendor values and fixed prices are not. Stopped sessions keep their values. /kz cut sets any other cut.",
   })
+  hooksecurefunc(ns, "setAhCut", function()
+    setting:NotifyUpdate()
+  end)
 end
 
 -- The stale prices dropdown: tracker:stalePrices.
@@ -472,6 +490,17 @@ local function addValuableDrops(category)
   end)
 end
 
+-- The login reminder checkbox, kept by Game/Reminders.lua.
+local function addLoginReminder(category)
+  local setting = Settings.RegisterProxySetting(category, LOGIN_REMINDER_VARIABLE,
+    Settings.VarType.Boolean, "Say at login what waits in the mail", Settings.Default.True,
+    ns.isLoginReminderOn, ns.setLoginReminder)
+  Settings.CreateCheckbox(category, setting,
+    "One chat line at login when auctions ended since you last checked a character's mail, or when mail that"
+      .. " holds items or gold runs out within 5 days. It covers all your characters but those left out of net"
+      .. " worth, and says nothing when nothing waits.")
+end
+
 local category -- registered at ADDON_LOADED
 
 -- Opens Kezan's category in the game's Settings, for the main window's
@@ -535,6 +564,7 @@ ns.on("ADDON_LOADED", function(loadedName)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Alerts"))
   addValuableDrops(category)
+  addLoginReminder(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Display"))
   addTooltipValuesShown(category)

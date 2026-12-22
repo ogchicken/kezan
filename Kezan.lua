@@ -130,10 +130,50 @@ local lootStrings = {
   COPPER_AMOUNT = COPPER_AMOUNT,
 }
 
--- The key of the character logged in, "Name-Realm", as the tracker and
--- the ledger key characters.
+-- A value from the game, or nil when it arrived secret.
+local function readable(value)
+  if ns.isSecret(value) then
+    return nil
+  end
+  return value
+end
+
+-- The key of the character logged in (Core/Characters.lua, ADR 0008), by
+-- its first name and surname, which UnitName gives apart on Forever, and
+-- by its class and GUID. `mayWait`: see Characters.resolve.
+local function resolveCharacter(mayWait)
+  local name, surname = UnitName("player")
+  name, surname = readable(name), readable(surname)
+  if name == UNKNOWNOBJECT then
+    name, surname = nil, nil -- the client doesn't know the name yet
+  end
+  local _, class = UnitClass("player")
+  return ns.Characters.resolve(ns.db, {
+    name = name, surname = surname, realm = readable(GetRealmName()),
+    class = readable(class), guid = readable(UnitGUID("player")),
+  }, mayWait)
+end
+
+-- Whether the key is settled for this load. The tracker is built with
+-- what the client says at ADDON_LOADED, when a surname can still be
+-- missing; the key is asked for once more when the player enters the
+-- world, or before that when something is about to be saved under it.
+-- From then on it stays the same until the UI reloads.
+local isCharacterSettled = false
+
+-- The key of the character logged in, which the tracker, the ledger and
+-- everything else saved per character goes by. Call it after ADDON_LOADED,
+-- and from there on only to read or save the character's data; a file that
+-- builds something at ADDON_LOADED takes ns.tracker.character.
 local function characterKey()
-  return UnitName("player") .. "-" .. GetRealmName()
+  if not isCharacterSettled then
+    isCharacterSettled = true
+    local character = resolveCharacter(false)
+    if character ~= ns.tracker.character then
+      ns.tracker:playAs(character)
+    end
+  end
+  return ns.tracker.character
 end
 ns.characterKey = characterKey
 
@@ -249,9 +289,16 @@ ns.on("ADDON_LOADED", function(loadedName)
     currencies = ns.currencies,
     lootStrings = lootStrings,
     savedState = KezanDB,
-    character = characterKey(),
+    character = resolveCharacter(true),
   })
   ns.ledger = ns.Ledger.new({ savedState = KezanDB })
+end)
+
+-- Registered before every other file's, so that they find the key settled.
+ns.on("PLAYER_ENTERING_WORLD", function()
+  if ns.tracker then
+    characterKey()
+  end
 end)
 
 -- Slash commands. ns.addCommand(name, help, run) adds `/kz <name>`, help
@@ -265,9 +312,9 @@ local commands = {}
 -- The session commands, then the windows', then the settings', with
 -- /kz tsm, for some players only, last.
 local HELP_ORDER = {
-  "start", "pause", "resume", "stop", "discard", "note", "raid", "last", "watch", "unwatch",
+  "start", "pause", "resume", "stop", "discard", "note", "raid", "last", "report", "watch", "unwatch",
   "show", "hide", "open", "reset",
-  "goal", "value", "alert", "real", "tsm",
+  "goal", "value", "cut", "alert", "real", "tsm",
 }
 
 local helpPlaces = {}
