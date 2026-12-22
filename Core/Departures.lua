@@ -41,8 +41,9 @@ Departures.__index = Departures
 local GRACE = 10
 
 -- What each kind of hint needs: the window it is said at, and how long it
--- waits. sure: it is said once it happened, or can't be refused. Items mailed or traded wait as long as their window is open: the
--- game can ask before it sends a mail.
+-- waits. sure: it is said once it happened, or can't be refused. Items
+-- mailed or traded wait as long as their window is open: the game can ask
+-- before it sends a mail.
 local KINDS = {
   vendored = { window = "merchant", seconds = 30 },
   boughtBack = { window = "merchant", seconds = 30, rise = true },
@@ -124,7 +125,8 @@ end
 -- opened is moved instead.
 function Departures:expect(hint)
   local needs = KINDS[hint.kind]
-  if not needs or (needs.rise and not hint.units) or (needs.window and not self:isOpen(needs.window)) or (needs.noWindow and anyOpen(self)) then
+  if not needs or (needs.rise and not hint.units) or (needs.window and not self:isOpen(needs.window))
+    or (needs.noWindow and anyOpen(self)) then
     return false
   end
   if hint.slot then
