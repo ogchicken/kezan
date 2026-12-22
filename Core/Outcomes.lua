@@ -487,6 +487,9 @@ end
 --                                     own item values
 --   items = { { itemID, link, looted, parts, soldCopper, vendoredCopper,
 --     vendoredAbout, destroyedValue }, ... },
+--   inAccountBank = <units>,        how many of the unaccounted ones the
+--                                     account bank may hold: it is every
+--                                     character's, so none counts them held
 --   known = <true when anything of it was sold, listed or left the bags>,
 --   bagsAt, bankAt = <s or nil>,    when the bags and the bank were seen
 --   since = <s>,                    when Kezan began to follow loot
@@ -505,7 +508,7 @@ function Outcomes:sessionFigures(input)
   local taken = self.ports.taken()
   local figures = {
     looted = 0, parts = {}, items = {}, soldCopper = 0, vendoredCopper = 0, vendoredUnpriced = 0,
-    destroyedValue = 0, since = saved.since,
+    destroyedValue = 0, inAccountBank = 0, since = saved.since,
     bagsAt = input.held and input.held.bagsAt, bankAt = input.held and input.held.bankAt,
   }
   for _, name in ipairs(Outcomes.PARTS) do
@@ -527,6 +530,8 @@ function Outcomes:sessionFigures(input)
     figures.known = figures.known or left < item.looted or nil
     give("held", heldOf(self, input, item.itemID, left, taken))
     give("unaccounted", left)
+    local shared = input.held and input.held.accountBank and input.held.accountBank[item.itemID] or 0
+    figures.inAccountBank = figures.inAccountBank + math.min(parts.unaccounted, shared)
 
     local soldCopper = parts.sold > 0 and part(sales.received or 0, sales.sold, 0, parts.sold) or 0
     local vendoredCopper, unpriced = 0, 0
