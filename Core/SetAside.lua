@@ -49,6 +49,13 @@ function SetAside.name(session)
   return place and ("%s %s"):format(place, noun) or noun
 end
 
+-- What the session set aside is called beside the current one: "other
+-- Felwood session" when both have the one name.
+function SetAside.otherName(aside, current)
+  local name = SetAside.name(aside)
+  return SetAside.name(current) == name and "other " .. name or name
+end
+
 -- Whether the session set aside is a dungeon's that waits for the player to
 -- go back in. Kezan started it, so Kezan may stop it; one the player set
 -- aside, or a raid did, is never stopped for its place.
@@ -109,22 +116,50 @@ function SetAside.dungeonEntered(tracker, dungeon, now)
   return "aside", stopped
 end
 
+-- Whether the session set aside comes back by itself when the player leaves
+-- the dungeon they are in (SetAside.dungeonLeft).
+function SetAside.returnsOnLeaving(tracker)
+  local current, waiting = tracker:currentSession(), tracker:sessionAside()
+  if not tracker:dungeonAside() or not waiting or SetAside.isWaiting(waiting) then
+    return false
+  elseif current then
+    return current.dungeonID ~= nil
+  end
+  return waiting.aside.by == SetAside.DUNGEON
+end
+
 -- The player has left a dungeon and is alive outside. Returns
 -- "left" when the dungeon's session was swapped for the one set aside for
 -- it, "returned" when the dungeon's had stopped already and only the one
 -- set aside comes back, or nil.
 function SetAside.dungeonLeft(tracker)
-  local current, waiting = tracker:currentSession(), tracker:sessionAside()
-  if not tracker:dungeonAside() or not waiting or SetAside.isWaiting(waiting) then
+  if not SetAside.returnsOnLeaving(tracker) then
     return nil
-  elseif current and current.dungeonID then
-    tracker:swapAside(SetAside.DUNGEON)
-    return "left"
-  elseif not current and waiting.aside.by == SetAside.DUNGEON then
-    tracker:swapAside()
-    return "returned"
   end
-  return nil
+  local isDungeonCurrent = tracker:currentSession() ~= nil
+  tracker:swapAside(SetAside.DUNGEON)
+  return isDungeonCurrent and "left" or "returned"
+end
+
+-- The one line at login, or nil when nothing needs the player. isPaused:
+-- whether logging out paused the current session; aside: the session set
+-- aside, or nil; stopped: a dungeon's session whose hour passed while logged
+-- out, now in the history, or nil.
+function SetAside.loginText(isPaused, aside, stopped)
+  local parts = {}
+  if isPaused then
+    table.insert(parts, "Your session is paused, as you logged out. /kz resume continues it; /kz stop keeps it in"
+      .. " the history.")
+  end
+  if aside then
+    table.insert(parts, ("Your %s is set aside: /kz back %s."):format(SetAside.name(aside),
+      isPaused and "stops the other and returns to it" or "returns to it"))
+  end
+  if stopped then
+    table.insert(parts, ("Your %s is stopped and in the history, as you left the dungeon over an hour ago."):format(
+      SetAside.name(stopped)))
+  end
+  return parts[1] and table.concat(parts, " ") or nil
 end
 
 ns.SetAside = SetAside

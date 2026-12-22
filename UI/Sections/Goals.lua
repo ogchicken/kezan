@@ -520,6 +520,10 @@ ns.on("ADDON_LOADED", function(loadedName)
     history = function()
       return ns.db.history
     end,
+    -- A session set aside is farming too (UI/SetAside.lua).
+    setAside = function()
+      return ns.tracker:setAsideAsStored()
+    end,
     runningSession = runningSession,
   })
 end)

@@ -706,7 +706,7 @@ function Tracker:aside()
     stopped = self:stopAside()
   elseif aside then
     return nil, ("Only one session can be set aside, and your %s is. /kz back stops this one and returns to it.")
-      :format(ns.SetAside.name(aside))
+      :format(ns.SetAside.otherName(aside, session))
   end
   session.dungeonID = nil
   self:putAside()
@@ -729,7 +729,9 @@ end
 
 -- What is shown of the session set aside: its figures (as frameFigures),
 -- with `state` the one it goes back to, and its startZone, kind, instance
--- and startedAt. Nil when none is.
+-- and startedAt; isWaiting when it is a dungeon's that waits for the next
+-- run, and returnsOnLeaving when it comes back by itself once the player
+-- leaves the dungeon they are in. Nil when none is.
 function Tracker:asideFigures()
   local session = self:sessionAside()
   if not session then
@@ -740,21 +742,18 @@ function Tracker:asideFigures()
   figures.startZone, figures.startedAt = session.startZone, session.startedAt
   figures.kind, figures.instance = session.kind, session.instance
   figures.isWaiting = ns.SetAside.isWaiting(session)
+  figures.returnsOnLeaving = self.dungeon ~= nil and ns.SetAside.returnsOnLeaving(self)
   return figures
 end
 
--- The history, with every character's session set aside as one more, as if
--- it had stopped when it was set aside: what a goal's rate and plan are
--- worked out from (Core/Goals.lua). It has the fields those read alone. The
--- history itself when none is set aside.
-function Tracker:historyWithAside()
+-- Every character's session set aside as if it had stopped when it was set
+-- aside, for a goal's rate and plan (Core/Goals.lua): the fields of a stored
+-- session those read, and no more. Nil when none is set aside.
+function Tracker:setAsideAsStored()
   if not self.saved.setAside then
-    return self.saved.history
+    return nil
   end
   local list = {}
-  for index, stored in ipairs(self.saved.history) do
-    list[index] = stored
-  end
   for character, session in pairs(self.saved.setAside) do
     local figures = figuresOf(session, session.aside.at)
     table.insert(list, {

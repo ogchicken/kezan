@@ -312,14 +312,32 @@ describe("a session set aside, in what adds sessions up", function()
     assert.are.same(expected, counted())
   end)
 
-  it("counts in a goal's history as if it had stopped when set aside, and the history stays as it is", function()
-    local list = game.tracker:historyWithAside()
+  it("counts in a goal's rate and farms as if it had stopped when set aside", function()
+    local ns = support.loadCore()
+    local savedState = {}
+    local goals = ns.Goals.new({
+      savedState = savedState, clock = { now = function() return game.at end }, character = "Farmer-Realm",
+      money = function() return 0 end, history = function() return game.saved.history end,
+      setAside = function() return game.tracker:setAsideAsStored() end, runningSession = function() end,
+    })
+    assert(goals:add({ target = 100000, name = "Mount" }))
+    -- Felwood's 600 s and 30 copper alone, then with Winterspring's 300 s
+    -- and 20, the same with Felwood back and stopped.
+    assert.are.equal(180, goals:list()[1].rate)
+    game.tracker:stop()
+    assert.are.equal(200, goals:list()[1].rate)
+    game.tracker:back()
+    game.tracker:stop()
+    assert.is_nil(game.tracker:setAsideAsStored())
+    assert.are.equal(200, goals:list()[1].rate)
+  end)
+
+  it("is given to the goals with the fields they read", function()
+    local list = game.tracker:setAsideAsStored()
     assert.are.equal(1, #list)
     assert.are.same({ "Farmer-Realm", "Felwood", 600, 30, START + 600 },
       { list[1].character, list[1].startZone, list[1].activeTime, list[1].net, list[1].stoppedAt })
     assert.are.equal(0, #game.saved.history)
-    game.tracker:back()
-    assert.are.equal(game.saved.history, game.tracker:historyWithAside())
   end)
 
   it("isn't in the history, the records or the zones until it stops", function()
@@ -362,6 +380,14 @@ describe("what the player is told", function()
     assert.are.equal("Felwood", game.tracker:sessionAside().startZone)
   end)
 
+  it("tells it from the current one when both have one name", function()
+    game.tracker:start("Felwood")
+    game.tracker:aside()
+    game.tracker:start("Felwood")
+    assert.are.equal("Only one session can be set aside, and your other Felwood session is. "
+      .. "/kz back stops this one and returns to it.", reason(game.tracker:aside()))
+  end)
+
   it("names it whenever a command finds no session", function()
     game.tracker:start("Molten Core", "raid", "Molten Core")
     game.tracker:aside()
@@ -391,6 +417,22 @@ describe("what the player is told", function()
     game.tracker:start("Winterspring")
     game.tracker:stop()
     assert.is_not_nil(game.tracker:sessionAside())
+  end)
+end)
+
+describe("the line at login", function()
+  local loginText = support.loadCore().SetAside.loginText
+  local aside, stopped = { startZone = "Felwood" }, { startZone = "Zul'Farrak" }
+
+  it("is one, or none when nothing needs the player", function()
+    assert.is_nil(loginText(false, nil, nil))
+    assert.are.equal("Your session is paused, as you logged out. /kz resume continues it; /kz stop keeps it in"
+      .. " the history.", loginText(true))
+    assert.are.equal("Your Felwood session is set aside: /kz back returns to it.", loginText(false, aside))
+    assert.are.equal("Your session is paused, as you logged out. /kz resume continues it; /kz stop keeps it in"
+      .. " the history. Your Felwood session is set aside: /kz back stops the other and returns to it."
+      .. " Your Zul'Farrak session is stopped and in the history, as you left the dungeon over an hour ago.",
+      loginText(true, aside, stopped))
   end)
 end)
 
@@ -529,6 +571,7 @@ describe("the dungeon setting", function()
     assert.are.equal(700, game.tracker:frameFigures().activeTime)
     assert.are.same({ 901, 70 }, { game.tracker:asideFigures().activeTime, game.tracker:asideFigures().net })
     assert.is_true(game.tracker:asideFigures().isWaiting)
+    assert.is_false(game.tracker:asideFigures().returnsOnLeaving)
   end)
 
   it("goes on with the dungeon's within the hour: the next run of the same farm", function()
@@ -655,7 +698,9 @@ describe("the dungeon setting", function()
 
   it("starts none without a session, and brings the first back when the dungeon's was stopped inside", function()
     game.enter(ZF)
+    assert.is_true(game.tracker:asideFigures().returnsOnLeaving)
     game.tracker:stop()
+    assert.is_true(game.tracker:asideFigures().returnsOnLeaving)
     assert.are.equal("returned", outside())
     assert.are.same({ "Tanaris", "-" }, zones())
     game.tracker:stop()

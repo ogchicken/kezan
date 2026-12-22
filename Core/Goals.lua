@@ -72,6 +72,9 @@ local NO_SUCH_GOAL = "That goal is not in the list."
 --   character seen, those left out of net worth aside.
 -- - history(): the stopped sessions, as KezanDB.history keeps them (see
 --   Core/StoredSession.lua).
+-- - setAside(), optional: the sessions set aside, as
+--   Tracker:setAsideAsStored gives them, or nil. They count with the
+--   stopped ones.
 -- - runningSession(): { character, activeTime, net, raidNight } of the
 --   session running now, raidNight true when it is a raid night, or nil
 --   when none runs. A paused session is not running.
@@ -259,6 +262,21 @@ local function goldOf(goals, character)
   return money
 end
 
+-- Iterates over the stopped sessions, then those set aside: they are
+-- farming the player did, though not in the history yet. No list is made of
+-- the two, as the frame's goal line asks every second.
+local function eachSession(goals)
+  local list, index = goals.ports.history() or {}, 0
+  local aside = goals.ports.setAside and goals.ports.setAside()
+  return function()
+    index = index + 1
+    if list[index] == nil and aside then
+      list, aside, index = aside, nil, 1
+    end
+    return list[index]
+  end
+end
+
 -- The scope's recent net GPH and what it comes from: the running
 -- session's, if one runs in the scope and has run MIN_SESSION_SECONDS
 -- ("session"); else the net gold of the scope's sessions stopped in the
@@ -274,7 +292,7 @@ local function recentRate(goals, character)
   end
   local since = goals.ports.clock.now() - Goals.RECENT_DAYS * SECONDS_PER_DAY
   local net, seconds, count = 0, 0, 0
-  for _, stored in ipairs(goals.ports.history() or {}) do
+  for stored in eachSession(goals) do
     if (character == nil or stored.character == character) and not ns.Raid.isRaidNight(stored)
         and type(stored.net) == "number" and type(stored.activeTime) == "number"
         and (stored.stoppedAt or 0) >= since then
@@ -312,7 +330,7 @@ end
 local function farmsOf(goals, character, remaining)
   local since = goals.ports.clock.now() - Goals.FARM_DAYS * SECONDS_PER_DAY
   local zoneByName, zones = {}, {}
-  for _, stored in ipairs(goals.ports.history() or {}) do
+  for stored in eachSession(goals) do
     if inScope(stored, character) and not ns.Raid.isRaidNight(stored) and type(stored.startZone) == "string"
         and type(stored.net) == "number" and type(stored.activeTime) == "number" and stoppedSince(stored, since) then
       local zone = zoneByName[stored.startZone]
@@ -364,7 +382,7 @@ local function weeklyOf(goals, character, remaining)
   local since = now - Goals.WEEK_DAYS * SECONDS_PER_DAY
   local farmed, raidCost, raidNights = 0, 0, 0
   local oldest = now
-  for _, stored in ipairs(goals.ports.history() or {}) do
+  for stored in eachSession(goals) do
     if inScope(stored, character) and type(stored.stoppedAt) == "number" then
       oldest = math.min(oldest, stored.stoppedAt)
     end
