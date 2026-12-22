@@ -44,6 +44,8 @@ Core\SessionText.lua
 Core\PatchMarkers.lua
 Core\Compare.lua
 Core\ZonePage.lua
+Core\ItemIndex.lua
+Core\ItemPage.lua
 Core\Tracker.lua
 Core\MoneyContext.lua
 Core\Ledger.lua

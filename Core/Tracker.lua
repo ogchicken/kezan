@@ -1217,6 +1217,111 @@ function Tracker:nodeDropTable(objectID, character, since)
   return entry
 end
 
+-- The Items section (see Core/ItemIndex.lua and Core/ItemPage.lua): every
+-- item Kezan knows, searched, and one item's page.
+
+-- The item index, brought up to the history.
+local function itemIndex(self)
+  self.index = self.index or ns.ItemIndex.new(function(itemID)
+    return self.itemName and self.itemName(itemID)
+  end)
+  self.index:sync(self.saved.history)
+  return self.index
+end
+
+-- Hands the index the items the history doesn't have, read again: those
+-- of the current sessions, the watched items and the item rules, and
+-- `held` and `sales`, what the net worth and the sales know, as lists of
+-- { itemID, link, name, count } (ItemIndex:setOthers), nil for none.
+-- itemName(itemID): an item's name, nil while the client has not loaded
+-- it. To be called when the search is opened, not on every key.
+function Tracker:readItems(held, sales, itemName)
+  self.itemName = itemName
+  local index = itemIndex(self)
+  local current, watched, rules = {}, {}, {}
+  for _, session in pairs(self.saved.currentSessions) do
+    for link in pairs(session.items or {}) do
+      table.insert(current, { itemID = ns.ItemLinks.itemID(link), link = link })
+    end
+  end
+  for itemID, watch in pairs(self.saved.watched or {}) do
+    table.insert(watched, { itemID = itemID, link = watch.link })
+  end
+  for itemID in pairs(self.saved.itemRules or {}) do
+    table.insert(rules, { itemID = itemID })
+  end
+  index:setOthers("current", current)
+  index:setOthers("watched", watched)
+  index:setOthers("rules", rules)
+  index:setOthers("held", held or {})
+  index:setOthers("sales", sales or {})
+end
+
+-- The items found by `text`, at most `limit` (see ItemIndex:search).
+function Tracker:searchItems(text, limit)
+  return itemIndex(self):search(text, limit)
+end
+
+-- What the tracker knows of the item with this item ID: { itemID,
+-- versions, drops, elsewhere, values, sessions, watch, rule }:
+-- - versions: the item under each name it was looted under, { name, link,
+--   itemValue, pricing, detail, known } each, by name, valued now
+--   (Tracker:itemValue), known false while the client has not loaded it;
+--   `link`, one more link of the item, or nil, is a version too;
+-- - drops: what gave it (DropTables.ofItem), each node with its topLink
+--   (DropTables.node); elsewhere: the units nothing there gave
+--   (ItemPage.elsewhere);
+-- - values: its price history (Tracker:priceHistory);
+-- - sessions: the newest `limit` that looted it (ItemPage.sessions);
+-- - watch: its status when it is watched (Tracker:watchStatus);
+-- - rule: its item rule (Tracker:itemRule).
+-- Every character's sessions are in it.
+function Tracker:itemPage(itemID, link, limit)
+  local index = itemIndex(self)
+  local links = {}
+  for name, version in pairs(index:versionsOf(itemID)) do
+    links[name] = version
+  end
+  local function addLink(version)
+    local name = ns.ItemIndex.linkName(version)
+    if name and links[name] == nil then
+      links[name] = version
+    end
+  end
+  for _, session in pairs(self.saved.currentSessions) do
+    for looted in pairs(session.items or {}) do
+      if ns.ItemLinks.itemID(looted) == itemID then
+        addLink(looted)
+      end
+    end
+  end
+  if link then
+    addLink(link)
+  end
+  local versions = {}
+  for name, version in pairs(links) do
+    local itemValue, pricing, detail = self:itemValue(version)
+    local _, known = self:itemValueKnown(version)
+    table.insert(versions, {
+      name = name, link = version, itemValue = itemValue, pricing = pricing, detail = detail, known = known,
+    })
+  end
+  table.sort(versions, function(a, b)
+    return a.name < b.name
+  end)
+  local sessions = self:sessionsWithCurrent()
+  local drops = ns.DropTables.ofItem(sessions, itemID)
+  for _, node in ipairs(drops.nodes) do
+    node.topLink = ns.DropTables.node(sessions, node.objectID).topLink
+  end
+  return {
+    itemID = itemID, versions = versions, drops = drops, elsewhere = ns.ItemPage.elsewhere(sessions, itemID),
+    values = self:priceHistory(itemID),
+    sessions = ns.ItemPage.sessions(index:sessionsOf(itemID), self.saved.currentSessions, itemID, limit),
+    watch = self:watchStatus(itemID), rule = self:itemRule(itemID),
+  }
+end
+
 -- The mob with this NPC ID over session time (SessionTime.mobBands): its
 -- kills and corpses with any drop per band of session time, and whether
 -- drops fall off late in sessions. Nil when no session kept it.

@@ -82,6 +82,37 @@ local function perEach(value, count)
   return math.floor(value / count)
 end
 
+-- A drop row with nothing in it. The link first seen names the item, so
+-- that it stays the same as sessions are added.
+local function newDrop(itemID, link)
+  return { itemID = itemID, link = link, units = 0, drops = 0, value = 0 }
+end
+
+-- Adds to a drop row the `units` a session's tally of `count` kills or
+-- nodes gave under `link`; returns the value of those the session keeps.
+local function addDrop(row, session, tally, link, units, count)
+  local entry = ns.Kills.heldEntry(session.items or {}, link)
+  local value = entry and (tally.items and tally.items[link] or 0) * entry.itemValue or 0
+  row.units = row.units + units
+  row.value = row.value + value
+  local drops = tally.drops and tally.drops[link]
+  if drops then
+    row.drops = row.drops + drops
+  else
+    row.drops = row.drops + math.min(units, count)
+    row.estimated = true
+  end
+  return value
+end
+
+-- Works out a drop row's figures per kill or node, `count` of them in all.
+local function finishDrop(row, count)
+  row.unitsEach = row.units / count
+  row.valueEach = perEach(row.value, count)
+  row.chance = row.drops > 0 and count / row.drops or nil
+  row.mark = DropTables.mark(row.drops)
+end
+
 -- The drop rows of one tally kind and ID over `sessions`: field is
 -- "mobs" or "objects", countField "kills" or "count". Returns the totals,
 -- { count, sessions, value, coin, activeTime, drops }, drops a list of
@@ -102,24 +133,11 @@ local function collect(sessions, field, countField, id, character)
         if itemID then
           local row = byItem[itemID]
           if not row then
-            -- The link first seen names the item, so that it stays the same
-            -- as sessions are added.
-            row = { itemID = itemID, link = link, units = 0, drops = 0, value = 0 }
+            row = newDrop(itemID, link)
             byItem[itemID] = row
             table.insert(totals.drops, row)
           end
-          local entry = ns.Kills.heldEntry(session.items or {}, link)
-          local value = entry and (tally.items and tally.items[link] or 0) * entry.itemValue or 0
-          row.units = row.units + units
-          row.value = row.value + value
-          totals.value = totals.value + value
-          local drops = tally.drops and tally.drops[link]
-          if drops then
-            row.drops = row.drops + drops
-          else
-            row.drops = row.drops + math.min(units, tally[countField])
-            row.estimated = true
-          end
+          totals.value = totals.value + addDrop(row, session, tally, link, units, tally[countField])
         end
       end
     end
@@ -128,10 +146,7 @@ local function collect(sessions, field, countField, id, character)
     return nil
   end
   for _, row in ipairs(totals.drops) do
-    row.unitsEach = row.units / totals.count
-    row.valueEach = perEach(row.value, totals.count)
-    row.chance = row.drops > 0 and totals.count / row.drops or nil
-    row.mark = DropTables.mark(row.drops)
+    finishDrop(row, totals.count)
   end
   -- Most valuable per kill first, then most units, then by item ID.
   table.sort(totals.drops, function(a, b)
@@ -225,6 +240,56 @@ function DropTables.nodeRows(sessions, character)
     return a.objectID < b.objectID
   end)
   return rows
+end
+
+-- What gave the item with this item ID over `sessions`: { mobs, nodes }.
+-- mobs lists the mobs whose drop tables hold it, each the item's row
+-- there (DropTables.mob) with the mob's npcID and kills; nodes the kinds
+-- of node that yield it, with objectID and opened. Most units first, then
+-- by ID. One pass for them all: a common item can have come from a
+-- hundred mobs.
+function DropTables.ofItem(sessions, itemID, character)
+  local isItem = {}
+  local function holds(link)
+    if isItem[link] == nil then
+      isItem[link] = ns.ItemLinks.itemID(link) == itemID
+    end
+    return isItem[link]
+  end
+  local function rowsOf(field, countField, idField, countName)
+    local counts, byID, rows = {}, {}, {}
+    for _, session in ipairs(sessions) do
+      if character == nil or session.character == character then
+        for id, tally in pairs(session[field] or {}) do
+          if tally[countField] > 0 then
+            counts[id] = (counts[id] or 0) + tally[countField]
+            for link, units in pairs(ns.Kills.lootedUnits(tally)) do
+              if holds(link) then
+                if not byID[id] then
+                  byID[id] = newDrop(itemID, link)
+                  byID[id][idField] = id
+                  table.insert(rows, byID[id])
+                end
+                addDrop(byID[id], session, tally, link, units, tally[countField])
+              end
+            end
+          end
+        end
+      end
+    end
+    for _, row in ipairs(rows) do
+      row[countName] = counts[row[idField]]
+      finishDrop(row, row[countName])
+    end
+    table.sort(rows, function(a, b)
+      if a.units ~= b.units then
+        return a.units > b.units
+      end
+      return a[idField] < b[idField]
+    end)
+    return rows
+  end
+  return { mobs = rowsOf("mobs", "kills", "npcID", "kills"), nodes = rowsOf("objects", "count", "objectID", "opened") }
 end
 
 -- An item's name from its link, "[Runecloth]" read as "Runecloth".
