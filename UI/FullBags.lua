@@ -1,7 +1,9 @@
 -- In-game layer: the full-bags line (Core/BagPlan.lua, ADR 0009). While a
 -- loot window is open and no ordinary bag slot is free, a small line beside
--- it names the least valuable stack that may go. It deletes nothing: a
--- click on it opens the Bag plan section.
+-- it names the least valuable stack that may go, with its count when the
+-- bags hold a stack of another size too, and none that a copy that may not
+-- go could be taken for. It deletes nothing: a click on it opens the Bag
+-- plan section.
 --
 -- It waits a moment before it shows, so that auto-looting, which opens and
 -- closes the window at once, never flashes it. It goes above the loot
@@ -77,7 +79,7 @@ local function update()
   line:Show()
   local count = least.slot.count
   line.text:SetText(("Bags full. Worth least: %s%s, about %s"):format(least.row.link,
-    count > 1 and (" x%d"):format(count) or "", ns.shortMoneyText(least.value)))
+    (count > 1 or least.others) and (" x%d"):format(count) or "", ns.shortMoneyText(least.value)))
   line:SetHeight(line.text:GetStringHeight() + 2 * PADDING)
   ns.placeBeside(line, LootFrame, { "above", "below" }, GAP, FALLBACK)
 end

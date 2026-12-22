@@ -536,6 +536,13 @@ local function nameOf(link)
   return link and link:match("|h%[(.-)%]|h") or ""
 end
 
+-- What the player tells a row's item by when Kezan names it: the item and
+-- its name, which a random suffix is part of. Nil for a stack that can't be
+-- read.
+local function lookOf(row)
+  return row.itemID and row.itemID .. "\031" .. nameOf(row.link)
+end
+
 -- What tells one stack from another but its units: the item, and all else
 -- that can give two stacks of it different answers.
 local function stackKey(slot)
@@ -654,18 +661,46 @@ end
 
 -- The least valuable stack that may go when the bags are full, of those
 -- it may name (`nameable`) in a bag that takes any item: { row, slot,
--- stack, value }, slot its entry of the plan's slots, stack its own
--- judging and value what its answer pays for it; nil when there is none.
+-- stack, value, others }, slot its entry of the plan's slots, stack its own
+-- judging, value what its answer pays for it and others whether there are
+-- stacks of the item of another size, so that its count tells it from them;
+-- nil when there is none. The line can name only an item and a count, so a
+-- stack counts only when any other the player can't tell from it may go as
+-- well, for as much: of two swords, one in an equipment set, neither is
+-- named. While a stack can't be read, it could be a copy of any: nil.
 function BagPlan.leastValuable(plan)
-  local least
-  for _, row in ipairs(plan.rows) do
-    for index, slot in ipairs(row.slots) do
-      local stack = row.stacks[index]
-      if slot.ordinary == true and stack.nameable and (not least or stack.value < least.value) then
-        least = { row = row, slot = slot, stack = stack, value = stack.value }
+  -- What the line can't tell apart, by name and count: the stack's value,
+  -- or false once one of them may not go or is worth something else.
+  local valueOf, sizes = {}, {}
+  local function each(handle)
+    for _, row in ipairs(plan.rows) do
+      for index, slot in ipairs(row.slots) do
+        local stack = row.stacks[index]
+        local item = lookOf(row)
+        handle(row, slot, stack, item, item and item .. "\031" .. stack.count)
       end
     end
   end
+  local isUnread = false
+  each(function(_, slot, stack, item, look)
+    if not item then
+      isUnread = true
+      return
+    end
+    local value = slot.ordinary == true and stack.nameable and stack.value or false
+    if valueOf[look] == nil then
+      valueOf[look] = value
+      sizes[item] = (sizes[item] or 0) + 1
+    elseif valueOf[look] ~= value then
+      valueOf[look] = false
+    end
+  end)
+  local least
+  each(function(row, slot, stack, item, look)
+    if not isUnread and valueOf[look] and (not least or stack.value < least.value) then
+      least = { row = row, slot = slot, stack = stack, value = stack.value, others = sizes[item] > 1 }
+    end
+  end)
   return least
 end
 
@@ -710,11 +745,18 @@ end
 -- unbound Bind on Equip items of rare quality or better that have no AH
 -- value, which nothing can be said of but that they may be worth a look.
 -- A grey counts only at a price known to be fresh, as grey prices are
--- noisy. Returns at most `most` of { row, kind, gain, elsewhere }, kind
--- "worth", "grey" (Sell All Junk sells it too) or "unpriced" (no gain), and
--- how many more there are.
+-- noisy. Returns at most `most` of { row, kind, gain, elsewhere, units }, kind
+-- "worth", "grey" (Sell All Junk sells it too) or "unpriced" (no gain),
+-- units how many of the item the bags hold in all, and how many more there
+-- are.
 function BagPlan.warnings(plan, minGain, most)
-  local list = {}
+  local list, units = {}, {}
+  for _, row in ipairs(plan.rows) do
+    local item = lookOf(row)
+    if item then
+      units[item] = (units[item] or 0) + row.count
+    end
+  end
   for _, row in ipairs(plan.rows) do
     local pays = elsewhere(row)
     if pays then
@@ -738,6 +780,9 @@ function BagPlan.warnings(plan, minGain, most)
   local more = math.max(0, #list - most)
   for _ = 1, more do
     table.remove(list)
+  end
+  for _, warning in ipairs(list) do
+    warning.units = units[lookOf(warning.row)]
   end
   return list, more
 end
@@ -930,8 +975,8 @@ function BagPlan.detailLines(row, money)
 end
 
 -- What the warning at a merchant says of one of BagPlan.warnings' entries,
--- a list of lines: what it pays elsewhere and at the merchant, then what
--- can't be undone.
+-- a list of lines: what it pays elsewhere and at the merchant, then that not
+-- every one in the bags is meant, then what can't be undone.
 function BagPlan.warningLines(warning, money)
   local row = warning.row
   local lines = {}
@@ -951,6 +996,9 @@ function BagPlan.warningLines(warning, money)
     if isDisenchant then
       table.insert(lines, ("Disenchanting: about %s%s%s"):format(money(row.disenchant), vendor, materialsText(row)))
     end
+  end
+  if warning.units > row.count then
+    table.insert(lines, ("Only %d of your %d: hover each in your bags to see which."):format(row.count, warning.units))
   end
   if warning.kind == "grey" then
     table.insert(lines, "Sell All Junk sells it too, and then you can't buy it back.")

@@ -994,6 +994,43 @@ describe("the least valuable stack that may go", function()
     assert.is_nil(BagPlan.leastValuable(plan))
   end)
 
+  it("is none the player could take another for that may not go, or is worth something else", function()
+    local shield = item({ quality = GREEN, vendorValue = 100 })
+    local worth, tusk = { price = 90000, rate = 1 }, item({ quality = GREY, vendorValue = 99999 })
+    for _, other in ipairs({ { inSet = true }, { bound = true }, { questItem = "unknown" }, { ordinary = false } }) do
+      for _, isFirst in ipairs({ true, false }) do
+        local parts = { { shield, worth }, { shield, worth, other }, { tusk } }
+        if not isFirst then
+          parts[1], parts[2] = parts[2], parts[1]
+        end
+        assert.are.equal(tusk.facts.itemID, BagPlan.leastValuable(planOf(parts)).row.itemID)
+      end
+    end
+    -- Two alike that may both go: either will do.
+    local least = BagPlan.leastValuable(planOf({ { shield, worth }, { shield, worth }, { tusk } }))
+    assert.are.same({ shield.facts.itemID, false }, { least.row.itemID, least.others })
+  end)
+
+  it("tells a stack from the item's others by its count, and from a namesake by its suffix", function()
+    local cloth = item({ quality = GREY, vendorValue = 10 })
+    local plan = planOf({ { cloth }, { cloth, nil, { count = 20, inSet = true } } })
+    local least = BagPlan.leastValuable(plan)
+    assert.are.same({ 1, true }, { least.stack.count, least.others })
+    assert.is_false(BagPlan.leastValuable(planOf({ { cloth } })).others)
+
+    local owl, bear = item({ quality = GREY, vendorValue = 10 }), item({ quality = GREY, vendorValue = 20 })
+    bear.facts.itemID = owl.facts.itemID
+    bear.link = support.itemLink(owl.facts.itemID, "Item of the Bear")
+    assert.are.equal(10, BagPlan.leastValuable(planOf({ { owl }, { bear, nil, { inSet = true } } })).value)
+  end)
+
+  it("is none while a stack can't be read, as it could be a copy", function()
+    local slots, context = bagsOf({ { item({ quality = GREY }) } })
+    assert.is_table(BagPlan.leastValuable(BagPlan.plan(slots, context)))
+    table.insert(slots, { bag = 0, slot = 2, ordinary = true, count = 1, loading = true })
+    assert.is_nil(BagPlan.leastValuable(BagPlan.plan(slots, context)))
+  end)
+
   it("leaves reagent bags and quivers alone", function()
     local cheap, dear = item({ quality = GREY, vendorValue = 1 }), item({ quality = GREY, vendorValue = 9 })
 
@@ -1216,6 +1253,15 @@ describe("the warning before vendoring", function()
     assert.are.equal(1, #list)
     assert.are.same({ ("Disenchanting: about %dc, vendor: 100c"):format(plan.rows[1].disenchant) },
       BagPlan.warningLines(list[1], copper))
+  end)
+
+  it("says so when it means only some of the item in the bags", function()
+    local shield, rich = item({ quality = GREEN }), { price = 100000, rate = 1 }
+    local list = BagPlan.warnings(planOf({ { shield, rich, { inSet = true } }, { shield, rich } }), 5000, 6)
+    assert.are.equal(1, #list)
+    assert.are.same({
+      "Auction: about 95000c, vendor: 16000c", "Only 1 of your 2: hover each in your bags to see which.",
+    }, BagPlan.warningLines(list[1], copper))
   end)
 
   it("names no more than it is asked to and says how many more there are", function()
