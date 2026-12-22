@@ -38,6 +38,7 @@ local FRAME_RECENT_VARIABLE = "KEZAN_FRAME_RECENT"
 local FRAME_EXPERIENCE_VARIABLE = "KEZAN_FRAME_EXPERIENCE"
 local FRAME_REALS_VARIABLE = "KEZAN_FRAME_REALS"
 local FRAME_WATCHED_VARIABLE = "KEZAN_FRAME_WATCHED"
+local FRAME_DUNGEON_HOUR_VARIABLE = "KEZAN_FRAME_DUNGEON_HOUR"
 local VALUABLE_DROPS_VARIABLE = "KEZAN_VALUABLE_DROPS"
 local VALUABLE_DROP_THRESHOLD_VARIABLE = "KEZAN_VALUABLE_DROP_THRESHOLD"
 local AFK_PAUSE_VARIABLE = "KEZAN_AFK_PAUSE"
@@ -526,6 +527,10 @@ ns.on("ADDON_LOADED", function(loadedName)
   addFrameRows(category, frameShownInitializer, FRAME_WATCHED_VARIABLE, "watched", "Show the watched item",
     "Watched: the first item you watch with /kz watch, the kills since it last dropped and how often a"
       .. " streak that long happens. Shown only while an item is watched.")
+  addFrameRows(category, frameShownInitializer, FRAME_DUNGEON_HOUR_VARIABLE, "dungeonHour",
+    "Show dungeons entered this hour",
+    "How many copies of a dungeon this character entered in the last 60 minutes, beside Blizzard's limit"
+      .. " of 5 an hour. Shown in a dungeon and up to an hour after.")
   addFrameLocked(category, frameShownInitializer)
   addResetPositions(layout)
 

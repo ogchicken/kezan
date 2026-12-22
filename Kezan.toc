@@ -88,10 +88,12 @@ UI\SortableTable.lua
 UI\SessionDetail.lua
 UI\Raid.lua
 UI\Reals.lua
+UI\Runs.lua
 UI\Sections\Session.lua
 UI\Sections\History.lua
 UI\Sections\ItemRules.lua
 UI\Sections\Zones.lua
+UI\Sections\Dungeons.lua
 UI\DropTable.lua
 UI\Sections\Mobs.lua
 UI\Sections\Nodes.lua
