@@ -7,8 +7,8 @@
 --   the items looted last. At most SHOWN_ITEMS are listed, and the line
 --   beside the box says of how many;
 -- - an item's page (UI/ItemPage.lua), opened by clicking a row, or from the
---   right-click menu of an item in a session detail, Net worth, Sales or a
---   drop table. Back returns to the view it was opened from.
+--   right-click menu of an item in a session detail, the Bag plan, Net
+--   worth, Sales or a drop table. Back returns to the view it was opened from.
 --
 -- The tracker keeps its index of the history's items, built when the
 -- section is first opened. What the characters hold, the sales, the
@@ -23,10 +23,14 @@
 -- For other modules:
 --   ns.openItemPage(itemID, link) opens an item's page, whatever view is on
 --     screen, and Back returns there. link may be nil.
---   ns.addItemPageButton(rootDescription, itemID, link) adds "Open its
---     page" to an item's right-click menu.
---   ns.openItemMenu(row, itemID, link) opens a right-click menu with that
---     alone, for a row that has no other.
+--   ns.openItemMenu(row, itemID, link, options) opens the one right-click
+--     menu every item row has: its page, the keep list, the item rules,
+--     then the watch list, always in this order. link may be nil, and then
+--     an item not watched can't be. options, or nil: percent, a realised
+--     rule to offer (Sales); npcID, the mob whose kills Watch counts (a
+--     drop table); onPage, true on the item's own page, whose menu needs no
+--     way there.
+--   ns.ITEM_MENU_HINT is what the tooltip of a row with that menu ends on.
 --   ns.refreshItems() rebuilds the view if the section is on screen, as
 --     after a watch changes.
 
@@ -277,17 +281,25 @@ function ns.openItemPage(itemID, link)
   end)
 end
 
-function ns.addItemPageButton(rootDescription, itemID, link)
-  rootDescription:CreateButton("Open its page", function()
-    ns.openItemPage(itemID, link)
-  end)
-end
+ns.ITEM_MENU_HINT = "Right-click for its page, to keep it, value it or watch it."
 
-function ns.openItemMenu(row, itemID, link)
+function ns.openItemMenu(row, itemID, link, options)
+  options = options or {}
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
     rootDescription:CreateTitle(link and ns.ItemIndex.linkName(link) or itemInfo(itemID)
       or ("Item %d"):format(itemID))
-    ns.addItemPageButton(rootDescription, itemID, link)
+    if not options.onPage then
+      rootDescription:CreateButton("Open its page", function()
+        ns.openItemPage(itemID, link)
+      end)
+    end
+    local isKept = ns.isItemKept(itemID)
+    rootDescription:CreateButton(isKept and "Stop keeping it" or "Always keep this item", function()
+      ns.setItemKept(itemID, not isKept)
+      ns.refreshItems()
+    end)
+    ns.addItemRuleChoices(rootDescription, itemID, link, options.percent)
+    ns.addWatchButton(rootDescription, itemID, link, options.npcID)
   end)
 end
 
@@ -295,15 +307,20 @@ local function initRow(row, entry)
   if not row.cells then
     row.cells = ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
     ns.addRowHighlight(row)
-    row:SetScript("OnClick", function(self)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", function(self, button)
       GameTooltip:Hide()
+      if button == "RightButton" then
+        ns.openItemMenu(self, self.entry.itemID, linkOf(self.entry))
+        return
+      end
       ns.clearTrail()
       show({ itemID = self.entry.itemID, link = linkOf(self.entry), expanded = {} })
     end)
     row:SetScript("OnEnter", function(self)
       ns.showItemTooltip(self, linkOf(self.entry) or ("item:%d"):format(self.entry.itemID), function(tooltip)
         tooltip:AddLine(" ")
-        tooltip:AddLine("Click for its page.", 0.6, 0.6, 0.6)
+        tooltip:AddLine("Click for its page. Right-click to keep it, value it or watch it.", 0.6, 0.6, 0.6, true)
       end)
     end)
     row:SetScript("OnLeave", function()

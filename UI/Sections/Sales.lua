@@ -391,34 +391,18 @@ local function offerLine(row, percent)
   if ns.tracker:itemRule(row.itemID) then
     line = ("%s without item rules (%s a unit)"):format(line, ns.shortMoneyText(row.baseEstimateUnit))
   end
-  return line .. ". Right-click to value it at that."
+  return line .. ". The menu can value it at that."
 end
 
--- The right-click menu of a row: its item's page (UI/Sections/Items.lua);
--- and on an Items row, the realised rule it offers, if any, and Remove
--- rule when the item has a rule. No menu while the row's item is unknown,
--- as on a sale whose posting Kezan never saw.
+-- The right-click menu of a row (UI/Sections/Items.lua); an Items row's has
+-- the realised rule it offers, if any. No menu while the row's item is
+-- unknown, as on a sale whose posting Kezan never saw.
 local function openItemMenu(row, isItemsRow)
   local element = row.element
-  local itemID = element.itemID
-  if not itemID then
-    return
+  if element.itemID then
+    ns.openItemMenu(row, element.itemID, element.link,
+      { percent = isItemsRow and select(2, offeredRule(element)) or nil })
   end
-  local percent = isItemsRow and select(2, offeredRule(element)) or nil
-  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
-    rootDescription:CreateTitle(element.name or ("item %d"):format(itemID))
-    ns.addItemPageButton(rootDescription, itemID, element.link)
-    if percent then
-      rootDescription:CreateButton(("Value at what it sells for (%d%%)"):format(percent), function()
-        ns.setItemRule(itemID, { kind = "realised", percent = percent })
-      end)
-    end
-    if isItemsRow and ns.tracker:itemRule(itemID) then
-      rootDescription:CreateButton("Remove rule", function()
-        ns.setItemRule(itemID, nil)
-      end)
-    end
-  end)
 end
 
 -- A table's row initializer for one view: cells on first use, the item's
@@ -451,7 +435,7 @@ local function rowInitializer(entry)
             tooltip:AddLine(offerLine(shown, percent), 0.6, 0.6, 0.6, true)
           end
           if shown.itemID then
-            tooltip:AddLine("Right-click for its page.", 0.6, 0.6, 0.6)
+            tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
           end
         end)
       end)

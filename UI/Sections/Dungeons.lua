@@ -192,6 +192,7 @@ local function chosenScope()
 end
 
 local function showList()
+  ns.clearTrail()
   shownDungeon = nil
   drillDown.frame:Hide()
   listView:Show()
@@ -222,6 +223,7 @@ local function fillDrillDown(retainScroll)
 end
 
 local function openDungeon(row)
+  ns.clearTrail()
   local chosen = chosenScope()
   shownDungeon = {
     key = row.key, name = rowName(row), character = chosen.character(), scopeLabel = chosen.label,

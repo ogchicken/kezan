@@ -97,23 +97,12 @@ function ns.showBagRowTooltip(owner, row, hint)
   end, row)
 end
 
--- The right-click menu of an item's row: its page (UI/Sections/Items.lua),
--- the keep list, then the item rules (UI/Sections/ItemRules.lua).
+-- The right-click menu of an item's row (UI/Sections/Items.lua).
 local function openRowMenu(listRow)
   local row = listRow.element.row
-  local itemID = row and row.itemID
-  if not itemID then
-    return
+  if row and row.itemID then
+    ns.openItemMenu(listRow, row.itemID, row.link)
   end
-  MenuUtil.CreateContextMenu(listRow, function(_, rootDescription)
-    rootDescription:CreateTitle(row.link:match("|h%[(.-)%]|h") or row.link)
-    ns.addItemPageButton(rootDescription, itemID, row.link)
-    local isKept = ns.isItemKept(itemID)
-    rootDescription:CreateButton(isKept and "Stop keeping it" or "Always keep this item", function()
-      ns.setItemKept(itemID, not isKept)
-    end)
-    ns.addItemRuleChoices(rootDescription, itemID, row.link)
-  end)
 end
 
 -- Fills a list row from a group's heading or an item. The ScrollBox
@@ -126,7 +115,7 @@ local function initRow(listRow, element)
     listRow:RegisterForClicks("RightButtonUp")
     listRow:SetScript("OnClick", openRowMenu)
     listRow:SetScript("OnEnter", function(self)
-      ns.showBagRowTooltip(self, self.element.row, "Right-click for its page, to keep it or to set an item rule.")
+      ns.showBagRowTooltip(self, self.element.row, ns.ITEM_MENU_HINT)
     end)
     listRow:SetScript("OnLeave", function()
       GameTooltip:Hide()

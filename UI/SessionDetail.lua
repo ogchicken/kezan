@@ -269,21 +269,13 @@ local function fontString(parent, template, width)
   return text
 end
 
--- The right-click menu of an item row: its page (UI/Sections/Items.lua)
--- and the item rules it can be given (ns.addItemRuleChoices,
--- UI/Sections/ItemRules.lua).
+-- The right-click menu of an item row (UI/Sections/Items.lua).
 local function openItemMenu(row)
   local link = row.item.link
   local itemID = link and ns.ItemLinks.itemID(link)
-  if not itemID then
-    return
+  if itemID then
+    ns.openItemMenu(row, itemID, link)
   end
-  local name = link:match("|h%[(.-)%]|h") or link
-  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
-    rootDescription:CreateTitle(name)
-    ns.addItemPageButton(rootDescription, itemID, link)
-    ns.addItemRuleChoices(rootDescription, itemID, link)
-  end)
 end
 
 -- Fills an item row from an element of the table; hovering an item shows
@@ -325,7 +317,7 @@ local function initItemRow(row, item)
               shown.sold, looted)
             or ("%d of the %d looted sold at the auction house."):format(shown.sold, looted), 1, 1, 1, true)
         end
-        tooltip:AddLine("Right-click for its page and item rules.", 0.6, 0.6, 0.6)
+        tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
       end)
     end)
     row:SetScript("OnLeave", function()
