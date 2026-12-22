@@ -158,6 +158,15 @@ function Tracker:valuationContext()
   }
 end
 
+-- What the bag plan values its items in (Core/BagPlan.lua): the valuation
+-- context, net of a faction auction house's cut when the player never chose
+-- one, since the plan compares what each way really brings.
+function Tracker:planContext()
+  local context = self:valuationContext()
+  context.ahCut = self.saved.ahCut or ns.Valuation.DEFAULT_PLAN_CUT
+  return context
+end
+
 -- What valuing a consumable used reads: the valuation context, priced at
 -- the buying price unless the player chose the selling price (see
 -- Tracker:consumableValue).
@@ -305,7 +314,7 @@ end
 -- The gear value policy, for tradable uncommon and rare armor and weapons:
 -- "ah" (the default) values them as any other item; "disenchant" at their
 -- disenchant value; "best" at the higher of the two (see
--- Core/Disenchant.lua).
+-- Core/Disenchant.lua); "vendor" at their vendor value.
 function Tracker:gearValue()
   return self.saved.gearValue or ns.Valuation.GEAR_AH
 end
@@ -314,13 +323,14 @@ local GEAR_VALUES = {
   [ns.Valuation.GEAR_AH] = true,
   [ns.Valuation.GEAR_DISENCHANT] = true,
   [ns.Valuation.GEAR_BEST] = true,
+  [ns.Valuation.GEAR_VENDOR] = true,
 }
 
 -- Keeps the gear value policy in saved state (account-wide) and re-values
 -- the current session at once. True, or nil and a reason.
 function Tracker:setGearValue(policy)
   if not GEAR_VALUES[policy] then
-    return nil, "Gear is valued at its AH value, its disenchant value or the higher of the two."
+    return nil, "Gear is valued at its AH value, its disenchant value, the higher of the two or its vendor value."
   end
   self.saved.gearValue = policy
   self:refresh()

@@ -50,6 +50,7 @@ Core\Consumption.lua
 Core\NetWorth.lua
 Core\Sales.lua
 Core\Reminders.lua
+Core\BagPlan.lua
 Core\Goals.lua
 Core\Records.lua
 
@@ -75,12 +76,15 @@ Game\Inventory.lua
 Integrations\SyndicatorInventory.lua
 Game\Sales.lua
 Game\Reminders.lua
+Game\Bags.lua
 UI\Commands.lua
 UI\AhCut.lua
 UI\Report.lua
 Game\AfkPause.lua
 Game\Experience.lua
 UI\Alerts.lua
+UI\MerchantWarning.lua
+UI\FullBags.lua
 UI\Frame.lua
 UI\MinimapButton.lua
 UI\Settings.lua
@@ -94,6 +98,7 @@ UI\OtherGold.lua
 UI\Sections\Session.lua
 UI\Sections\History.lua
 UI\Sections\ItemRules.lua
+UI\Sections\BagPlan.lua
 UI\Sections\Zones.lua
 UI\DropTable.lua
 UI\Sections\Mobs.lua

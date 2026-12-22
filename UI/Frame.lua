@@ -243,6 +243,15 @@ local function updateCompact(figures)
   end
 end
 
+-- The free bag slots and the bags' worth, while their setting is on
+-- (Game/Bags.lua), on the frame's tooltips.
+local function addBagsLine()
+  local line = ns.bagsLine()
+  if line then
+    GameTooltip:AddLine(line, 1, 1, 1)
+  end
+end
+
 -- The compact layout's tooltip: what the full layout shows, every row on.
 local function showFiguresTooltip()
   if not lastFigures then
@@ -258,6 +267,7 @@ local function showFiguresTooltip()
       GameTooltip:AddDoubleLine(row.label, row.text(lastFigures), 1, 0.82, 0, 1, 1, 1)
     end
   end
+  addBagsLine()
   GameTooltip:Show()
 end
 
@@ -518,6 +528,7 @@ local function build()
   openButton:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Kezan")
+    addBagsLine()
     ns.addKezanClickLines(GameTooltip)
     GameTooltip:Show()
   end)
