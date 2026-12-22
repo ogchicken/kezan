@@ -125,8 +125,8 @@ end
 
 -- Every item of the history and the others as one list, kept until either
 -- changes: { itemID, link, names, sessions (how many looted it, those not
--- stopped yet too), lastAt,
--- held, and current, sales, watched and rules, true where it is one }.
+-- stopped yet too), lastAt, held, and current, sales, watched and rules,
+-- true where it is one }.
 local function mergedItems(self)
   if self.merged then
     return self.merged
