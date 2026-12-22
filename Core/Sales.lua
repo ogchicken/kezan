@@ -112,6 +112,13 @@ local SOLD, EXPIRED, CANCELLED = "sold", "expired", "cancelled"
 -- - sessions(character, itemID): the character's sessions that looted the
 --   item, stopped ones and the current one, oldest first, as
 --   { startedAt, quantity } each (Tracker:sessionsThatLooted).
+-- - gone(itemID), optional: units of the item that left each session's loot
+--   another way, vendored or destroyed, { [sessionKey] = <units> }
+--   (Outcomes:unitsGone), so that a unit is never counted there and here.
+-- - comeBack(sessionKey, itemID, units), optional: takes back up to that
+--   many units mailed to another of the player's characters, which are
+--   here again since they are being posted, and returns how many
+--   (Outcomes:comeBack).
 function Sales.new(ports)
   local sales = setmetatable({}, Sales)
   sales.ports = ports
@@ -261,43 +268,91 @@ local function lostOf(archived, posted)
   return math.max(0, (posted or 0) - (archived.sold or 0) - (archived.expired or 0) - (archived.cancelled or 0))
 end
 
--- Units of the item a session has already given to postings and that have
--- not come back: so many of its loot are no longer there to post. Units
--- lost track of are free to post again: what became of them is unknown.
-local function unitsTaken(saved, key, itemID)
-  local taken = 0
-  local archived = saved.archive.sessions[key] and saved.archive.sessions[key][itemID]
-  if archived then
-    taken = archived.listed - archived.expired - archived.cancelled - lostOf(archived, archived.listed)
+-- Units each session has already given to postings and that have not come
+-- back, { [itemID] = { [sessionKey] = <units> } }, of one item when itemID
+-- is given, else of every item: so many of its loot are no longer there to
+-- post, sell or destroy. Units lost track of are free again: what became
+-- of them is unknown. The other half of the tally is Outcomes:unitsGone
+-- (Core/Outcomes.lua). One pass over the postings.
+function Sales:unitsTaken(itemID)
+  local saved = self:saved()
+  local taken = {}
+  local function add(ofItem, key, units)
+    taken[ofItem] = taken[ofItem] or {}
+    taken[ofItem][key] = (taken[ofItem][key] or 0) + units
+  end
+  for key, items in pairs(saved.archive.sessions) do
+    for archivedItem, archived in pairs(items) do
+      if itemID == nil or archivedItem == itemID then
+        add(archivedItem, key,
+          archived.listed - archived.expired - archived.cancelled - lostOf(archived, archived.listed))
+      end
+    end
   end
   for _, posting in ipairs(saved.postings) do
-    if posting.itemID == itemID then
+    if itemID == nil or posting.itemID == itemID then
       for _, share in ipairs(posting.shares or {}) do
-        if share.session == key then
-          taken = taken + share.units - share.expired - share.cancelled
-        end
+        add(posting.itemID, share.session, share.units - share.expired - share.cancelled)
       end
     end
   end
   return taken
 end
 
--- Ties a new posting to the character's sessions that looted its item,
--- oldest first, each giving at most what it looted less what earlier
--- postings took from it.
-local function shareOut(self, saved, posting)
-  local shares, left = {}, posting.quantity
-  for _, session in ipairs(self.ports.sessions(posting.character, posting.itemID) or {}) do
-    if left == 0 then
-      break
+-- Ties units of an item that leave the bags to the character's sessions
+-- that looted it, oldest first, each giving at most what it looted less
+-- what is accounted for already. sessions is what the sessions port gives;
+-- taken and gone are the two halves of the tally, { [sessionKey] = <units> }
+-- each. When that is not enough, units mailed to another of the player's
+-- characters must have come back: comeBack(sessionKey, units), optional,
+-- takes some back and returns how many. Returns { session = <sessionKey>,
+-- units } each, oldest first; units in none belong to no session.
+function Sales.allot(sessions, character, units, taken, gone, comeBack)
+  local given, left = {}, units
+  local function pass(available)
+    for index, session in ipairs(sessions or {}) do
+      if left > 0 then
+        local key = Sales.sessionKey(character, session.startedAt)
+        local got = math.max(0, math.min(left, available(key, session.quantity or 0)))
+        given[index] = (given[index] or 0) + got
+        left = left - got
+      end
     end
-    local key = Sales.sessionKey(posting.character, session.startedAt)
-    local free = (session.quantity or 0) - unitsTaken(saved, key, posting.itemID)
-    local units = math.min(left, free)
-    if units > 0 then
-      table.insert(shares, { session = key, units = units, sold = 0, expired = 0, cancelled = 0, received = 0 })
-      left = left - units
+  end
+  pass(function(key, quantity)
+    return quantity - (taken[key] or 0) - (gone[key] or 0)
+  end)
+  if comeBack then
+    pass(function(key)
+      return comeBack(key, left)
+    end)
+  end
+  local parts = {}
+  for index, session in ipairs(sessions or {}) do
+    if (given[index] or 0) > 0 then
+      table.insert(parts, { session = Sales.sessionKey(character, session.startedAt), units = given[index] })
     end
+  end
+  return parts
+end
+
+-- Units of the item gone from each session's loot another way than by
+-- auction (the gone port).
+local function goneOf(self, itemID)
+  return self.ports.gone and self.ports.gone(itemID) or {}
+end
+
+-- Ties a new posting to the character's sessions that looted its item
+-- (Sales.allot).
+local function shareOut(self, posting)
+  local character, itemID = posting.character, posting.itemID
+  local comeBack = self.ports.comeBack
+  local shares = Sales.allot(self.ports.sessions(character, itemID), character, posting.quantity,
+    self:unitsTaken(itemID)[itemID] or {}, goneOf(self, itemID), comeBack and function(key, units)
+      return comeBack(key, itemID, units)
+    end)
+  for _, share in ipairs(shares) do
+    share.sold, share.expired, share.cancelled, share.received = 0, 0, 0, 0
   end
   return shares
 end
@@ -349,7 +404,7 @@ local function keepPosting(self, post)
     received = 0,
   }
   saved.nextId = saved.nextId + 1
-  posting.shares = shareOut(self, saved, posting)
+  posting.shares = shareOut(self, posting)
   table.insert(saved.postings, posting)
   return posting
 end
@@ -720,16 +775,18 @@ end
 
 -- A guess taken back gives a session its units again, which a posting
 -- made since may already hold: what the session's postings now hold
--- beyond what it looted comes off the open units of its newest postings,
--- other than `keep`, then of `keep`, and goes to their unattributed
--- units. So a session is never tied to more units than it looted.
+-- beyond what it looted, less what left it another way, comes off the open
+-- units of its newest postings, other than `keep`, then of `keep`, and
+-- goes to their unattributed units. So a session is never tied to more
+-- units than it looted.
 local function trimShares(self, keep, key)
   local quantity = looted(self, keep.character, keep.itemID, key)
   if not quantity then
     return
   end
   local saved = self:saved()
-  local excess = unitsTaken(saved, key, keep.itemID) - quantity
+  local taken = self:unitsTaken(keep.itemID)[keep.itemID] or {}
+  local excess = (taken[key] or 0) + (goneOf(self, keep.itemID)[key] or 0) - quantity
   local order = {}
   for index = #saved.postings, 1, -1 do
     if saved.postings[index] ~= keep then

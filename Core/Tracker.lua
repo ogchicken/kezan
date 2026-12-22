@@ -390,17 +390,45 @@ function Tracker:lootedQuantity(itemID)
   return ns.Items.quantity(session.items, itemID)
 end
 
+-- What the stopped sessions looted, by item ID: { [itemID] = {
+-- { character, startedAt, quantity }, ... } }, in the history's order. A
+-- stopped session's quantities never change, so it is kept until the
+-- history does (PriceHistory.indexKey): items leaving the bags ask for it
+-- (Core/Outcomes.lua), and each arrow shot is one.
+local function lootIndex(self)
+  local history = self.saved.history
+  local key = ns.PriceHistory.indexKey(history)
+  if not self.lootedByItem or self.lootedByItem.key ~= key then
+    local byItem = {}
+    for _, stored in ipairs(history) do
+      local quantities = {}
+      for link, item in pairs(stored.items or {}) do
+        local itemID = ns.ItemLinks.itemID(link)
+        if itemID then
+          quantities[itemID] = (quantities[itemID] or 0) + item.quantity
+        end
+      end
+      for itemID, quantity in pairs(quantities) do
+        byItem[itemID] = byItem[itemID] or {}
+        table.insert(byItem[itemID],
+          { character = stored.character, startedAt = stored.startedAt, quantity = quantity })
+      end
+    end
+    self.lootedByItem = { key = key, byItem = byItem }
+  end
+  return self.lootedByItem.byItem
+end
+
 -- Every session of `character` ("Name-Realm") that looted the item with
 -- this item ID, its stopped sessions and its current one, oldest first:
 -- { startedAt, quantity } each, quantity being how many it looted. For
--- tying the character's AH postings to the sessions that looted them
--- (Core/Sales.lua).
+-- tying the character's AH postings, and what else leaves its bags, to the
+-- sessions that looted them (Core/Sales.lua, Core/Outcomes.lua).
 function Tracker:sessionsThatLooted(character, itemID)
   local list = {}
-  for _, stored in ipairs(self.saved.history) do
-    local quantity = stored.character == character and ns.Items.quantity(stored.items, itemID) or 0
-    if quantity > 0 then
-      table.insert(list, { startedAt = stored.startedAt, quantity = quantity })
+  for _, session in ipairs(lootIndex(self)[itemID] or {}) do
+    if session.character == character and session.quantity > 0 then
+      table.insert(list, { startedAt = session.startedAt, quantity = session.quantity })
     end
   end
   local current = self.saved.currentSessions[character]
@@ -949,6 +977,10 @@ end
 -- (Currency.learnCrate).
 --
 -- The window is not saved: a reload or logout closes it.
+--
+-- Returns true when a unit left the session, which then no longer counts
+-- as its loot, so that nothing else is to be said of it
+-- (Core/Outcomes.lua).
 function Tracker:lootWindowOpened(itemID, link)
   self:lootWindowClosed()
   local session = self:runningSession()
@@ -963,6 +995,7 @@ function Tracker:lootWindowOpened(itemID, link)
       ns.Kills.removeItem(session, held)
     end
     self.crateWindow = ns.Currency.crateWindow(itemID)
+    return removed and true or nil
   end
 end
 
