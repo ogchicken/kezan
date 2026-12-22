@@ -300,7 +300,7 @@ One post of an item at the auction house by the player, kept from the moment the
 _Avoid_: listing (said of what is still up), auction (said of the auction house's own)
 
 **listing**:
-A posting with units neither sold nor back whose auction can still be up: until its duration has run from when it was posted (48 hours when the duration is unknown), or the end the owned auctions gave, or while they showed it within the last hour. Counted in net worth.
+A posting with units neither sold nor back whose auction can still be up: until its duration has run from when it was posted (2, 8 or 24 hours; 24 when the duration is unknown), or the end the owned auctions gave, or while they showed it within the last hour. Counted in net worth.
 
 **awaiting mail**:
 A posting with units neither sold nor back whose auction has ended: sold, expired or cancelled, its mail not taken yet. Shown in the Sales section apart from the listings, and left out of net worth. A posting still awaiting mail 90 days after it was posted is folded into the archive with those units lost track of: no longer awaiting mail nor listed, and free to be posted again from their session.

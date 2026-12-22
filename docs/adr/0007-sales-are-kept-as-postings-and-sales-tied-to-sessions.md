@@ -22,7 +22,7 @@ When Blizzard's Auctions tab or another addon has the client list the player's a
 
 ## Listings and mail awaited
 
-A posting with units neither sold nor back is a listing only while its auction can still be up: until its duration has run from when it was posted (12, 24 or 48 hours by the index the auction house was asked for, 48 when unknown), or until the end the owned auctions gave, or while they showed it within the last hour. After that it is awaiting mail: its auction has ended, sold, expired or cancelled, and its mail has not been taken. Listings count in net worth; postings awaiting mail do not, since what they became is in the mail, which Syndicator may already count, and a sale Kezan missed would otherwise stay in net worth until the posting is pruned. The Sales section shows the two apart.
+A posting with units neither sold nor back is a listing only while its auction can still be up: until its duration has run from when it was posted (2, 8 or 24 hours by the index the auction house was asked for, 24 when unknown), or until the end the owned auctions gave, or while they showed it within the last hour. After that it is awaiting mail: its auction has ended, sold, expired or cancelled, and its mail has not been taken. Listings count in net worth; postings awaiting mail do not, since what they became is in the mail, which Syndicator may already count, and a sale Kezan missed would otherwise stay in net worth until the posting is pruned. The Sales section shows the two apart.
 
 ## Session figures
 
@@ -54,7 +54,7 @@ It does not scan the auction house, post, cancel, buy, query the owned auctions 
 - A sale on another character, of loot from this one, is not tied to its session: postings tie only to the poster's sessions.
 - A deleted session keeps its shares in the postings; they count for nothing.
 - A posting whose mail is taken while Kezan is not loaded, or whose sale Kezan misses, awaits mail until it is pruned, 90 days after it was posted; its units are then lost track of (amendment of 16 December 2026).
-- The hours of each duration index are the Auction House UI's (12, 24 and 48); a client that gives other durations is corrected only when the owned auctions are listed.
+- The hours of each duration index are those Forever's auction house offers (2, 8 and 24); a client that gives other durations is corrected only when the owned auctions are listed.
 
 ## Amendment, 16 December 2026: which posting a return goes to
 
@@ -73,3 +73,7 @@ What it can still get wrong:
 - With no cancel seen and several postings of an item open, a cancellation, or an expiry of a posting whose end Kezan doesn't know, may go to the wrong posting until a sale moves it; one that no sale contradicts stays where it went.
 - A sale that matches no posting Kezan saw, such as one posted before Kezan, can move a guessed return when another posting of the item is open.
 - With two postings of an item cancelled, a cancelled mail may be either's: it goes by the units each has pending, a guess that only a later sale can move. When one of them is a commodity some of which sold before the cancel, and the other's cancel was not seen, the other's mail can be taken for sure as the commodity's; the commodity's sale then matches nothing, and the other awaits its mail.
+
+## Amendment, 22 December 2026: the durations are 2, 8 and 24 hours
+
+This ADR was written with the durations 12, 24 and 48 hours. Forever's auction house offers 2, 8 and 24: its client's texts for the three choices say so. A posting without an end from the owned auctions stayed a listing for up to a day after its auction had ended, and counted in net worth meanwhile. A posting keeps the duration's index, not its hours, so the postings already saved read right with no change to them.

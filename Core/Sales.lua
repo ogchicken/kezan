@@ -95,10 +95,10 @@ local KEEP_DAYS = 90
 local SECONDS_PER_DAY = 86400
 local SECONDS_PER_HOUR = 3600
 -- How long an auction lasts, by the duration index the auction house was
--- asked for (the Auction House UI's three choices), and at most when the
--- index is unknown.
-local DURATION_HOURS = { 12, 24, 48 }
-local LONGEST_HOURS = 48
+-- asked for (the three the auction house offers on Forever), and at most
+-- when the index is unknown.
+local DURATION_HOURS = { 2, 8, 24 }
+local LONGEST_HOURS = 24
 -- A posting the owned auctions showed this many seconds ago may still be
 -- up, whatever its duration says.
 local SEEN_RECENTLY = SECONDS_PER_HOUR
@@ -1350,7 +1350,7 @@ end
 
 -- Prunes what is older than 90 days: postings settled that long ago, and
 -- postings made that long ago, which nothing can settle any more (an
--- auction lasts two days and its mail thirty), are folded into the archive,
+-- auction lasts a day at most and its mail thirty), are folded into the archive,
 -- so that session figures and item totals keep them; events that old are
 -- dropped. Returns how many postings and events were pruned.
 function Sales:prune()
