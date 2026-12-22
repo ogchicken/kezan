@@ -6,7 +6,8 @@
 -- own view under a header of its own buttons. Top to bottom, a view has:
 -- - the figures, in two columns;
 -- - the detail blocks, each only when it has something to show, in
---   BLOCK_ORDER's order: the kill figures (UI/Sections/Mobs.lua), the Reals
+--   BLOCK_ORDER's order: how it stands against your usual there
+--   (UI/UsualHere.lua), the kill figures (UI/Sections/Mobs.lua), the Reals
 --   (UI/Reals.lua), the warnings (lines that couldn't be read, here, and
 --   hidden loot, UI/Sections/Mobs.lua), the sold line (UI/Sections/Sales.lua), the lines on
 --   today's prices and on the safe share (UI/TodayPrices.lua), the note and
@@ -215,7 +216,9 @@ local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
-local BLOCK_ORDER = { "kills", "reals", "unreadable", "hiddenLoot", "sold", "today", "haul", "note", "raidNight" }
+local BLOCK_ORDER = {
+  "usual", "kills", "reals", "unreadable", "hiddenLoot", "sold", "today", "haul", "note", "raidNight",
+}
 local TAB_ORDER = { "items", "spending", "sources", "overTime", "bosses", "pulls", "mobs" }
 
 -- The blocks and tabs, each list in its order once the first view is

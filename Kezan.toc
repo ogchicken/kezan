@@ -87,6 +87,7 @@ UI\MainWindow.lua
 UI\ListView.lua
 UI\SortableTable.lua
 UI\SessionDetail.lua
+UI\UsualHere.lua
 UI\Raid.lua
 UI\Reals.lua
 UI\Sections\Session.lua
