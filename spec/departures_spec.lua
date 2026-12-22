@@ -38,6 +38,62 @@ describe("the departures watch", function()
     assert.are.same({ "vendored 20", "vendored 20", "vendored 5" }, told(watch, {}))
   end)
 
+  it("tells of stacks sold quickly, however the bag updates gather them", function()
+    for _, case in ipairs({
+      { { 20, 20, 5 }, { 20, 20, 5 } }, { { 20, 20, 5 }, { 40, 5 } }, { { 20, 20, 5 }, { 20, 25 } },
+      { { 20, 7 }, { 20, 7 } }, { { 5, 20, 20 }, { 5, 20, 20 } }, { { 5, 5, 5 }, { 5, 5, 5 } },
+      -- The 5 and the 7 were refused.
+      { { 5, 20, 20 }, { 20, 20 } }, { { 20, 7, 20, 3 }, { 20, 23 } },
+    }) do
+      local watch, units, all = newWatch(), 100, 0
+      watch:opened("merchant")
+      told(watch, { [SILK] = units })
+      for slot, stack in ipairs(case[1]) do
+        watch:expect({ kind = "vendored", itemID = SILK, units = stack, slot = slot })
+      end
+      for _, fall in ipairs(case[2]) do
+        units = units - fall
+        for _, departure in ipairs(watch:bagsCounted({ [SILK] = units })) do
+          all = all + departure.units
+        end
+      end
+      assert.are.equal(100 - units, all, table.concat(case[1], ", ") .. " in " .. table.concat(case[2], ", "))
+    end
+  end)
+
+  it("tells of a sale and a buyback in one update", function()
+    local watch = newWatch()
+    watch:opened("merchant")
+    told(watch, { [SILK] = 20 })
+    watch:expect({ kind = "vendored", itemID = SILK, units = 5 })
+    told(watch, { [SILK] = 15 })
+    watch:expect({ kind = "vendored", itemID = SILK, units = 15 })
+    watch:expect({ kind = "boughtBack", itemID = SILK, units = 5 })
+    assert.are.same({ "boughtBack 5", "vendored 15" }, told(watch, { [SILK] = 5 }))
+  end)
+
+  it("tells of a deletion before a sale that may have been refused, whichever came first", function()
+    for _, kinds in ipairs({ { "vendored", "destroyed" }, { "destroyed", "vendored" } }) do
+      local watch = newWatch()
+      watch:opened("merchant")
+      told(watch, { [SILK] = 40 })
+      for _, kind in ipairs(kinds) do
+        watch:expect({ kind = kind, itemID = SILK, units = 20 })
+      end
+      assert.are.same({ "destroyed 20" }, told(watch, { [SILK] = 20 }))
+      assert.are.same({ "vendored 20" }, told(watch, {}))
+    end
+  end)
+
+  it("keeps a slot's first sale when other units are sold from it", function()
+    local watch = newWatch()
+    watch:opened("merchant")
+    told(watch, { [SILK] = 25 })
+    watch:expect({ kind = "vendored", itemID = SILK, units = 20, slot = "0:1" })
+    watch:expect({ kind = "vendored", itemID = SILK, units = 5, slot = "0:1" })
+    assert.are.same({ "vendored 20", "vendored 5" }, told(watch, {}))
+  end)
+
   it("counts a slot clicked twice once", function()
     local watch = newWatch()
     watch:opened("merchant")
