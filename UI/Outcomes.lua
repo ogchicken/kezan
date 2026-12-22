@@ -1,12 +1,13 @@
--- In-game layer: what became of a session's loot (Core/Outcomes.lua), a
--- block of the session detail (UI/SessionDetail.lua) under the sold line:
--- the units looted, then in two columns how many of them were sold at
--- auction, vendored, traded, mailed, listed, used, are still held or can't
--- be accounted for, each with its money where it has any, and a line of its
--- own naming what was destroyed and its value. A part with no units is
--- left out, and the block shows nothing until some of the loot was sold,
--- listed or left the bags. Hovering a part explains it and lists its items.
--- None of it is in the session's value, total or GPH.
+-- In-game layer: what became of a session's loot (Core/Outcomes.lua), in the
+-- session detail (UI/SessionDetail.lua): a line under the sold line that
+-- names the most of it, "Of 214 looted: 120 sold at auction, 40 vendored,
+-- 54 still held", and a tab with every part: how many units were sold at
+-- auction, vendored, traded, mailed, listed, used, destroyed, are still
+-- held or can't be accounted for, each with its money where it has any and
+-- its items. A part with no units is left out, and neither shows until some
+-- of the loot was sold, listed or left the bags. Hovering a part explains
+-- it and lists its items. None of it is in the session's value, total or
+-- GPH.
 --
 -- For other modules:
 --   ns.addOutcomesToDetail(detail) adds what became of its loot to a
@@ -17,13 +18,12 @@
 local _, ns = ...
 
 local ROW_HEIGHT = 16
--- The session detail's figure columns (UI/SessionDetail.lua), so that the
--- block lines up with them.
+-- The session detail's label column (UI/SessionDetail.lua), so that the
+-- line is under its labels.
 local LABEL_WIDTH = 110
-local COLUMN_WIDTH = 270
--- How many items a tooltip lists, and how many the destroyed line names.
+-- How many items a tooltip lists, and how many a row names.
 local TOOLTIP_ITEMS = 10
-local DESTROYED_ITEMS = 3
+local ROW_ITEMS = 3
 local SECONDS_PER_DAY = 86400
 
 function ns.addOutcomesToDetail(detail)
@@ -37,11 +37,6 @@ function ns.addOutcomesToDetail(detail)
     sales = detail.sales,
     held = ns.netWorth and ns.netWorth:held(detail.character),
   })
-end
-
--- "120 · 12g 30s", the units alone when there is no money to show.
-local function withMoney(units, money)
-  return money and ("%d · %s"):format(units, money) or tostring(units)
 end
 
 -- Vendored coin as read: "about" when some of it is worked out, "no price"
@@ -58,19 +53,17 @@ local function destroyedMoney(copper)
   return copper > 0 and "about " .. ns.shortMoneyText(copper) or "no price"
 end
 
--- How much of the loot is still held, and how sure that is.
-local function heldText(figures)
+-- What makes the units still held unsure, or nil: bags or a bank Kezan
+-- hasn't seen, or not for a day.
+local function heldNote(figures)
   if not figures.bagsAt then
     return "bags not seen yet"
+  elseif not figures.bankAt then
+    return "bank not seen yet"
+  elseif time() - figures.bagsAt > SECONDS_PER_DAY then
+    return "seen " .. ns.agoText(figures.bagsAt)
   end
-  local text = tostring(figures.parts.held)
-  if not figures.bankAt then
-    text = text .. " · bank not seen"
-  end
-  if time() - figures.bagsAt > SECONDS_PER_DAY then
-    text = ("%s · %s"):format(text, ns.agoText(figures.bagsAt))
-  end
-  return text
+  return nil
 end
 
 -- When the bags and the bank were seen, for the tooltip.
@@ -92,25 +85,31 @@ local function unaccountedExplanation(figures, detail)
   return text
 end
 
--- The parts in two columns, in this order: each its id, its label, the
--- text of its units and money, its money for one item, and what its
--- tooltip says. `shown`, when given, says whether it shows with no units.
+-- The parts, in the tab's order: each its id, its label, what its tooltip
+-- says, and where it has any, the text of its money, of one item's, and a
+-- note on its units. `shown`, when given, says whether it shows with no
+-- units.
 local PARTS = {
   {
     id = "sold", label = "Sold at auction", explanation = "Its money taken from the mailbox, net of the AH cut.",
-    text = function(figures) return withMoney(figures.parts.sold, ns.shortMoneyText(figures.soldCopper)) end,
+    money = function(figures) return ns.shortMoneyText(figures.soldCopper) end,
     itemMoney = function(item) return ns.shortMoneyText(item.soldCopper) end,
   },
   {
     id = "vendored", label = "Vendored",
     explanation = "Sold to a merchant and not bought back. About: worked out from the vendor value.",
-    text = function(figures)
-      return withMoney(figures.parts.vendored,
-        vendoredMoney(figures.vendoredCopper, figures.vendoredAbout, figures.vendoredUnpriced))
+    money = function(figures)
+      return vendoredMoney(figures.vendoredCopper, figures.vendoredAbout, figures.vendoredUnpriced)
     end,
     itemMoney = function(item)
       return vendoredMoney(item.vendoredCopper, item.vendoredAbout, item.vendoredUnpriced)
     end,
+  },
+  {
+    id = "destroyed", label = "Destroyed",
+    explanation = "Deleted from the bags, at the session's own item values. The session's figures still count it.",
+    money = function(figures) return destroyedMoney(figures.destroyedValue) end,
+    itemMoney = function(item) return destroyedMoney(item.destroyedValue) end,
   },
   {
     id = "traded", label = "Traded",
@@ -128,18 +127,12 @@ local PARTS = {
   { id = "disenchanted", label = "Disenchanted", explanation = "Disenchanted after the session stopped." },
   { id = "used", label = "Used", explanation = "Eaten, drunk, shot or opened." },
   {
-    id = "held", label = "Still held", explanation = heldExplanation, text = heldText,
+    id = "held", label = "Still held", explanation = heldExplanation, note = heldNote,
     shown = function(figures)
       return figures.parts.unaccounted > 0 and not (figures.bagsAt and figures.bankAt)
     end,
   },
   { id = "unaccounted", label = "Unaccounted", explanation = unaccountedExplanation },
-}
-
-local DESTROYED = {
-  id = "destroyed", label = "Destroyed",
-  explanation = "Deleted from the bags, at the session's own item values. The session's figures still count it.",
-  itemMoney = function(item) return destroyedMoney(item.destroyedValue) end,
 }
 
 -- The items with units in a part, most units first.
@@ -159,23 +152,44 @@ local function itemsOf(figures, id)
   return list
 end
 
--- "3 · about 12s: [Silk Cloth] x2, [Wool Cloth] x1, and 2 more".
-local function destroyedText(figures)
-  local names, items = {}, itemsOf(figures, "destroyed")
-  for index = 1, math.min(DESTROYED_ITEMS, #items) do
-    table.insert(names, ("%s x%d"):format(items[index].link, items[index].parts.destroyed))
+-- The items of a part as a row names them: "[Silk Cloth] x2, [Wool Cloth] x1
+-- and 2 more", after the part's note when it has one.
+local function itemsText(row)
+  local names, items = {}, itemsOf(row.figures, row.part.id)
+  for index = 1, math.min(ROW_ITEMS, #items) do
+    table.insert(names, ("%s x%d"):format(items[index].link, items[index].parts[row.part.id]))
   end
-  if #items > DESTROYED_ITEMS then
-    table.insert(names, ("and %d more"):format(#items - DESTROYED_ITEMS))
+  local text = table.concat(names, ", ")
+  if #items > ROW_ITEMS then
+    text = ("%s and %d more"):format(text, #items - ROW_ITEMS)
   end
-  return ("%s: %s"):format(withMoney(figures.parts.destroyed, destroyedMoney(figures.destroyedValue)),
-    table.concat(names, ", "))
+  local note = row.part.note and row.part.note(row.figures)
+  if note then
+    return text ~= "" and ("(%s) %s"):format(note, text) or ("(%s)"):format(note)
+  end
+  return text
 end
 
-local function showTooltip(cell)
-  local part, detail = cell.part, cell.detail
-  local figures = detail.outcomes
-  GameTooltip:SetOwner(cell, "ANCHOR_RIGHT")
+-- The columns take 526 of the 536 pixels beside the scroll bar.
+local COLUMNS = {
+  {
+    heading = "What became of it", width = 120, justify = "LEFT",
+    text = function(row) return row.part.label end,
+  },
+  {
+    heading = "Units", width = 44, justify = "RIGHT",
+    text = function(row) return tostring(row.figures.parts[row.part.id]) end,
+  },
+  {
+    heading = "Money", width = 96, justify = "RIGHT",
+    text = function(row) return row.part.money and row.part.money(row.figures) or "" end,
+  },
+  { heading = "Items", width = 254, justify = "LEFT", text = itemsText },
+}
+
+local function showTooltip(owner)
+  local part, detail, figures = owner.element.part, owner.element.detail, owner.element.figures
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
   GameTooltip:SetText(part.label)
   local explanation = part.explanation
   if type(explanation) == "function" then
@@ -185,7 +199,8 @@ local function showTooltip(cell)
   local items = itemsOf(figures, part.id)
   for index = 1, math.min(TOOLTIP_ITEMS, #items) do
     local item = items[index]
-    GameTooltip:AddDoubleLine(item.link, withMoney(item.parts[part.id], part.itemMoney and part.itemMoney(item)),
+    local units, money = item.parts[part.id], part.itemMoney and part.itemMoney(item)
+    GameTooltip:AddDoubleLine(item.link, money and ("%d · %s"):format(units, money) or tostring(units),
       1, 1, 1, 1, 1, 1)
   end
   if #items > TOOLTIP_ITEMS then
@@ -194,83 +209,57 @@ local function showTooltip(cell)
   GameTooltip:Show()
 end
 
-local function fontString(parent, template, width)
-  local text = parent:CreateFontString(nil, "OVERLAY", template)
-  text:SetWidth(width)
-  text:SetJustifyH("LEFT")
-  text:SetWordWrap(false)
-  return text
-end
-
--- A label and its text, `width` wide in all, explained when hovered.
-local function newCell(parent, width)
-  local cell = CreateFrame("Frame", nil, parent)
-  cell:SetSize(width, ROW_HEIGHT)
-  cell.label = fontString(cell, "GameFontNormalSmall", LABEL_WIDTH)
-  cell.label:SetPoint("TOPLEFT")
-  cell.text = fontString(cell, "GameFontHighlightSmall", width - LABEL_WIDTH)
-  cell.text:SetPoint("TOPLEFT", LABEL_WIDTH, 0)
-  cell:EnableMouse(true)
-  cell:SetScript("OnEnter", showTooltip)
-  cell:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-  end)
-  return cell
-end
-
-local function fillCell(cell, part, detail, text)
-  cell.part, cell.detail = part, detail
-  cell.label:SetText(part.label)
-  cell.text:SetText(text)
-  cell:Show()
-  -- The current session's block is filled again while a tooltip is up.
-  if GameTooltip:IsOwned(cell) then
-    showTooltip(cell)
+local function initRow(row, element)
+  if not row.cells then
+    row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    ns.addRowHighlight(row)
+    row:SetScript("OnEnter", showTooltip)
+    row:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
+  end
+  row.element = element
+  for index, column in ipairs(COLUMNS) do
+    row.cells[index]:SetText(column.text(element))
   end
 end
+
+ns.addSessionDetailTab({
+  id = "outcomes", label = "What became of it", columns = COLUMNS, initRow = initRow,
+  shown = function(detail) return detail.outcomes ~= nil and detail.outcomes.known ~= nil end,
+  empty = function() return "Nothing of this session's loot has left your bags yet." end,
+  elements = function(detail)
+    local figures = detail.outcomes
+    local rows = {}
+    for _, part in ipairs(figures and PARTS or {}) do
+      if figures.parts[part.id] > 0 or (part.shown and part.shown(figures)) then
+        table.insert(rows, { part = part, detail = detail, figures = figures })
+      end
+    end
+    return rows
+  end,
+})
 
 ns.addSessionDetailBlock({
   id = "outcomes",
   build = function(frame)
-    local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
-    label:SetPoint("TOPLEFT")
-    label:SetText("What became of it")
-    frame.looted = fontString(frame, "GameFontHighlightSmall", COLUMN_WIDTH - LABEL_WIDTH)
-    frame.looted:SetPoint("TOPLEFT", LABEL_WIDTH, 0)
-    frame.cells = {}
-    for index = 1, #PARTS do
-      local cell = newCell(frame, COLUMN_WIDTH)
-      local column, row = (index - 1) % 2, math.floor((index - 1) / 2)
-      cell:SetPoint("TOPLEFT", column * COLUMN_WIDTH, -(row + 1) * ROW_HEIGHT)
-      frame.cells[index] = cell
+    local function fontString(template, x, width)
+      local text = frame:CreateFontString(nil, "OVERLAY", template)
+      text:SetPoint("TOPLEFT", x, 0)
+      text:SetWidth(width)
+      text:SetJustifyH("LEFT")
+      text:SetWordWrap(false)
+      return text
     end
-    frame.destroyed = newCell(frame, 2 * COLUMN_WIDTH)
+    fontString("GameFontNormalSmall", 0, LABEL_WIDTH):SetText("What became of it")
+    frame.text = fontString("GameFontHighlightSmall", LABEL_WIDTH, ns.MAIN_WINDOW_PANE_WIDTH - LABEL_WIDTH)
   end,
   fill = function(frame, detail)
-    local figures = detail.outcomes
-    if not figures or not figures.known then
+    local text = ns.Outcomes.summary(detail.outcomes)
+    if not text then
       return 0
     end
-    frame.looted:SetText(ns.countText(figures.looted, "item looted", "items looted"))
-    local used = 0
-    for _, part in ipairs(PARTS) do
-      local units = figures.parts[part.id]
-      if units > 0 or (part.shown and part.shown(figures)) then
-        used = used + 1
-        fillCell(frame.cells[used], part, detail, part.text and part.text(figures) or tostring(units))
-      end
-    end
-    for index = used + 1, #frame.cells do
-      frame.cells[index]:Hide()
-    end
-    local height = (1 + math.ceil(used / 2)) * ROW_HEIGHT
-    if figures.parts.destroyed > 0 then
-      frame.destroyed:SetPoint("TOPLEFT", 0, -height)
-      fillCell(frame.destroyed, DESTROYED, detail, destroyedText(figures))
-      height = height + ROW_HEIGHT
-    else
-      frame.destroyed:Hide()
-    end
-    return height
+    frame.text:SetText(text)
+    return ROW_HEIGHT
   end,
 })

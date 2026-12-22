@@ -106,6 +106,19 @@ function ns.timestampText(seconds)
   return date("%Y-%m-%d %H:%M", seconds)
 end
 
+-- When a session was played, on one line: "2026-11-29 18:05 to 21:40",
+-- "since 2026-11-29 18:05" for the current one, which has no stop, and the
+-- days alone, "2026-11-29 to 2026-12-01", when it stopped a day or more
+-- after it started.
+function ns.playedText(startedAt, stoppedAt)
+  if not stoppedAt then
+    return "since " .. ns.timestampText(startedAt)
+  elseif stoppedAt - startedAt < SECONDS_PER_DAY then
+    return ("%s to %s"):format(ns.timestampText(startedAt), date("%H:%M", stoppedAt))
+  end
+  return ("%s to %s"):format(date("%Y-%m-%d", startedAt), date("%Y-%m-%d", stoppedAt))
+end
+
 -- A count with its noun: "1 kill", "3 kills"; `plural` when the noun
 -- takes more than an s.
 function ns.countText(count, singular, plural)
