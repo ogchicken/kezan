@@ -13,22 +13,39 @@
 -- fallback; they give the item ID only.
 --
 -- For other modules:
---   ns.onItemOpened(handler) calls handler(itemID) when the player uses a
---     container item that holds loot, or Disenchant succeeds on an item:
---     that item is leaving the bags without being used up.
+--   ns.onItemOpened(handler) calls handler(itemID, how) when the player
+--     uses a container item that holds loot ("opened"), or Disenchant
+--     succeeds on an item ("disenchanted"): that item is leaving the bags
+--     without being used up.
+--   ns.onOpenedItemTakenOff(handler) calls handler(itemID) when the tracker
+--     took such an item off the running session's loot, as its contents
+--     count instead.
 
 local _, ns = ...
 
 local isSecret = ns.isSecret
 
 local openedListeners = {}
+local takenOffListeners = {}
 
 function ns.onItemOpened(handler)
   table.insert(openedListeners, handler)
 end
 
-local function itemOpened(itemID)
-  ns.callEach(openedListeners, itemID)
+function ns.onOpenedItemTakenOff(handler)
+  table.insert(takenOffListeners, handler)
+end
+
+local function itemOpened(itemID, how)
+  ns.callEach(openedListeners, itemID, how)
+end
+
+-- A loot window opened from this item, or from one that can't be told when
+-- itemID is nil.
+local function windowOpened(itemID, link)
+  if ns.tracker:lootWindowOpened(itemID, link) then
+    ns.callEach(takenOffListeners, itemID)
+  end
 end
 
 -- Item ID, and link, by GUID of every item seen in the bags since the UI
@@ -96,7 +113,7 @@ hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot)
   local use = { itemID = info.itemID, at = GetTime() }
   if info.hasLoot then
     lastOpen = use
-    itemOpened(info.itemID)
+    itemOpened(info.itemID, "opened")
   else
     -- Only a Disenchant cast tells that this use opens a loot window.
     lastTarget = use
@@ -113,7 +130,7 @@ ns.onPlayerSpellcast(function(_, spellID)
   lastTarget = nil
   if target and GetTime() - target.at <= CAST_WINDOW_SECONDS then
     lastOpen = { itemID = target.itemID, at = GetTime() }
-    itemOpened(target.itemID)
+    itemOpened(target.itemID, "disenchanted")
   end
 end)
 
@@ -213,13 +230,13 @@ ns.on("LOOT_READY", function()
     if itemID then
       -- This window is the recent use's, if any: it names no later one.
       takeRecentUse()
-      tracker:lootWindowOpened(itemID, linkFor(guid))
+      windowOpened(itemID, linkFor(guid))
     else
-      tracker:lootWindowOpened(takeRecentUse())
+      windowOpened(takeRecentUse())
     end
   elseif kind == "unreadable" then
     -- Possibly an opened item; nil reports it as unknown.
-    tracker:lootWindowOpened(takeRecentUse())
+    windowOpened(takeRecentUse())
   else
     -- Not from an item: it replaces any earlier window.
     tracker:lootWindowClosed()

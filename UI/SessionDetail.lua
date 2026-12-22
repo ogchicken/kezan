@@ -9,9 +9,10 @@
 --   BLOCK_ORDER's order: the kill figures (UI/Sections/Mobs.lua), the Reals
 --   (UI/Reals.lua), the other gold (UI/OtherGold.lua), the warnings (lines
 --   that couldn't be read, here, and hidden loot, UI/Sections/Mobs.lua),
---   the sold line (UI/Sections/Sales.lua), the lines on today's prices and
---   on the safe share (UI/TodayPrices.lua), the note and when the session
---   was re-priced, then the raid night box (UI/Raid.lua);
+--   the sold line (UI/Sections/Sales.lua), what became of the loot
+--   (UI/Outcomes.lua), the lines on today's prices and on the safe share
+--   (UI/TodayPrices.lua), the note and when the session was re-priced, then
+--   the raid night box (UI/Raid.lua);
 -- - a row of tab buttons, each as wide as its label, wrapping to a second
 --   row when they would pass the pane's width, over a table in a
 --   ScrollBox that shows the tab chosen: every item looted, or the
@@ -217,7 +218,8 @@ local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
 local BLOCK_ORDER = {
-  "kills", "reals", "otherGold", "unreadable", "hiddenLoot", "sold", "today", "haul", "note", "raidNight",
+  "kills", "reals", "otherGold", "unreadable", "hiddenLoot", "sold", "outcomes", "today", "haul", "note",
+  "raidNight",
 }
 local TAB_ORDER = { "items", "spending", "sources", "overTime", "bosses", "pulls", "mobs" }
 

@@ -131,15 +131,15 @@ end
 local function goneIndex(self)
   if not self.gone then
     self.gone = {}
-    local saved = self:saved()
-    for key, items in pairs(saved.archive) do
+    local saved = self.ports.savedState.outcomes or {}
+    for key, items in pairs(saved.archive or {}) do
       for itemID, archived in pairs(items) do
         for _, kind in ipairs(Outcomes.KINDS) do
           count(self.gone, itemID, key, archived[kind] or 0)
         end
       end
     end
-    for _, record in ipairs(saved.records) do
+    for _, record in ipairs(saved.records or {}) do
       for _, share in ipairs(record.shares) do
         count(self.gone, record.itemID, share.session, share.units)
       end
@@ -209,6 +209,9 @@ end
 -- sessions have left. Takes up to `units` of them off what the session
 -- mailed, newest first, and returns how many.
 function Outcomes:comeBack(key, itemID, units)
+  if (self:unitsGone(itemID)[key] or 0) <= 0 then
+    return 0
+  end
   local saved = self:saved()
   local back = 0
   for index = #saved.records, 1, -1 do
@@ -457,6 +460,10 @@ local function heldOf(self, input, itemID, left, taken)
   if held == 0 or left == 0 then
     return 0
   end
+  -- No session is newer than the current one.
+  if input.current then
+    return math.min(left, held)
+  end
   local takenOfItem, gone = taken[itemID] or {}, self:unitsGone(itemID)
   for _, session in ipairs(self.ports.sessions(input.character, itemID) or {}) do
     if session.startedAt > input.startedAt then
@@ -468,7 +475,8 @@ local function heldOf(self, input, itemID, left, taken)
 end
 
 -- What became of one session's loot, worked out when asked. input = {
--- character, startedAt, which name the session, items (its detail's),
+-- character, startedAt, which name the session, current (true for the
+-- current one), items (its detail's),
 -- sales (Sales:sessionFigures, or nil), held (NetWorth:held, or nil when
 -- the character's bags were never seen) }. Returns nil when it looted
 -- nothing, else {

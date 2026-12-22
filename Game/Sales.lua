@@ -78,6 +78,13 @@ ns.on("ADDON_LOADED", function(loadedName)
     sessions = function(character, itemID)
       return ns.tracker:sessionsThatLooted(character, itemID)
     end,
+    -- The other half of the tally (Game/Outcomes.lua, loaded after).
+    gone = function(itemID)
+      return ns.outcomes:unitsGone(itemID)
+    end,
+    comeBack = function(key, itemID, units)
+      return ns.outcomes:comeBack(key, itemID, units)
+    end,
   })
   ns.sales:prune()
 end)

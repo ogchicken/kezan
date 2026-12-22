@@ -187,6 +187,7 @@ end
 
 local function showDetail(detail)
   ns.addSalesToDetail(detail)
+  ns.addOutcomesToDetail(detail)
   -- A Re-price or Delete question asked of another session is dropped
   -- with it, so that it never acts on a session no longer on screen.
   if not shownDetail or shownDetail.key ~= detail.key then
