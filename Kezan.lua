@@ -152,7 +152,10 @@ end
 
 -- The key of the character logged in (Core/Characters.lua, ADR 0008), by
 -- its first name and surname, which UnitName gives apart on Forever, and
--- by its class and GUID. `mayWait`: see Characters.resolve.
+-- by its class and GUID. What the client told once in this load counts
+-- when it is asked again. `mayWait`: see Characters.resolve.
+local characterSeen = {}
+
 local function resolveCharacter(mayWait)
   local name, surname = UnitName("player")
   name, surname = readable(name), readable(surname)
@@ -160,10 +163,11 @@ local function resolveCharacter(mayWait)
     name, surname = nil, nil -- the client doesn't know the name yet
   end
   local _, class = UnitClass("player")
-  return ns.Characters.resolve(ns.db, {
+  ns.Characters.learn(characterSeen, {
     name = name, surname = surname, realm = readable(GetRealmName()),
     class = readable(class), guid = readable(UnitGUID("player")),
-  }, mayWait)
+  })
+  return ns.Characters.resolve(ns.db, characterSeen, mayWait)
 end
 
 -- Whether the key is settled for this load. The tracker is built with

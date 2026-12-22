@@ -13,8 +13,19 @@
 --                                    where the realm isn't empty
 --   guids = { [guid] = key },       the game's own id of a character, which
 --                                    tells it when the surname is missing
+--                                    and when its name has changed
+--   classes = { [key] = class },    its class token, which never changes;
+--                                    optional
+--   former = { [key] = true },      a key that is nobody's any more: its
+--                                    full name went to another character,
+--                                    and its GUID was never seen; optional
 -- }
 -- Nothing saved is ever moved to another key.
+--
+-- A character is told by what the game can say at the time: its GUID, its
+-- full name and its class, any of them missing at times. What is known
+-- decides (Characters.resolve), and what can only be guessed is never
+-- kept, so that a wrong guess lasts one load.
 
 local _, ns = ...
 
@@ -44,89 +55,85 @@ local function savedKeys(savedState)
   return saved.names or {}, saved.guids or {}
 end
 
--- Keeps that `key` is the character's, by its full name and its GUID,
--- those that are known. A key has one full name: a renamed character's
--- old one is dropped.
-local function keep(savedState, key, fullName, guid)
-  if not fullName and not guid then
-    return
+-- What is known of each key that is a character's, and of those that are
+-- nobody's any more: { [key] = { fullName, guid, former } }.
+local function claims(savedState)
+  local names, guids = savedKeys(savedState)
+  local claimed = {}
+  local function claim(key)
+    claimed[key] = claimed[key] or {}
+    return claimed[key]
   end
+  for fullName, key in pairs(names) do
+    claim(key).fullName = fullName
+  end
+  for guid, key in pairs(guids) do
+    claim(key).guid = guid
+  end
+  for key in pairs(savedState.characterKeys and savedState.characterKeys.former or {}) do
+    claim(key).former = true
+  end
+  return claimed
+end
+
+local function recordOf(savedState, key)
+  local characters = savedState.ledger and savedState.ledger.characters
+  return characters and characters[key]
+end
+
+-- The class of a key's character, or nil: what was kept of it, and for a
+-- key that is no character's yet the class the ledger last saw there. A
+-- claimed key's ledger isn't asked, since a guess may have written to it.
+local function classOf(savedState, key, claimed)
+  local classes = savedState.characterKeys and savedState.characterKeys.classes
+  if classes and classes[key] then
+    return classes[key]
+  end
+  local record = not claimed[key] and recordOf(savedState, key)
+  return record and record.class or nil
+end
+
+-- Whether nothing known says that the character `who` isn't the key's.
+local function fitsClass(savedState, key, who, claimed)
+  local class = classOf(savedState, key, claimed)
+  return not class or not who.class or class == who.class
+end
+
+-- characterKeys[field], made on first use.
+local function savedMap(savedState, field)
   local saved = savedState.characterKeys or {}
   savedState.characterKeys = saved
-  saved.names, saved.guids = saved.names or {}, saved.guids or {}
-  if fullName then
-    for other, otherKey in pairs(saved.names) do
-      if otherKey == key and other ~= fullName then
-        saved.names[other] = nil
+  saved[field] = saved[field] or {}
+  return saved[field]
+end
+
+-- Keeps that `key` is the character's, by what is known of it. A key has
+-- one full name, and a full name one key: a renamed character's old name
+-- is dropped, and a key whose name went to another character is, without a
+-- GUID, nobody's any more.
+local function keep(savedState, key, who, claimed)
+  if not who.fullName and not who.guid then
+    return
+  end
+  local names, guids = savedMap(savedState, "names"), savedMap(savedState, "guids")
+  if who.fullName then
+    local before = names[who.fullName]
+    if before and before ~= key and not claimed[before].guid then
+      savedMap(savedState, "former")[before] = true
+    end
+    for fullName, itsKey in pairs(names) do
+      if itsKey == key then
+        names[fullName] = nil
       end
     end
-    saved.names[fullName] = key
+    names[who.fullName] = key
   end
-  if guid then
-    saved.guids[guid] = key
+  if who.guid then
+    guids[who.guid] = key
   end
-end
-
--- The class the ledger last saw under a key, or nil.
-local function classOf(savedState, key)
-  local known = savedState.ledger and savedState.ledger.characters and savedState.ledger.characters[key]
-  return known and known.class
-end
-
-local function hasRecord(savedState, key)
-  local characters = savedState.ledger and savedState.ledger.characters
-  return characters ~= nil and characters[key] ~= nil
-end
-
--- `key`, or the first of "key 2", "key 3"... no character has.
-local function unused(taken, name, realm)
-  local key, number = name .. "-" .. realm, 1
-  while taken[key] do
-    number = number + 1
-    key = ("%s %d-%s"):format(name, number, realm)
+  if who.class then
+    savedMap(savedState, "classes")[key] = who.class
   end
-  return key
-end
-
--- The key of a character whose surname the game didn't give and whose
--- GUID isn't known, and whether to keep it as the character's.
-local function keyWithoutSurname(savedState, who, firstName, taken)
-  local names, guids = savedKeys(savedState)
-  local plain = firstName .. "-" .. who.realm
-  -- A client that never gave a surname has none to give: names are unique
-  -- there, and the first name is the key, as it always was.
-  if next(names) == nil then
-    return plain, false
-  end
-  local class, plainClass = text(who.class), classOf(savedState, plain)
-  if not taken[plain] and (not plainClass or not class or plainClass == class) then
-    return plain, not plainClass or class ~= nil
-  end
-  -- The surname is missing for the moment. The character may be one known
-  -- by its full name alone, told by its class.
-  local hasGuid = {}
-  for _, key in pairs(guids) do
-    hasGuid[key] = true
-  end
-  local fitting
-  for fullName, key in pairs(names) do
-    local keyClass = classOf(savedState, key)
-    if fullName:match("^(%S+)") == firstName and not (who.guid and hasGuid[key])
-      and (not class or not keyClass or keyClass == class) then
-      -- Of several, the first by key: nothing tells them apart.
-      if not fitting or key < fitting then
-        fitting = key
-      end
-    end
-  end
-  if fitting then
-    return fitting, false
-  elseif not class and not who.guid then
-    return plain, false
-  end
-  -- A character Kezan doesn't know: its first name's key is another's.
-  local name = class and Characters.nameWithClass(firstName, class) or firstName
-  return unused(taken, name, who.realm), true
 end
 
 -- "Name (Mage)": what a character is called until its surname is known,
@@ -135,76 +142,119 @@ function Characters.nameWithClass(firstName, class)
   return ("%s (%s%s)"):format(firstName, class:sub(1, 1):upper(), class:sub(2):lower())
 end
 
--- The key of a character seen for the first time with its full name, and
--- whether to keep it. The first full name seen for a plain "Name-Realm"
--- takes it over with all its history, unless its class says that the
--- history is another character's; any other gets a key of its own holding
--- the surname.
-local function keyOfNewName(savedState, who, firstName, surname, taken)
-  local ownName = firstName .. " " .. surname
-  local own, plain = ownName .. "-" .. who.realm, firstName .. "-" .. who.realm
-  if not taken[own] and hasRecord(savedState, own) then
-    return own, true
+-- The known character that `who` could be, though nothing says so: one of
+-- its first name and realm that differs from it in nothing known. Of
+-- several, the first by key: nothing tells them apart. Nil for none, and
+-- for a character whose GUID and full name are both told: those of a known
+-- one would have been found.
+local function couldBe(savedState, who, claimed)
+  if who.guid and who.fullName then
+    return nil
   end
-  local class = text(who.class)
-  if class then
-    -- What was saved while its surname was missing (keyWithoutSurname).
-    local byClass = Characters.nameWithClass(firstName, class) .. "-" .. who.realm
-    if not taken[byClass] and hasRecord(savedState, byClass) then
-      return byClass, true
+  local fitting
+  local realm = "-" .. who.realm -- how its key ends, as every key does
+  for key, known in pairs(claimed) do
+    local firstName = known.fullName and known.fullName:match("^(%S+)") or key:match("^([^%s-]+)")
+    if not known.former and firstName == who.firstName and key:sub(-#realm) == realm
+      and not (who.guid and known.guid) and not (who.fullName and known.fullName)
+      and fitsClass(savedState, key, who, claimed) and (not fitting or key < fitting) then
+      fitting = key
     end
   end
-  if not taken[plain] then
-    local plainClass = classOf(savedState, plain)
-    if not plainClass or plainClass == class then
-      return plain, true
-    elseif not class then
-      -- Can't tell yet whose history it is: asked again at the next load.
-      return plain, false
+  return fitting
+end
+
+-- The key of a character no known one is told to be, and whether to keep
+-- it as the character's.
+local function keyOfUnknown(savedState, who, claimed)
+  local function keyFor(name)
+    return name .. "-" .. who.realm
+  end
+  local function isFree(key)
+    return not claimed[key] and fitsClass(savedState, key, who, claimed)
+  end
+  local guess = couldBe(savedState, who, claimed)
+  if guess then
+    return guess, false
+  end
+  local withClass = who.class and Characters.nameWithClass(who.firstName, who.class)
+  if who.fullName then
+    -- What was saved under its own name, or while its surname was missing.
+    for _, name in ipairs({ who.ownName, withClass or who.ownName }) do
+      if isFree(keyFor(name)) and recordOf(savedState, keyFor(name)) then
+        return keyFor(name), true
+      end
     end
   end
-  return unused(taken, ownName, who.realm), true
+  -- The plain "Name-Realm" goes, with all its history, to the first
+  -- character seen of its first name, unless the class says that the
+  -- history is another's. A class not told leaves it open.
+  local plain = keyFor(who.firstName)
+  if isFree(plain) then
+    return plain, who.class ~= nil or classOf(savedState, plain, claimed) == nil
+  end
+  local name, number = who.ownName or withClass or who.firstName, 1
+  local key = keyFor(name)
+  while not isFree(key) do
+    number = number + 1
+    key = keyFor(name .. " " .. number)
+  end
+  return key, true
+end
+
+-- Adds to `seen` what the game tells of the character logged in now, and
+-- returns it. A name or GUID told once in a load counts for the rest of
+-- it, though the game may not tell it again. `who`: as Characters.resolve
+-- takes it.
+function Characters.learn(seen, who)
+  local firstName, surname = splitName(who.name, who.surname)
+  seen.name, seen.surname = firstName or seen.name, surname or seen.surname
+  for _, field in ipairs({ "realm", "class", "guid" }) do
+    seen[field] = text(who[field]) or seen[field]
+  end
+  return seen
 end
 
 -- The key of the character logged in. who = { name, surname, realm, class,
 -- guid }: its first name; its surname, nil when the game gives none; the
 -- realm's name, "" on Forever; its class token and its GUID, nil when
--- they can't be read. A character known by its full name, else by its
--- GUID, keeps its key for good. `mayWait` true keeps nothing of a
--- character whose surname is missing, as when the client can still give
--- it later in the load and this is called again.
+-- they can't be read.
+--
+-- Its GUID decides first, whatever its name is now; then its full name,
+-- unless that key's GUID or class is another: the name was free and went
+-- to a new character. An unknown one gets a key of its own
+-- (keyOfUnknown). A known character keeps its key for good. `mayWait`
+-- true keeps nothing, as when the client can still tell more later in the
+-- load and this is called again.
 function Characters.resolve(savedState, who, mayWait)
   local firstName, surname = splitName(who.name, who.surname)
-  local realm, guid = text(who.realm) or "", text(who.guid)
   local names, guids = savedKeys(savedState)
-  local fullName
+  local claimed = claims(savedState)
+  local seen = { firstName = firstName, realm = text(who.realm) or "", class = text(who.class), guid = text(who.guid) }
   if surname then
-    fullName = firstName .. " " .. surname .. (realm ~= "" and "-" .. realm or "")
+    seen.ownName = firstName .. " " .. surname
+    seen.fullName = seen.ownName .. (seen.realm ~= "" and "-" .. seen.realm or "")
   end
-  local key = fullName and names[fullName] or guid and guids[guid]
-  if key then
-    keep(savedState, key, fullName, guid)
-    return key
-  end
-  if not firstName then
-    return "Unknown-" .. realm
-  end
-  local taken = {}
-  for _, claimed in ipairs({ names, guids }) do
-    for _, other in pairs(claimed) do
-      taken[other] = true
+  local key, isSure = seen.guid and guids[seen.guid], true
+  if not key and seen.fullName then
+    local named = names[seen.fullName]
+    if named and not (seen.guid and claimed[named].guid) and fitsClass(savedState, named, seen, claimed) then
+      key = named
     end
   end
-  local seen = { realm = realm, class = who.class, guid = guid }
-  local isSure
-  if fullName then
-    key, isSure = keyOfNewName(savedState, seen, firstName, surname, taken)
-  else
-    key, isSure = keyWithoutSurname(savedState, seen, firstName, taken)
-    isSure = isSure and not mayWait
+  if not key then
+    if not firstName then
+      return "Unknown-" .. seen.realm
+    end
+    key, isSure = keyOfUnknown(savedState, seen, claimed)
   end
-  if isSure then
-    keep(savedState, key, fullName, guid)
+  if not mayWait then
+    if isSure then
+      keep(savedState, key, seen, claimed)
+    elseif not claimed[key] then
+      -- The class of the history's owner, before a guess writes its own.
+      savedMap(savedState, "classes")[key] = classOf(savedState, key, claimed)
+    end
   end
   return key
 end
