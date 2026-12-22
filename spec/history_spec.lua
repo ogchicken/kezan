@@ -37,6 +37,7 @@ describe("the history of stopped sessions", function()
       {
         character = "Grimble-Stormreaver",
         startZone = "Elwynn Forest",
+        id = 1000,
         startedAt = 1000,
         stoppedAt = 1600,
         activeTime = 600,
@@ -67,6 +68,7 @@ describe("the history of stopped sessions", function()
       {
         character = "Fizzle-Stormreaver",
         startZone = "Westfall",
+        id = 1600,
         startedAt = 1600,
         stoppedAt = 1900,
         activeTime = 300,
@@ -96,6 +98,7 @@ describe("the history of stopped sessions", function()
       {
         character = "Grimble-Stormreaver",
         startZone = "Duskwood",
+        id = 1900,
         startedAt = 1900,
         stoppedAt = 2000,
         activeTime = 100,

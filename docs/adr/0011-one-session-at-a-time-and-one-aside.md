@@ -38,6 +38,8 @@ The slot is `KezanDB.setAside`, an optional table with one entry per character, 
 
 Kezan never stops a session the player set aside. `/kz aside` is refused, a raid night doesn't start, and a dungeon counts in the current session. Each says so and what to do. Two sessions do give way, as Kezan put them there and their time is over: a dungeon's session that waits, and a raid night paused on leaving that can't be resumed any more.
 
+Sessions swap by themselves, so another can be current by the time the player answers a question or picks from a menu. Whatever is asked about a session therefore carries its id (ADR 0007), and the core does nothing to any other: it says where that session is now instead. A note is the exception, as it can still be kept: it goes to the session it was typed for, set aside or stopped. So is money: when a quest or a trade turns out a moment later to be where it came from, it goes to the session that ran when it moved.
+
 A session set aside must not be forgotten. The GPH frame has a row for it that no setting hides, the Session section a line with a button, the minimap button's tooltip a line, and the one line at login names it. Commands that find no session say where it is.
 
 ## What it can get wrong

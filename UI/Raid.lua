@@ -193,9 +193,10 @@ end
 
 -- Marks the current session as a raid night, or not, says so, and
 -- redraws the Session section. Returns true, or prints the tracker's
--- reason and returns nil.
-local function markCurrent(isRaidNight)
-  local ok, reason = ns.tracker:markRaidNight(isRaidNight, ns.raidInstance())
+-- reason and returns nil. `id`: the session it was asked for, or nil for
+-- the one current now.
+local function markCurrent(isRaidNight, id)
+  local ok, reason = ns.tracker:markRaidNight(isRaidNight, ns.raidInstance(), id)
   if not ok then
     ns.print(reason)
     return nil
@@ -210,7 +211,7 @@ end
 -- one's in the History section. Returns true, or nil when it could not.
 local function markDetail(detail, isRaidNight)
   if detail.current then
-    return markCurrent(isRaidNight)
+    return markCurrent(isRaidNight, detail.id)
   end
   local ok, reason = ns.tracker:markStoredRaidNight(detail.key, isRaidNight)
   if not ok then
@@ -231,13 +232,14 @@ function ns.openSessionMenu(owner)
   if not session and not ns.tracker:sessionAside() then
     return
   end
+  local id = ns.tracker:currentId()
   MenuUtil.CreateContextMenu(owner, function(_, rootDescription)
     rootDescription:CreateTitle("Kezan")
     if session then
       rootDescription:CreateCheckbox("Raid night", function()
         return ns.Raid.isRaidNight(session)
       end, function()
-        markCurrent(not ns.Raid.isRaidNight(session))
+        markCurrent(not ns.Raid.isRaidNight(session), id)
       end)
     end
     ns.addSetAsideMenu(rootDescription)

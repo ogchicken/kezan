@@ -75,7 +75,7 @@ end
 
 function ns.addSalesToDetail(detail)
   detail.sales = ns.sales
-    and ns.sales:sessionFigures(detail.character, detail.startedAt, detail.items, detail.stopValues,
+    and ns.sales:sessionFigures(detail.character, detail.id, detail.items, detail.stopValues,
       detail.repricedAt) or nil
   if not detail.sales then
     return

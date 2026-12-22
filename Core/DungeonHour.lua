@@ -76,13 +76,19 @@ local function isSameDifficulty(a, b)
 end
 
 -- Where the character is at `now`: `dungeon`, { instanceID, name,
--- difficultyID }, or nil outside any. Told the same place twice, it changes nothing. Returns true
--- when the copy the character is in was entered before.
+-- difficultyID }, or nil outside any. Told the same place twice, it changes
+-- nothing, but that a difficulty told only now can show that the copy is
+-- another one than was gone back into. Returns true when the copy the
+-- character is in was entered before.
 function DungeonHour.placeSeen(saved, character, dungeon, now)
   local copy = insideCopy(logOf(saved, character))
   if copy then
     if dungeon and dungeon.instanceID == copy.instanceID then
       copy.name = copy.name or dungeon.name
+      if copy.lastEnteredAt ~= copy.enteredAt and not isSameDifficulty(copy, dungeon) then
+        DungeonHour.split(saved, character)
+        copy.difficultyID = dungeon.difficultyID
+      end
       copy.difficultyID = copy.difficultyID or dungeon.difficultyID
       return copy.lastEnteredAt ~= copy.enteredAt
     end

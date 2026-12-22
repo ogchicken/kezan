@@ -185,8 +185,8 @@ local buttons = { full = {}, compact = {} }
 local fullRegions, compactRegions = {}, {}
 -- The compact layout's font strings.
 local compact = {}
--- While the frame asks whether to stop: the startedAt of the session it
--- asks about; false otherwise.
+-- While the frame asks whether to stop: the id of the session it asks
+-- about (tracker:currentId); false otherwise.
 local confirmingStop = false
 -- The figures last shown, for the compact layout's tooltip.
 local lastFigures
@@ -364,8 +364,7 @@ local function update()
   local figures = tracker:frameFigures()
   lastFigures = figures
   updatePricedBy()
-  local session = tracker:currentSession()
-  if not session or session.startedAt ~= confirmingStop then
+  if tracker:currentId() ~= confirmingStop then
     -- The session asked about was stopped some other way, such as
     -- /kz stop, maybe with another started since: the question is not
     -- about that one.
@@ -402,16 +401,14 @@ end
 
 local function onButton(name)
   if name == "stop" then
-    local session = ns.tracker:currentSession()
-    confirmingStop = session and session.startedAt or false
+    confirmingStop = ns.tracker:currentId() or false
   elseif name == "confirmStop" then
     -- Only the session asked about, should another have started since
     -- the frame last updated.
-    local session = ns.tracker:currentSession()
-    local asked = session ~= nil and session.startedAt == confirmingStop
+    local asked = confirmingStop
     confirmingStop = false
     if asked then
-      ns.stopSessionAndShowDetail()
+      ns.stopSessionAndShowDetail(asked)
     end
   elseif name == "cancelStop" then
     confirmingStop = false

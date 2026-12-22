@@ -120,6 +120,64 @@ describe("the player's auction record", function()
     assert.are.same(totals, sales:itemTotals(MAIN)[1])
   end)
 
+  it("remembers the last terms after their postings are folded away", function()
+    local sales, _, ports = support.newSales()
+    local now = ports.clock.now()
+    local function postAt(days, quantity, duration, deposit)
+      ports.clock.set(now + days * DAY)
+      local posting = post(sales, SILK_ID, "Silk Cloth", quantity, { duration = duration })
+      posting.deposit = deposit
+      return posting
+    end
+    postAt(0, 20, 1, 40)
+    postAt(1, 10, 3, 60)
+    local before = sales:auctionRecord()[SILK_ID]
+    ports.clock.set(now + 95 * DAY)
+    assert.are.equal(2, sales:prune())
+    assert.are.same({ before.duration, before.deposits },
+      { sales:auctionRecord()[SILK_ID].duration, sales:auctionRecord()[SILK_ID].deposits })
+
+    -- A later one stands instead, pruned or not, for its own duration.
+    postAt(96, 5, 1, 9)
+    local record = sales:auctionRecord()[SILK_ID]
+    assert.are.equal(1, record.duration)
+    assert.are.same({ [1] = { copper = 9, quantity = 5 }, [3] = { copper = 60, quantity = 10 } }, record.deposits)
+    ports.clock.set(now + 200 * DAY)
+    assert.are.equal(1, sales:prune())
+    assert.are.same(record.deposits, sales:auctionRecord()[SILK_ID].deposits)
+  end)
+
+  it("goes by when it was posted, though a later posting is folded away before an older one", function()
+    local sales, _, ports = support.newSales()
+    local now = ports.clock.now()
+    local older = post(sales, SILK_ID, "Silk Cloth", 20, { duration = 1 })
+    ports.clock.set(now + DAY)
+    local newer = post(sales, SILK_ID, "Silk Cloth", 10, { duration = 3 })
+    older.deposit, newer.deposit = 40, 60
+    older.settledAt, newer.settledAt = now + 20 * DAY, now + 2 * DAY
+    ports.clock.set(now + 100 * DAY)
+    assert.are.equal(1, sales:prune())
+
+    assert.are.equal(3, sales:auctionRecord()[SILK_ID].duration)
+    ports.clock.set(now + 120 * DAY)
+    sales:prune()
+    assert.are.equal(3, sales:auctionRecord()[SILK_ID].duration)
+    assert.are.same({ [1] = { copper = 40, quantity = 20 }, [3] = { copper = 60, quantity = 10 } },
+      sales:auctionRecord()[SILK_ID].deposits)
+  end)
+
+  it("knows no terms of what was folded away before they were kept", function()
+    local sales, _, ports = support.newSales()
+    post(sales, SILK_ID, "Silk Cloth", 20).deposit = 40
+    ports.clock.set(ports.clock.now() + 91 * DAY)
+    sales:prune()
+    ports.savedState.sales.archive.terms = nil
+
+    local record = sales:auctionRecord()[SILK_ID]
+    assert.is_nil(record.duration)
+    assert.are.same({}, record.deposits)
+  end)
+
   it("counts nothing for what was folded away before auctions were counted", function()
     local sales, _, ports = support.newSales()
     post(sales, SILK_ID, "Silk Cloth", 20)

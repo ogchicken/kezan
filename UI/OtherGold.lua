@@ -17,9 +17,9 @@ local FIGURE_HEIGHT = 16
 local LABEL_WIDTH = 110
 local FIGURE_COLUMN_WIDTH = 270
 
-ns.onMoneyChange(function(category, delta)
+ns.onMoneyChange(function(category, delta, owner)
   if ns.tracker then
-    ns.tracker:otherMoney(category, delta)
+    ns.tracker:otherMoney(category, delta, owner)
   end
 end)
 

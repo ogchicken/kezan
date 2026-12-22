@@ -277,12 +277,7 @@ end
 -- Joins or splits a run of the session `detail` shows, through the
 -- tracker's method of that name, and shows the session again.
 local function changeRuns(method, detail, index)
-  local current = ns.tracker:currentSession()
-  if detail.current and (not current or current.startedAt ~= detail.startedAt) then
-    ns.print("That session is not there any more.")
-    return
-  end
-  local ok, reason = ns.tracker[method](ns.tracker, detail.key, index)
+  local ok, reason = ns.tracker[method](ns.tracker, detail.key, index, detail.id)
   if not ok then
     ns.print(reason)
     return

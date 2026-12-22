@@ -17,6 +17,7 @@
 --   archive = {
 --     sessions = { [sessionKey] = { [itemID] = <outcome> } },
 --     items = { [character] = { [name] = <item totals> } },
+--     terms = { [itemID] = <the terms last posted for> }, optional
 --   },
 -- }
 --
@@ -75,6 +76,11 @@
 -- session's figures and an item's totals outlive the postings behind them.
 -- A posting still open when it is pruned has its open units lost track
 -- of: the archive reads them as `lost`, never as still listed (lostOf).
+-- An item's terms are those of its last posting, every character's
+-- together, for the bag plan (Sales:auctionRecord):
+-- { duration = <index>, at = <s, when posted>,
+--   deposits = { [duration] = { copper, quantity, at } } }, the last deposit
+-- seen for each duration. An archive from before they were kept has none.
 
 local _, ns = ...
 
@@ -111,7 +117,7 @@ local SOLD, EXPIRED, CANCELLED = "sold", "expired", "cancelled"
 -- - clock: now() in whole seconds of the wall clock.
 -- - sessions(character, itemID): the character's sessions that looted the
 --   item, stopped ones and the current one, oldest first, as
---   { startedAt, quantity } each (Tracker:sessionsThatLooted).
+--   { id, quantity } each (Tracker:sessionsThatLooted).
 -- - gone(itemID), optional: units of the item that left each session's loot
 --   another way, vendored or destroyed, { [sessionKey] = <units> }
 --   (Outcomes:unitsGone), so that a unit is never counted there and here.
@@ -130,10 +136,12 @@ function Sales.new(ports)
   return sales
 end
 
--- The key a posting's share names a session by: its character and start
--- time, which the session keeps from start to stop and in the history.
-function Sales.sessionKey(character, startedAt)
-  return ("%s|%s"):format(character, tostring(startedAt))
+-- The key a posting's share names a session by: its character and its id
+-- (StoredSession.id), which the session keeps from start to stop and in the
+-- history. One from before sessions had an id goes by its start time,
+-- which is what its shares were given.
+function Sales.sessionKey(character, id)
+  return ("%s|%s"):format(character, tostring(id))
 end
 
 local function isCount(value)
@@ -312,7 +320,7 @@ function Sales.allot(sessions, character, units, taken, gone, comeBack)
   local function pass(available)
     for index, session in ipairs(sessions or {}) do
       if left > 0 then
-        local key = Sales.sessionKey(character, session.startedAt)
+        local key = Sales.sessionKey(character, ns.StoredSession.id(session))
         local got = math.max(0, math.min(left, available(key, session.quantity or 0)))
         given[index] = (given[index] or 0) + got
         left = left - got
@@ -330,7 +338,8 @@ function Sales.allot(sessions, character, units, taken, gone, comeBack)
   local parts = {}
   for index, session in ipairs(sessions or {}) do
     if (given[index] or 0) > 0 then
-      table.insert(parts, { session = Sales.sessionKey(character, session.startedAt), units = given[index] })
+      table.insert(parts,
+        { session = Sales.sessionKey(character, ns.StoredSession.id(session)), units = given[index] })
     end
   end
   return parts
@@ -766,7 +775,7 @@ end
 -- character's sessions no longer hold it.
 local function looted(self, character, itemID, key)
   for _, session in ipairs(self.ports.sessions(character, itemID) or {}) do
-    if Sales.sessionKey(character, session.startedAt) == key then
+    if Sales.sessionKey(character, ns.StoredSession.id(session)) == key then
       return session.quantity or 0
     end
   end
@@ -1369,6 +1378,24 @@ function Sales:itemTotals(character)
   return list
 end
 
+-- Adds what a posting was posted for to an item's terms, unless they have
+-- it from a later one: a posting is pruned by when it was settled, so one
+-- can be folded away before an older one.
+local function addTerms(terms, posting)
+  local duration, at = posting.duration, posting.postedAt or 0
+  if not duration then
+    return
+  end
+  if at >= (terms.at or 0) then
+    terms.duration, terms.at = duration, at
+  end
+  terms.deposits = terms.deposits or {}
+  local last = terms.deposits[duration]
+  if isCount(posting.deposit) and (not last or at >= last.at) then
+    terms.deposits[duration] = { copper = posting.deposit, quantity = posting.quantity, at = at }
+  end
+end
+
 -- What the player's own auctions say of each item, by item ID, for the
 -- bag plan's chance to sell and deposit (Core/BagPlan.lua), every
 -- character's together: { [itemID] = { sold, expired, cancelled, finished,
@@ -1377,8 +1404,8 @@ end
 --   archived before auctions were counted have none.
 -- - finished: sold plus expired. A cancel is left out: it says nothing
 --   about whether the item would have sold.
--- - duration: the duration index of the last posting of it still kept, or
---   nil when unknown;
+-- - duration: the duration index of the last posting of it, folded away or
+--   not, or nil when unknown;
 -- - deposits[duration] = { copper, quantity }: the deposit of its last
 --   posting for that duration whose deposit was seen, and its units.
 -- One pass over the postings, so ask once for a whole plan.
@@ -1399,6 +1426,14 @@ function Sales:auctionRecord()
     record.cancelled = record.cancelled + (totals.auctionsCancelled or 0)
     record.finished = record.sold + record.expired
   end
+  local terms = {}
+  for itemID, archived in pairs(saved.archive.terms or {}) do
+    local copy = { duration = archived.duration, at = archived.at, deposits = {} }
+    for duration, deposit in pairs(archived.deposits or {}) do
+      copy.deposits[duration] = deposit
+    end
+    terms[itemID] = copy
+  end
   for _, items in pairs(saved.archive.items) do
     for _, archived in pairs(items) do
       if archived.itemID then
@@ -1411,9 +1446,14 @@ function Sales:auctionRecord()
     local ended = {}
     addAuctionsEnded(ended, posting)
     count(record, ended)
-    record.duration = posting.duration or record.duration
-    if posting.duration and isCount(posting.deposit) then
-      record.deposits[posting.duration] = { copper = posting.deposit, quantity = posting.quantity }
+    terms[posting.itemID] = terms[posting.itemID] or {}
+    addTerms(terms[posting.itemID], posting)
+  end
+  for itemID, last in pairs(terms) do
+    local record = recordOf(itemID)
+    record.duration = last.duration
+    for duration, deposit in pairs(last.deposits or {}) do
+      record.deposits[duration] = { copper = deposit.copper, quantity = deposit.quantity }
     end
   end
   return records
@@ -1439,7 +1479,7 @@ function Sales.lootValues(items)
 end
 
 -- Estimated versus sold for one session, computed when asked, from the
--- postings tied to it and its item values at stop: character and startedAt
+-- postings tied to it and its item values at stop: character and id
 -- name the session, items are its detail's items, and stopValues, nil
 -- unless it was re-priced, the values it had at stop (Sales.lootValues),
 -- which then stand instead of its items' values; repricedAt, its detail's,
@@ -1452,9 +1492,9 @@ end
 -- (StoredSession.stopValuesKnown); items the same counts per item ID.
 -- Deposits are not in it: the ledger counts them as auction house
 -- spending.
-function Sales:sessionFigures(character, startedAt, items, stopValues, repricedAt)
+function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
   local saved = self:saved()
-  local key = Sales.sessionKey(character, startedAt)
+  local key = Sales.sessionKey(character, id)
   local byItem = {}
   for itemID, archived in pairs(saved.archive.sessions[key] or {}) do
     byItem[itemID] = byItem[itemID] or {}
@@ -1513,6 +1553,10 @@ local function archive(saved, posting)
   items[posting.name] = settleArchived(items[posting.name] or {})
   addPostingTotals(items[posting.name], posting)
   addAuctionsEnded(items[posting.name], posting)
+  local terms = saved.archive.terms or {}
+  saved.archive.terms = terms
+  terms[posting.itemID] = terms[posting.itemID] or {}
+  addTerms(terms[posting.itemID], posting)
 end
 
 -- Prunes what is older than 90 days: postings settled that long ago, and

@@ -23,13 +23,13 @@ function ns.addLoginText(text)
   table.insert(loginTexts, text)
 end
 
--- Says what there is to say at login, in one line. pausedAt: the startedAt
--- of the session logging out paused, or nil; stopped: the dungeon's
+-- Says what there is to say at login, in one line. pausedId: the id of the
+-- session logging out paused, or nil; stopped: the dungeon's
 -- session that stopped meanwhile, or nil.
-local function sayAtLogin(pausedAt, stopped)
+local function sayAtLogin(pausedId, stopped)
   local current = ns.tracker:currentSession()
   -- The player may have been quicker than the line.
-  local isPaused = current ~= nil and current.startedAt == pausedAt and current.state == "paused"
+  local isPaused = current ~= nil and ns.tracker:currentId() == pausedId and current.state == "paused"
   local parts = { ns.SetAside.loginText(isPaused, ns.tracker:sessionAside(), stopped) }
   for _, text in ipairs(loginTexts) do
     table.insert(parts, (text()))
@@ -72,8 +72,9 @@ ns.on("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
   local isPaused = wasRunning and after ~= nil and after.state == "paused"
   local stopped = tracker:finishDungeonSession()
   if not isReload then
+    local pausedId = tracker:currentId()
     C_Timer.After(LOGIN_DELAY, function()
-      sayAtLogin(isPaused and after.startedAt or nil, stopped)
+      sayAtLogin(isPaused and pausedId or nil, stopped)
     end)
   elseif stopped then
     ns.print(ns.SetAside.loginText(false, nil, stopped))

@@ -55,9 +55,9 @@ function ns.onItemPickedUp(handler)
 end
 
 -- Spending.
-ns.onMoneyChange(function(category, delta)
+ns.onMoneyChange(function(category, delta, owner)
   if delta < 0 and ns.tracker then
-    ns.tracker:spent(category, -delta)
+    ns.tracker:spent(category, -delta, owner)
   end
 end)
 

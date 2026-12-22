@@ -30,7 +30,7 @@ A session's figures are worked out when asked, never frozen: units listed, sold,
 
 Each share of a posting keeps its own counters, units sold, expired and cancelled and the money received, added to when each sale or return is recorded: the oldest share with units still out first, the unattributed units last, and a sale's money split between shares by units. So a partial sale settles the oldest session's units first, and what was recorded stays where it was: a return recorded before a later sale of the same posting is not moved onto another share by it. Postings saved before shares kept counters are given them once, as their totals were then read, sold first, then expired, then cancelled, in share order. Deposits are not taken off: the ledger already counts them as auction house spending, and a sale gives its deposit back.
 
-Postings settled, and postings made, more than 90 days ago are folded into an archive that keeps their counts per session and per item, so the figures outlive them; the activity list keeps 90 days.
+Postings settled, and postings made, more than 90 days ago are folded into an archive that keeps their counts per session and per item, and per item the duration and deposits last posted for, so the figures and the bag plan's advice (ADR 0009) outlive them; the activity list keeps 90 days.
 
 ## What Kezan does not do
 
@@ -102,3 +102,9 @@ What it can get wrong:
 - Units bought or crafted are the same as units looted: when the player has both, the looted ones are taken to leave first.
 - Two things done to one item within one bag update, such as a stack sold and another bought back, are seen as their difference.
 - Loot mailed to another character and sold there stays mailed: that sale is another character's.
+
+## Amendment, 22 December 2026: a session is named by its id
+
+A share named its session by the character and the time the session was started. Two sessions started within one second had one name, and each showed what became of the other's loot. Setting a session aside (ADR 0011) made that easy to do.
+
+A session now keeps an id: the second it was started, or the next free number when the character's last session already has that one. `KezanDB.sessionIds` keeps the last one given to each character, as a session discarded or deleted leaves its shares behind and its id must not come again. Shares, a stopped session's key and everything else that names a session go by it. A session stored without an id goes by its start time, which is what its shares were given, so nothing saved changes; and a version that knows no ids still finds the shares of every session that has a second to itself.

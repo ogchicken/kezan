@@ -35,7 +35,7 @@ Loot counts in the run open when it arrives, as ADR 0004 has it for sessions, wi
 
 Damage taken in a run is repaired outside it. So the repairs paid between runs are shared out evenly over the session's runs, as costs are over kills, and a run's net is after its share. Other costs between runs, such as flights and purchases, stay there: they may have nothing to do with a dungeon.
 
-One record is kept per entry, not per run. A record that goes on with the run before has a flag, and joining or splitting only changes that flag. So neither can lose or double anything, and a run can be split only at an entry. A session keeps 100 records; later entries count as between runs.
+One record is kept per entry, not per run. A record that goes on with the run before has a flag, and joining or splitting only changes that flag. So neither can lose or double anything, and a run can be split only at an entry. Two runs known to be of different difficulties can't be joined: they were never one copy, and their dungeon would count one of them in the other's medians. Where a difficulty wasn't told, Kezan believes the player. A session keeps 100 records; later entries count as between runs.
 
 ## Which runs count in a median
 
