@@ -122,7 +122,7 @@ When Kezan is in doubt it says Look or No price, never Vendor. That includes any
 
 **At a merchant.** A small panel beside the merchant's window names what in your bags is worth clearly more at the auction house or disenchanted, 50s a stack or more unless you choose another amount, the most first. It also names Bind on Equip items of rare quality or better that have no auction price, and warns of what can't be undone: buying back a Bind on Equip item makes it soulbound, and a grey worth posting goes with Sell All Junk and can't be bought back. It stops no sale. Its close button hides it until the next visit.
 
-**With full bags.** While you loot with no free slot, a line beside the loot window names the stack worth least that you could do without. Click it for the Bag plan.
+**With full bags.** While you loot with no free slot, a line beside the loot window names the stack worth least that you could do without, when Kezan is sure of one. With a price source that tells no ages, such as TradeSkillMaster, it may still name a stack to auction; its tooltip then says "price age unknown". Click the line for the Bag plan.
 
 **On item tooltips.** A line under the value says the best way to part with the item, such as "Best: vendor" or "Best: auction, if it sells more than 9 times in 20 (you: 3 of 10)".
 
