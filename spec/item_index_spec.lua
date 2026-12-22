@@ -74,6 +74,16 @@ describe("the item index", function()
     assert.is_true(tracker:searchItems("").rows[1].current)
   end)
 
+  it("leaves out a link that is no item, stopped or not", function()
+    local pet = "|cff0070dd|Hbattlepet:39:1:3:158:10:12:0|h[Mechanical Squirrel]|h|r"
+    lootSession({ LINEN, pet })
+    clock.set(clock.now() + 1000)
+    tracker:start("Westfall")
+    tracker:chatLine("loot", "You receive loot: " .. pet)
+    tracker:readItems()
+    assert.are.same({ "Linen Cloth" }, names(tracker:searchItems("")))
+  end)
+
   it("says how many more there are than the limit", function()
     lootSession({ LINEN, LINEN_BOLT, LINEN_BAG })
     local result = tracker:searchItems("linen", 2)

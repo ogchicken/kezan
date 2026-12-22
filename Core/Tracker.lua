@@ -1241,7 +1241,11 @@ function Tracker:readItems(held, sales, itemName)
   local current, watched, rules = {}, {}, {}
   for _, session in pairs(self.saved.currentSessions) do
     for link in pairs(session.items or {}) do
-      table.insert(current, { itemID = ns.ItemLinks.itemID(link), link = link })
+      -- A link that is no item, as a caged pet's, has no item ID.
+      local itemID = ns.ItemLinks.itemID(link)
+      if itemID then
+        table.insert(current, { itemID = itemID, link = link })
+      end
     end
   end
   for itemID, watch in pairs(self.saved.watched or {}) do
