@@ -45,6 +45,7 @@ function Tracker.new(ports)
   tracker.saved = ports.savedState
   tracker.saved.currentSessions = tracker.saved.currentSessions or {}
   tracker.saved.history = tracker.saved.history or {}
+  ns.StoredSession.restoreIds(tracker.saved)
   tracker.priceSources = ports.priceSources or {}
   tracker.priceSourceOrder = ports.priceSourceOrder
   if not tracker.priceSourceOrder then
@@ -83,6 +84,7 @@ end
 
 function Tracker:setCurrentSession(session)
   self.saved.currentSessions[self.character] = session
+  ns.StoredSession.keepCurrentId(self.saved, self.character, session)
 end
 
 -- The session the character set aside (Core/SetAside.lua), or nil. Always
