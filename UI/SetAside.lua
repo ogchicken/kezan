@@ -10,8 +10,10 @@
 -- at login names it (Game/Lifecycle.lua).
 --
 -- For other modules:
---   ns.setSessionAside() and ns.bringSessionBack() are the commands; each
---     returns true, or prints the tracker's reason and returns nil.
+--   ns.setSessionAside(id) and ns.bringSessionBack(asked) are the commands;
+--     each returns true, or prints the tracker's reason and returns nil.
+--     id and asked name the sessions the player was asked about
+--     (tracker:aside, tracker:back); nil means those of now.
 --   ns.confirmBringBack() brings it back, asking first when that stops the
 --     current session: what a click does, as it is easier to miss.
 --   ns.canSetAside() is whether there is a session to set aside and room
@@ -58,8 +60,8 @@ function ns.saySessionStopped(stopped)
   ns.printRecordsBeaten(stopped.key)
 end
 
-function ns.setSessionAside()
-  local ok, stopped = ns.tracker:aside()
+function ns.setSessionAside(id)
+  local ok, stopped = ns.tracker:aside(id)
   if not ok then
     ns.print(stopped)
     return nil
@@ -74,8 +76,8 @@ function ns.setSessionAside()
   return true
 end
 
-function ns.bringSessionBack()
-  local ok, stopped = ns.tracker:back()
+function ns.bringSessionBack(asked)
+  local ok, stopped = ns.tracker:back(asked)
   if not ok then
     ns.print(stopped)
     return nil
@@ -98,14 +100,9 @@ StaticPopupDialogs.KEZAN_BACK_TO_SESSION = {
   text = "Stop your %s and go back to your %s? The one you stop is kept in the history.",
   button1 = "Go back",
   button2 = "Cancel",
-  -- starts: when the two sessions the question named were started.
-  OnAccept = function(_, starts)
-    local current, aside = ns.tracker:currentSession(), ns.tracker:sessionAside()
-    if not current or not aside or current.startedAt ~= starts.current or aside.startedAt ~= starts.aside then
-      ns.print("Your sessions have changed since, so nothing was stopped.")
-      return
-    end
-    ns.bringSessionBack()
+  -- asked: the ids of the two sessions the question named.
+  OnAccept = function(_, asked)
+    ns.bringSessionBack(asked)
   end,
   timeout = 0,
   whileDead = true,
@@ -119,24 +116,39 @@ function ns.confirmBringBack()
     return
   end
   StaticPopup_Show("KEZAN_BACK_TO_SESSION", SetAside.name(current), SetAside.otherName(aside, current),
-    { current = current.startedAt, aside = aside.startedAt })
+    { current = ns.tracker:currentId(), aside = ns.tracker:asideId() })
 end
 
-ns.sessionCommands.aside = ns.setSessionAside
-ns.sessionCommands.back = ns.bringSessionBack
-ns.addCommand("aside", "set the session aside, so that another can start", ns.setSessionAside)
-ns.addCommand("back", "go back to the session set aside; the one running stops and is kept", ns.bringSessionBack)
+-- A command is for the sessions of now, whatever was typed after it.
+local function asideCommand()
+  return ns.setSessionAside()
+end
+
+local function backCommand()
+  return ns.bringSessionBack()
+end
+
+ns.sessionCommands.aside = asideCommand
+ns.sessionCommands.back = backCommand
+ns.addCommand("aside", "set the session aside, so that another can start", asideCommand)
+ns.addCommand("back", "go back to the session set aside; the one running stops and is kept", backCommand)
 
 function ns.addSetAsideMenu(rootDescription)
+  local currentId, asideId = ns.tracker:currentId(), ns.tracker:asideId()
   if ns.canSetAside() then
     rootDescription:CreateButton("Set the session aside", function()
-      ns.setSessionAside()
+      ns.setSessionAside(currentId)
     end)
   end
   local aside = ns.tracker:sessionAside()
   if aside then
     rootDescription:CreateButton(("Go back to your %s"):format(SetAside.name(aside)), function()
-      ns.confirmBringBack()
+      if ns.tracker:asideId() == asideId then
+        -- The question names the session it would stop now.
+        ns.confirmBringBack()
+      else
+        ns.bringSessionBack({ current = currentId, aside = asideId })
+      end
     end)
   end
 end
@@ -194,14 +206,14 @@ end
 -- The dungeon setting.
 
 -- The session set aside that kept a dungeon from getting its own, by its
--- start, once said: a farm enters again and again.
+-- id, once said: a farm enters again and again.
 local saidTaken
 
 local function sayTaken(current, aside)
-  if saidTaken == aside.startedAt then
+  if saidTaken == ns.tracker:asideId() then
     return
   end
-  saidTaken = aside.startedAt
+  saidTaken = ns.tracker:asideId()
   ns.print(("This dungeon counts in your %s, as your %s is set aside already and only one can be."):format(
     SetAside.name(current), SetAside.otherName(aside, current)))
 end

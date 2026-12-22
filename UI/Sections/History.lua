@@ -433,6 +433,9 @@ end
 function ns.openSessionDetail(detail, from)
   local sameSession = shownDetail ~= nil and shownDetail.key == detail.key
   ns.openMainWindow("history")
+  -- Leaving another section keeps a note being typed there, which may be
+  -- this session's (UI/SessionDetail.lua).
+  detail = ns.tracker:sessionDetail(detail.key) or detail
   if from or not sameSession then
     ns.clearTrail()
     backSection = from

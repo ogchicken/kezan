@@ -206,3 +206,82 @@ describe("sessions stored before they had an id", function()
     assert.are.equal(START + 200, tracker:currentDetail().id)
   end)
 end)
+
+-- A question or a menu about a session, answered when another is current.
+describe("what was asked about a session", function()
+  local world, tracker, asked
+  before_each(function()
+    world = outcomesSupport.new()
+    tracker = world.tracker
+    tracker:start("Felwood")
+    asked = tracker:currentId()
+  end)
+
+  -- Every way to act on the current session, by the id asked about.
+  local ACTIONS = {
+    { undone = "nothing was stopped", run = function(id) return tracker:stop(id) end },
+    { undone = "nothing was discarded", run = function(id) return tracker:discard(id) end },
+    { undone = "nothing was set aside", run = function(id) return tracker:aside(id) end },
+    { undone = "nothing was marked", run = function(id) return tracker:markRaidNight(true, nil, id) end },
+    { undone = "its runs are as they were", run = function(id) return tracker:joinRun(nil, 2, id) end },
+    { undone = "its runs are as they were", run = function(id) return tracker:splitRun(nil, 2, id) end },
+  }
+
+  local function refuses(text)
+    for _, action in ipairs(ACTIONS) do
+      local currentId, asideId, stopped = tracker:currentId(), tracker:asideId(), #tracker:history()
+      local ok, reason = action.run(asked)
+      assert.is_nil(ok)
+      assert.are.equal(text:format(action.undone), reason)
+      assert.are.same({ currentId, asideId, stopped }, { tracker:currentId(), tracker:asideId(), #tracker:history() })
+      local current = tracker:currentSession()
+      assert.is_true(current == nil or current.kind == nil)
+    end
+  end
+
+  it("is done to that session while it is current", function()
+    assert.is_true((tracker:markRaidNight(true, nil, asked)))
+    assert.is_true((tracker:aside(asked)))
+    assert.is_true((tracker:back({ aside = asked })))
+    assert.are.equal(asked, tracker:stop(asked).id)
+    tracker:start()
+    assert.is_true((tracker:discard(tracker:currentId())))
+  end)
+
+  it("isn't done to the one started after it was set aside", function()
+    tracker:aside()
+    refuses("Your Felwood session is set aside now, so %s. /kz back returns to it.")
+    tracker:start("Tanaris")
+    refuses("Your Felwood session is set aside now, so %s. /kz back returns to it.")
+  end)
+
+  it("isn't done to the one started after it stopped or was discarded", function()
+    tracker:stop()
+    refuses("Your Felwood session has stopped and is in the history, so %s.")
+    tracker:start("Tanaris")
+    refuses("Your Felwood session has stopped and is in the history, so %s.")
+    asked = tracker:currentId()
+    tracker:discard()
+    tracker:start("Winterspring")
+    refuses("That session is gone, so %s.")
+  end)
+
+  it("goes back only between the two sessions named", function()
+    tracker:aside()
+    tracker:start("Tanaris")
+    local both = { current = tracker:currentId(), aside = tracker:asideId() }
+    tracker:stop()
+    local function changed()
+      local ok, reason = tracker:back(both)
+      assert.is_nil(ok)
+      assert.are.equal("Your sessions have changed since, so nothing was stopped.", reason)
+    end
+    changed()
+    tracker:start("Winterspring")
+    changed()
+    both.current = tracker:currentId()
+    assert.is_true((tracker:back(both)))
+    changed()
+    assert.are.equal(asked, tracker:currentId())
+  end)
+end)

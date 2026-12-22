@@ -394,14 +394,14 @@ ns.addSessionDetailBlock({
 
 -- Whether two session details are of the same session.
 local function sameSession(a, b)
-  return a ~= nil and b ~= nil and a.current == b.current and a.key == b.key and a.startedAt == b.startedAt
+  return a ~= nil and b ~= nil and a.current == b.current and a.key == b.key and a.id == b.id
 end
 
 -- Keeps the note typed in the note box for the session it was typed for,
 -- through the tracker, and shows it as kept. ns.refreshHistory shows it
--- in the history list. The tracker refuses only when that session is gone,
--- stopped or deleted while the note was being typed: there is nothing to
--- keep it on, so the box goes back to the note as it was, quietly.
+-- in the history list. The tracker keeps it on a session set aside or
+-- stopped meanwhile, and refuses only when that session is gone, discarded
+-- or deleted: it says so, and the box goes back to the note as it was.
 local function saveNote(box)
   local detail = box.detail
   local text = box:GetText()
@@ -410,11 +410,12 @@ local function saveNote(box)
   end
   local ok, note
   if detail.current then
-    ok, note = ns.tracker:setNote(text, detail.startedAt)
+    ok, note = ns.tracker:setNote(text, detail.id)
   else
     ok, note = ns.tracker:setStoredNote(detail.key, text)
   end
   if not ok then
+    ns.print(note)
     note = detail.note
   end
   detail.note = note
@@ -692,7 +693,7 @@ function View:show(detail, keepScroll)
   -- The copy box holds the text of the session it was opened on: showing
   -- another closes it.
   local before = self.detail
-  if before and (before.key ~= detail.key or before.current ~= detail.current) then
+  if before and not sameSession(before, detail) then
     self.copyBox:Hide()
   end
   self.detail = detail

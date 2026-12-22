@@ -71,17 +71,21 @@ local BUTTONS = {
   pause = { label = "Pause", run = function() ns.sessionCommands.pause() end },
   resume = { label = "Resume", run = function() ns.sessionCommands.resume() end },
   aside = { label = "Set aside", run = function() ns.setSessionAside() end },
-  stop = { label = "Stop", run = function() StaticPopup_Show("KEZAN_STOP_SESSION") end },
+  stop = {
+    label = "Stop",
+    run = function() StaticPopup_Show("KEZAN_STOP_SESSION", nil, nil, ns.tracker:currentId()) end,
+  },
   discard = { label = "Discard", run = function() ns.confirmDiscardSession() end },
   copy = { label = "Copy", run = function() sessionDetail:copy() end },
 }
 
+-- Its data is the id of the session it asks about.
 StaticPopupDialogs.KEZAN_STOP_SESSION = {
   text = "Stop the session and keep it in the history?",
   button1 = "Stop",
   button2 = "Cancel",
-  OnAccept = function()
-    ns.stopSessionAndShowDetail()
+  OnAccept = function(_, id)
+    ns.stopSessionAndShowDetail(id)
   end,
   timeout = 0,
   whileDead = true,

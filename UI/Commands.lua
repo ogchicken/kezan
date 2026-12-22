@@ -52,9 +52,10 @@ local STOP_FIGURE = "  |cffffd100%s:|r %s"
 -- (UI/SetAside.lua), rebuilds the History list or the Zones table if the
 -- main window shows it, and opens the main window on the session's detail
 -- (UI/Sections/History.lua). Returns true, or prints the tracker's reason and
--- returns nil. /kz stop and the frame's confirmed Stop both run it.
-function ns.stopSessionAndShowDetail()
-  local stopped, reason = ns.tracker:stop()
+-- returns nil. /kz stop runs it, and so does a confirmed Stop, with the id
+-- of the session it asked about (tracker:currentId): it stops no other.
+function ns.stopSessionAndShowDetail(id)
+  local stopped, reason = ns.tracker:stop(id)
   if not stopped then
     ns.print(reason)
     return nil
@@ -92,14 +93,17 @@ function ns.stopSessionAndShowDetail()
   return true
 end
 
-sessionCommand("stop", "stop the session and show what it earned", ns.stopSessionAndShowDetail)
+sessionCommand("stop", "stop the session and show what it earned", function()
+  return ns.stopSessionAndShowDetail()
+end)
 
+-- Its data is the id of the session it asks about.
 StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
   text = "Discard the current session? Its loot and costs won't be kept in the history.",
   button1 = "Discard",
   button2 = "Cancel",
-  OnAccept = function()
-    local ok, reason = ns.tracker:discard()
+  OnAccept = function(_, id)
+    local ok, reason = ns.tracker:discard(id)
     ns.print(ok and "Session discarded. It isn't in the history." or reason)
     if ok then
       ns.offerSetAside()
@@ -123,7 +127,7 @@ function ns.confirmDiscardSession()
     ns.print(reason)
     return
   end
-  StaticPopup_Show("KEZAN_DISCARD_SESSION")
+  StaticPopup_Show("KEZAN_DISCARD_SESSION", nil, nil, ns.tracker:currentId())
 end
 
 ns.addCommand("discard", "end the session without keeping it in the history, after asking", function()

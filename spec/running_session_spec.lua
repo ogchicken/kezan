@@ -280,17 +280,25 @@ describe("a session note", function()
     assert.are.equal("Harvest Golems, cloth", tracker:currentDetail().note)
   end)
 
-  it("is refused for a session no longer current, as when another started while it was typed", function()
-    local ports = {}
-    local tracker = farming(ports)
-    local startedAt = tracker:currentSession().startedAt
-    tracker:stop()
-    ports.clock.set(ports.clock.now() + 60)
+  it("goes to the session it was typed for, stopped or not, and never to another", function()
+    local tracker = farming()
+    local id = tracker:currentId()
+    local stopped = tracker:stop()
     tracker:start("Felwood")
 
-    assert.is_nil((tracker:setNote("Golems", startedAt)))
+    assert.is_true((tracker:setNote("Golems", id)))
+    assert.are.equal("Golems", tracker:sessionDetail(stopped.key).note)
     assert.is_nil(tracker:currentDetail().note)
-    assert.is_true((tracker:setNote("Felwood herbs", tracker:currentSession().startedAt)))
+    assert.is_true((tracker:setNote("Felwood herbs", tracker:currentId())))
+
+    id = tracker:currentId()
+    tracker:discard()
+    local ok, reason = tracker:setNote("Lost", id)
+    assert.is_nil(ok)
+    assert.are.equal("That session is gone, so your note wasn't kept.", reason)
+    tracker:playAs("Another-Realm")
+    assert.is_nil((tracker:setNote("Not another character's", stopped.id)))
+    assert.are.equal("Golems", tracker:sessionDetail(stopped.key).note)
   end)
 
   it("is cleared by empty text, white space alone or nil", function()
