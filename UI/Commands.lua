@@ -46,20 +46,16 @@ end)
 -- its label in the game's label yellow, so each figure reads at a glance.
 local STOP_FIGURE = "  |cffffd100%s:|r %s"
 
--- Stops the session, prints what it earned, how that stands against your
--- usual there (UI/UsualHere.lua) and each record it beat
--- (UI/Sections/Records.lua), offers the session set aside, if any
--- (UI/SetAside.lua), and opens the main window on the session's detail
--- (UI/Sections/History.lua). Returns true, or prints the tracker's reason and
--- returns nil. /kz stop runs it, and so does a confirmed Stop, with the id
--- of the session it asked about (tracker:currentId): it stops no other.
-function ns.stopSessionAndShowDetail(id)
-  local stopped, reason = ns.tracker:stop(id)
-  if not stopped then
-    ns.print(reason)
-    return nil
-  end
-  ns.print(("Session stopped after %s of active time."):format(ns.activeTimeText(stopped.activeTime)))
+-- Prints what a stopped session earned, how that stands against your usual
+-- there (UI/UsualHere.lua) and each record it beat
+-- (UI/Sections/Records.lua), and offers the session set aside, if any
+-- (UI/SetAside.lua). isLate: it was held a moment, so that another session
+-- may have started or stopped since, and this one says which it is.
+-- isLeaving: the game unloads, so what is said once only waits for a stop
+-- the player can read it at.
+local function saySummary(stopped, isLate, isLeaving)
+  local name = isLate and "Your " .. ns.SetAside.name(stopped) or "Session"
+  ns.print(("%s stopped after %s of active time."):format(name, ns.activeTimeText(stopped.activeTime)))
   local figures = {
     { "Raw gold", GetMoneyString(stopped.rawGold) },
     { "Looted item value", GetMoneyString(stopped.lootedItemValue) },
@@ -84,8 +80,28 @@ function ns.stopSessionAndShowDetail(id)
     print("  " .. usual)
   end
   ns.printRecordsBeaten(stopped.key)
-  ns.sayAhCutOnce(stopped)
+  if not isLeaving then
+    ns.sayAhCutOnce(stopped)
+  end
   ns.offerSetAside()
+end
+
+-- Stops the session, says what it earned (saySummary), a moment later when
+-- the category of some of its money isn't known yet, and opens the main
+-- window on its detail (UI/Sections/History.lua). Returns true, or prints
+-- the tracker's reason and returns nil. /kz stop runs it, and so does a
+-- confirmed Stop, with the id of the session it asked about
+-- (tracker:currentId): it stops no other.
+function ns.stopSessionAndShowDetail(id)
+  local stopped, reason = ns.tracker:stop(id)
+  if not stopped then
+    ns.print(reason)
+    return nil
+  end
+  ns.whenMoneySettled(stopped.id, function(isLate, isLeaving)
+    -- Read again for what was settled; as it stopped, if deleted since.
+    saySummary(isLate and ns.tracker:sessionDetail(stopped.key) or stopped, isLate, isLeaving)
+  end)
   ns.openSessionDetail(stopped)
   return true
 end
