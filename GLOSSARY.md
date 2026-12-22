@@ -36,7 +36,7 @@ What quests brought and what trades brought less what was given, while a session
 _Avoid_: income (the ledger's), raw gold
 
 **character key**:
-The id Kezan keeps a character's data under, found by its full name (first name and surname), else by its GUID. Once given it never changes, and the player sees the name instead (ADR 0008).
+The id Kezan keeps a character's data under, found by its GUID, else by its full name (first name and surname). Once given it never changes, and the player sees the name instead (ADR 0008).
 _Avoid_: character name
 
 **income**:
@@ -311,7 +311,7 @@ The share of a sale the auction house keeps: none, 5% at a faction auction house
 _Avoid_: AH fee, deposit
 
 **stale price**:
-An AH value last seen more than 3 days ago, or of unknown age. A price source that can't tell ages at all, such as TradeSkillMaster or Goldwright, gives no stale prices; nor does AuctionMaster's market price, though the lowest price it gives when it has no market price can be stale. A stale price is used, or, if the player chooses, gives way to the vendor value when the item has one.
+An AH value last seen more than 3 days ago, or of unknown age. A price source that can't tell ages at all, such as TradeSkillMaster or Goldwright, gives no stale prices; nor does AuctionMaster's market price, though the lowest price it gives when it has no market price can be stale. The bag plan counts a price from such a source as of unknown age. A stale price is used, or, if the player chooses, gives way to the vendor value when the item has one.
 
 **price detail**:
 Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored, unpriced or disenchant), the price source and age of its AH value, the item rule applied, whether it is a slow seller or was taken at the buying price, and its sale rate and sales per day. Kept with each item of a session and frozen at stop.
@@ -340,7 +340,7 @@ An item with neither an AH value nor a vendor value. It counts at zero and is li
 ### Bags
 
 **bag plan**:
-What to do with each item in the bags, one answer an item with its reason: Auction, Disenchant, Vendor, Look (check it yourself), No price, Keep, or Loading while the game hasn't told. In doubt the answer is Look or No price, never Vendor. Kezan advises and never acts on it (ADR 0009).
+What to do with each stack in the bags, one answer a stack with its reason: Auction, Disenchant, Vendor, Look (check it yourself), No price, Keep, or Loading while the game hasn't told. In doubt the answer is Look or No price, never Vendor. Kezan advises and never acts on it (ADR 0009).
 _Avoid_: item rule (it changes a value)
 
 **keep list**:
@@ -385,7 +385,7 @@ A session's loot as its item values estimated it, beside what the units posted f
 What became of units of a session's loot other than by auction: vendored, traded, mailed to one of the player's own characters, sent away to anyone else, destroyed, used or disenchanted. It shares one tally with the postings, so no unit counts twice, and changes none of the session's figures (ADR 0007). Kept 90 days, then folded into the session's totals.
 
 **still held**:
-Units of a session's loot in the character's bags or a bank as last seen, given to the newest sessions first.
+Units of a session's loot in the character's bags or its own bank as last seen, given to the newest sessions first.
 
 **unaccounted**:
-Units of a session's loot neither held nor known to have left: worn, crafted with, handed in, still in the mail, or gone before Kezan followed loot.
+Units of a session's loot neither held nor known to have left: worn, crafted with, handed in, still in the mail, in the account bank, which belongs to no one character, or gone before Kezan followed loot.

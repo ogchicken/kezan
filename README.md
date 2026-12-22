@@ -29,7 +29,7 @@ Kezan tells you how much gold a farming session earns per hour: the coin you loo
 
 **Other gold.** Money from quests, and from trades less what you gave, shows as "quests 3g 20s · trades 15g (not in GPH)" in a session's detail, its copied text and `/kz stop`. You didn't farm it, so it is in no total.
 
-**Notes.** `/kz note Felwood herbs` gives the session a short note (60 characters at most), and `/kz note` alone clears it. You can also type one in the note box of any session's detail. The history shows each note under its start zone, and its filter box searches notes, start zones and characters.
+**Notes.** `/kz note Felwood herbs` gives the session a short note (60 characters at most), and `/kz note` alone clears it. A note you are typing stays with its session, even if that one stops or is set aside meanwhile. You can also type one in the note box of any session's detail. The history shows each note under its start zone, and its filter box searches notes, start zones and characters.
 
 **Kills and value per mob.** Each corpse you loot counts once as a kill of its mob, however often you open or skin it. Herbs, veins and chests count as nodes. A session shows its kills, kills per hour, value per kill and nodes, and lists each mob. Value per kill reads like "34s per kill · 6s costs · 28s net", the session's costs shared over its kills. A session that isn't a raid night also shows your deaths. Hover a mob to see what one kill of it has been worth over your sessions, and the three items it gives that are worth most per kill.
 
@@ -49,7 +49,7 @@ With "Start a raid night when I enter a raid" on, Kezan starts one when you walk
 
 **Dungeon runs.** While a session runs, Kezan keeps each run of a five-player dungeon: its time, loot, costs, net gold, deaths and bosses. The Runs tab of the session's detail lists them. Above the tabs each dungeon shows its medians over the last 10 complete runs, once there are 3: net gold, time, and the time with resets, from one entry to the next, with the net GPH that gives.
 
-Going back in continues the same run, as after a death. A new one starts when you go in after the dungeon was reset, or after an hour outside. When a boss that died already dies again, Kezan knows it missed a reset and splits the run. If two runs still count as one, `/kz run new` or a click on the run in the tab splits them; a click also joins a run to the one before. The session's totals stay the same. A run marked `*` is partial, as Kezan can't have seen all of it: you started, paused or resumed the session inside, or logged out there. The medians leave it out. Repairs you pay between runs are shared out over the runs.
+Going back in continues the same run, as after a death. A new one starts when you go in after the dungeon was reset, or after an hour outside. When a boss that died already dies again, Kezan knows it missed a reset and splits the run. If two runs still count as one, `/kz run new` or a click on the run in the tab splits them; a click also joins a run to the one before, unless they were at different difficulties. The session's totals stay the same. A run marked `*` is partial, as Kezan can't have seen all of it: you started, paused or resumed the session inside, or logged out there. The medians leave it out. Repairs you pay between runs are shared out over the runs.
 
 **Setting a session aside.** `/kz aside` puts the current session aside, so that you can start another, for a raid or a friend's dungeon. `/kz back` returns to it as it was, running or paused; the session you were in stops and is kept in the history. Both are also in the frame's right-click menu and in the Session section, which ask first when going back would stop a session. A session set aside counts nothing meanwhile, and stays through reloads and logouts. Each character can have one. The frame shows its active time and net gold, such as "Set aside: Felwood" and "42m · 18g". Mobs, nodes, dungeon runs, item pages, sales and goals count it; the history, the zones and your records wait until it stops.
 
@@ -99,7 +99,7 @@ It opens from the minimap button, the addon compartment, the icon in the frame's
 - **Records**: your personal bests, for this character or all characters: best GPH and net GPH overall and in each start zone, most kills in a session, biggest top drop, longest session, the best value per kill of the 10 mobs you killed most (in sessions with 20 kills of it or more), and each gold goal reached after you added it, with how long it took. A session under 15 minutes of active time sets no record. Click a record for its session's detail; Back returns here. When a session you stop beats a record of its character, Kezan says so: "New record: best net GPH in Felwood, 74g/h (was 61g/h)".
 - **Item rules**: your item rules, each valuing one item at its vendor value, at a fixed price, at a percent of its value or not at all. Add a rule by shift-clicking an item into the item box, and remove one with Remove rule; a percent rule comes from the Sales section or `/kz value`. A rule changes values from now on; stopped sessions keep theirs until you re-price them.
 
-Right-click an item for the same menu everywhere, in a session's detail, the Bag plan, Items, Sales, Net worth and the drop tables: open its page, always keep it, give it an item rule or remove its rule, and watch it for dry streaks or stop watching.
+Right-click an item for the same menu everywhere, in a session's detail, the Bag plan, Items and item pages, Sales, Net worth, Item rules, zone pages and the drop tables: open its page, always keep it, give it an item rule or remove its rule, and watch it for dry streaks or stop watching.
 
 Zones, Mobs and Nodes count all time or, with "Since 17 Dec", only the sessions since the hotfix of 17 December 2026, which doubled ordinary herbs per node and made mobs drop mana potions twice as often. Sessions started on the day itself count as before it, as its hour isn't known. A mob's or a node's drop table says when its figures mix both sides.
 
@@ -109,7 +109,7 @@ Right-click the minimap button or the frame's icon, or press Settings in the mai
 
 Kezan advises, and never sells, posts, moves, uses or deletes anything. The panel, the line and the advice below each have a setting that turns them off.
 
-**The bag plan.** The Bag plan section sorts your bags by the best way to part with each item, with what all its stacks are worth together and why:
+**The bag plan.** The Bag plan section sorts your bags by the best way to part with each stack. An item's stacks with the same answer share a row, with what they are worth together and why:
 
 - **Auction**: posting it brings clearly more than any other way;
 - **Disenchant**: worth more as materials, for a character who can disenchant;
@@ -118,7 +118,7 @@ Kezan advises, and never sells, posts, moves, uses or deletes anything. The pane
 - **No price**: Kezan can't tell what it is worth;
 - **Keep**: not for sale, such as quest items, your equipment sets, tools, ammunition, bags, the hearthstone, containers you haven't opened, and what you chose to keep.
 
-When Kezan is in doubt it says Look or No price, never Vendor. An auction counts after the auction house cut (5% until you choose one) and the deposits you are likely to lose, by how often your own auctions of the item sold and, with TradeSkillMaster loaded, its region sale rate. When it can't tell how often an item sells, it says how often it has to. Hover a row for what each way pays. Right-click one to always keep the item, on all your characters.
+When Kezan is in doubt it says Look or No price, never Vendor. That includes anything the game doesn't tell it of a stack and, for uncommon or better items, a price that is old or of unknown age. An auction counts after the auction house cut (5% until you choose one) and the deposits you are likely to lose, by how often your own auctions of the item sold and, with TradeSkillMaster loaded, its region sale rate. When it can't tell how often an item sells, it says how often it has to. Hover a row for what each way pays. Right-click one to always keep the item, on all your characters.
 
 **At a merchant.** A small panel beside the merchant's window names what in your bags is worth clearly more at the auction house or disenchanted, 50s a stack or more unless you choose another amount, the most first. It also names Bind on Equip items of rare quality or better that have no auction price, and warns of what can't be undone: buying back a Bind on Equip item makes it soulbound, and a grey worth posting goes with Sell All Junk and can't be bought back. It stops no sale. Its close button hides it until the next visit.
 
@@ -311,11 +311,12 @@ Core/                    session core: plain Lua 5.1, no WoW globals
   Outcomes.lua           what else became of a session's loot, in one tally with the sales (ADR 0007)
   Departures.lua         which items really left the bags, and how
   Reminders.lua          when auctions end, and what waits in the mail
-  BagPlan.lua            what to do with each item in the bags, and the keep list (ADR 0009)
+  BagPlan.lua            what to do with each stack in the bags, and the keep list (ADR 0009)
   Goals.lua              gold goals, their ETA and plan
   Records.lua            personal records
 Kezan.lua                in-game layer: entry point; event, command and price-source registries
 Game/                    in-game layer: reads the game and tells the tracker
+  Changes.lua            tells the pages on screen what changed
   Lifecycle.lua          login, reload and logout
   Chat.lua               chat-event adapters
   Money.lua              changes of money, for the ledger and the session
