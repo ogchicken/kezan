@@ -799,15 +799,20 @@ end
 -- The plan as the player reads it. `money` formats copper: the client's
 -- GetMoneyString, or one that shortens.
 
--- A chance as a count the player can picture: "1 time in 4", "9 times in
--- 20", or nil when it is all but certain. It is a chance an auction needs, so
--- it is never rounded down to one that loses: below a quarter it is rounded
--- up to the next 1 in N, from there to the next twentieth.
-function BagPlan.chanceText(chance)
+-- A chance an auction needs as a count: how many times, in how many. It is
+-- never rounded down to one that loses: below a quarter it is rounded up to
+-- the next 1 in N, from there to the next twentieth.
+local function roundedUp(chance)
   if chance < 0.25 then
-    return ("1 time in %d"):format(math.min(100, math.floor(1 / chance + 1e-9)))
+    return 1, math.min(100, math.floor(1 / chance + 1e-9))
   end
-  local times, of = math.ceil(chance * 20 - 1e-9), 20
+  return math.ceil(chance * 20 - 1e-9), 20
+end
+
+-- The same as a count the player can picture: "1 time in 4", "9 times in
+-- 20", or nil when it is all but certain.
+function BagPlan.chanceText(chance)
+  local times, of = roundedUp(chance)
   if times >= of then
     return nil
   end
@@ -844,20 +849,34 @@ end
 
 -- Whether the player's own auctions alone would say the opposite of whether
 -- it sells often enough: the region sale rate, or the even odds without one,
--- tipped it (BagPlan.chanceToSell).
+-- tipped it (BagPlan.chanceToSell). Too few auctions to tell a chance by
+-- never speak against posting it.
 local function isTipped(auction)
   local needed = auction.needed
-  return needed ~= nil and auction.chance ~= nil and auction.finished > 0
-    and (auction.sold / auction.finished > needed) ~= (auction.chance > needed)
+  return needed ~= nil and auction.finished > 0
+    and (auction.sold / auction.finished > needed) ~= (not auction.chance or auction.chance > needed)
+end
+
+-- Whether the player's own auctions sold more often than it takes, but no
+-- more than the figure conditionText shows, which is rounded up.
+local function isJustEnough(auction)
+  if not conditionText(auction) or auction.finished == 0 then
+    return false
+  end
+  local share, times, of = auction.sold / auction.finished, roundedUp(auction.needed)
+  return share > auction.needed and share <= times / of
 end
 
 -- evidenceText beside how often it has to sell, " (you: 9 of 10)", with
 -- what tipped the answer when the player's own auctions would contradict
--- it: " (you: 3 of 10, TSM region: 80%)". "" for none.
+-- it: " (you: 3 of 10, TSM region: 80%)", and "just enough" when the
+-- rounded figure would seem to. "" for none.
 local function weighedText(auction)
   local evidence = evidenceText(auction)
   if evidence and isTipped(auction) then
     evidence = evidence .. ", " .. (auction.saleRate and rateText(auction) or "too few to go by")
+  elseif evidence and isJustEnough(auction) then
+    evidence = evidence .. ", just enough"
   end
   return evidence and " (" .. evidence .. ")" or ""
 end

@@ -1400,6 +1400,33 @@ describe("the bag plan's words", function()
     assert.are.equal("Auction pays little more", reason)
   end)
 
+  it("say so when one or two auctions are too few, or the player's own are just enough", function()
+    local function advice(sold, finished, price)
+      return BagPlan.tooltipText(judged(nil, { price = price,
+        record = { sold = sold, finished = finished, deposits = {} } }), copper)
+    end
+    assert.are.equal("Best: auction, if it sells more than 1 time in 10 (you: 0 of 2, too few to go by)",
+      advice(0, 2, 110000))
+    assert.are.equal("Best: auction, if it sells more than 1 time in 10 (you: 1 of 2)", advice(1, 2, 110000))
+    -- For every need from 5% to all but certain and every record, the player's
+    -- share is above the figure shown, or the text says why it isn't.
+    local seen = {}
+    for finished = 1, 12 do
+      for sold = 0, finished do
+        for price = 21000, 200000, 700 do
+          local text = advice(sold, finished, price) or ""
+          local times, of = text:match("^Best: auction, if it sells more than (%d+) times? in (%d+) %(you: ")
+          if times and sold / finished <= times / of then
+            local why = text:match(", (too few to go by)%)$") or text:match(", (just enough)%)$")
+            assert.is_not_nil(why, text)
+            seen[why] = true
+          end
+        end
+      end
+    end
+    assert.same({ ["too few to go by"] = true, ["just enough"] = true }, seen)
+  end)
+
   it("never set the player's own auctions against the answer alone", function()
     for sold = 0, 10 do
       for price = 20000, 60000, 500 do
