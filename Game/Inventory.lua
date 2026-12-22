@@ -57,9 +57,8 @@
 --   ns.netWorthWaitsFor(itemID) is true when the last report could not
 --     value that item yet, its info not loaded, and for every item while
 --     it waits for a disenchant material.
---   ns.onInventoryChange(handler) calls handler() after Kezan or
---     Syndicator sees an inventory change; ns.inventoryChanged() tells
---     the handlers.
+--   ns.inventoryChanged() tells the pages on screen that Kezan or
+--     Syndicator saw an inventory change (Game/Changes.lua).
 
 local addonName, ns = ...
 
@@ -69,18 +68,12 @@ local READ_DELAY = 1 -- seconds from the first bag update to the read
 local SNAPSHOT_DELAY = 10 -- seconds from login to the first snapshot
 local SNAPSHOT_RETRY = 60 -- seconds to the one more try while items load
 
-local listeners = {}
 local bankOpen = false
 local readPending = false
 -- The items the last report could not value yet, by item ID.
 local waitingFor = {}
 
-function ns.onInventoryChange(handler)
-  table.insert(listeners, handler)
-end
-
 function ns.inventoryChanged()
-  ns.callEach(listeners)
   ns.changed("holdings")
 end
 

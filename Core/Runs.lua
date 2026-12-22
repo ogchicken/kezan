@@ -94,11 +94,6 @@ local function insideRecord(session)
   return nil
 end
 
--- Whether the session's records say the player is in a dungeon.
-function Runs.isInside(session)
-  return insideRecord(session) ~= nil
-end
-
 -- The record what arrives now counts in: the dungeon the player is in,
 -- else the one left within LATE_LOOT_SECONDS, else nil.
 local function lootRecord(session, now)
