@@ -47,6 +47,7 @@ Core\Ledger.lua
 Core\Consumption.lua
 Core\NetWorth.lua
 Core\Sales.lua
+Core\BagPlan.lua
 Core\Goals.lua
 Core\Records.lua
 
