@@ -17,7 +17,8 @@
 -- screen, after every posting, sale or return (ns.onSalesChange); it keeps
 -- its scroll position unless a choice changed.
 --
--- Hovering a row with an item shows the item's tooltip. Right-clicking an
+-- Hovering a row with an item shows the item's tooltip, and right-clicking
+-- it opens the item's page (UI/Sections/Items.lua). Right-clicking an
 -- Items row whose item has sold at least 3 units with an estimate, on
 -- average below its estimate with no item rule, offers a realised rule
 -- (#75): "Value at what it sells for (83%)", the percent being what such
@@ -347,24 +348,26 @@ local function offerLine(row, percent)
   return line .. ". Right-click to value it at that."
 end
 
--- The right-click menu of an Items row: the realised rule it offers, if
--- any, and Remove rule when the item has a rule. No menu when it has
--- neither.
-local function openItemMenu(row)
-  local itemID, percent = offeredRule(row.element)
-  itemID = itemID or row.element.itemID
-  local hasRule = itemID and ns.tracker:itemRule(itemID) ~= nil
-  if not percent and not hasRule then
+-- The right-click menu of a row: its item's page (UI/Sections/Items.lua);
+-- and on an Items row, the realised rule it offers, if any, and Remove
+-- rule when the item has a rule. No menu while the row's item is unknown,
+-- as on a sale whose posting Kezan never saw.
+local function openItemMenu(row, isItemsRow)
+  local element = row.element
+  local itemID = element.itemID
+  if not itemID then
     return
   end
+  local percent = isItemsRow and select(2, offeredRule(element)) or nil
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
-    rootDescription:CreateTitle(row.element.name or ("item %d"):format(itemID))
+    rootDescription:CreateTitle(element.name or ("item %d"):format(itemID))
+    ns.addItemPageButton(rootDescription, itemID, element.link)
     if percent then
       rootDescription:CreateButton(("Value at what it sells for (%d%%)"):format(percent), function()
         ns.setItemRule(itemID, { kind = "realised", percent = percent })
       end)
     end
-    if hasRule then
+    if isItemsRow and ns.tracker:itemRule(itemID) then
       rootDescription:CreateButton("Remove rule", function()
         ns.setItemRule(itemID, nil)
       end)
@@ -373,16 +376,16 @@ local function openItemMenu(row)
 end
 
 -- A table's row initializer for one view: cells on first use, the item's
--- tooltip on hover, and on an Items row the right-click menu.
+-- tooltip on hover, and the right-click menu.
 local function rowInitializer(entry)
   return function(row, element)
     if not row.cells then
       row.cells = ListView.cells(row, entry.columns, "GameFontHighlightSmall")
       ns.addRowHighlight(row)
-      if entry.id == "items" then
-        row:RegisterForClicks("RightButtonUp")
-        row:SetScript("OnClick", openItemMenu)
-      end
+      row:RegisterForClicks("RightButtonUp")
+      row:SetScript("OnClick", function(self)
+        openItemMenu(self, entry.id == "items")
+      end)
       row:SetScript("OnEnter", function(self)
         local shown = self.element
         if not shown.link then
@@ -400,6 +403,9 @@ local function rowInitializer(entry)
           end
           if percent then
             tooltip:AddLine(offerLine(shown, percent), 0.6, 0.6, 0.6, true)
+          end
+          if shown.itemID then
+            tooltip:AddLine("Right-click for its page.", 0.6, 0.6, 0.6)
           end
         end)
       end)

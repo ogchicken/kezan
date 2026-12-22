@@ -25,8 +25,9 @@
 -- It reads nothing but the tracker's calls.
 --
 -- Item rows show how each item was priced in the Priced column, and their
--- tooltip says it in full. Right-clicking one opens a menu that gives the
--- item an item rule, or removes its rule, through the tracker. A rule
+-- tooltip says it in full. Right-clicking one opens a menu that opens the
+-- item's page (UI/Sections/Items.lua), and gives the item an item rule, or
+-- removes its rule, through the tracker. A rule
 -- changes values from now on: a stopped session keeps its frozen values,
 -- and the current session takes the new ones at its next refresh.
 --
@@ -65,6 +66,11 @@
 --       when nil;
 --     - sortable: true for a list of items that the current session can
 --       show newest looted first (StoredSession.newestFirst).
+--
+-- For other modules:
+--   ns.addItemRuleButtons(rootDescription, itemID, link) adds the item
+--     rules to an item's right-click menu; link may be nil while the
+--     client has not loaded the item.
 --
 -- For the sections:
 --   ns.SessionDetail.new(host, top) builds a view in the frame `host`,
@@ -266,10 +272,28 @@ local function fontString(parent, template, width)
   return text
 end
 
--- The right-click menu of an item row: the item rules it can be given,
--- and Remove rule when it has one, each set through ns.setItemRule
--- (UI/Sections/ItemRules.lua). A fixed price needs typing, so that opens the Values
--- section with the item filled in.
+-- The item rules an item can be given, and Remove rule when it has one,
+-- as buttons of its right-click menu, each set through ns.setItemRule
+-- (UI/Sections/ItemRules.lua). A fixed price needs typing, so that opens
+-- the Values section with the item filled in.
+function ns.addItemRuleButtons(rootDescription, itemID, link)
+  rootDescription:CreateButton("Value at vendor value", function()
+    ns.setItemRule(itemID, { kind = "vendor" })
+  end)
+  rootDescription:CreateButton("Ignore this item", function()
+    ns.setItemRule(itemID, { kind = "ignore" })
+  end)
+  rootDescription:CreateButton("Set a fixed price…", function()
+    ns.openValueRule(link or tostring(itemID))
+  end)
+  if ns.tracker:itemRule(itemID) then
+    rootDescription:CreateButton("Remove rule", function()
+      ns.setItemRule(itemID, nil)
+    end)
+  end
+end
+
+-- The right-click menu of an item row: its page and its item rules.
 local function openItemMenu(row)
   local link = row.item.link
   local itemID = link and ns.ItemLinks.itemID(link)
@@ -279,20 +303,8 @@ local function openItemMenu(row)
   local name = link:match("|h%[(.-)%]|h") or link
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
     rootDescription:CreateTitle(name)
-    rootDescription:CreateButton("Value at vendor value", function()
-      ns.setItemRule(itemID, { kind = "vendor" })
-    end)
-    rootDescription:CreateButton("Ignore this item", function()
-      ns.setItemRule(itemID, { kind = "ignore" })
-    end)
-    rootDescription:CreateButton("Set a fixed price…", function()
-      ns.openValueRule(link)
-    end)
-    if ns.tracker:itemRule(itemID) then
-      rootDescription:CreateButton("Remove rule", function()
-        ns.setItemRule(itemID, nil)
-      end)
-    end
+    ns.addItemPageButton(rootDescription, itemID, link)
+    ns.addItemRuleButtons(rootDescription, itemID, link)
   end)
 end
 
@@ -335,7 +347,7 @@ local function initItemRow(row, item)
               shown.sold, looted)
             or ("%d of the %d looted sold at the auction house."):format(shown.sold, looted), 1, 1, 1, true)
         end
-        tooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
+        tooltip:AddLine("Right-click for its page and item rules.", 0.6, 0.6, 0.6)
       end)
     end)
     row:SetScript("OnLeave", function()

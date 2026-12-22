@@ -87,6 +87,7 @@ UI\MainWindow.lua
 UI\Trail.lua
 UI\ListView.lua
 UI\SortableTable.lua
+UI\PageView.lua
 UI\SessionDetail.lua
 UI\UsualHere.lua
 UI\Raid.lua
@@ -108,5 +109,7 @@ UI\Sections\Goals.lua
 UI\Sections\Records.lua
 UI\Sections\Ledger.lua
 UI\Sections\Sales.lua
+UI\ItemPage.lua
+UI\Sections\Items.lua
 UI\TodayPrices.lua
 Integrations\DataBroker.lua

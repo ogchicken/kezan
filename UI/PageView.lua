@@ -1,0 +1,233 @@
+-- In-game layer: a page, the view a row opens into that shows one thing in
+-- full: a zone (UI/ZonePage.lua) or an item (UI/ItemPage.lua). A Back
+-- button and a title over one ScrollBox list, whose rows are the page's
+-- lines, top to bottom.
+--
+-- For the sections, ns.PageView.new(host, onBack) builds one over the
+-- whole of `host`, hidden; onBack() runs when Back is clicked. It returns
+-- the page:
+--   page.frame, the page's frame;
+--   page:show(title, lines, retainScroll) fills it; retainScroll keeps
+--     the scroll position, for a refresh of the same page.
+-- A line is a new table, one of:
+--   { heading, cells, widths }: a block's title, with column headings;
+--   { figures = { { label, value }, ... } }: one or two figures side by
+--     side, as the session detail's;
+--   { text, cells, widths, grey, colors, link, tooltip, hint, onClick,
+--     onRightClick }: a row. cells: its texts at the right, each `widths`
+--     wide or CELL_WIDTH, under the heading's; the text has the rest.
+--     grey: true for a note. colors: { [index] = { r, g, b } } of cells.
+--     link: the item whose tooltip it shows. tooltip(GameTooltip): adds
+--     its own lines. hint: a grey last line, what a click does.
+--     onClick(row) and onRightClick(row): what clicking it does; a figures
+--     line takes them, the tooltip and the hint too.
+--   {}: a gap.
+
+local _, ns = ...
+
+local ListView = ns.ListView
+local BUTTON_WIDTH = 80
+local BUTTON_HEIGHT = 22
+local SECTION_GAP = 8
+local HEADING_HEIGHT = 20
+local GAP_HEIGHT = 8
+local CELL_WIDTH = 72
+local CELL_GAP = 4
+local MAX_CELLS = 5
+-- The list beside its scroll bar.
+local LIST_WIDTH = ns.MAIN_WINDOW_PANE_WIDTH - 14
+local LABEL_WIDTH = 110
+local FIGURE_COLUMN_WIDTH = 266
+
+local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition
+
+local function fontString(parent, template, justify)
+  local text = parent:CreateFontString(nil, "OVERLAY", template)
+  text:SetJustifyH(justify)
+  text:SetWordWrap(false)
+  return text
+end
+
+local function hasTooltip(line)
+  return line.link ~= nil or line.tooltip ~= nil or line.hint ~= nil
+end
+
+local function showTooltip(row)
+  local line = row.line
+  if not line or not hasTooltip(line) then
+    return
+  end
+  local function addLines(tooltip)
+    if line.tooltip then
+      line.tooltip(tooltip)
+    end
+    if line.hint then
+      tooltip:AddLine(line.hint, 0.6, 0.6, 0.6, true)
+    end
+  end
+  if line.link then
+    ns.showItemTooltip(row, line.link, function(tooltip)
+      if line.tooltip or line.hint then
+        tooltip:AddLine(" ")
+        addLines(tooltip)
+      end
+    end)
+    return
+  end
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  addLines(GameTooltip)
+  GameTooltip:Show()
+end
+
+local function onClick(row, button)
+  local line = row.line
+  local run = button == "RightButton" and line.onRightClick or button == "LeftButton" and line.onClick
+  if run then
+    GameTooltip:Hide()
+    run(row)
+  end
+end
+
+local function buildRow(row)
+  row.text = fontString(row, "GameFontHighlightSmall", "LEFT")
+  row.text:SetPoint("LEFT")
+  row.cells = {}
+  for index = 1, MAX_CELLS do
+    row.cells[index] = fontString(row, "GameFontHighlightSmall", "RIGHT")
+  end
+  row.figures = {}
+  for index = 1, 2 do
+    local x = (index - 1) * FIGURE_COLUMN_WIDTH
+    local label, value = fontString(row, "GameFontNormalSmall", "LEFT"), fontString(row, "GameFontHighlightSmall",
+      "LEFT")
+    label:SetPoint("LEFT", x, 0)
+    label:SetWidth(LABEL_WIDTH)
+    value:SetPoint("LEFT", x + LABEL_WIDTH, 0)
+    row.figures[index] = { label = label, value = value }
+  end
+  row.highlight = ns.addRowHighlight(row)
+  row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  row:SetScript("OnClick", onClick)
+  row:SetScript("OnEnter", showTooltip)
+  row:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+end
+
+-- Places a line's cells from the row's right end and gives its text what
+-- is left.
+local function fillCells(row, line)
+  local cells, widths = line.cells or {}, line.widths or {}
+  local right = 0
+  for index = MAX_CELLS, 1, -1 do
+    local cell = row.cells[index]
+    local text = cells[index]
+    cell:SetShown(text ~= nil)
+    if text ~= nil then
+      local width = widths[index] or CELL_WIDTH
+      cell:ClearAllPoints()
+      cell:SetPoint("RIGHT", -right, 0)
+      cell:SetWidth(width)
+      cell:SetText(text)
+      local color = line.colors and line.colors[index]
+      if line.heading then
+        cell:SetTextColor(1, 0.82, 0)
+      elseif color then
+        cell:SetTextColor(color.r, color.g, color.b)
+      else
+        cell:SetTextColor(1, 1, 1)
+      end
+      right = right + width + CELL_GAP
+    end
+  end
+  row.text:SetWidth(LIST_WIDTH - right)
+end
+
+-- Fills a recycled row from a line.
+local function initRow(row, line)
+  if not row.text then
+    buildRow(row)
+  end
+  row.line = line
+  fillCells(row, line)
+  row.text:SetText(line.heading or line.text or "")
+  if line.heading then
+    row.text:SetTextColor(1, 0.82, 0)
+  elseif line.grey then
+    row.text:SetTextColor(0.6, 0.6, 0.6)
+  else
+    row.text:SetTextColor(1, 1, 1)
+  end
+  local figures = line.figures or {}
+  for index, shown in ipairs(row.figures) do
+    local figure = figures[index]
+    shown.label:SetShown(figure ~= nil)
+    shown.value:SetShown(figure ~= nil)
+    if figure then
+      shown.label:SetText(figure[1])
+      shown.value:SetText(figure[2])
+      -- A figure alone on its line has the whole of it.
+      shown.value:SetWidth((#figures == 1 and LIST_WIDTH or FIGURE_COLUMN_WIDTH) - LABEL_WIDTH - CELL_GAP)
+    end
+  end
+  row.highlight:SetShown(line.onClick ~= nil or line.onRightClick ~= nil)
+end
+
+local function lineHeight(line)
+  if line.heading then
+    return HEADING_HEIGHT
+  elseif line.text == nil and line.figures == nil then
+    return GAP_HEIGHT
+  end
+  return ListView.ROW_HEIGHT
+end
+
+local PageView = {}
+PageView.__index = PageView
+
+function PageView:show(title, lines, retainScroll)
+  self.title:SetText(title)
+  self.scrollBox:SetDataProvider(CreateDataProvider(lines), retainScroll and RETAIN_SCROLL or nil)
+end
+
+ns.PageView = {}
+
+function ns.PageView.new(host, onBack)
+  local page = setmetatable({}, PageView)
+  page.frame = CreateFrame("Frame", nil, host)
+  page.frame:SetAllPoints()
+  page.frame:Hide()
+
+  local back = CreateFrame("Button", nil, page.frame, "UIPanelButtonTemplate")
+  back:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
+  back:SetText("Back")
+  back:SetScript("OnClick", onBack)
+  back:SetPoint("TOPLEFT")
+  page.title = fontString(page.frame, "GameFontNormal", "LEFT")
+  page.title:SetWidth(ns.MAIN_WINDOW_PANE_WIDTH - BUTTON_WIDTH - SECTION_GAP)
+  page.title:SetPoint("LEFT", back, "RIGHT", SECTION_GAP, 0)
+
+  page.scrollBox = ListView.scrollList(page.frame, -BUTTON_HEIGHT - SECTION_GAP, initRow, lineHeight)
+  return page
+end
+
+-- Adds to `lines` the first `limit` of `rows`, each as lineOf(row) gives
+-- it, and under them, when there are more, a line that shows them all:
+-- "Show all 34 sessions". expanded: a table of the page's, whose `key`
+-- keeps that they are shown; refresh() fills the page again.
+function ns.PageView.addRows(lines, rows, limit, lineOf, options)
+  local shown = options.expanded[options.key] and #rows or math.min(limit, #rows)
+  for index = 1, shown do
+    table.insert(lines, lineOf(rows[index]))
+  end
+  local total = options.total or #rows
+  if shown < total then
+    table.insert(lines, {
+      text = ("Show all %d %s"):format(total, options.noun), grey = true,
+      onClick = function()
+        options.expanded[options.key] = true
+        options.refresh()
+      end,
+    })
+  end
+end
