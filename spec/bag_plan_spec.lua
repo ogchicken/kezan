@@ -991,7 +991,7 @@ describe("the warning before vendoring", function()
     assert.are.same({ "Auction: about 95000c, vendor: 16000c" }, linesOf(nil, { price = 100000, rate = 1 }))
     assert.are.same({ "Auction: about 95000c, vendor: nothing, price 5 days old" },
       linesOf({ vendorValue = 0 }, { price = 100000, rate = 1, age = 5 }))
-    assert.are.same({ "Auction: about 27550c if it sells more than 9 times in 20, vendor: 16000c" },
+    assert.are.same({ "Auction: about 27550c if it sells more than 1 time in 2, vendor: 16000c" },
       linesOf(nil, { price = 29000 }))
     assert.are.same({
       "Auction: about 95000c, vendor: 16000c", "Sell All Junk sells it too, and then you can't buy it back.",
@@ -1028,13 +1028,20 @@ describe("the bag plan's words", function()
   it("give a chance as times in a number", function()
     local cases = {
       { 0.004, "1 time in 100" }, { 0.065, "1 time in 15" }, { 0.1, "1 time in 10" }, { 0.217, "1 time in 4" },
-      { 0.25, "1 time in 4" }, { 0.454, "9 times in 20" }, { 0.5, "1 time in 2" }, { 0.8, "4 times in 5" },
-      { 0.95, "19 times in 20" },
+      { 0.25, "1 time in 4" }, { 0.2727, "3 times in 10" }, { 0.45, "9 times in 20" }, { 0.454, "1 time in 2" },
+      { 0.5, "1 time in 2" }, { 0.8, "4 times in 5" }, { 0.95, "19 times in 20" },
     }
     for _, case in ipairs(cases) do
       assert.are.equal(case[2], BagPlan.chanceText(case[1]))
     end
     assert.is_nil(BagPlan.chanceText(0.99))
+  end)
+
+  it("never give a chance to beat that loses", function()
+    for permille = 10, 950 do
+      local times, of = BagPlan.chanceText(permille / 1000):match("^(%d+) times? in (%d+)$")
+      assert.is_true(times / of >= permille / 1000 - 1e-9)
+    end
   end)
 
   it("give an auction's reason: what the player sold, the region's rate, else how often it has to sell", function()
@@ -1055,11 +1062,11 @@ describe("the bag plan's words", function()
       return BagPlan.tooltipText(judged(...), copper)
     end
     local record = { sold = 3, finished = 10, deposits = {} }
-    assert.are.equal("Best: vendor. Auction pays if it sells more than 9 times in 20 (you: 3 of 10)",
+    assert.are.equal("Best: vendor. Auction pays if it sells more than 1 time in 2 (you: 3 of 10)",
       advice(nil, { price = 29000, record = record }))
-    assert.are.equal("Best: auction, if it sells more than 9 times in 20", advice(nil, { price = 29000 }))
+    assert.are.equal("Best: auction, if it sells more than 1 time in 2", advice(nil, { price = 29000 }))
     record = { sold = 9, finished = 10, deposits = {} }
-    assert.are.equal("Best: auction, if it sells more than 9 times in 20 (you: 9 of 10)",
+    assert.are.equal("Best: auction, if it sells more than 1 time in 2 (you: 9 of 10)",
       advice(nil, { price = 29000, record = record }))
     assert.are.equal("Best: auction (TSM region: 23%)", advice(nil, { price = 1000000, rate = 0.23 }))
     assert.are.equal("Best: vendor", advice({ quality = GREY }))
@@ -1076,7 +1083,7 @@ describe("the bag plan's words", function()
       "A merchant pays 16000c",
       "An auction pays about 27550c after the 5% cut",
       "Deposit for 24 hours: about 9600c, lost if it doesn't sell",
-      "Posting pays if it sells more than 9 times in 20.",
+      "Posting pays if it sells more than 1 time in 2.",
       "You sold 3 of 10 finished auctions of it.",
       "Region sale rate: 20% (TradeSkillMaster).",
       ("Less the deposits it is likely to lose, posting it brings about %dc."):format(row.auction.worth),

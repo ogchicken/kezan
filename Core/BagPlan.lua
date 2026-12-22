@@ -656,13 +656,14 @@ end
 -- GetMoneyString, or one that shortens.
 
 -- A chance as a count the player can picture: "1 time in 4", "9 times in
--- 20", or nil when it is all but certain. Below a quarter it is rounded up
--- to the next 1 in N, from there to the nearest twentieth.
+-- 20", or nil when it is all but certain. It is a chance an auction needs, so
+-- it is never rounded down to one that loses: below a quarter it is rounded
+-- up to the next 1 in N, from there to the next twentieth.
 function BagPlan.chanceText(chance)
   if chance < 0.25 then
     return ("1 time in %d"):format(math.min(100, math.floor(1 / chance + 1e-9)))
   end
-  local times, of = math.floor(chance * 20 + 0.5), 20
+  local times, of = math.ceil(chance * 20 - 1e-9), 20
   if times >= of then
     return nil
   end
