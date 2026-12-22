@@ -31,6 +31,14 @@ _Avoid_: market change, inflation
 **inventory snapshot**:
 What one of a character's groups, its bags or its bank, held when Kezan last saw it: each item ID with its count and how many are bound, and when it was seen. Kezan reads the bags at every change but the bank only while it is open, so a bank snapshot can be days old. Item values are not kept with it; for a character Syndicator knows, Syndicator's data takes its place.
 
+**other gold**:
+What quests brought and what trades brought less what was given, while a session ran. Shown beside the session's figures and in none of them, as it was not farmed.
+_Avoid_: income (the ledger's), raw gold
+
+**character key**:
+The id Kezan keeps a character's data under, found by its full name (first name and surname), else by its GUID. Once given it never changes, and the player sees the name instead (ADR 0008).
+_Avoid_: character name
+
 **income**:
 Money a character gained, as the ledger counts it: every rise of its money, in any money category. Loot coin is the loot category's income; vendor sales and AH sales are income but never loot.
 _Avoid_: raw gold, earnings
@@ -42,7 +50,11 @@ _Avoid_: cost, loss
 ### Sessions
 
 **session**:
-One farming run of one character, started and stopped by the player, or by raid night auto-start. A session counts the loot that arrives while it is running. Each character has at most one current session, running or paused, until the player stops it, which keeps it in the history, or discards it.
+One farming run of one character, started and stopped by the player, or by raid night auto-start. A session counts the loot that arrives while it is running. Each character has at most one current session, running or paused, until the player stops it, which keeps it in the history, or discards it; and at most one more that is set aside.
+
+**set aside**: <!-- TODO-TICKET-6: written from the spec; check against the merged code. -->
+Said of a session paused and put aside so that another can start, with `/kz aside`, or by entering a raid with raid night auto-start on, or a dungeon with the setting for it on. `/kz back` stops the current session and brings it back in the state it was in, running or paused. Each character has one place for it, kept across reloads and logouts. It counts wherever a current session does: mobs, nodes, sales tied to loot and goals (ADR 0011).
+_Avoid_: parked, paused (it can have been running)
 
 **paused**:
 The state of a session that is not running but not yet stopped. Loot arriving while paused is not counted, and paused time is not active time. A session found after logging back in is paused, and so is a running session when the player goes AFK, if the player turned AFK auto-pause on; only the player resumes those. A raid night that auto-start paused on leaving the raid resumes when the player goes back in (see raid night).
@@ -158,7 +170,7 @@ The zone a session started in, by the client's zone name; inside an instance, th
 Every stopped session, kept with its character and every item, its item values frozen at stop unless the player re-prices it. A discarded session is never in it.
 
 **raid night**:
-A session played in a raid: one started inside a raid instance, started with `/kz start raid`, or marked as one by the player. It counts loot, spending and consumables used like any session, and its detail also shows its pulls, the player's deaths, the cost per boss and what the night cost in hours of the character's own farming: its costs over the character's farming rate at the night's end (or now, while it runs). Only a raid night keeps its pulls in the history. The Raids section lists stopped raid nights by raid week. An opt-in setting starts one on entering a raid from outside with no current session, and pauses it on leaving; going back into the same raid within 12 hours of leaving, in the same raid week, resumes it, and spending meanwhile, such as the repair after the raid, is its cost. Going back in later, or into another raid, stops it and starts a new one.
+A session played in a raid: one started inside a raid instance, started with `/kz start raid`, or marked as one by the player. It counts loot, spending and consumables used like any session, and its detail also shows its pulls, the player's deaths, the cost per boss and what the night cost in hours of the character's own farming: its costs over the character's farming rate at the night's end (or now, while it runs). Only a raid night keeps its pulls in the history. The Raids section lists stopped raid nights by raid week. An opt-in setting starts one on entering a raid from outside, and pauses it on leaving; going back into the same raid within 12 hours of leaving, in the same raid week, resumes it, and spending meanwhile, such as the repair after the raid, is its cost. Going back in later, or into another raid, stops it and starts a new one.
 _Avoid_: raid session, raid run
 
 **farming rate**:
@@ -171,6 +183,29 @@ _Avoid_: attempt, fight
 **raid week**:
 The days from one weekly reset to the next, as the game gives the reset. The Raids section totals raid nights per raid week, each night in the week it started.
 _Avoid_: lockout (said of the instance's saved state)
+
+**dungeon run**:
+One copy of a five-player dungeon, from the first entry to the last exit, with what its session counted inside. It repeats the session's figures and never adds to them. Going back in goes on with the same run, until the game reports a reset, an hour passes outside, a boss already killed dies again, the player starts a new one by hand or the session stops (ADR 0010).
+_Avoid_: instance, clear
+
+**partial run**:
+A dungeon run its session can't have seen whole: the session started, resumed or was paused inside it, the player logged out there, or a boss died twice in it with no entry between. Listed with a `*`, and left out of every median.
+
+**between runs**:
+What a session with dungeon runs counted outside them. The repairs paid there are shared evenly over the runs.
+
+**full cycle**:
+The active time from one dungeon run's entry to the next run's: the run, the way out, the reset and the way back. Shown as the time with resets; a dungeon's net GPH is its median net gold over its median full cycle.
+
+**this hour**:
+The copies of a dungeon a character entered in the last 60 minutes, shown beside Blizzard's limit of 5. Never how many are left, as Blizzard hasn't said how it counts.
+
+**your usual here**:
+The median net GPH of the player's stopped sessions, of every character, that started in the same start zone before this one, each of 10 minutes of active time or more, raid nights left out. Shown from 3 such sessions, and coloured from 5.
+_Avoid_: average
+
+**patch marker**:
+A dated hotfix that changed what farms give, the first that of 17 December 2026. A session is on the side its start is on; one started on the day itself counts as before.
 
 **session detail**:
 Everything the history keeps of one stopped session: its figures, when it started and stopped, and every item by value, each with how it was priced. The current session has one too, shaped the same, that the Session section shows as it goes.
@@ -218,11 +253,17 @@ _Avoid_: ETA (the recent net GPH's estimate)
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button, the addon compartment, the icon in the GPH frame's corner or `/kz open`. A sidebar picks its sections, top to bottom: Session (the current session, live), History (the history and each session detail), Zones (the history by start zone), Mobs (the history by mob, and each mob's drop table), Nodes (node yields), Raids (the raid nights by raid week), Sales (the AH postings and what they sold for), Ledger (income and spending by money category), Net worth (each character's net worth), Goals (the gold goals and their plans), Records (the personal records) and Item rules (the item rules).
+Kezan's own window, opened from its minimap button, the addon compartment, the icon in the GPH frame's corner or `/kz open`. A sidebar picks its sections, top to bottom: Session (the current session, live), Bag plan (what to do with what is in the bags), History (the history and each session detail), Zones (the history by start zone, and each zone page), Dungeons (the dungeon runs by dungeon), Mobs (the history by mob, and each mob's drop table), Nodes (node yields), Items (the item search and each item page), Raids (the raid nights by raid week), Sales (the AH postings and what they sold for), Ledger (income and spending by money category), Net worth (each character's net worth), Goals (the gold goals and their plans), Records (the personal records) and Item rules (the item rules).
 _Avoid_: menu
 
+**zone page**:
+One start zone of the Zones section opened, over the same sessions as its row: its figures, its sessions, its best mobs and nodes, and its income by source.
+
+**item page**:
+Everything Kezan knows of one item ID, across every character: its value now, item rule, dry streak, who holds it, what drops it, what it sold for, its price history and the sessions that looted it. Versions of an item, as "of the Owl" and "of the Bear", share a page, each with its own value there.
+
 **GPH frame**:
-Kezan's small movable window with the current session's figures and its Start, Pause, Resume and Stop buttons, shown or hidden with `/kz show` and `/kz hide`. Its rows are active time, raw gold, looted item value, Reals (behind a setting, while the session has any), total and GPH, then, each behind a setting, the recent rate (Last 10 min), GPH w/o top drop, costs and net GPH, XP per hour, and the first watched item's dry streak (Watched); under its title a line says how its number is priced, and at its foot the pinned gold goal shows. Its layout is Full, every row and the buttons, or Compact, two lines (the state and active time with small buttons, and the total and GPH, or net GPH while costs are shown) with every row in its tooltip. Right-clicking it marks the current session as a raid night. Kezan's icon in its top right corner opens or closes the main window on a left-click and opens the settings on a right-click.
+Kezan's small movable window with the current session's figures and its Start, Pause, Resume and Stop buttons, shown or hidden with `/kz show` and `/kz hide`. Its rows are active time, raw gold, looted item value, Reals (behind a setting, while the session has any), total and GPH, then, each behind a setting, the recent rate (Last 10 min), GPH w/o top drop, costs and net GPH, XP per hour, the first watched item's dry streak (Watched), and the copies of a dungeon entered this hour; under its title a line says how its number is priced, and at its foot the pinned gold goal shows. Its layout is Full, every row and the buttons, or Compact, two lines (the state and active time with small buttons, and the total and GPH, or net GPH while costs are shown) with every row in its tooltip. Right-clicking it marks the current session as a raid night. Kezan's icon in its top right corner opens or closes the main window on a left-click and opens the settings on a right-click.
 _Avoid_: tracker window, HUD
 
 ### Items and prices
@@ -248,7 +289,7 @@ An item's auction house price from a price source. Missing when the item has not
 The price a merchant pays for one unit of an item. Zero for items that cannot be sold. Not the price a merchant charges for it.
 
 **item value**:
-The per-unit worth Kezan gives an item. Its item rule comes first; a realised rule takes its percent of the value the item would have without it. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing. A slow seller may take its vendor value instead. Tradable uncommon and rare armor and weapons may take their disenchant value instead, as the player chooses. Consumables used take their buying price unless the player chooses their item value.
+The per-unit worth Kezan gives an item. Its item rule comes first; a realised rule takes its percent of the value the item would have without it. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing. A slow seller may take its vendor value instead. Tradable uncommon and rare armor and weapons may take their disenchant value or their vendor value instead, as the player chooses. Consumables used take their buying price unless the player chooses their item value.
 
 **item rule**:
 The player's overrule of how one item, by item ID, is valued: at its vendor value, at a fixed price the player gives, at a percent of its value (a realised rule), or ignored (worth zero but still listed). It changes item values from the moment it is set; stopped sessions keep theirs.
@@ -287,11 +328,26 @@ _Avoid_: replacement cost, market price
 A tradable item whose known sale rate is below the threshold the player sets (5% by default), under the opt-in setting "Value slow sellers at vendor value": it takes its vendor value instead of its AH value, when it has a vendor value. An item of unknown sale rate is never one, and an item rule comes first.
 
 **disenchant value**:
-The expected worth of disenchanting a tradable uncommon or rare piece of armor or a weapon: for each material the classic disenchant table gives at its item level, quality and class, its chance times its average quantity times its own item value. The player chooses whether such gear takes its AH value, its disenchant value or the higher of the two. A disenchant value of zero, when no material has a value, is never used.
+The expected worth of disenchanting a tradable uncommon or rare piece of armor or a weapon: for each material the classic disenchant table gives at its item level, quality and class, its chance times its average quantity times its own item value. The player chooses whether such gear takes its AH value, its disenchant value, the higher of the two or its vendor value. A disenchant value of zero, when no material has a value, is never used.
 _Avoid_: DE value
 
 **unpriced item**:
 An item with neither an AH value nor a vendor value. It counts at zero and is listed as unpriced, never dropped.
+
+### Bags
+
+**bag plan**:
+What to do with each item in the bags, one answer an item with its reason: Auction, Disenchant, Vendor, Look (check it yourself), No price, Keep, or Loading while the game hasn't told. In doubt the answer is Look or No price, never Vendor. Kezan advises and never acts on it (ADR 0009).
+_Avoid_: item rule (it changes a value)
+
+**keep list**:
+The items the player always keeps, by item ID, shared by the player's characters. Apart from the item rules, as it changes no value.
+
+**chance needed**:
+How often an auction of an item has to sell for posting it to beat the best other way, given the deposit an unsold one loses. Beside it stands the chance to sell: the player's own finished auctions of the item, blended with its sale rate.
+
+**finished auction**:
+An auction of the player's that sold or expired, counted as one whatever its units; a commodity that sold in part counts by share. A cancelled one is not finished.
 
 ### Selling
 
@@ -313,8 +369,20 @@ _Avoid_: income (the ledger's)
 What a sale brought: its sale price less the AH cut, the deposit given back left out. Per unit, it is what the Sales section compares with the item value at posting.
 _Avoid_: profit, proceeds
 
+**lost deposit**:
+The part of a posting's deposit paid for units that expired or were cancelled, which the auction house keeps. Unknown when Kezan didn't see the deposit paid.
+
 **sell-through**:
 Of an item's units that left the auction house, the share that sold: units sold over units sold plus units expired. Cancelled units and units still listed are left out.
 
 **estimated versus sold**:
 A session's loot as its item values estimated it, beside what the units posted from it actually sold for: units posted, sold, expired, cancelled, still listed and lost track of, the realised value of those sold and their estimate, worked out whenever it is read. The estimate is at the item values from stop, kept when the session is re-priced; for the running session, at its values now.
+
+**outcome**:
+What became of units of a session's loot other than by auction: vendored, traded, mailed to one of the player's own characters, sent away to anyone else, destroyed, used or disenchanted. It shares one tally with the postings, so no unit counts twice, and changes none of the session's figures (ADR 0007). Kept 90 days, then folded into the session's totals.
+
+**still held**:
+Units of a session's loot in the character's bags or a bank as last seen, given to the newest sessions first.
+
+**unaccounted**:
+Units of a session's loot neither held nor known to have left: worn, crafted with, handed in, still in the mail, or gone before Kezan followed loot.
