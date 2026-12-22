@@ -268,6 +268,23 @@ function Tracker:setAhCut(percent)
   return true
 end
 
+-- Whether to tell the player, now that they stopped the session with this
+-- detail, that AH values count before the auction house's cut: once ever,
+-- to a player who never chose a cut, not even 0, after a session with an
+-- item valued at its AH value. Asking counts as telling.
+function Tracker:ahCutHintDue(detail)
+  if self.saved.ahCut ~= nil or self.saved.ahCutHintSaid then
+    return false
+  end
+  for _, item in ipairs(detail.items) do
+    if (item.pricing == "ah" or item.pricing == "stale") and item.value > 0 then
+      self.saved.ahCutHintSaid = true
+      return true
+    end
+  end
+  return false
+end
+
 -- The stale price policy: "use" (the default) uses a stale AH value;
 -- "vendor" gives it up for the vendor value when the item has one.
 function Tracker:stalePrices()

@@ -154,24 +154,33 @@ end
 
 -- A dropdown over a value the tracker keeps. dropdown: { variable,
 -- varType, name, default, get(), set(value), tooltip, and choices, each
--- { value, label }, in order }. The tracker re-values the running session
--- when the value changes.
+-- { value, label }, in order }, and optionally label(value), for a value
+-- set some other way that is none of the choices, which is then one more.
+-- The tracker re-values the running session when the value changes.
+-- Returns the setting.
 local function addTrackerDropdown(category, dropdown)
   local setting = Settings.RegisterProxySetting(category, dropdown.variable, dropdown.varType,
     dropdown.name, dropdown.default, dropdown.get, dropdown.set)
   local function options()
     local container = Settings.CreateControlTextContainer()
+    local current, isChoice = dropdown.get(), false
     for _, choice in ipairs(dropdown.choices) do
       container:Add(choice[1], choice[2])
+      isChoice = isChoice or choice[1] == current
+    end
+    if not isChoice and dropdown.label then
+      container:Add(current, dropdown.label(current))
     end
     return container:GetData()
   end
   Settings.CreateDropdown(category, setting, options, dropdown.tooltip)
+  return setting
 end
 
--- The AH cut dropdown: tracker:ahCut, a whole percent.
+-- The AH cut dropdown: tracker:ahCut, a whole percent. /kz cut also goes
+-- through ns.setAhCut (UI/AhCut.lua); the hook tells the dropdown.
 local function addAhCut(category)
-  addTrackerDropdown(category, {
+  local setting = addTrackerDropdown(category, {
     variable = AH_CUT_VARIABLE,
     varType = Settings.VarType.Number,
     name = "Auction house cut",
@@ -180,12 +189,18 @@ local function addAhCut(category)
       return ns.tracker:ahCut()
     end,
     set = function(percent)
-      ns.tracker:setAhCut(percent)
+      ns.setAhCut(percent)
     end,
     choices = { { 0, "None" }, { 5, "Faction auction house (5%)" }, { 15, "Blackwater (15%)" } },
+    label = function(percent)
+      return ("%d%%"):format(percent)
+    end,
     tooltip = "AH values are taken net of the share of a sale the auction house keeps."
-      .. " Vendor values and fixed prices are not. Stopped sessions keep their values.",
+      .. " Vendor values and fixed prices are not. Stopped sessions keep their values. /kz cut sets any other cut.",
   })
+  hooksecurefunc(ns, "setAhCut", function()
+    setting:NotifyUpdate()
+  end)
 end
 
 -- The stale prices dropdown: tracker:stalePrices.

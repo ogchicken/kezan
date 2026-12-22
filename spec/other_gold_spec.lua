@@ -15,7 +15,10 @@ local function newTracker(savedState)
   return support.newTracker({
     clock = support.fakeClock(0),
     savedState = savedState,
-    priceSources = { auctionator = support.fakePriceSource({ [SILK] = { value = 1000, age = 0 } }) },
+    itemFacts = support.fakeItemFacts({
+      [SILK] = { itemID = 4306, quality = 1, soulbound = false, vendorValue = 37 },
+    }),
+    priceSources = { auctionator = support.fakePriceSource({ [SILK] = { copper = 1000, ageDays = 0 } }) },
   })
 end
 
@@ -47,7 +50,7 @@ describe("other gold", function()
 
     assert.are.equal("quests 3g 20s · trades 15g (not in GPH)", text(other))
     assert.is_nil(text(plain))
-    assert.is_true(plain.total > 0)
+    assert.are.same({ 1500, 1000, 200 }, { plain.total, plain.lootedItemValue, plain.spent })
     for _, figure in ipairs(FIGURES) do
       assert.are.equal(plain[figure], other[figure], figure)
     end

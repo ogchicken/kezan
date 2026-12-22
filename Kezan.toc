@@ -76,6 +76,8 @@ Integrations\SyndicatorInventory.lua
 Game\Sales.lua
 Game\Reminders.lua
 UI\Commands.lua
+UI\AhCut.lua
+UI\Report.lua
 Game\AfkPause.lua
 Game\Experience.lua
 UI\Alerts.lua

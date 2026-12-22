@@ -251,7 +251,9 @@ local SOURCE_TEXT = {
 -- ("35s"), copper under 1 silver: a share of a session, where the
 -- smaller coins are noise.
 local function wholeText(copper)
-  if copper >= 10000 then
+  if copper < 0 then
+    return "-" .. wholeText(-copper)
+  elseif copper >= 10000 then
     return ns.Money.text(copper - copper % 10000)
   elseif copper >= 100 then
     return ns.Money.text(copper - copper % 100)
@@ -350,6 +352,38 @@ function SessionText.of(detail, settings)
   end
   table.insert(lines, settingsLine(settings))
   return table.concat(lines, "\n")
+end
+
+-- The longest chat message the game sends, in bytes.
+local CHAT_BYTES = 255
+
+-- A session in one line for chat (/kz report): "Kezan: Felwood, 1h 2m
+-- active, total 92g, net GPH 87g, top drop [Black Lotus] 40g". detail: a
+-- session detail as the tracker gives it; the current session's reads "so
+-- far". It goes by its note, else its start zone. A session stored before
+-- net GPH was counted gives its GPH. Names are plain text, not links. The
+-- note, which the player wrote, is cut where the line would be too long.
+function SessionText.reportLine(detail)
+  local figures = (", %s active%s, total %s, "):format(SessionText.duration(detail.activeTime),
+    detail.current and " so far" or "", wholeText(detail.total))
+  if detail.netGph then
+    figures = figures .. "net GPH " .. wholeText(detail.netGph)
+  else
+    figures = figures .. "GPH " .. wholeText(detail.gph)
+  end
+  local top = detail.items[1]
+  if top and top.value > 0 then
+    figures = ("%s, top drop [%s]%s %s"):format(figures, itemName(top.link),
+      top.quantity > 1 and " x" .. top.quantity or "", wholeText(top.value))
+  end
+  local start = "Kezan: "
+  local name = detail.note or detail.startZone or "Unknown zone"
+  local length = ns.SessionNote.MAX_CHARACTERS
+  while #start + #name + #figures > CHAT_BYTES and length > 0 do
+    length = length - 1
+    name = ns.SessionNote.firstCharacters(name, length)
+  end
+  return start .. name .. figures
 end
 
 ns.SessionText = SessionText

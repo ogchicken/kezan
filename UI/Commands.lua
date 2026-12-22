@@ -79,6 +79,7 @@ function ns.stopSessionAndShowDetail()
     print(STOP_FIGURE:format(figure[1], figure[2]))
   end
   ns.printRecordsBeaten(stopped.key)
+  ns.sayAhCutOnce(stopped)
   ns.openSessionDetail(stopped)
   return true
 end
