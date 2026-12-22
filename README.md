@@ -41,9 +41,14 @@ Kezan tells you how much gold a farming session earns per hour: the coin you loo
 
 **Dungeon runs.** While a session runs, Kezan keeps each run of a five-player dungeon: its time, loot, costs, net gold, deaths and bosses. The Runs tab of the session's detail lists them, and above the tabs each dungeon shows its medians over the last 10 complete runs, once there are 3: net gold, time, and the time with resets, from one entry to the next, with the net GPH that gives. Going back in continues the same run, as after a death. A new one starts when you go in after the game said the dungeon was reset, or after an hour outside; and when a boss that died already dies again, Kezan knows it missed a reset and splits the run. If it still joined two runs, `/kz run new` or a click on the run in the tab splits them, and a click also joins a run to the one before. None of this changes the session's totals. A run marked `*` is partial, as Kezan can't have seen all of it: you started, paused or resumed the session inside, or logged out there. Partial runs are left out of the medians. Repairs you pay between runs are shared out over the runs.
 
-<!-- TODO-TICKET-6: written from the spec; check this paragraph against the merged code. -->
+**Setting a session aside.** `/kz aside` puts the current session aside, so that you can start another, for a raid or a friend's dungeon. `/kz back` returns to it as it was, running or paused; the session you were in stops and is kept in the history. While a session is set aside it counts nothing. Each character can have one, and it stays through reloads and logouts. The frame shows its active time and net gold, such as "Set aside: Felwood" and "42m · 18g". Both actions are also in the frame's right-click menu and in the Session section, which ask first when going back would stop a session. Mobs, nodes, dungeon runs, item pages, sales and goals count a session set aside; the history, the zones and your records wait until it stops.
 
-**Setting a session aside.** `/kz aside` pauses the current session and puts it aside, so that you can start another. `/kz back` stops the current one, which is kept in the history, and brings the other back as it was: running if it was running, paused if it was paused. Each character has room for one session set aside, and it stays through reloads and logouts. The frame shows it, such as "Set aside: Felwood 42m · 18g", and the frame's right-click menu and the Session section have both actions. With "Start a raid night when I enter a raid" on, entering a raid sets your session aside, and a line offers it back when you leave the raid for good or stop the raid night. Another setting, off unless you turn it on, does the same for dungeons. Mobs, nodes, sales and goals count a session set aside as they count the current one, and nothing counts twice.
+Two settings, both off unless you turn them on, set your session aside for you:
+
+- **Start a raid night when I enter a raid**: entering a raid sets your session aside and starts the raid night. Leaving only pauses the night, as you may go back in, so your session doesn't return by itself: `/kz back` returns to it when you are done raiding.
+- **Give each dungeon a session of its own**: entering a five-player dungeon sets your session aside and starts one for the dungeon. When you leave alive, yours goes on. The dungeon's waits an hour for your next run there, then stops and is kept. With no session running or paused, it does nothing. These runs have no time with resets, as the time between them is in your other session.
+
+Kezan never stops a session you set aside yourself. If you have one and enter a raid or a dungeon while in another session, no raid night starts, a dungeon counts in the session you are in, and Kezan says so. A raid night you set aside during a break comes back when you enter the same raid within the 12 hours; once it is too old for that, it stops when a new raid night needs its place.
 
 **Reals.** Tarnished Undermine Reals, which dungeon bosses drop, count in a session's total and GPH: the Reals you gain while it runs, less those you spend, times the value of a Real. A Real is worth what the Damaged Undermine Supply Crates you open in sessions gave, per 5 Reals each crate costs: your crate rate. `/kz real 1g28s` sets a value of your own instead, and `/kz real auto` goes back to the crate rate. Until there is either, Reals are counted but their value is unknown and counts 0. A Real you gain within two minutes of a boss kill is that boss's. A crate bought with the session's Reals and opened in it counts its contents as loot, since the Reals it cost already came off the session's. The session detail shows "Reals 13 (about 17g) · 9 an hour", the Reals gained per hour, and under it each boss's Reals; `/kz stop` prints them before the total, and the frame has a Reals row.
 
@@ -60,7 +65,7 @@ The small movable window with the running session's figures and its Start, Pause
 - **Watched**: the first item you watch, while you watch one: its dry streak beside the average one, such as "Pattern: Rune…: dry 61 · avg 38"; the item's tooltip says how often a streak that long happens;
 - **This hour**: in a dungeon and up to an hour after, how many copies of it this character entered in the last 60 minutes, such as "ZF this hour 4 of 5", whether or not a session runs. When the game refuses you an entry, it says "refused" and the time. Blizzard's limit is 5 an hour for each dungeon, but it hasn't said how it counts them, so Kezan never says how many are left.
 
-The settings hide each of these, and the Reals row. A session you set aside has a row of its own. <!-- TODO-TICKET-6: check. --> A line under the title says how the number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a stale price or values are vendor values only. A pinned gold goal shows as a line at the frame's foot, such as "Epic riding 640g / 1000g · 6h 20m". The Compact layout shrinks the frame to two lines, the state and active time with small buttons, and the total and GPH (net GPH while costs are shown); hover it for every figure, with your free bag slots and about what your bags are worth. The settings can lock the frame in place.
+The settings hide each of these, and the Reals row. A session you set aside has a row of its own while there is one, in both layouts and with no setting, so that you don't forget it. A line under the title says how the number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a stale price or values are vendor values only. A pinned gold goal shows as a line at the frame's foot, such as "Epic riding 640g / 1000g · 6h 20m". The Compact layout shrinks the frame to two lines, the state and active time with small buttons, and the total and GPH (net GPH while costs are shown); hover it for every figure, with your free bag slots and about what your bags are worth. The settings can lock the frame in place.
 
 **Valuable-drop alerts.** While a session runs, a drop worth at least 10 gold (quantity times item value) plays the raid warning sound and shows "Valuable drop" with the item and its value in the middle of the screen. `/kz alert 25g` sets another amount and turns the alert on, `/kz alert off` turns it off and `/kz alert` alone says how it is set. A drop whose item hasn't loaded yet waits up to 10 seconds for its value; if the value still isn't known by then, it doesn't alert.
 
@@ -68,7 +73,7 @@ The settings hide each of these, and the Reals row. A session you set aside has 
 
 It opens from the minimap button, the addon compartment, the icon in the frame's corner or `/kz open`. Drag the grip in its bottom right corner to make it taller, for longer lists; `/kz reset` puts it back. Its sections, top to bottom:
 
-- **Session**: the current session, live, with the same detail a stopped session has: its figures, its kills, its sold line and note, and its items, newest looted first or by value, with how each was priced. Its buttons pause, resume, set aside, stop, discard and copy it; with no session, Start. A line shows your free bag slots and about what your bags are worth, and another the session you set aside. <!-- TODO-TICKET-6: check the button and the line. -->
+- **Session**: the current session, live, with the same detail a stopped session has: its figures, its kills, its sold line and note, and its items, newest looted first or by value, with how each was priced. Its buttons pause, resume, set aside, stop, discard and copy it; with no session, Start. A line shows your free bag slots and about what your bags are worth. While a session is set aside, another line names it and has a Go back button.
 - **Bag plan**: what is in your bags, by what to do with it (see [What to do with your loot](#what-to-do-with-your-loot)).
 - **History**: every character's stopped sessions, or this character's alone, newest first, with total, GPH and net GPH; the filter box finds sessions by note, start zone or character. Hover a row for its start zone and time in full. Click one for its detail: its figures, from raw gold to net GPH, and tabs for its items by value (with how each was priced: the price source and age of its AH value, or the item rule), its spending by category and consumable used, where its loot came from, its kills and drops by quarter hour, its dungeon runs, its mobs and nodes, and a raid night's bosses and pulls. Right-click an item to open its page or give it an item rule. Copy shows the session as plain text, selected, for Ctrl+C and a paste into Discord or a forum. Re-price and Delete ask first.
 - **Zones**: the history by start zone, for this character or all characters: sessions, active time, total, GPH, best GPH, net GPH (net gold over active time), Today, the GPH of those sessions at today's item values, and your deaths there outside raid nights. Click a heading to sort by it. Hover a row for when the zone was last played and the items that fell and rose most in value since. Click a row for the zone's page: its figures, its sessions, its best mobs and nodes, and its income by source. Each of those leads on, to a session, a drop table or an item's page, and Back retraces your way.
@@ -144,8 +149,8 @@ Item tooltips show Kezan's value, how it was found, what to do with the item, ho
 | `/kz start` | Start a session; `/kz start raid` starts a raid night. |
 | `/kz pause`, `resume` | Pause or resume the session; loot while paused doesn't count. |
 | `/kz stop` | Stop the session, print what it earned and show its detail. |
-| `/kz aside` | Set the session aside, so that another can start. <!-- TODO-TICKET-6: check. --> |
-| `/kz back` | Stop the current session and go back to the one set aside. <!-- TODO-TICKET-6: check. --> |
+| `/kz aside` | Set the session aside, so that another can start. |
+| `/kz back` | Go back to the session set aside. The current one, if any, stops and is kept. |
 | `/kz discard` | End the session without keeping it in the history, after asking. |
 | `/kz note <text>` | Give the session a short note; `/kz note` alone clears it. |
 | `/kz raid`, `raid on`, `raid off` | Mark the session as a raid night, or unmark it. |
@@ -170,7 +175,7 @@ Options > AddOns > Kezan, in six sections:
 
 - **Item values**: the price source (Automatic by default: the first price addon loaded), and TradeSkillMaster's price string when TSM is the source; the auction house cut taken off AH values; whether stale prices give way to the vendor value; what uncommon and rare gear is valued at (AH value, disenchant value, the higher of the two, or vendor value); with TSM loaded, whether slow sellers take their vendor value and below what sale rate; and whether consumables used are valued at their buying or their selling price.
 - **GPH frame**: whether the frame is shown, its layout (Full or Compact), its Costs and Net GPH rows, its GPH w/o top drop, Last 10 min, XP per hour, Reals, Watched and This hour rows, and whether it is locked in place; and Reset positions, which puts the frame and the main window back in their default places, and the main window back to its default height.
-- **Sessions**: whether the session pauses when you go AFK, whether a raid night starts when you enter a raid, and whether a dungeon gets a session of its own (all off unless you turn them on); and whether Kezan follows what becomes of your loot (on). <!-- TODO-TICKET-6: check the dungeon setting. -->
+- **Sessions**: whether the session pauses when you go AFK, whether a raid night starts when you enter a raid, and whether each five-player dungeon gets a session of its own (all off unless you turn them on); and whether Kezan follows what becomes of your loot (on).
 - **Alerts**: whether valuable drops alert you, and from what value; and whether Kezan says at login what waits in the mail (on).
 - **Bags**: whether Kezan warns at a merchant, and from what gain a stack; whether it names the stack worth least when your bags are full; and whether your free slots and bags' worth show (all on).
 - **Display**: whether item tooltips show Kezan's lines (value, sales speed, your values at stop, this session's count) and what to do with the item, whether mob tooltips show value per kill and the items worth most per kill, and whether the minimap button is shown.
@@ -241,14 +246,12 @@ The compiler is needed only while installing rocks. hererocks can install LuaRoc
 
 - [Project plan](docs/PROJECT_PLAN.md): platform facts, scope, price sources, milestones and open questions.
 - [Glossary](GLOSSARY.md): the gold-making and WoW terms used in the plan and the code.
-- [Architectural decisions](docs/adr/): price addons are optional and called only through their public APIs (0001); the Forever client comes first (0002); session logic is plain Lua tested with busted (0003); a session counts loot when it arrives (0004); the minimap button is hand-rolled and LibDataBroker is never embedded (0005); money changes are put in a category by what was open (0006); sales are kept as postings and sales tied to the sessions that looted them, in one tally with what else became of the loot (0007); a character's key is an id found by its full name (0008); Kezan advises and never acts (0009); a dungeon run is told apart by its reset (0010); one session at a time, and one aside (0011). <!-- TODO-TICKET-6: ADR 0011 comes with it. -->
+- [Architectural decisions](docs/adr/): price addons are optional and called only through their public APIs (0001); the Forever client comes first (0002); session logic is plain Lua tested with busted (0003); a session counts loot when it arrives (0004); the minimap button is hand-rolled and LibDataBroker is never embedded (0005); money changes are put in a category by what was open (0006); sales are kept as postings and sales tied to the sessions that looted them, in one tally with what else became of the loot (0007); a character's key is an id found by its full name (0008); Kezan advises and never acts (0009); a dungeon run is told apart by its reset (0010); one session at a time, and one aside (0011).
 - [Changelog](CHANGELOG.md): what each milestone brought.
 - [Coding standards](CODING_STANDARDS.md): the checks a reviewer makes.
 - [Agent instructions](AGENTS.md): repository instructions for coding agents. [CLAUDE.md](CLAUDE.md) imports them. The issue-tracker, triage-label, domain and pull-request conventions are in [docs/agents/](docs/agents/).
 
 ## Repository layout
-
-<!-- TODO-TICKET-6: add its new files, such as Core/SetAside.lua and UI/SetAside.lua. -->
 
 ```text
 Kezan.toc                addon manifest (Interface 16001); loads Core/ first
@@ -274,6 +277,7 @@ Core/                    session core: plain Lua 5.1, no WoW globals
   Runs.lua               a session's dungeon runs (ADR 0010)
   DungeonStats.lua       dungeon runs across sessions, by dungeon
   DungeonHour.lua        the copies of a dungeon a character entered this hour
+  SetAside.lua           a session set aside, and the dungeon setting's rules (ADR 0011)
   ZoneStats.lua          the history by start zone
   ZonePage.lua           everything on one start zone, for its page
   Compare.lua            your usual here: a session against earlier ones in its start zone
@@ -323,6 +327,7 @@ UI/                      in-game layer: what the player sees and types
   Text.lua, Windows.lua  shared text helpers and window style
   Tooltip.lua            Kezan's value and advice on item tooltips
   Commands.lua           the /kz session commands, discard, note and last
+  SetAside.lua           /kz aside and /kz back, their menu entries, messages and frame row
   AhCut.lua              /kz cut, and the word about the cut
   Report.lua             /kz report
   Alerts.lua             the valuable-drop alert and /kz alert

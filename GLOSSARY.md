@@ -52,9 +52,12 @@ _Avoid_: cost, loss
 **session**:
 One farming run of one character, started and stopped by the player, or by raid night auto-start. A session counts the loot that arrives while it is running. Each character has at most one current session, running or paused, until the player stops it, which keeps it in the history, or discards it; and at most one more that is set aside.
 
-**set aside**: <!-- TODO-TICKET-6: written from the spec; check against the merged code. -->
-Said of a session paused and put aside so that another can start, with `/kz aside`, or by entering a raid with raid night auto-start on, or a dungeon with the setting for it on. `/kz back` stops the current session and brings it back in the state it was in, running or paused. Each character has one place for it, kept across reloads and logouts. It counts wherever a current session does: mobs, nodes, sales tied to loot and goals (ADR 0011).
-_Avoid_: parked, paused (it can have been running)
+**set aside**:
+Said of a session put away so that another can be the current one: with `/kz aside`, or by entering a raid with raid night auto-start on, or a five-player dungeon with the setting for it on. It counts nothing until it is brought back, and it has not stopped, so it isn't in the history. One per character, kept across reloads and logouts. Mobs, nodes, dungeon runs, item pages, sales tied to loot and goals count it as they do the current session (ADR 0011).
+_Avoid_: parked, suspended, background session, paused (it can have been running)
+
+**bring back**:
+Make the session set aside current again, in the state it was in, with `/kz back`. A session current by then stops and is kept in the history. One set aside for a dungeon comes back by itself when the player leaves the dungeon alive.
 
 **paused**:
 The state of a session that is not running but not yet stopped. Loot arriving while paused is not counted, and paused time is not active time. A session found after logging back in is paused, and so is a running session when the player goes AFK, if the player turned AFK auto-pause on; only the player resumes those. A raid night that auto-start paused on leaving the raid resumes when the player goes back in (see raid night).
@@ -263,7 +266,7 @@ One start zone of the Zones section opened, over the same sessions as its row: i
 Everything Kezan knows of one item ID, across every character: its value now, item rule, dry streak, who holds it, what drops it, what it sold for, its price history and the sessions that looted it. Versions of an item, as "of the Owl" and "of the Bear", share a page, each with its own value there.
 
 **GPH frame**:
-Kezan's small movable window with the current session's figures and its Start, Pause, Resume and Stop buttons, shown or hidden with `/kz show` and `/kz hide`. Its rows are active time, raw gold, looted item value, Reals (behind a setting, while the session has any), total and GPH, then, each behind a setting, the recent rate (Last 10 min), GPH w/o top drop, costs and net GPH, XP per hour, the first watched item's dry streak (Watched), and the copies of a dungeon entered this hour; under its title a line says how its number is priced, and at its foot the pinned gold goal shows. Its layout is Full, every row and the buttons, or Compact, two lines (the state and active time with small buttons, and the total and GPH, or net GPH while costs are shown) with every row in its tooltip. Right-clicking it marks the current session as a raid night. Kezan's icon in its top right corner opens or closes the main window on a left-click and opens the settings on a right-click.
+Kezan's small movable window with the current session's figures and its Start, Pause, Resume and Stop buttons, shown or hidden with `/kz show` and `/kz hide`. Its rows are active time, raw gold, looted item value, Reals (behind a setting, while the session has any), total and GPH, then, each behind a setting, the recent rate (Last 10 min), GPH w/o top drop, costs and net GPH, XP per hour, the first watched item's dry streak (Watched), and the copies of a dungeon entered this hour; and, with no setting and in both layouts, the session set aside, while there is one. Under its title a line says how its number is priced, and at its foot the pinned gold goal shows. Its layout is Full, every row and the buttons, or Compact, two lines (the state and active time with small buttons, and the total and GPH, or net GPH while costs are shown) with every row in its tooltip. Right-clicking it opens a menu that marks the current session as a raid night, sets it aside, or goes back to the one set aside. Kezan's icon in its top right corner opens or closes the main window on a left-click and opens the settings on a right-click.
 _Avoid_: tracker window, HUD
 
 ### Items and prices
