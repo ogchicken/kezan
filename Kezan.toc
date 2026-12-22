@@ -83,6 +83,7 @@ Game\Reminders.lua
 Game\Bags.lua
 Game\DungeonRuns.lua
 UI\Commands.lua
+UI\SetAside.lua
 UI\AhCut.lua
 UI\Report.lua
 Game\AfkPause.lua

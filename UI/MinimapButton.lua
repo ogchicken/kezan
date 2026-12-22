@@ -121,6 +121,9 @@ function ns.fillKezanTooltip(tooltip)
   else
     tooltip:AddLine("No session", 1, 1, 1)
   end
+  if tracker:sessionAside() then
+    tooltip:AddDoubleLine(ns.setAsideLabel(), ns.setAsideText(), nil, nil, nil, 1, 1, 1)
+  end
   ns.addKezanClickLines(tooltip)
 end
 

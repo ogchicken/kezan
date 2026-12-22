@@ -8,13 +8,14 @@
 --   IsInInstance), for auto-start: with the setting on, entering a raid
 --   from outside starts a raid night when no session is current, and
 --   leaving it pauses the raid night until the player goes back in
---   (tracker:instanceEntered, Raid.instanceEntered). It says what it did.
+--   (tracker:instanceEntered, Raid.instanceEntered). A session that is
+--   current is set aside for it (UI/SetAside.lua). It says what it did.
 --
 -- A session started inside a raid is a raid night, and so is one started
 -- with /kz start raid (UI/Commands.lua). The player marks any session as a
 -- raid night, or not, with /kz raid, the Raid night box of the session
 -- detail (in the Session section and in the History section's detail),
--- and the frame's right-click menu (ns.openRaidNightMenu).
+-- and the frame's right-click menu (ns.openSessionMenu).
 --
 -- A raid night's detail has a line under the figures: its instance, its
 -- pulls, kills, wipes and deaths, its cost per boss, and what it cost in
@@ -27,8 +28,9 @@
 --     or nil outside a raid.
 --   ns.nextWeeklyReset() is the next weekly reset, in seconds since the
 --     epoch, or nil when the game doesn't say.
---   ns.openRaidNightMenu(owner) opens the menu that marks the current
---     session as a raid night, or not, at `owner`.
+--   ns.openSessionMenu(owner) opens the menu that marks the current session
+--     as a raid night, or not, and sets it aside or brings back the one set
+--     aside, at `owner`.
 --   ns.isRaidAutoStartOn() and ns.setRaidAutoStart(on), for the settings.
 
 local _, ns = ...
@@ -124,9 +126,30 @@ local AUTO_START_MESSAGES = {
   restarted = "Raid night started: you entered %s. The last one is stopped and in the history.",
   paused = "Raid night paused: you left the raid. It resumes if you go back into the same raid within 12 hours,"
     .. " in the same raid week.",
-  busy = "A session is already running, so no raid night started. Stop it, or mark it with /kz raid.",
-  busyPaused = "A session is paused, so no raid night started. Stop it, or resume it and mark it with /kz raid.",
+  aside = "Raid night started: you entered %s.",
+  swapped = "Raid night resumed: you are back in %s.",
 }
+
+-- What follows it on the session set aside, or nil: what to do when there
+-- was no room for the current one too; and, once the player has left the
+-- raid alive, how to go back to it.
+local function asideText(did)
+  local current, aside = ns.tracker:currentSession(), ns.tracker:sessionAside()
+  if not aside then
+    return nil
+  end
+  local name = ns.SetAside.name(aside)
+  if did == "busy" then
+    return ("No raid night started: you have a %s, and your %s is set aside already. /kz stop keeps the first in the"
+      .. " history, then /kz start starts a raid night; or /kz raid makes the first one the raid night."):format(
+      ns.SetAside.name(current), ns.SetAside.otherName(aside, current))
+  elseif did == "aside" or did == "swapped" then
+    return ("Your %s is set aside; /kz back stops the raid night and returns to it."):format(name)
+  elseif did == "paused" and not ns.isGhost() then
+    return ("Done raiding? /kz back stops the raid night and returns to your %s."):format(name)
+  end
+  return nil
+end
 
 ns.on("PLAYER_ENTERING_WORLD", function()
   if not ns.tracker then
@@ -134,11 +157,16 @@ ns.on("PLAYER_ENTERING_WORLD", function()
   end
   local instanceType, name = instanceNow()
   local did, stopped = ns.tracker:instanceEntered(instanceType, name, ns.nextWeeklyReset())
-  if did == "busy" and ns.tracker:currentSession().state == "paused" then
-    did = "busyPaused"
-  end
   if did then
-    ns.print(AUTO_START_MESSAGES[did]:format(name or "the raid"))
+    if did == "aside" and stopped then
+      ns.saySessionStopped(stopped)
+    end
+    local parts = {}
+    if AUTO_START_MESSAGES[did] then
+      table.insert(parts, (AUTO_START_MESSAGES[did]:format(name or "the raid")))
+    end
+    table.insert(parts, asideText(did))
+    ns.print(table.concat(parts, " "))
     ns.refreshSessionSection()
     ns.refreshRaids()
     if did == "restarted" then
@@ -198,18 +226,21 @@ local function markDetail(detail, isRaidNight)
   return true
 end
 
-function ns.openRaidNightMenu(owner)
+function ns.openSessionMenu(owner)
   local session = ns.tracker:currentSession()
-  if not session then
+  if not session and not ns.tracker:sessionAside() then
     return
   end
   MenuUtil.CreateContextMenu(owner, function(_, rootDescription)
     rootDescription:CreateTitle("Kezan")
-    rootDescription:CreateCheckbox("Raid night", function()
-      return ns.Raid.isRaidNight(session)
-    end, function()
-      markCurrent(not ns.Raid.isRaidNight(session))
-    end)
+    if session then
+      rootDescription:CreateCheckbox("Raid night", function()
+        return ns.Raid.isRaidNight(session)
+      end, function()
+        markCurrent(not ns.Raid.isRaidNight(session))
+      end)
+    end
+    ns.addSetAsideMenu(rootDescription)
   end)
 end
 

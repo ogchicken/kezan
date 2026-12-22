@@ -6,9 +6,10 @@
 -- newest looted first or by value.
 --
 -- A header above it says whether the session is running or paused and has
--- the buttons that apply: Pause or Resume, Stop and Discard, and Copy.
--- With no session it says so and offers Start. Under it a line has the
--- free bag slots and the bags' worth, while their setting is on
+-- the buttons that apply: Pause or Resume, Set aside, Stop and Discard, and
+-- Copy. With no session it says so and offers Start. While a session is set
+-- aside (UI/SetAside.lua), a line under it names that one and has a button
+-- that goes back to it. Under that a line has the free bag slots and the bags' worth, while their setting is on
 -- (Game/Bags.lua). Stop and Discard ask first, in a dialog: Stop then
 -- stops the session and opens its detail in the History section, as /kz
 -- stop does; Discard ends it without keeping it
@@ -30,12 +31,17 @@ local _, ns = ...
 -- Plan section 5 and spec #47 ask for at least every 5 seconds.
 local UPDATE_SECONDS = 2
 
-local BUTTON_WIDTH = 80
+-- Five buttons with their gaps, 374, leave the title and the state 176 of
+-- the pane's 550.
+local BUTTON_WIDTH = 70
+local BUTTON_GAP = 6
 local BUTTON_HEIGHT = 22
+local BACK_BUTTON_WIDTH = 80
 local SECTION_GAP = 8
 -- Where the header ends, from the pane's top, and the bags line's height.
 local HEADER_BOTTOM = -BUTTON_HEIGHT - SECTION_GAP
 local BAGS_LINE_HEIGHT = 16
+local ASIDE_LINE_HEIGHT = BUTTON_HEIGHT + 4
 
 local STATE_TEXT = {
   none = "No session",
@@ -45,14 +51,15 @@ local STATE_TEXT = {
 
 local pane -- the section's pane, built with the main window
 local stateText, bagsText, noSession, sessionDetail
+local asideLine -- the line of the session set aside: a frame with `text`
 local buttons = {}
 
 -- The buttons that apply in each state, left to right, at the header's
 -- right end.
 local SHOWN_BUTTONS = {
   none = { "start" },
-  running = { "copy", "pause", "stop", "discard" },
-  paused = { "copy", "resume", "stop", "discard" },
+  running = { "copy", "pause", "aside", "stop", "discard" },
+  paused = { "copy", "resume", "aside", "stop", "discard" },
 }
 
 local update -- defined below
@@ -63,6 +70,7 @@ local BUTTONS = {
   start = { label = "Start", run = function() ns.sessionCommands.start() end },
   pause = { label = "Pause", run = function() ns.sessionCommands.pause() end },
   resume = { label = "Resume", run = function() ns.sessionCommands.resume() end },
+  aside = { label = "Set aside", run = function() ns.setSessionAside() end },
   stop = { label = "Stop", run = function() StaticPopup_Show("KEZAN_STOP_SESSION") end },
   discard = { label = "Discard", run = function() ns.confirmDiscardSession() end },
   copy = { label = "Copy", run = function() sessionDetail:copy() end },
@@ -81,26 +89,36 @@ StaticPopupDialogs.KEZAN_STOP_SESSION = {
 }
 
 -- Shows the named buttons side by side at the header's right end, hiding
--- the rest.
+-- the rest, and Set aside while another session is.
 local function showButtons(names)
   for _, button in pairs(buttons) do
     button:Hide()
   end
   local x = 0
   for index = #names, 1, -1 do
-    local button = buttons[names[index]]
-    button:SetPoint("TOPRIGHT", -x, 0)
-    button:Show()
-    x = x + BUTTON_WIDTH + SECTION_GAP
+    if names[index] ~= "aside" or ns.canSetAside() then
+      local button = buttons[names[index]]
+      button:SetPoint("TOPRIGHT", -x, 0)
+      button:Show()
+      x = x + BUTTON_WIDTH + BUTTON_GAP
+    end
   end
 end
 
--- Shows the bags line and starts what is under it below it, or, while
--- there is none, right below the header.
-local function updateBagsLine()
+-- Shows the line of the session set aside and the bags line, each while
+-- there is one, and starts what is under them below them.
+local function updateLines()
+  local top = HEADER_BOTTOM
+  local isAside = ns.tracker:sessionAside() ~= nil
+  asideLine:SetShown(isAside)
+  if isAside then
+    asideLine.text:SetText(("%s · %s"):format(ns.setAsideLabel(), ns.setAsideText()))
+    top = top - ASIDE_LINE_HEIGHT
+  end
   local line = ns.bagsLine()
   bagsText:SetText(line or "")
-  local top = HEADER_BOTTOM - (line and BAGS_LINE_HEIGHT or 0)
+  bagsText:SetPoint("TOPLEFT", 0, top + 4)
+  top = top - (line and BAGS_LINE_HEIGHT or 0)
   noSession:SetPoint("TOPLEFT", 0, top)
   sessionDetail.frame:SetPoint("TOPLEFT", 0, top)
 end
@@ -112,7 +130,7 @@ function update()
   local state = detail and detail.state or "none"
   stateText:SetText(STATE_TEXT[state])
   showButtons(SHOWN_BUTTONS[state])
-  updateBagsLine()
+  updateLines()
   noSession:SetShown(detail == nil)
   sessionDetail.frame:SetShown(detail ~= nil)
   if detail then
@@ -141,8 +159,35 @@ local function build()
     buttons[name] = button
   end
 
+  asideLine = CreateFrame("Frame", nil, pane)
+  asideLine:SetPoint("TOPLEFT", 0, HEADER_BOTTOM + 4)
+  asideLine:SetPoint("RIGHT")
+  asideLine:SetHeight(BUTTON_HEIGHT)
+  local back = CreateFrame("Button", nil, asideLine, "UIPanelButtonTemplate")
+  back:SetSize(BACK_BUTTON_WIDTH, BUTTON_HEIGHT)
+  back:SetPoint("RIGHT")
+  back:SetText("Go back")
+  back:SetScript("OnClick", function()
+    ns.confirmBringBack()
+    update()
+  end)
+  asideLine.text = asideLine:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  asideLine.text:SetPoint("LEFT")
+  asideLine.text:SetPoint("RIGHT", back, "LEFT", -SECTION_GAP, 0)
+  asideLine.text:SetJustifyH("LEFT")
+  asideLine.text:SetWordWrap(false)
+  asideLine:EnableMouse(true)
+  asideLine:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(ns.setAsideLabel())
+    ns.addSetAsideLines(GameTooltip)
+    GameTooltip:Show()
+  end)
+  asideLine:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+
   bagsText = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  bagsText:SetPoint("TOPLEFT", 0, HEADER_BOTTOM + 4)
 
   noSession = ns.ListView.emptyText(pane, "No session. Type /kz start or press Start.")
   sessionDetail = ns.SessionDetail.new(pane, HEADER_BOTTOM)
