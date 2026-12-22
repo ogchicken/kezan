@@ -106,7 +106,8 @@ local function shownEdges(frame)
     return nil
   end
   local left, right, bottom, top = frame:GetLeft(), frame:GetRight(), frame:GetBottom(), frame:GetTop()
-  if not left or not right or not bottom or not top then
+  if ns.isSecret(left) or ns.isSecret(right) or ns.isSecret(bottom) or ns.isSecret(top)
+    or not left or not right or not bottom or not top then
     return nil
   end
   local scale = frame:GetEffectiveScale()

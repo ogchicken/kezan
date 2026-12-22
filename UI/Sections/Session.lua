@@ -7,10 +7,11 @@
 --
 -- A header above it says whether the session is running or paused and has
 -- the buttons that apply: Pause or Resume, Stop and Discard, and Copy.
--- With no session it says so and offers Start. Under it a line has the free
--- bag slots and the bags' worth, while their setting is on (Game/Bags.lua). Stop and Discard ask first,
--- in a dialog: Stop then stops the session and opens its detail in the
--- History section, as /kz stop does; Discard ends it without keeping it
+-- With no session it says so and offers Start. Under it a line has the
+-- free bag slots and the bags' worth, while their setting is on
+-- (Game/Bags.lua). Stop and Discard ask first, in a dialog: Stop then
+-- stops the session and opens its detail in the History section, as /kz
+-- stop does; Discard ends it without keeping it
 -- (ns.confirmDiscardSession, UI/Commands.lua).
 --
 -- While the section is on screen it redraws every UPDATE_SECONDS, asking
