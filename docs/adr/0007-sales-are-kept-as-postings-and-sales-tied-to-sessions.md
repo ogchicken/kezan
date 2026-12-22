@@ -88,7 +88,7 @@ Kezan now keeps what else became of a session's loot (`Core/Outcomes.lua`): sold
 
 The Sales section's own figures go by postings, not by shares, so none of them changes. Neither does a session's value, total or GPH: vendored or destroyed loot was still looted.
 
-An item counts as gone only once the bags hold fewer of it. What the player did, a right click at a merchant or a trade accepted, is a hint (`Core/Departures.lua`), and a hint the bags don't bear out within its time is dropped. So is that of an acceptance taken back, a cancelled trade or a mail the game says failed. When several hints could explain a fall, the last thing done does: a deletion outranks a sale that a merchant refused just before. A fall in the bags that no hint explains is recorded nowhere: the session's detail shows those units as still held, when the bags or the bank have them, or as unaccounted.
+An item counts as gone only once the bags hold fewer of it. What the player did, a right click at a merchant or a trade accepted, is a hint (`Core/Departures.lua`), and a hint the bags don't bear out within its time is dropped. So is that of an acceptance taken back, a cancelled trade or a mail the game says failed. The server answers in the order things were done, but one bag update can hold several answers and nothing names a refusal, so a fall goes to the hints whose units add up to it. Of one kind, those done first count: whatever was refused, and however the answers were gathered, every later answer then still finds its own. Of several kinds, a deletion or a disenchanting comes first, as neither can be refused, then the last thing done: a deletion outranks a sale that a merchant refused just before. A buyback in the same update as a sale is reckoned against it. A fall in the bags that no hint explains is recorded nowhere: the session's detail shows those units as still held, when the bags or the bank have them, or as unaccounted.
 
 The account bank's units belong to every character, so to none: were each character's sessions to count them, one unit would be held twice. They are left unaccounted, with a note of how many the account bank may hold. Net worth and an item's page give the account bank a line of its own for the same reason.
 
@@ -102,7 +102,8 @@ Considered and rejected:
 What it can get wrong:
 
 - Units bought or crafted are the same as units looted: when the player has both, the looted ones are taken to leave first.
-- Two things done to one item within one bag update, such as a stack sold and another bought back, are seen as their difference.
+- Two things done to one item within one bag update, such as a stack sold and another bought back, are seen as their difference. When that is nothing, neither is recorded.
+- When different things done to one item in quick succession have the same units, which of them left is a guess until all have: a sale the merchant refused can be taken for one it made, and two deletions whose units add up to a sale's can take its place.
 - Loot mailed to another character and sold there stays mailed: that sale is another character's.
 
 ## Amendment, 22 December 2026: a session is named by its id
