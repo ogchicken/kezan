@@ -145,11 +145,13 @@ function NetWorth:seen(character, group, holding, seenAt)
   groups[group] = storedGroup(holding, seenAt)
 end
 
--- What the character holds as last seen, in its bags, its bank and the
--- account bank together: { items = { [itemID] = <count> }, bagsAt, bankAt =
--- <s or nil> }, or nil when its bags were never seen. For telling what of
+-- What the character itself holds as last seen, in its bags and its bank
+-- together: { items = { [itemID] = <count> }, bagsAt, bankAt = <s or nil>,
+-- accountBank }, or nil when its bags were never seen. For telling what of
 -- a session's loot is still held (Core/Outcomes.lua). Worn gear and the
--- mailbox are in none of them.
+-- mailbox are in none of them. The account bank's units, { [itemID] =
+-- <count> } or nil, stand apart: they belong to every character and so to
+-- none, as in NetWorth:report and ItemPage.held, or each would count them.
 function NetWorth:held(character)
   local inventory = self:inventory()
   local groups = inventory and inventory.characters and inventory.characters[character]
@@ -164,8 +166,10 @@ function NetWorth:held(character)
   end
   add(groups.bags)
   add(groups.bank)
-  add(inventory.accountBank)
-  return { items = items, bagsAt = groups.bags.seenAt, bankAt = groups.bank and groups.bank.seenAt }
+  return {
+    items = items, bagsAt = groups.bags.seenAt, bankAt = groups.bank and groups.bank.seenAt,
+    accountBank = inventory.accountBank and inventory.accountBank.items,
+  }
 end
 
 local function isWholeCopper(copper)

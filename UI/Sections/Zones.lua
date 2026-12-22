@@ -26,15 +26,15 @@
 -- The Today column is the GPH of the zone's sessions at today's item
 -- values (tracker:zoneTodayValues, #75), worked out when the pane is shown
 -- and kept while the player sorts or changes scope, and worked out again
--- when an item rule, an Item values setting (the TSM price string's
--- through ns.setTsmPriceString) or the value of a Real changes while the
--- section is on screen. Hovering a row shows
--- when the zone was last played and, beside Today, the items that fell
--- and rose most in value since those sessions stopped.
+-- when what items are worth changes (Game/Changes.lua). Hovering a row
+-- shows when the zone was last played and, beside Today, the items that
+-- fell and rose most in value since those sessions stopped.
 --
 -- The table is rebuilt whenever the pane is shown (the section selected or
 -- the window opened) and, through ns.refreshZones, whenever a session stops,
--- is discarded or deleted, or is re-priced while the window is open.
+-- is discarded or deleted, or is re-priced, or a value changes, while the
+-- window is open. The sections made from the same sessions, such as Mobs
+-- and Items, hook ns.refreshZones and so follow all of these too.
 --
 -- For other modules:
 --   ns.refreshZones() rebuilds the table if the section is on screen.
@@ -251,18 +251,7 @@ local function initRow(row, entry)
   end
 end
 
--- The tracker's calls that change item values now, and so Today.
-local VALUE_SETTERS = {
-  "setItemRule", "setPriceSource", "setAhCut", "setStalePrices", "setGearValue", "setSlowSellers",
-  "setRealPrice",
-}
-
 local function build()
-  for _, name in ipairs(VALUE_SETTERS) do
-    hooksecurefunc(ns.tracker, name, function()
-      ns.refreshZones()
-    end)
-  end
   listView = CreateFrame("Frame", nil, pane)
   listView:SetAllPoints()
   pageView = ns.PageView.new(pane, function()
@@ -291,6 +280,12 @@ function ns.refreshZones()
     rebuild(true)
   end
 end
+
+ns.onChange(function(changes)
+  if changes.values then
+    ns.refreshZones()
+  end
+end)
 
 -- Returning here by Back opens the same zone's page again, or the table.
 ns.addTrailPlace("zones", function()

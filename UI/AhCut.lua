@@ -5,20 +5,16 @@
 -- The tracker keeps the cut and that the line was said (Core/Tracker.lua).
 --
 -- For other modules:
---   ns.setAhCut(percent) keeps the cut, re-values the running session and
---     shows it: true, or nil and a reason. /kz cut and the settings both
---     go through it.
+--   ns.setAhCut(percent) keeps the cut and re-values the running session:
+--     true, or nil and a reason. /kz cut and the settings both go through
+--     it.
 --   ns.sayAhCutOnce(detail) says the line about the cut, given the detail
 --     of a session just stopped, when it is due.
 
 local _, ns = ...
 
 function ns.setAhCut(percent)
-  local ok, reason = ns.tracker:setAhCut(percent)
-  if ok then
-    ns.refreshSessionSection()
-  end
-  return ok, reason
+  return ns.tracker:setAhCut(percent)
 end
 
 function ns.sayAhCutOnce(detail)

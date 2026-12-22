@@ -78,6 +78,10 @@ end
 
 local function unaccountedExplanation(figures, detail)
   local text = "Gone in a way Kezan can't see: worn, crafted with, handed in, or still in the mail."
+  if figures.inAccountBank > 0 then
+    text = ("%s Up to %d may be in the account bank, which all your characters share."):format(text,
+      figures.inAccountBank)
+  end
   if detail.startedAt < figures.since then
     text = ("%s Kezan has followed loot since %s: what left before that is here too."):format(text,
       ns.timestampText(figures.since))

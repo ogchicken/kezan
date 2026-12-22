@@ -38,6 +38,7 @@ end
 
 function ns.setFollowingLoot(on)
   ns.db.lootOutcomes = on and true or false
+  ns.changed("outcomes")
 end
 
 ns.on("ADDON_LOADED", function(loadedName)
@@ -248,6 +249,7 @@ local function left(kind, itemID, units, hint)
     kind = kind, character = ns.characterKey(), itemID = itemID, units = units, copper = copper, about = about,
     to = hint and hint.to,
   })
+  ns.changed("outcomes")
 end
 
 -- The tracker took the opened item off the running session's loot, so it
@@ -255,6 +257,7 @@ end
 ns.onOpenedItemTakenOff(function(itemID)
   if ns.outcomes and ns.isFollowingLoot() and not watch:takenOff(itemID) then
     ns.outcomes:takenOff(ns.characterKey(), itemID)
+    ns.changed("outcomes")
   end
 end)
 
@@ -274,6 +277,7 @@ ns.onBagsCounted(function(counts, heldItemID)
     local hint, units = departure.hint, departure.units
     if hint.kind == "boughtBack" then
       ns.outcomes:boughtBack(ns.characterKey(), hint.itemID, units)
+      ns.changed("outcomes")
     else
       left(hint.kind == "opened" and "used" or hint.kind, hint.itemID, units, hint)
     end

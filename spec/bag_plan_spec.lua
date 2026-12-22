@@ -21,6 +21,7 @@ local function item(facts, itemID)
   local id = itemID or nextID
   local built = {
     itemID = id, quality = WHITE, soulbound = false, vendorValue = 16000, classID = ARMOR, subclassID = 1,
+    bindType = 0,
   }
   for field, value in pairs(facts or {}) do
     built[field] = value
@@ -29,9 +30,25 @@ local function item(facts, itemID)
 end
 
 -- The world an item is judged in. options: price (AH value of one unit) and
--- age (0 when left out; "unknown"), rate (region sale rate), rule, ahCut
--- (5 when left out), sources (false for no price addon), record (the
--- player's auctions of it), and kept, canDisenchant and selfFound.
+-- age (0 when left out; "unknown"; "never told", from a source that tells no
+-- ages), rate (region sale rate), rule, ahCut (5 when left out), sources
+-- (false for no price addon), record (the player's auctions of it), kept,
+-- and canDisenchant and selfFound (false when left out; "unknown").
+local function known(option)
+  if option == "unknown" then
+    return nil
+  end
+  return option or false
+end
+
+-- A price source that tells no ages, as TradeSkillMaster's.
+local function agelessSource(prices)
+  local source = support.fakePriceSource(prices)
+  return { ahValue = function(link)
+    return (source.ahValue(link)), nil, true
+  end }
+end
+
 local function contextFor(entry, options)
   options = options or {}
   local id = entry.facts.itemID
@@ -41,7 +58,8 @@ local function contextFor(entry, options)
     prices[link] = options.materials and { copper = options.materials, ageDays = 0 } or nil
   end
   if options.price then
-    prices[entry.link] = { copper = options.price, ageDays = options.age ~= "unknown" and (options.age or 0) or nil }
+    local age = options.age or 0
+    prices[entry.link] = { copper = options.price, ageDays = type(age) == "number" and age or nil }
   end
   if options.materialsLoading then
     facts[STRANGE_DUST] = nil
@@ -56,6 +74,9 @@ local function contextFor(entry, options)
     saleRates = support.fakeSaleRates({ [entry.link] = options.rate and { saleRate = options.rate } or nil }),
     savedState = savedState,
   }
+  if options.age == "never told" then
+    ports.priceSource = agelessSource(prices)
+  end
   if options.sources == false then
     ports.priceSources = {}
   end
@@ -63,8 +84,8 @@ local function contextFor(entry, options)
     valuation = support.newTracker(ports):planContext(),
     kept = options.kept and { [id] = true } or nil,
     auctions = options.record and { [id] = options.record } or nil,
-    canDisenchant = options.canDisenchant,
-    selfFound = options.selfFound,
+    canDisenchant = known(options.canDisenchant),
+    selfFound = known(options.selfFound),
   }
 end
 
@@ -204,6 +225,7 @@ describe("the bag plan's answer", function()
     it("is Loading while an enchanter's materials are missing", function()
       local gear = { quality = GREEN, itemLevel = 20 }
       assert.are.equal("loading", judged(gear, { canDisenchant = true, materialsLoading = true }).answer)
+      assert.are.equal("loading", judged(gear, { canDisenchant = "unknown", materialsLoading = true }).answer)
       assert.are_not.equal("loading", judged(gear, { materialsLoading = true }).answer)
     end)
   end)
@@ -298,9 +320,8 @@ describe("the bag plan's answer", function()
       end
       assert.are.same({ "disenchant", "bound" }, with(1000, true))
       assert.are.same({ "look", "bound" }, with(10, true))
-      -- Unknown advises as if it can't.
       assert.are.same({ "look", "bound" }, with(1000, false))
-      assert.are.same({ "look", "bound" }, with(1000, nil))
+      assert.are.same({ "look", "bound" }, with(1000, "unknown"))
     end)
 
     it("still says what disenchanting would pay when the character can't", function()
@@ -429,8 +450,21 @@ describe("the bag plan's answer", function()
       assert.are.equal("auction", row.answer)
       assert.is_true(row.auction.stale)
       assert.truthy(BagPlan.reasonText(row, copper):find("price 5 days old", 1, true))
-      row = judged({ quality = GREEN }, { price = 1000000, age = "unknown", rate = 1 })
-      assert.truthy(BagPlan.reasonText(row, copper):find("price of unknown age", 1, true))
+      for _, age in ipairs({ "unknown", "never told" }) do
+        row = judged({ quality = GREEN }, { price = 1000000, age = age, rate = 1 })
+        assert.are.equal("auction", row.answer)
+        assert.truthy(BagPlan.reasonText(row, copper):find("price age unknown", 1, true))
+      end
+    end)
+
+    it("counts a price from a source that tells no ages as of unknown age", function()
+      -- 1,000c at a merchant against a quote of 950c nobody dates.
+      local cheap = { quality = GREEN, vendorValue = 1000 }
+      assert.are.same({ "look", "stale" }, answerOf(cheap, { price = 950, age = "never told", rate = 1 }))
+      -- A session goes on taking it as fresh.
+      local entry = item(cheap)
+      local context = contextFor(entry, { price = 950, age = "never told" })
+      assert.are.equal("ah", select(2, ns.Valuation.itemValue(entry.link, context.valuation)))
     end)
 
     it("turns Vendor into Look for uncommon and better items", function()
@@ -480,15 +514,69 @@ describe("the bag plan's answer", function()
   end)
 
   describe("what the game didn't say", function()
-    it("turns Vendor into Look when it might be a quest's or a set's", function()
-      local entry = item()
+    local FIELDS = { "bound", "inSet", "questItem", "startsQuest", "openable", "conjured" }
+
+    -- The answer of a stack with one field unknown.
+    local function without(field, facts, options)
+      local entry = item(facts)
       local unknown = stack(entry)
-      unknown.questItem = nil
-      local context = contextFor(entry, { price = 100, rate = 1 })
-      assert.are.equal("unchecked", BagPlan.judge(unknown, context).reason)
-      unknown = stack(entry)
-      unknown.inSet = nil
-      assert.are.equal("look", BagPlan.judge(unknown, context).answer)
+      unknown[field] = nil
+      local row = BagPlan.judge(unknown, contextFor(entry, options))
+      return { row.answer, row.reason }
+    end
+
+    it("is Look, before any price and any item rule", function()
+      for _, field in ipairs(FIELDS) do
+        for _, facts in ipairs({ {}, { quality = GREY }, { quality = BLUE }, { classID = TRADE_GOODS } }) do
+          assert.are.same({ "look", "unchecked" }, without(field, facts, RICH))
+          assert.are.same({ "look", "unchecked" }, without(field, facts, { price = 100, rate = 1 }))
+          assert.are.same({ "look", "unchecked" }, without(field, facts, { rule = { kind = "vendor" } }))
+          assert.are.same({ "look", "unchecked" }, without(field, facts, { rule = { kind = "ignore" } }))
+        end
+      end
+    end)
+
+    it("doesn't matter for what is kept anyway", function()
+      for _, field in ipairs(FIELDS) do
+        assert.are.same({ "keep", "kept" }, without(field, nil, { kept = true }))
+        assert.are.same({ "keep", "bag" }, without(field, { classID = CONTAINER }, RICH))
+      end
+    end)
+
+    it("doesn't matter for the binding of an item that is soulbound by itself", function()
+      assert.are.same({ "vendor", "bound" }, without("bound", { soulbound = true }))
+    end)
+
+    it("is Look without the item's class or how it binds", function()
+      for _, field in ipairs({ "classID", "bindType" }) do
+        local entry = item()
+        entry.facts[field] = nil
+        assert.are.equal("unchecked", BagPlan.judge(stack(entry), contextFor(entry, RICH)).reason)
+      end
+    end)
+
+    it("counts no auction for a stack that may be bound", function()
+      local entry = item({ quality = BLUE, bindType = 2 })
+      local unknown = stack(entry)
+      unknown.bound = nil
+      local row = BagPlan.judge(unknown, contextFor(entry, RICH))
+      assert.are.same({ 16000 }, { row.value, row.auction })
+      assert.is_false(row.bindOnEquip)
+    end)
+
+    it("is Look instead of Auction when the character may be Self-Found", function()
+      local options = { price = 1000000, rate = 1, selfFound = "unknown" }
+      assert.are.same({ "look", "unchecked" }, answerOf(nil, options))
+      assert.are.same({ "look", "unchecked" }, answerOf(nil, { price = 29000, selfFound = "unknown" }))
+      assert.are.same({ "vendor", "less" }, answerOf(nil, { price = 100, rate = 1, selfFound = "unknown" }))
+    end)
+
+    it("is Look when disenchanting would pay more and the character may be able to", function()
+      local gear = { quality = GREEN, itemLevel = 20, vendorValue = 100 }
+      local options = { price = 100, rate = 1, materials = 1000, canDisenchant = "unknown" }
+      assert.are.same({ "look", "unchecked" }, answerOf(gear, options))
+      options.materials = 1
+      assert.are.same({ "vendor", "less" }, answerOf(gear, options))
     end)
   end)
 end)
@@ -499,12 +587,13 @@ describe("a Vendor answer", function()
   it("is never given for a green or better item with a price that beats it, or none", function()
     for _, quality in ipairs({ GREY, WHITE, GREEN, BLUE }) do
       for _, price in ipairs({ 0, 100, 15000, 25000, 60000, 1000000 }) do
-        for _, age in ipairs({ 0, 9, "unknown" }) do
+        for _, age in ipairs({ 0, 9, "unknown", "never told" }) do
           for _, rate in ipairs({ -1, 0, 0.05, 0.3, 1 }) do
             local options = { price = price > 0 and price or nil, age = age, rate = rate >= 0 and rate or nil }
             local row = judged({ quality = quality }, options)
             if row.answer == "vendor" then
-              assert.is_true(quality <= WHITE or (row.auction ~= nil and not row.auction.stale))
+              assert.is_true(quality <= WHITE
+                or (row.auction ~= nil and row.auction.ageDays ~= nil and row.auction.ageDays < 9))
               assert.is_true(row.auction == nil or row.auction.chance ~= nil or row.auction.net - row.vendor < 4000)
             elseif row.answer == "auction" then
               assert.is_true(row.auction.worth - row.vendor >= 4000)
@@ -521,14 +610,17 @@ end)
 
 -- Stacks in one world: parts is a list of { entry, options, fields }, the
 -- options only price, age and rate. Returns the slots, in bag 0 in that
--- order, and the context, with the fields of `shared` added.
+-- order, and the context, with the fields of `shared` added; its `ageless`
+-- is true for a price source that tells no ages.
 local function bagsOf(parts, shared)
   local facts, prices, sales, slots = {}, {}, {}, {}
   for index, part in ipairs(parts) do
     local entry, options, fields = part[1], part[2] or {}, part[3]
     facts[entry.link] = entry.facts
     if options.price then
-      prices[entry.link] = { copper = options.price, ageDays = options.age or 0 }
+      prices[entry.link] = {
+        copper = options.price, ageDays = options.age ~= "unknown" and (options.age or 0) or nil,
+      }
     end
     if options.rate then
       sales[entry.link] = { saleRate = options.rate }
@@ -538,15 +630,17 @@ local function bagsOf(parts, shared)
     slot.ordinary = slot.ordinary == nil or slot.ordinary
     slots[index] = slot
   end
+  shared = shared or {}
   local context = {
     valuation = support.newTracker({
       itemFacts = support.fakeItemFacts(facts),
-      priceSource = support.fakePriceSource(prices),
+      priceSource = shared.ageless and agelessSource(prices) or support.fakePriceSource(prices),
       saleRates = support.fakeSaleRates(sales),
     }):planContext(),
+    canDisenchant = false, selfFound = false,
   }
-  for field, value in pairs(shared or {}) do
-    context[field] = value
+  for field, value in pairs(shared) do
+    context[field] = known(value)
   end
   return slots, context
 end
@@ -596,14 +690,30 @@ describe("the bag plan", function()
     assert.are.equal(1, plan.loading)
   end)
 
-  it("puts all stacks of an item in one row with one answer", function()
+  it("puts the stacks of an item with one answer in one row, its amounts their sums", function()
     local cloth = item({ classID = TRADE_GOODS, vendorValue = 100 })
     local priced = { price = 160, rate = 1 }
 
-    local plan = planOf({ { cloth, priced, { count = 20 } }, { cloth, priced, { count = 1 } } })
+    local plan = planOf({ { cloth, priced, { count = 20 } }, { cloth, priced, { count = 10 } } })
 
+    local row = plan.rows[1]
     assert.are.equal(1, #plan.rows)
-    assert.are.same({ 21, 20, 2 }, { plan.rows[1].count, plan.rows[1].largest, #plan.rows[1].slots })
+    assert.are.same({ 30, 20, 2, 2 }, { row.count, row.largest, #row.slots, #row.stacks })
+    assert.are.same({ "auction", 4560, 3000, 1800 }, { row.answer, row.auction.net, row.vendor, row.auction.deposit })
+    assert.are.same({ 3040, 1520 }, { row.stacks[1].auction.net, row.stacks[2].auction.net })
+    assert.are.equal(row.value, plan.worth)
+  end)
+
+  it("judges each stack by itself, whatever else of the item there is", function()
+    -- One pays less than the least margin of 1 silver more; twenty clear it.
+    local ore = item({ classID = TRADE_GOODS, vendorValue = 10 })
+    local priced = { price = 84, rate = 1 }
+
+    local plan = planOf({ { ore, priced }, { ore, priced, { count = 20 } } })
+
+    assert.are.same({ { "auction", 1580, { ore.facts.itemID } }, { "look", 79, { ore.facts.itemID } } },
+      groupsOf(plan))
+    assert.are.equal(2, BagPlan.leastValuable(plan).slot.slot)
   end)
 
   it("keeps bound and unbound stacks of an item apart", function()
@@ -640,6 +750,41 @@ describe("the least valuable stack that may go", function()
     local least = BagPlan.leastValuable(plan)
 
     assert.are.same({ tail.facts.itemID, 2, 15 }, { least.row.itemID, least.slot.slot, least.value })
+    assert.are.same({ 23, 3 }, { least.row.count, least.stack.count })
+  end)
+
+  it("is none whose worth hangs on an old price, or on one whose source has no age for it", function()
+    for _, age in ipairs({ 9, "unknown" }) do
+      local old = { price = 100, rate = 1, age = age }
+      local plan = planOf({
+        { item({ classID = TRADE_GOODS, vendorValue = 0 }), old, { count = 9 } },
+        { item({ quality = GREY, vendorValue = 5000 }), old },
+      })
+      assert.are.equal("auction", plan.rows[1].answer)
+      assert.are.equal(5000, BagPlan.leastValuable(plan).value)
+    end
+  end)
+
+  it("may be one to auction at a price from a source that tells no ages, which its tooltip says", function()
+    for _, quality in ipairs({ WHITE, GREEN }) do
+      local cloth = item({ classID = TRADE_GOODS, quality = quality, vendorValue = 0 })
+      local plan = planOf({
+        { cloth, { price = 100, rate = 1 }, { count = 9 } }, { item({ quality = GREY, vendorValue = 5000 }) },
+      }, { ageless = true })
+
+      local least = BagPlan.leastValuable(plan)
+
+      assert.are.same({ cloth.facts.itemID, 855 }, { least.row.itemID, least.value })
+      assert.are.equal("An auction pays about 855c after the 5% cut, price age unknown",
+        BagPlan.detailLines(least.stack, copper)[2])
+    end
+  end)
+
+  it("is never one to look at because of such a price", function()
+    local plan = planOf({ { item({ quality = GREEN, vendorValue = 1000 }), { price = 950, rate = 1 } } },
+      { ageless = true })
+    assert.are.equal("look", plan.rows[1].answer)
+    assert.is_nil(BagPlan.leastValuable(plan))
   end)
 
   it("leaves reagent bags and quivers alone", function()
@@ -653,6 +798,116 @@ describe("the least valuable stack that may go", function()
   it("is none when nothing has a clear answer", function()
     assert.is_nil(BagPlan.leastValuable(planOf({})))
     assert.is_nil(BagPlan.leastValuable(planOf({ { item({ quality = GREEN }) }, { item(), nil, { inSet = true } } })))
+  end)
+end)
+
+-- Bags filled at random from a fixed seed. unknown: true to have some of
+-- what the game says of a stack, or of the character, missing. Returns the
+-- parts and the shared fields for bagsOf, and the slots, by their place,
+-- that miss something.
+local function randomBags(random, unknown)
+  local function pick(...)
+    return (select(random(select("#", ...)), ...))
+  end
+  local parts, missing = {}, {}
+  for _ = 1, random(1, 6) do
+    local entry = item({
+      quality = random(0, 3), vendorValue = pick(0, 1, 10, 1000, 16000), itemLevel = pick(20, 60),
+      classID = pick(ARMOR, WEAPON, TRADE_GOODS, CONSUMABLE, MISCELLANEOUS), bindType = pick(0, 0, 2),
+    })
+    local options = {
+      price = pick(1, 84, 950, 29000, 1000000), age = pick(0, 0, 9), rate = pick(0.05, 0.3, 1),
+    }
+    if random(4) == 1 then
+      options = {}
+    end
+    table.insert(parts, { entry, options, {
+      count = pick(1, 1, 3, 20), bound = random(5) == 1, inSet = random(12) == 1, questItem = random(12) == 1,
+    } })
+    if random(2) == 1 then
+      table.insert(parts, { entry, options, { count = pick(1, 2, 20) } })
+    end
+  end
+  local slots, context = bagsOf(parts, {
+    canDisenchant = random(2) == 1, selfFound = random(5) == 1, ageless = random(2) == 1,
+  })
+  if unknown then
+    for index, slot in ipairs(slots) do
+      if random(2) == 1 then
+        slot[pick("bound", "inSet", "questItem", "startsQuest", "openable", "conjured")] = nil
+        missing[index] = true
+      end
+    end
+  end
+  return slots, context, missing
+end
+
+local SELLS = { vendor = true, disenchant = true, auction = true }
+
+describe("any bags", function()
+  -- A generator of its own, so that every run tests the same bags.
+  local seed = 20261222
+  local function random(low, high)
+    if not high then
+      low, high = 1, low
+    end
+    seed = (seed * 16807) % 2147483647
+    return low + seed % (high - low + 1)
+  end
+
+  it("get no answer to sell a stack something is unknown of, nor is it named to drop", function()
+    for _ = 1, 150 do
+      local slots, context, missing = randomBags(random, true)
+      -- Rules of the player's change nothing about it.
+      local rules = {}
+      for _, slot in ipairs(slots) do
+        rules[ns.ItemLinks.itemID(slot.link)] = ({ { kind = "vendor" }, { kind = "fixed", copper = 9 } })[random(4)]
+      end
+      context.valuation.rules = rules
+      local plan = BagPlan.plan(slots, context)
+      for _, row in ipairs(plan.rows) do
+        for _, slot in ipairs(row.slots) do
+          assert.is_false(missing[slot.slot] and not ns.Valuation.routes(slot.link, context.valuation).facts.soulbound
+            and SELLS[row.answer] or false)
+        end
+      end
+      local least = BagPlan.leastValuable(plan)
+      assert.is_falsy(least and missing[least.slot.slot])
+    end
+  end)
+
+  it("give each stack the answer it has alone, in rows that add up", function()
+    for _ = 1, 150 do
+      local slots, context = randomBags(random, random(2) == 1)
+      local plan = BagPlan.plan(slots, context)
+      local placed, worth = 0, 0
+      for _, row in ipairs(plan.rows) do
+        local count, value, net = 0, 0, 0
+        for index, slot in ipairs(row.slots) do
+          local alone = BagPlan.judge(slot, context)
+          assert.are.same({ alone.answer, alone.reason }, { row.answer, row.reason })
+          assert.are.same(alone, row.stacks[index])
+          count, value = count + alone.count, value + (alone.value or 0)
+          net = net + (alone.auction and alone.auction.net or 0)
+          placed = placed + 1
+        end
+        assert.are.same({ count, value, net },
+          { row.count, row.value or 0, row.auction and row.auction.net or 0 })
+        worth = worth + (row.answer ~= "keep" and row.answer ~= "loading" and value or 0)
+      end
+      assert.are.same({ #slots, worth }, { placed, plan.worth })
+    end
+  end)
+
+  it("vendor nothing uncommon or better but at a price known to be fresh, or with no auctions to use", function()
+    for _ = 1, 150 do
+      local slots, context = randomBags(random, false)
+      for _, row in ipairs(BagPlan.plan(slots, context).rows) do
+        if row.answer == "vendor" and row.quality >= GREEN and not context.selfFound then
+          assert.is_true(row.auction.ageDays == 0)
+        end
+      end
+    end
   end)
 end)
 

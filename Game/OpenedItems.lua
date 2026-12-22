@@ -45,6 +45,7 @@ end
 local function windowOpened(itemID, link)
   if ns.tracker:lootWindowOpened(itemID, link) then
     ns.callEach(takenOffListeners, itemID)
+    ns.changed("loot", itemID)
   end
 end
 

@@ -380,16 +380,60 @@ describe("loot still held", function()
     assert.are.equal(7, figuresAt(world, 1).parts.unaccounted)
   end)
 
-  it("counts the account bank, and says when each was seen", function()
+  it("says when the bags and the bank were seen", function()
     local world = support.new()
     loot(world, 1000000, SILK, 10)
     support.bags(world, MAIN, {})
-    local bagsAt = world.clock.now()
-    world.netWorth:seenAccountBank({ items = { [SILK_ID] = 4 }, bound = {} }, bagsAt)
     local figures = figuresAt(world, 1)
-    assert.are.equal(4, figures.parts.held)
-    assert.are.equal(bagsAt, figures.bagsAt)
+    assert.are.equal(world.clock.now(), figures.bagsAt)
     assert.is_nil(figures.bankAt)
+  end)
+
+  it("counts nothing of the account bank, which every character would, but says how much it may be", function()
+    local world = support.new()
+    loot(world, 1000000, SILK, 2)
+    world.tracker.character = ALT
+    loot(world, 1002000, SILK, 2)
+    for _, character in ipairs({ MAIN, ALT }) do
+      left(world, "vendored", 1, { character = character, copper = 10 })
+      support.bags(world, character, {})
+    end
+    world.netWorth:seenAccountBank({ items = { [SILK_ID] = 1 }, bound = {} }, world.clock.now())
+
+    for index = 1, 2 do
+      local figures = figuresAt(world, index)
+      assert.are.same({ vendored = 1, unaccounted = 1 }, parts(figures))
+      assert.are.equal(1, figures.inAccountBank)
+    end
+    support.bags(world, ALT, { [SILK_ID] = 1 })
+    local figures = figuresAt(world, 2)
+    assert.are.same({ vendored = 1, held = 1 }, parts(figures))
+    assert.are.equal(0, figures.inAccountBank)
+  end)
+
+  -- What two characters hold at most what there is, however it is spread.
+  it("never adds up to more than the characters hold", function()
+    for inBags = 0, 4 do
+      for shared = 0, 4 do
+        local world = support.new()
+        loot(world, 1000000, SILK, 3)
+        world.tracker.character = ALT
+        loot(world, 1002000, SILK, 3)
+        support.bags(world, MAIN, { [SILK_ID] = inBags })
+        support.bags(world, ALT, { [SILK_ID] = 1 })
+        world.netWorth:seenAccountBank({ items = { [SILK_ID] = shared }, bound = {} }, world.clock.now())
+        local held = 0
+        for index = 1, 2 do
+          local figures, sum = figuresAt(world, index), 0
+          for _, units in pairs(figures.parts) do
+            sum = sum + units
+          end
+          assert.are.equal(3, sum)
+          held = held + figures.parts.held
+        end
+        assert.are.equal(math.min(3, inBags) + 1, held)
+      end
+    end
   end)
 
   it("is unknown for bags never seen", function()

@@ -42,12 +42,12 @@ function ns.tsmPriceString()
 end
 
 -- Keeps the price string and re-values the current session's items with
--- it at once, and the Zones section's Today column if it is on screen.
+-- it at once. The page on screen follows (Game/Changes.lua).
 -- UI/Settings.lua hooks it, so that /kz tsm updates the panel.
 function ns.setTsmPriceString(priceString)
   ns.db.tsmPriceString = priceString
   ns.refreshTracker(true)
-  ns.refreshZones()
+  ns.changed("values")
 end
 
 -- Why TSM refuses a price string, or nil when it accepts it or can't say.

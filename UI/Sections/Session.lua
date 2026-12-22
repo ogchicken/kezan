@@ -18,7 +18,8 @@
 -- While the section is on screen it redraws every UPDATE_SECONDS, asking
 -- for a refresh of the tracker (ns.refreshTracker, which re-values every
 -- item at most every 10 seconds), keeping the table's scroll
--- position, and at once after one of its buttons. It reads nothing but the
+-- position, and at once after one of its buttons or a change of value
+-- (Game/Changes.lua). It reads nothing but the
 -- tracker's calls, and what of the session's loot was posted and sold
 -- (ns.addSalesToDetail, UI/Sections/Sales.lua), for its sold line.
 --
@@ -223,6 +224,12 @@ function ns.refreshSessionSection()
     update()
   end
 end
+
+ns.onChange(function(changes)
+  if changes.values then
+    ns.refreshSessionSection()
+  end
+end)
 
 ns.addMainWindowSection("session", "Session", function(builtPane)
   pane = builtPane

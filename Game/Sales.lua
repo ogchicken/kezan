@@ -59,6 +59,7 @@ end
 
 local function changed()
   ns.callEach(listeners)
+  ns.changed("sales")
 end
 
 function ns.openListings(character)

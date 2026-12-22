@@ -1,8 +1,9 @@
 -- In-game layer: the Bag plan section of the main window (Core/BagPlan.lua,
 -- ADR 0009). It lists what is in the bags by what to do with it: Auction,
 -- Disenchant, Vendor, Look, No price, Keep and Loading, each group with its
--- total, and each item with what it is worth, all its stacks together, and
--- why. Hovering a row shows everything behind the answer; right-clicking
+-- total, and each item with what it is worth and why. Each stack is judged
+-- by itself; an item's stacks with the same answer share a row, which adds
+-- them up. Hovering a row shows everything behind the answer; right-clicking
 -- one opens the item menu (UI/Sections/Items.lua). Kezan advises and never
 -- acts: nothing here sells, posts, moves or deletes an item.
 --
@@ -74,7 +75,10 @@ function ns.showBagRowTooltip(owner, row, hint)
     tooltip:AddLine(" ")
     tooltip:AddLine(("%s: %s"):format(ANSWERS[row.answer].label, BagPlan.reasonText(row, ns.shortMoneyText)),
       1, 0.82, 0, true)
-    if row.count > 1 then
+    local stacks = row.slots and #row.slots or 1
+    if stacks > 1 then
+      tooltip:AddLine(("%d stacks, each judged by itself, %d in all:"):format(stacks, row.count), 1, 1, 1)
+    elseif row.count > 1 then
       tooltip:AddLine(("All %d together:"):format(row.count), 1, 1, 1)
     end
     for _, line in ipairs(BagPlan.detailLines(row, ns.shortMoneyText)) do
@@ -166,8 +170,8 @@ local function build()
   intro:SetHeight(INTRO_HEIGHT)
   intro:SetJustifyH("LEFT")
   intro:SetJustifyV("TOP")
-  intro:SetText("The best way to part with what is in your bags, with each item's stacks together. Kezan only"
-    .. " advises. Right-click an item to keep it always, or to give it an item rule.")
+  intro:SetText("The best way to part with each stack in your bags; an item's stacks with the same answer share a"
+    .. " row. Kezan only advises. Right-click an item to keep it always, or to give it an item rule.")
 
   local y = -FIGURES_HEIGHT - INTRO_HEIGHT - SECTION_GAP
   ListView.headings(pane, COLUMNS, y)

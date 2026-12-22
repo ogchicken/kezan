@@ -15,10 +15,11 @@
 -- watched items and the item rules are read again each time the pane is
 -- shown and after a change of theirs while it is on screen. An item known
 -- by its ID alone is named once the client has loaded it. The page on
--- screen follows a session stopping, a value or a rule changing and what
--- is held; the loot of a session still going shows when it is opened
--- again, since reading a long history at every loot window would cost
--- more than it says.
+-- screen follows a session stopping, a value or a rule changing, the
+-- sales, what is held, and the running session's loot of its own item.
+-- Kills that didn't drop it show with the next one that does, or when it is
+-- opened again, since reading a long history at every loot window would
+-- cost more than it says.
 --
 -- For other modules:
 --   ns.openItemPage(itemID, link) opens an item's page, whatever view is on
@@ -296,7 +297,6 @@ function ns.openItemMenu(row, itemID, link, options)
     local isKept = ns.isItemKept(itemID)
     rootDescription:CreateButton(isKept and "Stop keeping it" or "Always keep this item", function()
       ns.setItemKept(itemID, not isKept)
-      ns.refreshItems()
     end)
     ns.addItemRuleChoices(rootDescription, itemID, link, options.percent)
     ns.addWatchButton(rootDescription, itemID, link, options.npcID)
@@ -376,11 +376,16 @@ ns.addTrailPlace("items", function()
 end)
 
 -- Whenever the Zones table would be rebuilt: a session stopped, was
--- deleted or re-priced, or a value setting or item rule changed.
+-- deleted or re-priced, or a value changed.
 hooksecurefunc(ns, "refreshZones", ns.refreshItems)
-ns.onSalesChange(ns.refreshItems)
-ns.onInventoryChange(function()
-  rebuildSoon(true)
+ns.onChange(function(changes)
+  local loot = changes.loot
+  local isLootShown = loot and (loot == true or not shownItem or loot[shownItem.itemID])
+  if changes.sales or changes.kept or isLootShown then
+    rebuildSoon(false)
+  elseif changes.holdings then
+    rebuildSoon(true)
+  end
 end)
 
 ns.on("GET_ITEM_INFO_RECEIVED", function(itemID, success)

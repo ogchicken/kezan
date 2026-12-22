@@ -8,7 +8,8 @@
 -- row each with the item, the rule and a Remove rule button, as the
 -- session detail's right-click menu words it. A realised rule ("83% of
 -- its value") is listed too; it is set from the Sales section or with
--- /kz value, not from the "Add a rule" row.
+-- /kz value, not from the "Add a rule" row. A right-click on a row opens
+-- the item's menu, as on every item's row (ns.openItemMenu).
 --
 -- The item box takes an item ID typed in, or a link shift-clicked into it
 -- while it has focus: the client puts shift-clicked links through
@@ -21,8 +22,8 @@
 --
 -- For other modules:
 --   ns.setItemRule(itemID, rule) sets an item rule, or removes it when
---     rule is nil, says what changed and rebuilds the list if it is on
---     screen.
+--     rule is nil, and says what changed. The list follows, as every page
+--     on screen does (Game/Changes.lua).
 --   ns.addItemRuleChoices(rootDescription, itemID, link, percent) adds the
 --     item rules an item can be given to a right-click menu, and Remove rule
 --     when it has one; link may be nil while the client has not loaded the
@@ -117,8 +118,6 @@ function ns.setItemRule(itemID, rule)
   end
   local change = rule and ns.ruleText(rule) or "no rule, valued as usual"
   ns.print(("%s: %s from now on. Stopped sessions keep their values."):format(itemText(itemID), change))
-  ns.refreshValues()
-  ns.bagPlanChanged()
   return true
 end
 
@@ -238,9 +237,16 @@ local function initRow(row, rule)
     row.remove:SetScript("OnClick", function(self)
       ns.setItemRule(self:GetParent().itemID, nil)
     end)
+    row:RegisterForClicks("RightButtonUp")
+    row:SetScript("OnClick", function(self)
+      GameTooltip:Hide()
+      ns.openItemMenu(self, self.itemID, (select(2, C_Item.GetItemInfo(self.itemID))))
+    end)
     row:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetHyperlink("item:" .. self.itemID)
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function()
@@ -277,7 +283,7 @@ ns.addMainWindowSection("values", "Item rules", function(builtPane)
   intro:SetJustifyH("LEFT")
   intro:SetJustifyV("TOP")
   intro:SetText("An item rule sets how Kezan values an item from now on, in the running session too."
-    .. " Stopped sessions keep the values they had. Right-click an item anywhere in this window for its rules.")
+    .. " Stopped sessions keep the values they had. Right-click an item's row anywhere in this window for its rules.")
   buildAddRow(-INTRO_HEIGHT - SECTION_GAP)
   buildList(-INTRO_HEIGHT - SECTION_GAP - HEADING_HEIGHT - INPUT_HEIGHT - 2 * SECTION_GAP)
   pane:SetScript("OnShow", rebuild)
@@ -293,6 +299,12 @@ if ChatFrameUtil and type(ChatFrameUtil.InsertLink) == "function" then
     end
   end)
 end
+
+ns.onChange(function(changes)
+  if changes.values then
+    ns.refreshValues()
+  end
+end)
 
 -- Item info arriving rebuilds the list only when a row showed that item
 -- without it, a moment later: browsing the auction house brings info for

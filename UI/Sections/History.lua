@@ -39,7 +39,9 @@
 -- The list is rebuilt whenever the pane is shown (the section selected or
 -- the window opened) and, through ns.refreshHistory, whenever a session
 -- stops or a note changes while the window is open, whichever view is
--- shown.
+-- shown. The detail on screen is read again when what it tells of the
+-- session changes though the session doesn't: today's values, what of its
+-- loot sold, left the bags or is still held (Game/Changes.lua).
 --
 -- List rows are buttons that keep their history row in `row.entry`;
 -- clicking one asks the tracker for that session's detail and shows it,
@@ -192,7 +194,8 @@ local function goBack()
   end
 end
 
-local function showDetail(detail)
+-- keepScroll: the detail is the one shown, read again.
+local function showDetail(detail, keepScroll)
   ns.addSalesToDetail(detail)
   ns.addOutcomesToDetail(detail)
   -- A Re-price or Delete question asked of another session is dropped
@@ -202,7 +205,7 @@ local function showDetail(detail)
     StaticPopup_Hide("KEZAN_DELETE_SESSION")
   end
   shownDetail = detail
-  sessionDetail:show(detail)
+  sessionDetail:show(detail, keepScroll)
   listView:Hide()
   detailView:Show()
 end
@@ -429,6 +432,17 @@ function ns.refreshHistory()
     rebuildList()
   end
 end
+
+ns.onChange(function(changes)
+  if not (changes.values or changes.sales or changes.outcomes or changes.holdings)
+    or not shownDetail or not detailView:IsVisible() then
+    return
+  end
+  local detail = ns.tracker:sessionDetail(shownDetail.key)
+  if detail then
+    showDetail(detail, true)
+  end
+end)
 
 function ns.openSessionDetail(detail, from)
   local sameSession = shownDetail ~= nil and shownDetail.key == detail.key

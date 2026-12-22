@@ -73,7 +73,7 @@ local function update()
   if not line then
     build()
   end
-  line.planRow = least.row
+  line.planRow = least.stack
   line:Show()
   local count = least.slot.count
   line.text:SetText(("Bags full. Worth least: %s%s, about %s"):format(least.row.link,
