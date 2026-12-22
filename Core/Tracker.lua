@@ -1707,11 +1707,16 @@ function Tracker:readItems(held, sales, itemName)
   local function lootOf(sessions)
     local list = {}
     for _, session in pairs(sessions or {}) do
-      for link in pairs(session.items or {}) do
+      local counted = {}
+      for link, item in pairs(session.items or {}) do
         -- A link that is no item, as a caged pet's, has no item ID.
         local itemID = ns.ItemLinks.itemID(link)
         if itemID then
-          table.insert(list, { itemID = itemID, link = link })
+          local looted = (item.quantity or 0) > 0
+          table.insert(list, {
+            itemID = itemID, link = link, looted = looted, sessions = looted and not counted[itemID] and 1 or nil,
+          })
+          counted[itemID] = counted[itemID] or looted
         end
       end
     end
