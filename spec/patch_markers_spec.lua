@@ -107,6 +107,25 @@ describe("the figures since a patch marker", function()
     assert.is_nil(tracker:mobDropTable(BANDIT, "Other-Realm"))
   end)
 
+  it("are said to mix both sides by the sessions of the character asked for alone", function()
+    local PatchMarkers = support.loadCore().PatchMarkers
+    local function kills(character, startedAt, count)
+      return { character = character, startedAt = startedAt, mobs = { [BANDIT] = { kills = count } } }
+    end
+    local sessions = {
+      kills("Farmer-", HOTFIX - 60, 1), kills("Farmer-", HOTFIX + 60, 2),
+      kills("Banker-", HOTFIX - 60, 4), kills("Miner-", HOTFIX + 60, 8),
+    }
+    local function counts(character)
+      local sides = PatchMarkers.sides(sessions, "mobs", "kills", BANDIT, character)
+      return sides and { sides.before, sides.after }
+    end
+    assert.are.same({ 5, 10 }, counts(nil))
+    assert.are.same({ 1, 2 }, counts("Farmer-"))
+    assert.is_nil(counts("Banker-"))
+    assert.is_nil(counts("Miner-"))
+  end)
+
   it("leave the history as it was", function()
     local before = copy(savedState.history)
     tracker:mobDropTable(BANDIT, nil, HOTFIX)
