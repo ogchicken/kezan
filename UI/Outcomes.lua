@@ -23,7 +23,7 @@ local ROW_HEIGHT = 16
 local LABEL_WIDTH = 110
 -- How many items a tooltip lists, and how many a row names.
 local TOOLTIP_ITEMS = 10
-local ROW_ITEMS = 3
+local ROW_ITEMS = 2
 local SECONDS_PER_DAY = 86400
 
 function ns.addOutcomesToDetail(detail)
@@ -153,17 +153,18 @@ local function itemsOf(figures, id)
 end
 
 -- The items of a part as a row names them: "[Silk Cloth] x2, [Wool Cloth] x1
--- and 2 more", after the part's note when it has one.
+-- and 2 more", fewer after the part's note when it has one.
 local function itemsText(row)
   local names, items = {}, itemsOf(row.figures, row.part.id)
-  for index = 1, math.min(ROW_ITEMS, #items) do
+  local note = row.part.note and row.part.note(row.figures)
+  local named = note and ROW_ITEMS - 1 or ROW_ITEMS
+  for index = 1, math.min(named, #items) do
     table.insert(names, ("%s x%d"):format(items[index].link, items[index].parts[row.part.id]))
   end
   local text = table.concat(names, ", ")
-  if #items > ROW_ITEMS then
-    text = ("%s and %d more"):format(text, #items - ROW_ITEMS)
+  if #items > named then
+    text = ("%s and %d more"):format(text, #items - named)
   end
-  local note = row.part.note and row.part.note(row.figures)
   if note then
     return text ~= "" and ("(%s) %s"):format(note, text) or ("(%s)"):format(note)
   end

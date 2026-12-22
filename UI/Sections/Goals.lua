@@ -387,7 +387,7 @@ local function planLine(row, anchor)
   local line = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   line:SetHeight(PLAN_LINE_HEIGHT)
   line:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", anchor == row.band and PLAN_X or 0, 0)
-  line:SetPoint("RIGHT")
+  line:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT")
   line:SetJustifyH("LEFT")
   line:SetWordWrap(false)
   return line

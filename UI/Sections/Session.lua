@@ -163,7 +163,7 @@ local function build()
 
   asideLine = CreateFrame("Frame", nil, pane)
   asideLine:SetPoint("TOPLEFT", 0, HEADER_BOTTOM + 4)
-  asideLine:SetPoint("RIGHT")
+  asideLine:SetPoint("TOPRIGHT", 0, HEADER_BOTTOM + 4)
   asideLine:SetHeight(BUTTON_HEIGHT)
   local back = CreateFrame("Button", nil, asideLine, "UIPanelButtonTemplate")
   back:SetSize(BACK_BUTTON_WIDTH, BUTTON_HEIGHT)

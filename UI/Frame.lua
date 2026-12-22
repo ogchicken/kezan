@@ -325,7 +325,7 @@ local function placeGoalLine()
   goalLine.value:SetPoint("BOTTOMRIGHT", -padding, y)
   goalLine.label:ClearAllPoints()
   goalLine.label:SetPoint("BOTTOMLEFT", padding, y)
-  goalLine.label:SetPoint("RIGHT", goalLine.value, "LEFT", -6, 0)
+  goalLine.label:SetPoint("BOTTOMRIGHT", goalLine.value, "BOTTOMLEFT", -6, 0)
 end
 
 -- Fills the goal line from the pinned goal and shows or hides it, making

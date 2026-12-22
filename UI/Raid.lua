@@ -341,7 +341,7 @@ ns.addSessionDetailBlock({
 
     frame.farming = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     frame.farming:SetPoint("TOPLEFT", 0, -CHECKBOX_SIZE)
-    frame.farming:SetPoint("RIGHT")
+    frame.farming:SetPoint("TOPRIGHT", 0, -CHECKBOX_SIZE)
     frame.farming:SetJustifyH("LEFT")
     frame.farming:SetWordWrap(false)
   end,

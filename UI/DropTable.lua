@@ -337,7 +337,7 @@ function DropDetail:show(entry, title, retainScroll)
     if height > 0 then
       block.frame:ClearAllPoints()
       block.frame:SetPoint("TOPLEFT", 0, -top)
-      block.frame:SetPoint("RIGHT")
+      block.frame:SetPoint("TOPRIGHT", 0, -top)
       block.frame:SetHeight(height)
       top = top + height + SECTION_GAP
     end
