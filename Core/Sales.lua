@@ -1126,13 +1126,16 @@ local function countMailSeen(postings, sightings, character, mailSeen)
   for _, seen in ipairs(mailSeen) do
     local from, key = { character = character, itemID = seen.itemID, name = seen.name }, Sightings.key(seen)
     alike[key] = (alike[key] or 0) + 1
-    local isTaken = seen.kind ~= SOLD and Settling.find(copies, from, function(mail)
-      local isIt = mail.kind == seen.kind and mail.of ~= nil and not taken[mail]
-        and (mail.of - mail.units == seen.units or ((mail.last or mail.at) > seen.at and mail.of == seen.units))
-      taken[mail] = taken[mail] or isIt
-      return isIt
-    end)
-    if not isTaken then
+    local _, begunMail
+    if seen.kind ~= SOLD then
+      _, begunMail = Settling.find(copies, from, function(mail)
+        return mail.kind == seen.kind and mail.of ~= nil and not taken[mail]
+          and (mail.of - mail.units == seen.units or ((mail.last or mail.at) > seen.at and mail.of == seen.units))
+      end)
+    end
+    if begunMail then
+      taken[begunMail] = true
+    else
       local mail = {
         kind = seen.kind, units = seen.kind == SOLD and seen.units or 0, of = seen.units,
         at = sightings:at(character, key, alike[key]) or seen.at, last = seen.at,

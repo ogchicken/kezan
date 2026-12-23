@@ -82,6 +82,8 @@ local OTHER_NAME = 40
 -- With no more strain than this, only the move of one other mail is tried for
 -- a better seating.
 local FITS_WELL = FURTHER_MAIL
+-- With more than this, all of them are seated anew as well.
+local FITS_BADLY = UNSEEN_CANCEL_NO_IDS
 -- How many mails make way for one at most, and how much is tried for each
 -- number of them, counted in postings looked at.
 local MOST_MOVED = 5
@@ -423,7 +425,7 @@ local function measure(seat)
     strain = strain + math.max(0, returns - 1 - further) * ODD_UNITS + further * FURTHER_MAIL
       + (returns > 0 and sold + back < posting.quantity and MONEY_TO_COME or 0)
     if #cancels > 0 and cancelled == 0 then
-      strain = strain + (expired > 0 and KEPT_ON or 0) + (sold > 0 and SOLD_FIRST or 0)
+      strain = strain + (expired > 0 and KEPT_ON or sold > 0 and SOLD_FIRST or 0)
     end
   else
     local others = math.ceil((sold + expired) / units) + math.max(#cancels, cancelled) - posting.quantity / units
@@ -807,7 +809,11 @@ local function solve(seats, waiting, isSeen)
   local lately, linkedSince = seatsSince(since, true)
   local best
   for _, list in ipairs({ unsettled, lately }) do
-    best = withMoves(list, waiting, least, MOST_MOVED, best) or anew(list, waiting, least)
+    best = withMoves(list, waiting, least, MOST_MOVED, best)
+    if not best or best.strain > least + FITS_BADLY then
+      local other = anew(list, waiting, least)
+      best = other and (not best or other.strain < best.strain) and other or best
+    end
   end
   if not isSeen then
     local linked, count = lately, 0

@@ -822,6 +822,17 @@ describe("mails that can be of either of two postings", function()
 end)
 
 describe("a returned mail taken in part", function()
+  it("is itself when seen again, each of two with as many units left", function()
+    post(20, { 1 }, { duration = 1 })
+    post(20, { 2 }, { duration = 1 })
+    post(20, { 3 }, { duration = 3 })
+    at(3 * HOUR)
+    back("expired", 15, 20)
+    back("expired", 15, 20)
+    local rest = { kind = "expired", units = 5 }
+    assert.are.equal(20, listedWith({ rest, { kind = "expired", units = 5 } }))
+  end)
+
   it("is gone on with before one begun earlier that has as many units left", function()
     local first, second = post(20, { 1 }, { duration = 1 }), post(10, { 2 }, { duration = 1 }, 55)
     at(3 * HOUR)
