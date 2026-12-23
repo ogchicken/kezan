@@ -19,7 +19,8 @@
 --   anything but the loot of one: whether it runs, its note, its runs, a
 --   re-price, a raid mark, money told after it stopped (Game/Money.lua).
 --   The tracker's own calls are hooked here too, so that a session Kezan
---   swaps, stops or starts by itself is told like one the player did.
+--   swaps, stops or starts by itself is told like one the player did;
+-- - goals: a gold goal was reached (UI/Sections/Goals.lua).
 -- The prices a price addon has are no change of these kinds: those are
 -- read again when a page is.
 --
@@ -37,7 +38,7 @@ local addonName, ns = ...
 -- How long changes that come in bursts, as loot and bag updates do, are
 -- gathered.
 local GATHER_SECONDS = 0.5
-local AT_ONCE = { values = true, kept = true, sessions = true }
+local AT_ONCE = { values = true, kept = true, sessions = true, goals = true }
 
 -- The tracker's calls that change what an item is worth, or a Real.
 local VALUE_SETTERS = {

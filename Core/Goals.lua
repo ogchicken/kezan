@@ -9,7 +9,8 @@
 -- {
 --   list = { { id = <n>, name = <text>, target = <copper>,
 --     character = <"Name-Realm", or nil for all characters>,
---     addedAt = <s>, reachedAt = <s, once reached> }, ... },
+--     addedAt = <s>, reachedAt = <s, once reached>,
+--     untold = <true while the player wasn't told so> }, ... },
 --   nextID = <n>,
 --   pinned = <id of the goal the frame shows, or nil>,
 -- }
@@ -474,24 +475,40 @@ function Goals:pinned()
 end
 
 -- Marks every goal whose scope's gold has reached its target and that was
--- not reached before. Returns those goals with their progress, so that
--- the in-game layer says so once; an empty list when none.
+-- not reached before. Returns those goals with their progress; an empty
+-- list when none. Marked at once, whenever the player can be told: the gold
+-- may be spent by then. Goals:takeUntold gives them to tell.
 function Goals:checkReached()
   local newlyReached = {}
   local pinnedID = self:pinnedID()
   for _, goal in ipairs(storedGoals(self)) do
     if goal.reachedAt == nil and goldOf(self, goal.character) >= goal.target then
-      goal.reachedAt = self.ports.clock.now()
+      goal.reachedAt, goal.untold = self.ports.clock.now(), true
       table.insert(newlyReached, progressOf(self, goal, pinnedID))
     end
   end
   return newlyReached
 end
 
+-- The goals reached that the player wasn't told of yet, with their
+-- progress, each given once. Kept in the saved state until then, so that
+-- one reached just before a logout is told at the next login.
+function Goals:takeUntold()
+  local untold = {}
+  local pinnedID = self:pinnedID()
+  for _, goal in ipairs(storedGoals(self)) do
+    if goal.untold then
+      goal.untold = nil
+      table.insert(untold, progressOf(self, goal, pinnedID))
+    end
+  end
+  return untold
+end
+
 -- How many goals the line at login names.
 local LOGIN_GOALS = 2
 
--- What the line at login says of the goals found reached then: their names,
+-- What the line at login says of the goals reached by then: their names,
 -- the first two when there are more. Nil for none.
 function Goals.loginText(reached)
   if #reached == 0 then
