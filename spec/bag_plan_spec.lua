@@ -1379,6 +1379,50 @@ describe("the bag plan's words", function()
     assert.is_nil(advice(nil, nil, { loading = true }))
   end)
 
+  it("say what share of the player's auctions sold when one sold in part", function()
+    local function texts(sold, finished, price)
+      local record = { sold = sold, finished = finished, inPart = true, deposits = {} }
+      local row = judged(nil, { price = price, record = record })
+      local details = BagPlan.detailLines(row, copper)
+      local said
+      for _, line in ipairs(details) do
+        said = line:find("^You sold") and line or said
+      end
+      return BagPlan.tooltipText(row, copper), BagPlan.reasonText(row, copper), said
+    end
+    assert.are.same({
+      "Best: auction, if it sells more than 1 time in 10 (you: 30% of 1)", "You sold 30% of 1",
+      "You sold 30% of 1 finished auction of it, counting what sold of each.",
+    }, { texts(0.3, 1, 110000) })
+    assert.are.same({
+      "Best: auction, if it sells more than 1 time in 10 (you: 50% of 4)", "You sold 50% of 4",
+      "You sold 50% of 4 finished auctions of it, counting what sold of each.",
+    }, { texts(2, 4, 110000) })
+    assert.are.same({ "Best: vendor. Auction pays if it sells more than 1 time in 2 (you: under 1% of 5)",
+      "Auction sells too rarely (you: under 1% of 5)" }, { (texts(0.02, 5, 29000)),
+      (select(2, texts(0.02, 5, 29000))) })
+    -- 0.29 x 100 is a little under 29 for a number.
+    assert.are.equal("You sold 29% of 1", (select(2, texts(0.29, 1, 110000))))
+  end)
+
+  it("never show a share sold that says the opposite of the answer", function()
+    for finished = 3, 4 do
+      for units = 1, finished * 40, 3 do
+        for price = 21000, 90000, 2300 do
+          local record = { sold = units / 40, finished = finished, inPart = true, deposits = {} }
+          local row = judged(nil, { price = price, record = record })
+          local text = BagPlan.tooltipText(row, copper) or ""
+          local times, of, share = text:match("more than (%d+) times? in (%d+) %(you: (%d+)%% of %d%)$")
+          if times and row.answer == BagPlan.AUCTION then
+            assert.is_true(share / 100 > times / of, text)
+          elseif times and row.reason == "rarely" then
+            assert.is_true(share / 100 <= times / of, text)
+          end
+        end
+      end
+    end
+  end)
+
   it("name what tipped the answer when the player's own auctions would contradict it", function()
     local function texts(sold, finished, price, rate)
       local record = { sold = sold, finished = finished, deposits = {} }
