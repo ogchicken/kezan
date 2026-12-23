@@ -1423,18 +1423,18 @@ describe("the bag plan's words", function()
       return BagPlan.tooltipText(row, copper), BagPlan.reasonText(row, copper), said
     end
     assert.are.same({
-      "Best: auction, if it sells more than 1 time in 10 (you: 30% of 1)", "You sold 30% of 1",
+      "Best: auction, if it sells more than 1 time in 10 (you: 30% of 1)", "You sold 30% of 1 auction",
       "You sold 30% of 1 finished auction of it, counting what sold of each.",
     }, { texts(0.3, 1, 110000) })
     assert.are.same({
-      "Best: auction, if it sells more than 1 time in 10 (you: 50% of 4)", "You sold 50% of 4",
+      "Best: auction, if it sells more than 1 time in 10 (you: 50% of 4)", "You sold 50% of 4 auctions",
       "You sold 50% of 4 finished auctions of it, counting what sold of each.",
     }, { texts(2, 4, 110000) })
     assert.are.same({ "Best: vendor. Auction pays if it sells more than 1 time in 2 (you: under 1% of 5)",
       "Auction sells too rarely (you: under 1% of 5)" }, { (texts(0.02, 5, 29000)),
       (select(2, texts(0.02, 5, 29000))) })
     -- 0.29 x 100 is a little under 29 for a number.
-    assert.are.equal("You sold 29% of 1", (select(2, texts(0.29, 1, 110000))))
+    assert.are.equal("You sold 29% of 1 auction", (select(2, texts(0.29, 1, 110000))))
   end)
 
   it("never show a share sold that says the opposite of the answer", function()

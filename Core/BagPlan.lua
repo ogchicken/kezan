@@ -1017,6 +1017,9 @@ function BagPlan.reasonText(row, money)
       text = "Your fixed price"
     elseif auction.finished > 0 then
       text = "You sold " .. soldText(auction)
+      if auction.inPart then
+        text = text .. (auction.finished == 1 and " auction" or " auctions")
+      end
     else
       -- A stale price's age takes the room of the condition, which the
       -- row's tooltip gives.
