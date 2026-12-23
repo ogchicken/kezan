@@ -36,10 +36,10 @@
 --
 -- For other modules:
 --   ns.sales, the sales record, nil until the saved variables load.
---   ns.openListings(character) lists the character's open postings still
---     up, or every character's when it is nil: { itemID, link, name,
---     quantity, unitPrice, ... } each (Sales:openListings); empty before
---     load.
+--   ns.openListings(character, mailSeen) lists the character's open
+--     postings still up, or every character's when it is nil: { itemID,
+--     link, name, quantity, unitPrice, ... } each (Sales:openListings, which
+--     says what mailSeen, optional, is); empty before load.
 --   ns.onSalesChange(handler) calls handler() after a posting, cancel, sale
 --     or return is recorded, and within a minute of an auction's time being
 --     up, when it is no listing any more and its mail is awaited.
@@ -47,6 +47,9 @@
 --     at `index`, { name, quantity, bid, buyout, ... }, read now or kept
 --     from an earlier read of the same mail, or nil when it is no sale or
 --     none was ever given; for net worth's mail gold (Game/Inventory.lua).
+--   ns.returnedMail(index) gives the auction that came back in the inbox's
+--     mail at `index`, { kind = "expired" | "cancelled", itemID, name,
+--     units }, or nil when it is none; for net worth's listings.
 
 local addonName, ns = ...
 
@@ -69,11 +72,11 @@ local function changed()
   ns.changed("sales")
 end
 
-function ns.openListings(character)
+function ns.openListings(character, mailSeen)
   if not ns.sales then
     return {}
   end
-  return ns.sales:openListings(character)
+  return ns.sales:openListings(character, mailSeen)
 end
 
 ns.on("ADDON_LOADED", function(loadedName)
@@ -420,18 +423,42 @@ local function saleTaken(index, mail)
   }
 end
 
+-- What the subject of an auction that came back says: "expired" or
+-- "cancelled", and the item's name; nil for any other mail.
+local function returnOf(mail)
+  for _, returned in ipairs(RETURNED) do
+    local name = returned.pattern and mail.subject:match(returned.pattern)
+    if name then
+      return returned.kind, name
+    end
+  end
+  return nil
+end
+
+function ns.returnedMail(index)
+  local mail = header(index)
+  local kind, name
+  if mail then
+    kind, name = returnOf(mail)
+  end
+  if not kind then
+    return nil
+  end
+  local itemID, units
+  for slot = 1, MAX_ATTACHMENTS do
+    local slotItem, count = attachmentAt(index, slot)
+    if slotItem then
+      itemID, units = slotItem, (units or 0) + count
+    end
+  end
+  return units and { kind = kind, itemID = itemID, name = name, units = units } or nil
+end
+
 -- An auction that came back in the mail at `index`: one take for each
 -- attachment taken, the one in `slot`, or every one when slot is nil.
 -- Returns the list of takes, empty when the mail isn't such an auction.
 local function returnTaken(index, mail, slot)
-  local kind, name
-  for _, returned in ipairs(RETURNED) do
-    name = returned.pattern and mail.subject:match(returned.pattern)
-    if name then
-      kind = returned.kind
-      break
-    end
-  end
+  local kind, name = returnOf(mail)
   local takes = {}
   if not kind then
     return takes

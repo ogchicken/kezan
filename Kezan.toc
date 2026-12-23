@@ -57,6 +57,7 @@ Core\MoneyContext.lua
 Core\Ledger.lua
 Core\Consumption.lua
 Core\NetWorth.lua
+Core\Settling.lua
 Core\Sales.lua
 Core\Outcomes.lua
 Core\Departures.lua
