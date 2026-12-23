@@ -1223,9 +1223,11 @@ end
 -- cancelled; nil while any of its units is open, since what sells first
 -- would count before what expires. An item's post makes one auction for
 -- each stack, which sells whole or not at all. A commodity's post is one
--- auction, which can sell in part: it counts as the share that sold of
--- what sold or expired, so 150 of 200 is 0.75 sold and 0.25 expired. Only
--- one cancelled with nothing sold or expired counts as cancelled.
+-- auction, which can sell in part: it counts as the share of it that sold,
+-- so 150 of 200, the rest expired, is 0.75 sold and 0.25 expired. One the
+-- player cancelled counts as cancelled alone, whatever sold of it before:
+-- it doesn't tell how much would have. Its units sold still count wherever
+-- units do (addPostingTotals).
 --
 -- The shares are fractions a number can't hold exactly, and neither is
 -- their sum: 0.05 and 0.95 of three auctions come to just under 3. So what
@@ -1238,11 +1240,10 @@ local function auctionsEnded(posting)
   if units < posting.quantity then
     return posting.sold / units, posting.expired / units, posting.cancelled / units
   end
-  local ended = posting.sold + posting.expired
-  if ended == 0 then
+  if posting.cancelled > 0 then
     return 0, 0, 1
   end
-  return posting.sold / ended, posting.expired / ended, 0
+  return posting.sold / units, posting.expired / units, 0
 end
 
 -- A sum of auctionsEnded's shares without what adding them up was off by:
@@ -1417,8 +1418,9 @@ end
 -- inPart, duration, deposits } }.
 -- - sold, expired, cancelled: auctions, not units (auctionsEnded). Items
 --   archived before auctions were counted have none.
--- - finished: sold plus expired, a whole number. A cancel is left out: it
---   says nothing about whether the item would have sold.
+-- - finished: sold plus expired, a whole number. A cancelled auction is
+--   left out of both, also one that sold in part before: it says nothing
+--   about whether the item would have sold.
 -- - inPart: true when any of them sold in part, so that `sold` counts
 --   shares of auctions and not auctions that sold.
 -- - duration: the duration index of the last posting of it, folded away or
