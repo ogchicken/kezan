@@ -153,7 +153,7 @@ What the evidence can't tell, and what Kezan says then:
 - Which posting with no auction ID an owned auction is. It goes by the item and the end, each auction to one posting.
 - A mail of a posting Kezan never saw, at another's price. It can settle that posting, whose own mail then fits nothing.
 
-A search has an end. With many postings of one item at one price, each sold in part, and all their mail taken at once, it can miss the one seating in which every mail fits: in a trial of 680 such postings over 85 days none was left with units open, but nothing rules it out. A mail is then listed as a sale or a return and settles nothing, and a posting awaits mail until it is pruned.
+A search has an end. With many postings of one item at one price, each sold in part, and all their mail taken at once, it can miss the one seating in which every mail fits: in a trial of 680 such postings over 85 days none was left with units open, but in another, eight postings within two days whose 17 mails were taken late, a stack was counted on the wrong ones. A mail is then listed as a sale or a return and settles nothing, and a posting awaits mail until it is pruned.
 
 Not used as evidence, as nothing shows yet that Forever's client can be relied on for it:
 
