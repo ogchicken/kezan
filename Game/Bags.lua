@@ -12,9 +12,23 @@
 -- no plan.
 --
 -- The plan is built when something asks for it, never on a timer, and kept
--- until the bags, the sales, the keep list or anything that changes a
--- value (Game/Changes.lua) changes, and at most PLAN_SECONDS, since a price
--- addon's prices can change too.
+-- until something it reads is known to have changed, and at most
+-- PLAN_SECONDS. What tells of each:
+-- - the stacks, and whether they are bound or unopened: BAG_UPDATE_DELAYED;
+-- - the equipment sets: EQUIPMENT_SETS_CHANGED;
+-- - the player's quests, taken, given up or handed in: QUEST_ACCEPTED,
+--   QUEST_REMOVED and UNIT_QUEST_LOG_CHANGED, since a stack is a quest's
+--   item only by the quest log;
+-- - whether the character can disenchant: SPELLS_CHANGED;
+-- - the keep list: ns.setItemKept;
+-- - the item rules, the price source and every other choice that changes a
+--   value, and item info that arrives: Game/Changes.lua;
+-- - the player's sales: ns.onSalesChange;
+-- - prices: Auctionator says when it has new ones
+--   (Integrations/AuctionatorPrices.lua); other price addons read them at
+--   the auction house, so its closing counts for them.
+-- Whether the character is Self-Found is chosen when it is made, and the
+-- client has no event for it: it is read with each plan.
 --
 -- For other modules:
 --   ns.bagPlan() is the plan of the bags (BagPlan.plan), with freeSlots
@@ -58,8 +72,9 @@ local changePending = false
 local ADVICE_SECONDS = 1
 local lastAdvice -- { link, at, row }
 
--- The plan kept, when it was built, and its stacks by bag and slot.
-local plan, planAt, stacksBySlot
+-- The plan kept, when it was built, its stacks by bag and slot, and whether
+-- the character could disenchant then.
+local plan, planAt, stacksBySlot, planCanDisenchant
 -- The player's finished auctions, until the sales record changes.
 local auctions
 -- Whether an item is conjured, by item ID, once its tooltip said.
@@ -271,6 +286,11 @@ local function readSlots()
   return slots
 end
 
+-- Whether the character can disenchant; nil when it can't be told.
+local function canDisenchant()
+  return askWhether(C_SpellBook, "ContainsAnyDisenchantSpell")
+end
+
 -- What the plan judges items in (BagPlan.judge).
 local function judgeContext()
   auctions = auctions or (ns.sales and ns.sales:auctionRecord())
@@ -278,7 +298,7 @@ local function judgeContext()
     valuation = ns.tracker:planContext(),
     kept = ns.db.keepItems,
     auctions = auctions,
-    canDisenchant = askWhether(C_SpellBook, "ContainsAnyDisenchantSpell"),
+    canDisenchant = canDisenchant(),
     selfFound = isSelfFound(),
   }
 end
@@ -296,7 +316,8 @@ function ns.bagPlan()
     plan = nil
     return nil
   end
-  plan, planAt, stacksBySlot = BagPlan.plan(slots, judgeContext()), now, {}
+  local context = judgeContext()
+  plan, planAt, stacksBySlot, planCanDisenchant = BagPlan.plan(slots, context), now, {}, context.canDisenchant
   plan.freeSlots, plan.totalSlots = ns.freeBagSlots()
   for _, row in ipairs(plan.rows) do
     for index, entry in ipairs(row.slots) do
@@ -379,9 +400,32 @@ ns.on("BAG_UPDATE_DELAYED", ns.bagPlanChanged)
 -- An item just put in a set is one to keep.
 ns.on("EQUIPMENT_SETS_CHANGED", ns.bagPlanChanged)
 
+-- The bags don't change when a quest that wants what is in them does. The
+-- first and the last are what the game's own bags mark quest items by.
+ns.on("QUEST_ACCEPTED", ns.bagPlanChanged)
+ns.on("QUEST_REMOVED", ns.bagPlanChanged)
+ns.on("UNIT_QUEST_LOG_CHANGED", function(unit)
+  if not isSecret(unit) and unit == "player" then
+    ns.bagPlanChanged()
+  end
+end)
+
+-- It comes for any spell, and at every loading screen.
+ns.on("SPELLS_CHANGED", function()
+  if plan and canDisenchant() ~= planCanDisenchant then
+    ns.bagPlanChanged()
+  end
+end)
+
+ns.onWindow(function(window, isOpen)
+  if window == "auction" and not isOpen then
+    ns.bagPlanChanged()
+  end
+end)
+
 -- Item info matters only while a stack waits for it.
 ns.onChange(function(changes)
-  if changes.values or (changes.info and plan and plan.loading > 0) then
+  if changes.values or (changes.info and plan and plan.waitsForInfo) then
     ns.bagPlanChanged()
   end
 end)

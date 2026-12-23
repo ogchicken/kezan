@@ -918,7 +918,18 @@ end
 
 describe("the bag plan", function()
   it("is empty for empty bags", function()
-    assert.are.same({ groups = {}, rows = {}, loading = 0, worth = 0 }, planOf({}))
+    assert.are.same({ groups = {}, rows = {}, loading = 0, waitsForInfo = false, worth = 0 }, planOf({}))
+  end)
+
+  it("waits for item info while a stack loads, or while a material behind a figure it shows does", function()
+    local gown = item({ quality = GREEN, itemLevel = 20 })
+    assert.is_true(planOf({ { gown, nil, { loading = true } } }).waitsForInfo)
+    -- An enchanter's figure is shown to a character that isn't one.
+    local slots = { stack(gown) }
+    local plan = BagPlan.plan(slots, contextFor(gown, { materials = 100, materialsLoading = true }))
+    assert.are.equal(0, plan.loading)
+    assert.is_true(plan.waitsForInfo)
+    assert.is_false(BagPlan.plan(slots, contextFor(gown, { materials = 100 })).waitsForInfo)
   end)
 
   it("groups the bags by answer, the most valuable first, with each group's total", function()
