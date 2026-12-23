@@ -174,18 +174,30 @@ function Watch.killed(watched, npcID, bossWatches)
   end
 end
 
+-- The ID of the encounter among a watch's sources that is the one with this
+-- ID and name (Runs.isSameBoss), or nil.
+local function encounterSource(watch, encounterID, name)
+  local encounters = sourcesOf(watch).encounters
+  if encounterID and encounters[encounterID] then
+    return encounterID
+  end
+  for id, known in pairs(encounters) do
+    if ns.Runs.isSameBoss({ encounterID = id, name = type(known) == "string" and known or nil }, encounterID, name) then
+      return id
+    end
+  end
+  return nil
+end
+
 -- A boss kill at `now` while `session` runs, of the encounter with this ID
--- (nil when unknown, which counts for none). The watches it counted for
+-- and name, each nil when unknown. The watches it counted for
 -- wait for its corpse (Watch.bossCorpse); a session with none waits for
 -- no corpse.
-function Watch.bossKilled(watched, session, encounterID, now)
+function Watch.bossKilled(watched, session, encounterID, name, now)
   session.bossCorpse = nil
-  if encounterID == nil then
-    return
-  end
   local counted
   for itemID, watch in pairs(watched or {}) do
-    if sourcesOf(watch).encounters[encounterID] then
+    if encounterSource(watch, encounterID, name) then
       watch.killsSince = (watch.killsSince or 0) + 1
       watch.encounterKills = (watch.encounterKills or 0) + 1
       counted = counted or {}
@@ -220,14 +232,15 @@ end
 -- returns them, lastBossKill the session's last boss kill { encounterID,
 -- name, at } or nil. The first mob it was credited to, { kind = "mob",
 -- id }; else, when nothing was credited with it and a boss died within
--- BOSS_SECONDS, { kind = "encounter", id, name }; else nil.
+-- BOSS_SECONDS, { kind = "encounter", id, name }, id nil when the game gave
+-- none; else nil.
 function Watch.dropSource(credits, lastBossKill, now)
   for _, credit in ipairs(credits or {}) do
     if credit.kind == "mob" then
       return { kind = "mob", id = credit.id }
     end
   end
-  if (credits == nil or #credits == 0) and lastBossKill and lastBossKill.encounterID ~= nil
+  if (credits == nil or #credits == 0) and lastBossKill and (lastBossKill.encounterID or lastBossKill.name) ~= nil
     and lastBossKill.at and now - lastBossKill.at <= Watch.BOSS_SECONDS then
     return { kind = "encounter", id = lastBossKill.encounterID, name = lastBossKill.name }
   end
@@ -260,8 +273,9 @@ function Watch.dropped(watched, itemID, source, now)
   if source and source.kind == "mob" and not sources.mobs[source.id] then
     sources.mobs[source.id] = true
     newSource = source
-  elseif source and source.kind == "encounter" then
-    if not sources.encounters[source.id] then
+  elseif source and source.kind == "encounter" and (source.id or encounterSource(watch, nil, source.name)) then
+    -- One of no known ID is no source yet, but it can be one known by name.
+    if source.id and not sources.encounters[source.id] then
       sources.encounters[source.id] = source.name or true
       newSource = source
     end

@@ -103,6 +103,7 @@ describe("the session detail", function()
 
     assert.are.same({
       key = key,
+      id = 1764230400,
       character = "Grimble-Stormreaver",
       startZone = "The Deadmines",
       startedAt = 1764230400,
@@ -212,6 +213,7 @@ describe("the session detail", function()
 
     assert.are.same({
       key = key,
+      id = 1000,
       character = "Grimble-",
       startedAt = 1000,
       stoppedAt = 4600,

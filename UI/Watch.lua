@@ -85,6 +85,7 @@ local function watch(link, rate, npcID)
     ns.print(text)
   end
   ns.refreshMobs()
+  ns.refreshItems()
   return true
 end
 
@@ -104,6 +105,7 @@ local function unwatch(itemID, link)
     ns.print(ok and ("No longer watching %s."):format(link) or reason)
   end
   ns.refreshMobs()
+  ns.refreshItems()
 end
 
 local function printWatched()
@@ -169,23 +171,27 @@ ns.addDropDetailColumn({
   sortValue = function(row) return ns.tracker:dryKills(row.itemID) or -1 end,
 })
 
--- A drop row's right-click menu in a mob's drill-down: Watch, counting
--- that mob's kills, or Unwatch.
+-- Adds Watch to an item's right-click menu, counting the kills of the mob
+-- with this NPC ID, or, when nil, of the mobs its drop tables name; or
+-- Unwatch, when it is watched. link may be nil, and then an item not
+-- watched can't be.
+function ns.addWatchButton(rootDescription, itemID, link, npcID)
+  if ns.tracker:isWatched(itemID) then
+    local label = hasStreaks(itemID) and "Unwatch (forgets its streaks)" or "Unwatch"
+    rootDescription:CreateButton(label, function()
+      unwatch(itemID, link or (ns.tracker:watchStatus(itemID) or {}).link or "that item")
+    end)
+  elseif link then
+    rootDescription:CreateButton("Watch", function()
+      watch(link, nil, npcID)
+    end)
+  end
+end
+
+-- A drop row's right-click menu in a drill-down (UI/Sections/Items.lua). For
+-- a mob, whose `entry` has its npcID, Watch counts that mob's kills.
 function ns.openDropRowMenu(row, element, entry)
-  local name = ns.Watch.itemName(element.link)
-  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
-    rootDescription:CreateTitle(name)
-    if ns.tracker:isWatched(element.itemID) then
-      local label = hasStreaks(element.itemID) and "Unwatch (forgets its streaks)" or "Unwatch"
-      rootDescription:CreateButton(label, function()
-        unwatch(element.itemID, element.link)
-      end)
-    else
-      rootDescription:CreateButton("Watch", function()
-        watch(element.link, nil, entry.npcID)
-      end)
-    end
-  end)
+  ns.openItemMenu(row, element.itemID, element.link, { npcID = entry.npcID })
 end
 
 -- Item tooltips are drawn several times a second while hovered: a watched

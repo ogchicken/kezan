@@ -39,8 +39,10 @@ ns.kezanIcon = ICON
 -- Shown, at an angle in degrees anticlockwise from the minimap's right, as
 -- math.atan2 gives: 225 is the lower left.
 local DEFAULT_LAYOUT = { shown = true, angle = 225 }
--- How far outside the minimap's edge the button's centre sits.
+-- How far outside the minimap's edge the button's centre sits, and the
+-- minimap's width when it can't be read: that of the game's own.
 local EDGE_OFFSET = 5
+local MINIMAP_WIDTH = 198
 
 local STATE_LABELS = {
   running = "Running",
@@ -60,7 +62,7 @@ local button -- built at ADDON_LOADED
 local function edgeOffset(angle)
   local radians = math.rad(angle)
   local x, y = math.cos(radians), math.sin(radians)
-  local radius = Minimap:GetWidth() / 2 + EDGE_OFFSET
+  local radius = (ns.readFrame(Minimap, "GetWidth") or MINIMAP_WIDTH) / 2 + EDGE_OFFSET
   if GetMinimapShape and GetMinimapShape() == "SQUARE" then
     -- Stretch the unit vector until its longer side reaches the edge.
     local stretch = 1 / math.max(math.abs(x), math.abs(y))
@@ -79,11 +81,15 @@ end
 
 -- During a drag: the angle from the minimap's centre to the cursor. The
 -- cursor position is in screen pixels, so it is divided by the minimap's
--- effective scale to compare it with the minimap's centre.
+-- effective scale to compare it with the minimap's centre. The button stays
+-- where it is while either can't be read.
 local function followCursor()
-  local centreX, centreY = Minimap:GetCenter()
+  local centreX, centreY = ns.readFrame(Minimap, "GetCenter")
+  local scale = ns.readFrame(Minimap, "GetEffectiveScale")
+  if not centreX or not scale then
+    return
+  end
   local cursorX, cursorY = GetCursorPosition()
-  local scale = Minimap:GetEffectiveScale()
   cursorX, cursorY = cursorX / scale, cursorY / scale
   local angle = math.deg(math.atan2(cursorY - centreY, cursorX - centreX)) % 360
   buttonLayout().angle = angle
@@ -120,6 +126,9 @@ function ns.fillKezanTooltip(tooltip)
     tooltip:AddDoubleLine("Net GPH", ns.signedMoneyText(figures.netGph), nil, nil, nil, 1, 1, 1)
   else
     tooltip:AddLine("No session", 1, 1, 1)
+  end
+  if tracker:sessionAside() then
+    tooltip:AddDoubleLine(ns.setAsideLabel(), ns.setAsideText(), nil, nil, nil, 1, 1, 1)
   end
   ns.addKezanClickLines(tooltip)
 end

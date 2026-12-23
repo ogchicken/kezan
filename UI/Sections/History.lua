@@ -37,9 +37,12 @@
 -- session detail block).
 --
 -- The list is rebuilt whenever the pane is shown (the section selected or
--- the window opened) and, through ns.refreshHistory, whenever a session
--- stops or a note changes while the window is open, whichever view is
--- shown.
+-- the window opened) and, while it is, whenever a session stops or
+-- anything else becomes of one, whichever view is shown. The detail is read
+-- again then too, and when what it tells of the session changes though the
+-- session doesn't: today's values, which item info arriving can change,
+-- what of its loot sold, left the bags or is still held, or the name of one
+-- of its mobs (Game/Changes.lua). With its session gone, the list shows.
 --
 -- List rows are buttons that keep their history row in `row.entry`;
 -- clicking one asks the tracker for that session's detail and shows it,
@@ -50,12 +53,17 @@
 -- has a taller row, the note under its start zone.
 --
 -- For other modules:
---   ns.refreshHistory() rebuilds the list if the section is on screen.
 --   ns.openSessionDetail(detail, from) opens the main window on History,
 --     showing a session detail as the tracker gives it. `from`, a section
 --     id such as "raids", is where Back returns; Back returns to the list
 --     when it is nil, unless the same session is shown again, which keeps
 --     where Back returned.
+--   ns.openLinkedSession(key) opens the detail of the stopped session with
+--     this key from a row of another view, where Back returns.
+--   ns.openOwnSession(id) does so for the logged-in character's session
+--     with this id (StoredSession.id) wherever it is by now: the current
+--     one in the Session section, a stopped one here. No view shows one set
+--     aside, so for that, and for one that is gone, it says so in chat.
 
 local _, ns = ...
 
@@ -159,7 +167,7 @@ local function rebuildList(startAtTop)
   for _, row in ipairs(ns.tracker:history()) do
     if chosen.keeps(row) then
       inScope = inScope + 1
-      if ns.SessionNote.matches(row, query) then
+      if ns.SessionNote.matches(row, query, ns.characterText(row.character)) then
         table.insert(rows, row)
       end
     end
@@ -170,14 +178,19 @@ local function rebuildList(startAtTop)
 end
 
 local function showList()
+  ns.clearTrail()
   shownDetail = nil
   backSection = nil
   detailView:Hide()
   listView:Show()
 end
 
--- Back: to the section the detail was opened from, else to the list.
+-- Back: to the view a link to the detail was followed from (UI/Trail.lua),
+-- else to the section it was opened from, else to the list.
 local function goBack()
+  if ns.goBack() then
+    return
+  end
   local section = backSection
   showList()
   if section then
@@ -185,8 +198,10 @@ local function goBack()
   end
 end
 
-local function showDetail(detail)
+-- keepScroll: the detail is the one shown, read again.
+local function showDetail(detail, keepScroll)
   ns.addSalesToDetail(detail)
+  ns.addOutcomesToDetail(detail)
   -- A Re-price or Delete question asked of another session is dropped
   -- with it, so that it never acts on a session no longer on screen.
   if not shownDetail or shownDetail.key ~= detail.key then
@@ -194,23 +209,18 @@ local function showDetail(detail)
     StaticPopup_Hide("KEZAN_DELETE_SESSION")
   end
   shownDetail = detail
-  sessionDetail:show(detail)
+  sessionDetail:show(detail, keepScroll)
   listView:Hide()
   detailView:Show()
 end
 
--- Re-prices the stopped session with this key once the player confirms,
--- and shows its new detail if it is still on screen.
+-- Re-prices the stopped session with this key once the player confirms; its
+-- detail, if it is still on screen, follows.
 local function reprice(key)
   local detail, result = ns.tracker:reprice(key)
   if not detail then
     ns.print(result)
     return
-  end
-  ns.refreshHistory()
-  ns.refreshZones()
-  if shownDetail and shownDetail.key == key then
-    showDetail(detail)
   end
   ns.print("Session re-priced at today's item values and settings.")
   if result > 0 then
@@ -223,22 +233,19 @@ end
 -- goes back from its detail if it is still on screen.
 local function deleteSession(key)
   local deleted, reason = ns.tracker:deleteSession(key)
-  if deleted then
-    -- The Zones, Mobs and Nodes figures, and Zones' today's prices, drop it.
-    ns.refreshZones()
-  else
+  if not deleted then
     ns.print(reason)
   end
-  ns.refreshHistory()
   if shownDetail and shownDetail.key == key then
+    rebuildList()
     goBack()
   end
 end
 
 -- The dialog's text names the session (%s, %s); its data is its key.
 StaticPopupDialogs.KEZAN_DELETE_SESSION = {
-  text = "Delete %s's session started %s? It leaves the history, Zones, Mobs, Nodes, Records and the drop"
-    .. " tables. This can't be undone.",
+  text = "Delete %s's session started %s? It leaves the history, Records and every table made from it, such as"
+    .. " Zones, Dungeons, Mobs and Items. This can't be undone.",
   button1 = "Delete",
   button2 = "Cancel",
   OnAccept = function(_, key)
@@ -275,13 +282,14 @@ local function initListRow(row, entry)
     row.cells = cells(row.band, LIST_COLUMNS, "GameFontHighlightSmall")
     row.note = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     row.note:SetPoint("TOPLEFT", row.band, "BOTTOMLEFT", NOTE_X, 0)
-    row.note:SetPoint("RIGHT")
+    row.note:SetPoint("TOPRIGHT", row.band, "BOTTOMRIGHT")
     row.note:SetJustifyH("LEFT")
     row.note:SetWordWrap(false)
     ns.addRowHighlight(row)
     row:SetScript("OnClick", function(self)
       local detail, reason = ns.tracker:sessionDetail(self.entry.key)
       if detail then
+        ns.clearTrail()
         backSection = nil
         showDetail(detail)
       else
@@ -415,20 +423,85 @@ local function buildDetail()
   sessionDetail = ns.SessionDetail.new(detailView, -BUTTON_HEIGHT - SECTION_GAP)
 end
 
-function ns.refreshHistory()
-  if pane and pane:IsVisible() then
-    rebuildList()
+-- Reads the detail shown again; the list shows when its session is gone.
+local function rereadDetail()
+  if not shownDetail then
+    return
+  end
+  local detail = ns.tracker:sessionDetail(shownDetail.key)
+  if detail then
+    showDetail(detail, true)
+  else
+    showList()
   end
 end
+
+ns.onChange(function(changes)
+  if not pane or not pane:IsVisible() then
+    return
+  end
+  if changes.sessions then
+    rebuildList()
+  end
+  if changes.sessions or changes.values or changes.sales or changes.outcomes or changes.holdings
+    or changes.info or changes.names then
+    rereadDetail()
+  end
+end)
 
 function ns.openSessionDetail(detail, from)
   local sameSession = shownDetail ~= nil and shownDetail.key == detail.key
   ns.openMainWindow("history")
+  -- Leaving another section keeps a note being typed there, which may be
+  -- this session's (UI/SessionDetail.lua).
+  detail = ns.tracker:sessionDetail(detail.key) or detail
   if from or not sameSession then
+    ns.clearTrail()
     backSection = from
   end
   showDetail(detail)
 end
+
+function ns.openLinkedSession(key)
+  local detail, reason = ns.tracker:sessionDetail(key)
+  if not detail then
+    ns.print(reason)
+    return
+  end
+  ns.followLink(function()
+    ns.openSessionDetail(detail)
+  end)
+end
+
+function ns.openOwnSession(id)
+  local place, key = ns.tracker:sessionPlace(id)
+  if place == "stopped" then
+    ns.openLinkedSession(key)
+  elseif place == "current" then
+    ns.followLink(function()
+      ns.openMainWindow("session")
+    end)
+  elseif place == "aside" then
+    ns.print(("Your %s is set aside: /kz back returns to it."):format(ns.SetAside.name(ns.tracker:sessionAside())))
+  else
+    ns.print("That session is gone.")
+  end
+end
+
+-- Returning here by Back opens the same session's detail again, or the
+-- list when that was shown or the session was deleted meanwhile.
+ns.addTrailPlace("history", function()
+  local key, from = shownDetail and shownDetail.key, backSection
+  return function()
+    local detail = key and ns.tracker:sessionDetail(key)
+    if detail then
+      ns.openSessionDetail(detail, from)
+    else
+      ns.openMainWindow("history")
+      showList()
+    end
+  end
+end)
 
 ns.addMainWindowSection("history", "History", function(builtPane)
   pane = builtPane
@@ -436,5 +509,6 @@ ns.addMainWindowSection("history", "History", function(builtPane)
   buildDetail()
   pane:SetScript("OnShow", function()
     rebuildList()
+    rereadDetail()
   end)
 end)

@@ -18,7 +18,7 @@
 --
 -- While the mailbox is open, Kezan also reads the gold its inbox holds,
 -- sales' money included, at every inbox update: the gold of every mail
--- the inbox shows (the client shows at most 50 at a time, which the
+-- the inbox shows (the client shows at most 100 at a time, which the
 -- figure then says), as the character's mail gold, with the units whose
 -- sale money it holds, by the seller's invoices. Taking a mail's gold
 -- takes it off at once, should the mailbox close before the next read. A
@@ -37,9 +37,8 @@
 -- its sales unless the slow-seller rule needs them (Tracker:itemValue).
 -- An item the client has not loaded is asked for and counts as pending,
 -- as does gear valued at its disenchant value while one of its materials
--- has not loaded; ns.netWorthWaitsFor(itemID) says whether the last
--- report waited for that item, or for any while it waits for a material,
--- so that the Net worth section rebuilds only for item info it needs.
+-- has not loaded; the pages hear when what was asked for arrives
+-- (Game/ItemFacts.lua).
 --
 -- Once a day per character the report's net worth is kept as a snapshot,
 -- with its gold and items for the change split, a little after login and
@@ -52,12 +51,10 @@
 --     variables load.
 --   ns.netWorthReport() builds the report (NetWorth:report), keeping
 --     today's snapshots; nil before the saved variables load.
---   ns.netWorthWaitsFor(itemID) is true when the last report could not
---     value that item yet, its info not loaded, and for every item while
---     it waits for a disenchant material.
---   ns.onInventoryChange(handler) calls handler() after Kezan or
---     Syndicator sees an inventory change; ns.inventoryChanged() tells
---     the handlers.
+--   ns.heldItemValue(itemID, link, bound) is the value a report gives a
+--     unit of an item, nil while the client has not loaded it.
+--   ns.inventoryChanged() tells the pages on screen that Kezan or
+--     Syndicator saw an inventory change (Game/Changes.lua).
 
 local addonName, ns = ...
 
@@ -67,18 +64,11 @@ local READ_DELAY = 1 -- seconds from the first bag update to the read
 local SNAPSHOT_DELAY = 10 -- seconds from login to the first snapshot
 local SNAPSHOT_RETRY = 60 -- seconds to the one more try while items load
 
-local listeners = {}
 local bankOpen = false
 local readPending = false
--- The items the last report could not value yet, by item ID.
-local waitingFor = {}
-
-function ns.onInventoryChange(handler)
-  table.insert(listeners, handler)
-end
 
 function ns.inventoryChanged()
-  ns.callEach(listeners)
+  ns.changed("holdings")
 end
 
 -- The containers' items as a holding, and how many slots they have; nil
@@ -246,6 +236,15 @@ local function mailGoldAt(index)
   return money
 end
 
+-- The auction that came back in the mail at `index`, { returned }, or nil
+-- (Game/Sales.lua).
+local function returnedAt(index)
+  local read, returned = pcall(function()
+    return ns.returnedMail and ns.returnedMail(index)
+  end)
+  return read and returned and { returned = returned } or nil
+end
+
 local function readMailGold()
   if not mailOpen or not ns.netWorth or type(GetInboxNumItems) ~= "function"
     or type(GetInboxHeaderInfo) ~= "function" then
@@ -261,7 +260,7 @@ local function readMailGold()
     if money == false then
       return
     end
-    mails[index] = money and { copper = money, sale = sale } or nil
+    mails[index] = money and { copper = money, sale = sale } or returnedAt(index)
   end
   local partial = type(totalItems) == "number" and totalItems > numItems
   if ns.netWorth:seenInbox(ns.characterKey(), mails, numItems, time(), partial) then
@@ -304,58 +303,42 @@ local function today()
 end
 
 -- The open listings of a character as a holding, from the sales store,
--- or nil when it has none. Called only when ns.openListings exists.
+-- or nil when it has none. Called only when ns.openListings exists. Units
+-- in a mail of its inbox are listed no more: they sold or came back.
 local function listingsOf(character)
-  local ok, listings = pcall(ns.openListings, character)
-  if not ok or type(listings) ~= "table" then
-    return nil
-  end
-  -- Units whose sale money waits in the mail are sold: not listed.
-  local fetched, ended = pcall(function()
-    return ns.sales and ns.sales:awaitingMail(character) or {}
-  end)
-  return ns.NetWorth.listingsHolding(listings, fetched and ended or {}, ns.netWorth:mailSales(character))
+  local ok, listings = pcall(ns.openListings, character, ns.netWorth:mailSeen(character))
+  return ok and type(listings) == "table" and ns.NetWorth.listingsHolding(listings) or nil
 end
 
 -- The value port: the item value the tracker gives, by the item's link,
--- or nil while the client has not loaded the item (C_Item.GetItemInfo asks
--- the server for it, and GET_ITEM_INFO_RECEIVED follows), or a disenchant
--- material its value reads (Tracker:itemValueKnown). Which material is
--- not said, so while one is loading any item's info that arrives is
--- waited for.
+-- or nil while the client has not loaded the item, or a disenchant
+-- material its value reads (Tracker:itemValueKnown). Asking for either
+-- has its arrival told (Game/ItemFacts.lua).
 local function itemValue(itemID, link, bound)
   if not link then
-    link = select(2, C_Item.GetItemInfo(itemID))
-    if isSecret(link) or not link then
-      waitingFor[itemID] = true
+    link = select(2, ns.itemInfo(itemID))
+    if not link then
       return nil
     end
   end
   if not ns.itemFacts.lookup(link) then
-    waitingFor[itemID] = true
     return nil
   end
   local copper, known = ns.tracker:itemValueKnown(link, bound, true)
-  if not known then
-    waitingFor.material = true
-    return nil
-  end
-  return copper
+  return known and copper or nil
 end
 
-function ns.netWorthWaitsFor(itemID)
-  return waitingFor[itemID] == true or waitingFor.material == true
-end
+ns.heldItemValue = itemValue
 
 function ns.netWorthReport()
   if not ns.netWorth or not ns.ledger or not ns.tracker then
     return nil
   end
-  waitingFor = {}
   local day = today()
   local report = ns.netWorth:report({
     known = ns.ledger:characters().characters,
     leftOut = ns.ledger:leftOut(),
+    fullNames = ns.Characters.fullNames(ns.db),
     syndicator = ns.syndicatorCharacters and ns.syndicatorCharacters() or nil,
     listings = type(ns.openListings) == "function" and listingsOf or nil,
     itemValue = itemValue,

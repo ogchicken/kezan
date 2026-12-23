@@ -13,7 +13,8 @@
 --   {
 --     characters = { [character] = { bags = <group>, bank = <group>,
 --       mailGold = { copper = <copper>, seenAt = <s>, sales = { { name,
---         units, bid, buyout }, ... } or nil, partial = true or nil } } },
+--         units, bid, buyout }, ... } or nil, returned = { { kind, itemID,
+--         name, units, isFull }, ... } or nil, partial = true or nil } } },
 --     accountBank = <group>, -- only where the client shows an account bank
 --   }
 --   where <group> = { items = { [itemID] = count }, bound = { [itemID] =
@@ -22,7 +23,8 @@
 --   when, in seconds since the epoch; mailGold the gold the character's
 --   inbox held the last time Kezan saw it open, sales' money included,
 --   less what was taken since: `sales` the sales whose money it holds, as
---   their invoices say, `partial` true when the inbox showed only some
+--   their invoices say, `returned` the auctions that came back that it
+--   holds, `kind` "expired" or "cancelled", `partial` true when the inbox showed only some
 --   of its mails (a key of its own, which 0.4.0 doesn't read);
 -- - KezanDB.netWorth = { [character] = { [day] = <copper> } }: each
 --   character's net worth, once a day, the day as "YYYY-MM-DD", kept for
@@ -84,10 +86,29 @@ end
 
 -- An empty holding: what one group holds, as the report takes it.
 -- { items = { [itemID] = count }, bound = { [itemID] = count }, links =
--- { [itemID] = itemLink } }; links are optional and only ever used to
--- value the item, never stored.
+-- { [itemID] = itemLink }, versions = { [itemID] = list } }; links are
+-- optional and only ever used to value the item, never stored. versions
+-- lists { name, link, count, bound } for each name an item's links have, as
+-- "of the Owl" and "of the Bear": each has a price of its own.
 function NetWorth.newHolding()
-  return { items = {}, bound = {}, links = {} }
+  return { items = {}, bound = {}, links = {}, versions = {} }
+end
+
+-- Adds a stack to its version of the item.
+local function addToVersion(holding, itemID, count, isBound, link)
+  local list = holding.versions[itemID] or {}
+  holding.versions[itemID] = list
+  local name = ns.ItemIndex.linkName(link) or link
+  local version
+  for _, each in ipairs(list) do
+    version = each.name == name and each or version
+  end
+  if not version then
+    version = { name = name, link = link, count = 0, bound = 0 }
+    table.insert(list, version)
+  end
+  version.count = version.count + count
+  version.bound = version.bound + (isBound and count or 0)
 end
 
 -- Adds one stack to a holding: `count` units of the item, bound to the
@@ -101,8 +122,9 @@ function NetWorth.addStack(holding, itemID, count, isBound, link)
   if isBound then
     holding.bound[itemID] = (holding.bound[itemID] or 0) + count
   end
-  if link and not holding.links[itemID] then
-    holding.links[itemID] = link
+  if link then
+    holding.links[itemID] = holding.links[itemID] or link
+    addToVersion(holding, itemID, count, isBound, link)
   end
 end
 
@@ -145,6 +167,33 @@ function NetWorth:seen(character, group, holding, seenAt)
   groups[group] = storedGroup(holding, seenAt)
 end
 
+-- What the character itself holds as last seen, in its bags and its bank
+-- together: { items = { [itemID] = <count> }, bagsAt, bankAt = <s or nil>,
+-- accountBank }, or nil when its bags were never seen. For telling what of
+-- a session's loot is still held (Core/Outcomes.lua). Worn gear and the
+-- mailbox are in none of them. The account bank's units, { [itemID] =
+-- <count> } or nil, stand apart: they belong to every character and so to
+-- none, as in NetWorth:report and ItemPage.held, or each would count them.
+function NetWorth:held(character)
+  local inventory = self:inventory()
+  local groups = inventory and inventory.characters and inventory.characters[character]
+  if not groups or not groups.bags then
+    return nil
+  end
+  local items = {}
+  local function add(group)
+    for itemID, count in pairs(group and group.items or {}) do
+      items[itemID] = (items[itemID] or 0) + count
+    end
+  end
+  add(groups.bags)
+  add(groups.bank)
+  return {
+    items = items, bagsAt = groups.bags.seenAt, bankAt = groups.bank and groups.bank.seenAt,
+    accountBank = inventory.accountBank and inventory.accountBank.items,
+  }
+end
+
 local function isWholeCopper(copper)
   return type(copper) == "number" and copper >= 0 and copper % 1 == 0
 end
@@ -166,9 +215,10 @@ end
 -- mailbox open: `sales`, optional, the sales whose money it holds, {
 -- name, units, bid, buyout } each as the seller's invoices say, which are
 -- sold and no longer listed; `partial` true when the inbox showed only
--- some of its mails. A count that isn't a whole amount of copper is
--- ignored.
-function NetWorth:seenMailGold(character, copper, seenAt, sales, partial)
+-- some of its mails; `returned`, optional, the auctions that came back in
+-- it, { kind, itemID, name, units, isFull } each, no longer listed either. A count
+-- that isn't a whole amount of copper is ignored.
+function NetWorth:seenMailGold(character, copper, seenAt, sales, partial, returned)
   if not isWholeCopper(copper) then
     return
   end
@@ -182,13 +232,17 @@ function NetWorth:seenMailGold(character, copper, seenAt, sales, partial)
   local characters = self:inventory(true).characters
   local groups = characters[character] or {}
   characters[character] = groups
-  groups.mailGold = { copper = copper, seenAt = seenAt, sales = kept[1] and kept or nil, partial = partial or nil }
+  groups.mailGold = {
+    copper = copper, seenAt = seenAt, sales = kept[1] and kept or nil, partial = partial or nil,
+    returned = returned and returned[1] and returned or nil,
+  }
 end
 
 -- Notes the inbox as the in-game layer read it with the mailbox open:
 -- `mails[index]`, for index 1 to `count`, is { copper, sale } for a mail
--- holding gold (`sale` as seenMailGold takes it, optional), nil for one
--- holding none, or false for one whose gold came back unreadable, in
+-- holding gold (`sale` as seenMailGold takes it, optional), { returned }
+-- for an auction that came back (as seenMailGold takes each), nil for one
+-- holding neither, or false for one whose gold came back unreadable, in
 -- which case the whole read is dropped and the mail gold seen before
 -- stays. Returns true when the read was kept. A kept read starts the
 -- takes over: every index can come off once again.
@@ -196,7 +250,7 @@ function NetWorth:seenInbox(character, mails, count, seenAt, partial)
   if type(mails) ~= "table" or type(count) ~= "number" then
     return false
   end
-  local copper, sales = 0, {}
+  local copper, sales, returned = 0, {}, {}
   for index = 1, count do
     local mail = mails[index]
     if mail == false then
@@ -204,10 +258,12 @@ function NetWorth:seenInbox(character, mails, count, seenAt, partial)
     elseif type(mail) == "table" and isWholeCopper(mail.copper) and mail.copper > 0 then
       copper = copper + mail.copper
       table.insert(sales, mail.sale)
+    elseif type(mail) == "table" then
+      table.insert(returned, mail.returned)
     end
   end
   self.takenSinceRead[character] = {}
-  self:seenMailGold(character, copper, seenAt, sales, partial)
+  self:seenMailGold(character, copper, seenAt, sales, partial, returned)
   return true
 end
 
@@ -265,89 +321,38 @@ function NetWorth:inboxTaken(character, index, copper, sale)
   return true
 end
 
--- Whether a sale's money fits a posting's unit price: its sale price or
--- buyout for its units, within a copper a unit, as the sales store
--- matches a sale's mail (Core/Sales.lua). A posting with no unit price
--- fits none.
-local function priceFits(posting, sale)
-  if type(posting.unitPrice) ~= "number" then
-    return false
-  end
-  -- Each of the two may be missing: an ipairs over them would stop at a
-  -- missing bid and never try the buyout.
-  local function fits(total)
-    return type(total) == "number" and math.abs(total - posting.unitPrice * sale.units) <= sale.units
-  end
-  return fits(sale.bid) or fits(sale.buyout)
-end
-
--- Takes a sale's units off the postings in `queue`, { posting, open } each,
--- in order: those of its item whose price fits it, or with `anyPrice`,
--- any of its item. Returns the units it couldn't place.
-local function placeSale(queue, sale, units, anyPrice)
-  for _, entry in ipairs(queue) do
-    if units == 0 then
-      break
-    end
-    local posting = entry.posting
-    if entry.open > 0 and posting.name == sale.name and (anyPrice or priceFits(posting, sale)) then
-      local off = math.min(units, entry.open)
-      entry.open, units = entry.open - off, units - off
-    end
-  end
-  return units
-end
-
--- A character's AH listings still up as a holding, less the units whose
--- sale money its mail holds: those are sold, though their postings stay
--- open until the mail is taken. `listings` and `ended` are the sales
--- store's postings up and ended (Sales:openListings, Sales:awaitingMail),
--- { itemID, name, quantity, unitPrice, link } each; `sales` the sales in
--- the mail (NetWorth:mailSales). Each sale's units come off the postings
--- of its item whose price fits it, the ended ones first, which it most
--- likely came from, then the listings, the newest first, as listed; only
--- units no posting's price fits come off any of its item, in that order.
--- Nil when nothing is left listed.
-function NetWorth.listingsHolding(listings, ended, sales)
-  local queue, listed = {}, {}
-  for _, postings in ipairs({ ended or {}, listings or {} }) do
-    for _, posting in ipairs(postings) do
-      if type(posting) == "table" and type(posting.quantity) == "number" then
-        local entry = { posting = posting, open = posting.quantity }
-        table.insert(queue, entry)
-        if postings == listings then
-          table.insert(listed, entry)
-        end
-      end
-    end
-  end
-  for _, sale in ipairs(sales or {}) do
-    local left = placeSale(queue, sale, sale.units, false)
-    placeSale(queue, sale, left, true)
-  end
+-- A character's AH listings still up (Sales:openListings), { itemID,
+-- quantity, link } each, as a holding, or nil when there are none.
+function NetWorth.listingsHolding(listings)
   local holding = NetWorth.newHolding()
-  for _, entry in ipairs(listed) do
-    local link = entry.posting.link
-    NetWorth.addStack(holding, entry.posting.itemID, entry.open, false, type(link) == "string" and link or nil)
+  for _, listing in ipairs(listings) do
+    local link = listing.link
+    NetWorth.addStack(holding, listing.itemID, listing.quantity, false, type(link) == "string" and link or nil)
   end
-  if next(holding.items) == nil then
-    return nil
-  end
-  return holding
+  return next(holding.items) ~= nil and holding or nil
 end
 
--- The sales whose money the character's mail held when Kezan last saw
--- it, less those taken since: sold, so out of its listings. Copies.
-function NetWorth:mailSales(character)
-  local record = mailGoldOf(self, character)
-  local sales = {}
-  for _, sale in ipairs(record and type(record.sales) == "table" and record.sales or {}) do
+-- The auctions' mails the character's inbox held when Kezan last saw it,
+-- less the sales taken since, whose units are listed no more
+-- (Sales:openListings): { kind = "sold", name, units, bid, buyout, at } and
+-- { kind = "expired" | "cancelled", itemID, name, units, at } each, `at`
+-- when it was seen. Copies.
+function NetWorth:mailSeen(character)
+  local record, mails = mailGoldOf(self, character) or {}, {}
+  for _, sale in ipairs(type(record.sales) == "table" and record.sales or {}) do
     local one = keptSale(sale)
     if one then
-      table.insert(sales, one)
+      one.kind, one.at = "sold", record.seenAt
+      table.insert(mails, one)
     end
   end
-  return sales
+  for _, mail in ipairs(type(record.returned) == "table" and record.returned or {}) do
+    table.insert(mails, {
+      kind = mail.kind, itemID = mail.itemID, name = mail.name, units = mail.units, isFull = mail.isFull,
+      at = record.seenAt,
+    })
+  end
+  return mails
 end
 
 -- Notes what the account bank holds now, for a client that shows one.
@@ -360,29 +365,48 @@ local function storedHolding(group)
   return { items = group.items or {}, bound = group.bound or {}, links = {} }
 end
 
+-- The parts of an item in a holding that are valued apart, { units, bound,
+-- link } each: every version of it, and the units of no known link, by the
+-- first link known; of each the bound units and the others.
+local function partsOf(holding, itemID, count)
+  local link = holding.links and holding.links[itemID]
+  local bound = math.min(holding.bound and holding.bound[itemID] or 0, count)
+  local parts, restUnits, restBound = {}, count, bound
+  local function add(units, boundUnits, partLink)
+    table.insert(parts, { units = units - boundUnits, bound = false, link = partLink })
+    table.insert(parts, { units = boundUnits, bound = true, link = partLink })
+  end
+  for _, version in ipairs(holding.versions and holding.versions[itemID] or {}) do
+    add(version.count, version.bound, version.link)
+    restUnits, restBound = restUnits - version.count, restBound - version.bound
+  end
+  add(restUnits, restBound, link)
+  return parts, link, bound
+end
+
 -- Values a holding. itemValue(itemID, link, bound) is the value port: the
 -- per-unit item value in whole copper, or nil while the item's info has
 -- not reached the client; `link` may be nil, and `bound` is true for the
 -- units bound to the character, which can't be sold on the AH. Returns {
 -- value, pending, items }: pending counts the items not valued yet (at 0
--- meanwhile), and items lists { itemID, link, count, value, bound,
+-- meanwhile), and items lists { itemID, link, versions, count, value, bound,
 -- boundValue } each, bound being how many of its units are bound and
--- boundValue their part of its value.
+-- boundValue their part of its value; versions as the holding's, nil
+-- when no link is known.
 function NetWorth.valueHolding(holding, itemValue)
   local valued = { value = 0, pending = 0, items = {} }
   for itemID, count in pairs(holding.items) do
-    local link = holding.links and holding.links[itemID]
-    local bound = math.min(holding.bound and holding.bound[itemID] or 0, count)
+    local parts, link, bound = partsOf(holding, itemID, count)
     local value, boundValue, pending = 0, 0, false
-    for _, part in ipairs({ { units = count - bound, bound = false }, { units = bound, bound = true } }) do
+    for _, part in ipairs(parts) do
       if part.units > 0 then
-        local unitValue = itemValue(itemID, link, part.bound)
+        local unitValue = itemValue(itemID, part.link, part.bound)
         if unitValue == nil then
           pending = true
         else
           value = value + unitValue * part.units
           if part.bound then
-            boundValue = unitValue * part.units
+            boundValue = boundValue + unitValue * part.units
           end
         end
       end
@@ -392,33 +416,100 @@ function NetWorth.valueHolding(holding, itemValue)
     end
     valued.value = valued.value + value
     table.insert(valued.items, {
-      itemID = itemID, link = link, count = count, value = value, bound = bound, boundValue = boundValue,
+      itemID = itemID, link = link, versions = holding.versions and holding.versions[itemID], count = count,
+      value = value, bound = bound, boundValue = boundValue,
     })
   end
   return valued
 end
 
--- The name part of a character key, "Name" of "Name-Realm".
+-- The part of a character's name or key before its hyphen, "Name" of
+-- "Name-Realm".
 local function namePart(character)
   return (character:match("^([^-]*)")) or character
 end
 
 -- Which of `keys`, Kezan's own character keys, a character Syndicator
--- knows by `name` is: the key that equals it, else the only key with the
--- same name before the hyphen. Kezan keys a character "Name-Realm" by
--- GetRealmName(), which is empty on Forever, while Syndicator names it its
--- own way. Nil when none matches, or more than one does by name alone.
-function NetWorth.matchCharacter(keys, name)
-  local byName, count = nil, 0
+-- knows by `name` is. On Forever Syndicator names one by its full name
+-- and its kind of realm, "Name Surname-PvE", while a key is only an id
+-- (Core/Characters.lua). `fullNames`, optional: the full names Kezan
+-- knows, { [fullName] = key }. In this order:
+-- - "fullName": the key of its full name;
+-- - "key": the key that equals the name;
+-- - "name": the only key with the same name before the hyphen;
+-- - "firstName": the only key of its first name, as a character not played
+--   since Kezan began to keep full names. That is a guess.
+-- By all but the first, only a key whose full name isn't known: one that
+-- is known is another's, as a renamed character keeps the key made of its
+-- old name (Core/Characters.lua). Returns the key and the rule, or nil
+-- when none matches, or more than one does by name alone.
+function NetWorth.matchCharacter(keys, name, fullNames)
+  fullNames = fullNames or {}
+  local part = namePart(name)
+  local ofFullName = fullNames[name] or fullNames[part]
+  local isNamed = {}
+  for _, key in pairs(fullNames) do
+    isNamed[key] = true
+  end
+  local firstName = part:match("^(%S+)%s")
+  local found = {}
   for _, key in ipairs(keys) do
-    if key == name then
-      return key
-    end
-    if namePart(key) == namePart(name) then
-      byName, count = key, count + 1
+    local rule = key == ofFullName and "fullName"
+      or not isNamed[key] and (key == name and "key"
+        or namePart(key) == part and "name"
+        or namePart(key) == firstName and "firstName")
+    if rule then
+      found[rule] = found[rule] == nil and key or false
     end
   end
-  return count == 1 and byName or nil
+  for _, rule in ipairs({ "fullName", "key", "name" }) do
+    if found[rule] ~= nil then
+      return found[rule] or nil, found[rule] and rule or nil
+    end
+  end
+  if found.firstName and not ofFullName then
+    return found.firstName, "firstName"
+  end
+  return nil
+end
+
+-- Pairs Syndicator's records with Kezan's characters: { [record] = key }
+-- for each that is one of `keys`. A key takes one record at most: the one
+-- matched by the first rule of NetWorth.matchCharacter, and of several by
+-- one rule the first by name, so that the order the records come in never
+-- matters. A second one stands as a character of its own. A guess by first
+-- name alone counts only when one record makes it and `rows`, the report's
+-- by key, has no other class for the character.
+local function pairRecords(records, keys, rows, fullNames)
+  local paired, taken, matched = {}, {}, { fullName = {}, key = {}, name = {}, firstName = {} }
+  for _, record in ipairs(records) do
+    if type(record.name) == "string" then
+      local key, rule = NetWorth.matchCharacter(keys, record.name, fullNames)
+      if key then
+        matched[rule][key] = matched[rule][key] or {}
+        table.insert(matched[rule][key], record)
+      end
+    end
+  end
+  for _, rule in ipairs({ "fullName", "key", "name", "firstName" }) do
+    for key, itsRecords in pairs(matched[rule]) do
+      table.sort(itsRecords, function(a, b)
+        return a.name < b.name
+      end)
+      local record, class = itsRecords[1], rows[key].class
+      local isWrong = rule == "firstName" and (#itsRecords > 1 or class and record.class and class ~= record.class)
+      if not taken[key] and not isWrong then
+        paired[record], taken[key] = key, true
+      end
+    end
+  end
+  return paired
+end
+
+-- What the report calls a character that only Syndicator knows: its name
+-- there, told apart from a Kezan character's key.
+local function syndicatorName(name, rows)
+  return rows[name] and name .. " (Syndicator)" or name
 end
 
 -- "YYYY-MM-DD" as a count of days since 1970-01-01, by the proleptic
@@ -796,6 +887,8 @@ end
 --   has no listings at all;
 -- - itemValue: the value port, as NetWorth.valueHolding's, asked once
 --   for each item, link and binding in a report;
+-- - fullNames, optional: the full names Kezan knows, { [fullName] = key }
+--   (Characters.fullNames), to match Syndicator's characters by;
 -- - today, optional: "YYYY-MM-DD", for the change over each of PERIODS.
 --   Old snapshots are pruned first (NetWorth:prune), so that every report
 --   of a day reads the same ones.
@@ -874,16 +967,14 @@ function NetWorth:report(input)
   end
   table.sort(keys)
   table.sort(order)
-  -- A Kezan character takes one Syndicator record at most; a second one
-  -- matched to it by name stands as a character of its own.
+  local paired, names = pairRecords(input.syndicator or {}, keys, rows, input.fullNames), {}
   for _, record in ipairs(input.syndicator or {}) do
     if type(record.name) == "string" then
-      local character = NetWorth.matchCharacter(keys, record.name)
-      if not character or rows[character].syndicator then
-        character = record.name
-      end
-      fillSyndicator(row(character), record)
+      names[record] = paired[record] or syndicatorName(record.name, rows)
     end
+  end
+  for record, name in pairs(names) do
+    fillSyndicator(row(name), record)
   end
 
   local report = {

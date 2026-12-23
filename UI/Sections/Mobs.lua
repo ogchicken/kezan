@@ -16,7 +16,8 @@
 --   is; Net/kill is the value per kill less each session's costs shared
 --   out over its kills, "—" (sorted last) when no session kept its costs.
 --   Neither choice is saved: it opens on all
---   characters, most kills first, after a reload.
+--   characters, most kills first, after a reload. A second choice counts
+--   only the sessions since the last hotfix (UI/PatchFilter.lua).
 --   Clicking a row opens the mob's drill-down (UI/DropTable.lua): its drop
 --   table over the same sessions, tracker:mobDropTable(); Back returns
 --   to the list;
@@ -29,12 +30,16 @@
 -- Mobs are named by ns.mobName (Game/LootSources.lua); a node by the item it
 -- gave most of. The Mobs table, and the drill-down when it is open, is
 -- rebuilt when its pane is shown, whenever the Zones table is
--- (ns.refreshZones: a session stopped, discarded or deleted), a second
--- after a loot window closes (UI/Sections/Nodes.lua), and through ns.refreshMobs.
+-- (ns.refreshZones: anything became of a session), as the current session
+-- counts kills, loot and costs, when a mob's name is learned
+-- (Game/Changes.lua), and through ns.refreshMobs.
 --
 -- For other modules:
 --   ns.areMobTooltipsShown() and ns.setMobTooltipsShown(shown), for the
 --     setting (UI/Settings.lua). Call them after ADDON_LOADED.
+--   ns.openMobDropTable(npcID, view) opens a mob's drop table from a row
+--     of another view, where Back returns; view: { character, since,
+--     scopeLabel }, whose sessions it counts and from when.
 --   ns.refreshMobs() rebuilds the table, and the drill-down when it is
 --     open, if the section is on screen, as after a watch changes.
 
@@ -366,7 +371,8 @@ local SCOPES = {
 
 local pane -- the section's pane, built with the main window
 local listView, dropDetail -- the list, and the drill-down of one mob
-local shownMob -- { npcID, character, scopeLabel } while the drill-down is open
+local shownMob -- { npcID, character, since, scopeLabel } while the drill-down is open
+local patchFilter -- the choice of all time or since a hotfix (UI/PatchFilter.lua)
 local mobTable -- the SortableTable of mobs, which keeps the sort order
 local scopeButtons = {}
 
@@ -381,6 +387,7 @@ local function chosenScope()
 end
 
 local function showList()
+  ns.clearTrail()
   shownMob = nil
   dropDetail.frame:Hide()
   listView:Show()
@@ -389,7 +396,7 @@ end
 -- Fills the drill-down from the tracker, or goes back to the list when
 -- the mob has no kills left in it, as after its sessions were deleted.
 local function fillDrillDown(retainScroll)
-  local entry = ns.tracker:mobDropTable(shownMob.npcID, shownMob.character)
+  local entry = ns.tracker:mobDropTable(shownMob.npcID, shownMob.character, shownMob.since)
   if not entry then
     showList()
     return
@@ -397,12 +404,21 @@ local function fillDrillDown(retainScroll)
   dropDetail:show(entry, ("%s · %s"):format(ns.mobName(shownMob.npcID), shownMob.scopeLabel), retainScroll)
 end
 
-local function openDrillDown(row)
-  local chosen = chosenScope()
-  shownMob = { npcID = row.npcID, character = chosen.character(), scopeLabel = chosen.label }
+-- Opens the drill-down of one mob, over the sessions of `view`: {
+-- character, since, scopeLabel }.
+local function openDrillDown(npcID, view)
+  shownMob = { npcID = npcID, character = view.character, since = view.since, scopeLabel = view.scopeLabel }
   listView:Hide()
   dropDetail.frame:Show()
   fillDrillDown(false)
+end
+
+-- What the section's choices are, as openDrillDown takes them.
+local function chosenView()
+  local chosen = chosenScope()
+  return {
+    character = chosen.character(), since = patchFilter.since, scopeLabel = patchFilter:withLabel(chosen.label),
+  }
 end
 
 local function rebuild(retainScroll)
@@ -410,9 +426,9 @@ local function rebuild(retainScroll)
     fillDrillDown(retainScroll)
   end
   local chosen = chosenScope()
-  local rows = ns.tracker:mobStats(chosen.character())
+  local rows = ns.tracker:mobStats(chosen.character(), patchFilter.since)
   mobTable:setRows(rows, retainScroll)
-  mobTable.emptyText:SetText(chosen.empty)
+  mobTable.emptyText:SetText(patchFilter:emptyText("kills", chosen.empty))
   mobTable.emptyText:SetShown(#rows == 0)
   for id, button in pairs(scopeButtons) do
     button:SetSelected(id == scope)
@@ -447,7 +463,8 @@ local function initRow(row, entry)
       GameTooltip:Hide()
     end)
     row:SetScript("OnClick", function(self)
-      openDrillDown(self.entry)
+      ns.clearTrail()
+      openDrillDown(self.entry.npcID, chosenView())
     end)
   end
   row.entry = entry
@@ -459,7 +476,11 @@ end
 local function build()
   listView = CreateFrame("Frame", nil, pane)
   listView:SetAllPoints()
-  dropDetail = ns.DropDetail.new(pane, "mob", showList)
+  dropDetail = ns.DropDetail.new(pane, "mob", function()
+    if not ns.goBack() then
+      showList()
+    end
+  end)
 
   for index, entry in ipairs(SCOPES) do
     local button = ns.choiceButton(listView, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
@@ -469,9 +490,34 @@ local function build()
     button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + BUTTON_GAP), 0)
     scopeButtons[entry.id] = button
   end
+  patchFilter = ns.PatchFilter.new(listView, #SCOPES * (SCOPE_BUTTON_WIDTH + BUTTON_GAP) + SECTION_GAP, function()
+    rebuild()
+  end)
 
   mobTable = ns.SortableTable.new(listView, COLUMNS, -BUTTON_HEIGHT - SECTION_GAP, initRow, KILLS_COLUMN, true)
 end
+
+-- Opens the drop table of one mob from a row of another view, over the
+-- sessions of `view`, as openDrillDown takes it; Back returns there.
+function ns.openMobDropTable(npcID, view)
+  ns.followLink(function()
+    ns.openMainWindow("mobs")
+    openDrillDown(npcID, view)
+  end)
+end
+
+-- Returning here by Back opens the same drop table again, or the list.
+ns.addTrailPlace("mobs", function()
+  local shown = shownMob
+  return function()
+    ns.openMainWindow("mobs")
+    if shown then
+      openDrillDown(shown.npcID, shown)
+    else
+      showList()
+    end
+  end
+end)
 
 function ns.refreshMobs()
   if pane and pane:IsVisible() then
@@ -483,6 +529,12 @@ end
 -- been deleted, so is this one if it is on screen.
 hooksecurefunc(ns, "refreshZones", function()
   ns.refreshMobs()
+end)
+
+ns.onChange(function(changes)
+  if changes.farm or changes.names then
+    ns.refreshMobs()
+  end
 end)
 
 ns.addMainWindowSection("mobs", "Mobs", function(builtPane)

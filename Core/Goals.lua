@@ -9,7 +9,8 @@
 -- {
 --   list = { { id = <n>, name = <text>, target = <copper>,
 --     character = <"Name-Realm", or nil for all characters>,
---     addedAt = <s>, reachedAt = <s, once reached> }, ... },
+--     addedAt = <s>, reachedAt = <s, once reached>,
+--     untold = <true while the player wasn't told so> }, ... },
 --   nextID = <n>,
 --   pinned = <id of the goal the frame shows, or nil>,
 -- }
@@ -65,18 +66,26 @@ local NO_SUCH_GOAL = "That goal is not in the list."
 -- ports:
 -- - savedState: the table the in-game layer stores as KezanDB.
 -- - clock: now(), in seconds since the epoch.
--- - character: "Name-Realm", the logged-in character, whose goals are
---   added by default.
+-- - character: the key of the logged-in character, whose goals are added
+--   by default; Goals:playAs gives it another.
 -- - money(character): a character's gold in copper as last seen, or nil
 --   when it has never been seen; with character nil, the sum over every
 --   character seen, those left out of net worth aside.
 -- - history(): the stopped sessions, as KezanDB.history keeps them (see
 --   Core/StoredSession.lua).
+-- - setAside(), optional: the sessions set aside, as
+--   Tracker:setAsideAsStored gives them, or nil. They count with the
+--   stopped ones.
 -- - runningSession(): { character, activeTime, net, raidNight } of the
 --   session running now, raidNight true when it is a raid night, or nil
 --   when none runs. A paused session is not running.
 function Goals.new(ports)
   return setmetatable({ ports = ports }, Goals)
+end
+
+-- Takes `character`, a key, as the one logged in (see Tracker:playAs).
+function Goals:playAs(character)
+  self.ports.character = character
 end
 
 -- The saved goals, made the first time they are written.
@@ -254,6 +263,21 @@ local function goldOf(goals, character)
   return money
 end
 
+-- Iterates over the stopped sessions, then those set aside: they are
+-- farming the player did, though not in the history yet. No list is made of
+-- the two, as the frame's goal line asks every second.
+local function eachSession(goals)
+  local list, index = goals.ports.history() or {}, 0
+  local aside = goals.ports.setAside and goals.ports.setAside()
+  return function()
+    index = index + 1
+    if list[index] == nil and aside then
+      list, aside, index = aside, nil, 1
+    end
+    return list[index]
+  end
+end
+
 -- The scope's recent net GPH and what it comes from: the running
 -- session's, if one runs in the scope and has run MIN_SESSION_SECONDS
 -- ("session"); else the net gold of the scope's sessions stopped in the
@@ -269,7 +293,7 @@ local function recentRate(goals, character)
   end
   local since = goals.ports.clock.now() - Goals.RECENT_DAYS * SECONDS_PER_DAY
   local net, seconds, count = 0, 0, 0
-  for _, stored in ipairs(goals.ports.history() or {}) do
+  for stored in eachSession(goals) do
     if (character == nil or stored.character == character) and not ns.Raid.isRaidNight(stored)
         and type(stored.net) == "number" and type(stored.activeTime) == "number"
         and (stored.stoppedAt or 0) >= since then
@@ -307,7 +331,7 @@ end
 local function farmsOf(goals, character, remaining)
   local since = goals.ports.clock.now() - Goals.FARM_DAYS * SECONDS_PER_DAY
   local zoneByName, zones = {}, {}
-  for _, stored in ipairs(goals.ports.history() or {}) do
+  for stored in eachSession(goals) do
     if inScope(stored, character) and not ns.Raid.isRaidNight(stored) and type(stored.startZone) == "string"
         and type(stored.net) == "number" and type(stored.activeTime) == "number" and stoppedSince(stored, since) then
       local zone = zoneByName[stored.startZone]
@@ -359,7 +383,7 @@ local function weeklyOf(goals, character, remaining)
   local since = now - Goals.WEEK_DAYS * SECONDS_PER_DAY
   local farmed, raidCost, raidNights = 0, 0, 0
   local oldest = now
-  for _, stored in ipairs(goals.ports.history() or {}) do
+  for stored in eachSession(goals) do
     if inScope(stored, character) and type(stored.stoppedAt) == "number" then
       oldest = math.min(oldest, stored.stoppedAt)
     end
@@ -451,18 +475,53 @@ function Goals:pinned()
 end
 
 -- Marks every goal whose scope's gold has reached its target and that was
--- not reached before. Returns those goals with their progress, so that
--- the in-game layer says so once; an empty list when none.
+-- not reached before. Returns those goals with their progress; an empty
+-- list when none. Marked at once, whenever the player can be told: the gold
+-- may be spent by then. Goals:takeUntold gives them to tell.
 function Goals:checkReached()
   local newlyReached = {}
   local pinnedID = self:pinnedID()
   for _, goal in ipairs(storedGoals(self)) do
     if goal.reachedAt == nil and goldOf(self, goal.character) >= goal.target then
-      goal.reachedAt = self.ports.clock.now()
+      goal.reachedAt, goal.untold = self.ports.clock.now(), true
       table.insert(newlyReached, progressOf(self, goal, pinnedID))
     end
   end
   return newlyReached
+end
+
+-- The goals reached that the player wasn't told of yet, with their
+-- progress, each given once. Kept in the saved state until then, so that
+-- one reached just before a logout is told at the next login.
+function Goals:takeUntold()
+  local untold = {}
+  local pinnedID = self:pinnedID()
+  for _, goal in ipairs(storedGoals(self)) do
+    if goal.untold then
+      goal.untold = nil
+      table.insert(untold, progressOf(self, goal, pinnedID))
+    end
+  end
+  return untold
+end
+
+-- How many goals the line at login names.
+local LOGIN_GOALS = 2
+
+-- What the line at login says of the goals reached by then: their names,
+-- the first two when there are more. Nil for none.
+function Goals.loginText(reached)
+  if #reached == 0 then
+    return nil
+  end
+  local names = {}
+  for index = 1, math.min(#reached, LOGIN_GOALS) do
+    names[index] = reached[index].name
+  end
+  local last = #reached > LOGIN_GOALS and ("%d more"):format(#reached - LOGIN_GOALS)
+    or #names > 1 and table.remove(names)
+  local text = table.concat(names, ", ") .. (last and " and " .. last or "")
+  return ("%s reached: %s."):format(#reached == 1 and "Goal" or "Goals", text)
 end
 
 -- Whole gold, rounded down, as the goal texts show amounts.

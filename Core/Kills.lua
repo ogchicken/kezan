@@ -749,6 +749,16 @@ function Kills.mobList(session)
   return list
 end
 
+-- The value per kill of one of a session's mobs, as mobList has it, without
+-- working out the others; nil when it has no kill.
+function Kills.valuePerKill(session, npcID)
+  local tally = session.mobs and session.mobs[npcID]
+  if not tally or tally.kills <= 0 then
+    return nil
+  end
+  return perKill(valueOf(tally, session.items), tally.kills)
+end
+
 -- Its nodes the same way: { objectID, count, value, valuePerNode, coin,
 -- drops, topLink }.
 function Kills.nodeList(session)
@@ -766,31 +776,40 @@ end
 
 -- The stored sessions of `history` followed by each current session of
 -- `currentSessions` ({ ["Name-Realm"] = session }, as saved state keeps
--- them), shaped as far as mobRows, mobTotal, Core/DropTables.lua,
--- Core/SessionTime.lua and Core/Watch.lua read them, in order of
--- character, so that the Mobs and Nodes sections and the mob tooltip
--- count the kills and nodes of a session still going: its kills, its
--- spending and the value of its consumables used now among them.
--- activeTimeOf(session), optional, gives a current session's active time
--- now; without it, it has none.
-function Kills.withCurrent(history, currentSessions, activeTimeOf)
+-- them) and each one set aside (`setAside`, kept the same way, optional;
+-- see Core/SetAside.lua), shaped as far as mobRows, mobTotal,
+-- Core/DropTables.lua, Core/SessionTime.lua and Core/Watch.lua read them,
+-- in order of character, the current one first, so that the Mobs and Nodes
+-- sections and the mob tooltip count the kills and nodes of a session that
+-- has not stopped: its kills, its spending and the value of its
+-- consumables used now among them. activeTimeOf(session), optional, gives
+-- such a session's active time now; without it, it has none.
+function Kills.withCurrent(history, currentSessions, activeTimeOf, setAside)
   local list = {}
   for _, stored in ipairs(history) do
     table.insert(list, stored)
   end
-  local characters = {}
-  for character in pairs(currentSessions or {}) do
-    table.insert(characters, character)
+  local unstopped = {}
+  for place, sessions in ipairs({ currentSessions or {}, setAside or {} }) do
+    for character, session in pairs(sessions) do
+      table.insert(unstopped, { character = character, session = session, place = place })
+    end
   end
-  table.sort(characters)
-  for _, character in ipairs(characters) do
-    local session = currentSessions[character]
+  table.sort(unstopped, function(a, b)
+    if a.character ~= b.character then
+      return a.character < b.character
+    end
+    return a.place < b.place
+  end)
+  for _, each in ipairs(unstopped) do
+    local character, session = each.character, each.session
     local spent = 0
     for _, copper in pairs(session.spending or {}) do
       spent = spent + copper
     end
     table.insert(list, {
-      character = character, startZone = session.startZone, mobs = session.mobs, objects = session.objects,
+      character = character, startZone = session.startZone, startedAt = session.startedAt,
+      mobs = session.mobs, objects = session.objects, sources = session.sources,
       items = session.items, activeTime = activeTimeOf and activeTimeOf(session) or 0,
       kills = session.kills, spent = spent, consumedValue = ns.Items.value(session.consumed),
     })

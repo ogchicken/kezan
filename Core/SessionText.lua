@@ -46,6 +46,15 @@ function SessionText.duration(seconds)
   return ("%dd %dh"):format(days, hours % 24)
 end
 
+-- A dungeon run's time, "11m 40s", or "1h 05m" from an hour.
+function SessionText.runTime(seconds)
+  local minutes = math.floor(seconds / 60)
+  if minutes < 60 then
+    return ("%dm %02ds"):format(minutes, seconds % 60)
+  end
+  return ("%dh %02dm"):format(math.floor(minutes / 60), minutes % 60)
+end
+
 local SHORT_PRICING = {
   vendor = "Vendor", fixed = "Fixed", ignored = "Ignored", unpriced = "Unpriced", disenchant = "Disenchant",
 }
@@ -166,12 +175,6 @@ local function costs(detail)
   return (detail.spent or 0) + (detail.consumedValue or 0)
 end
 
--- A character key as the player reads it: "Name-Realm", or the name alone
--- when the realm is empty (see UI/Text.lua, ns.characterText).
-local function characterText(character)
-  return (character:gsub("%-$", ""))
-end
-
 -- An item's name from its link, "[Silk Cloth]" read as "Silk Cloth": a
 -- link's escape codes paste as noise outside the game.
 local function itemName(link)
@@ -257,7 +260,9 @@ local SOURCE_TEXT = {
 -- ("35s"), copper under 1 silver: a share of a session, where the
 -- smaller coins are noise.
 local function wholeText(copper)
-  if copper >= 10000 then
+  if copper < 0 then
+    return "-" .. wholeText(-copper)
+  elseif copper >= 10000 then
     return ns.Money.text(copper - copper % 10000)
   elseif copper >= 100 then
     return ns.Money.text(copper - copper % 100)
@@ -282,22 +287,42 @@ function SessionText.sourcesLine(detail)
   return "Sources: " .. table.concat(parts, " · ")
 end
 
+-- A session's dungeon runs (Runs.summary), a line per dungeon: "Zul'Farrak:
+-- 5 runs, 4 complete · median 3g 90s net in 11m 40s", the medians only
+-- when there are any. None for a session with no runs.
+local function runLines(detail)
+  local lines = {}
+  for _, dungeon in ipairs(detail.runs and detail.runs.dungeons or {}) do
+    local line = ("%s: %s, %d complete"):format(dungeon.name or "Unknown dungeon", counted(dungeon.runs, "run"),
+      dungeon.complete)
+    if dungeon.medianNet then
+      line = ("%s · median %s net in %s"):format(line, ns.Money.text(dungeon.medianNet),
+        SessionText.runTime(dungeon.medianTime))
+    end
+    table.insert(lines, line)
+  end
+  return lines
+end
+
 -- A session as plain text, one figure per line: its start zone and
 -- character, its note when it has one, its start and active time, when
 -- it was re-priced if it was, its figures from raw gold to net GPH, with
--- its Reals before the total when it has any, its kills and nodes when it
--- has any, its income by source when it has any, a raid night's pulls
--- and cost per boss, its top 5 items with their value and how they were
--- priced, what of its haul is safe and what needs the AH (Core/Haul.lua),
--- and the
--- price settings now. detail: a session detail as the tracker gives it, of a
+-- its Reals before the total when it has any, its other gold when it has
+-- any, its kills and nodes when it has any, its income by source when it
+-- has any, its dungeon runs, a raid night's pulls and cost per boss, its
+-- top 5 items with their value and how they were priced, what of its haul
+-- is safe and what needs the AH (Core/Haul.lua), what became of its loot
+-- when the in-game layer added it (detail.outcomes, Outcomes.line), and
+-- the price settings now. detail: a session detail as the tracker gives
+-- it, of a
 -- stopped session or of the current one, which reads "in progress".
 -- settings: { priceSource (an id, or "none"), sourceLabel(id), ahCut,
--- stalePrices, timestamp(seconds), a moment as the player reads it }.
+-- stalePrices, timestamp(seconds), a moment as the player reads it,
+-- character, optional, the session's as the player reads it }.
 function SessionText.of(detail, settings)
   local lines = {
     ("Kezan session%s: %s, %s"):format(detail.current and " (in progress)" or "",
-      detail.startZone or "Unknown", characterText(detail.character)),
+      detail.startZone or "Unknown", settings.character or ns.Characters.displayName({}, detail.character)),
   }
   if detail.note then
     table.insert(lines, "Note: " .. detail.note)
@@ -323,6 +348,10 @@ function SessionText.of(detail, settings)
   }) do
     table.insert(lines, line)
   end
+  local otherGold = ns.OtherGold.text(detail.otherGold, ns.Money.text)
+  if otherGold then
+    table.insert(lines, "Other gold: " .. otherGold)
+  end
   local killsLine = SessionText.killsLine(detail)
   if killsLine then
     table.insert(lines, killsLine)
@@ -330,6 +359,9 @@ function SessionText.of(detail, settings)
   local sourcesLine = SessionText.sourcesLine(detail)
   if sourcesLine then
     table.insert(lines, sourcesLine)
+  end
+  for _, line in ipairs(runLines(detail)) do
+    table.insert(lines, line)
   end
   if detail.raid then
     for _, line in ipairs(raidLines(detail)) do
@@ -348,8 +380,44 @@ function SessionText.of(detail, settings)
   if haulLine then
     table.insert(lines, haulLine)
   end
+  local outcomesLine = ns.Outcomes.line(detail.outcomes, ns.Money.text)
+  if outcomesLine then
+    table.insert(lines, outcomesLine)
+  end
   table.insert(lines, settingsLine(settings))
   return table.concat(lines, "\n")
+end
+
+-- The longest chat message the game sends, in bytes.
+local CHAT_BYTES = 255
+
+-- A session in one line for chat (/kz report): "Kezan: Felwood, 1h 2m
+-- active, total 92g, net GPH 87g, top drop [Black Lotus] 40g". detail: a
+-- session detail as the tracker gives it; the current session's reads "so
+-- far". It goes by its note, else its start zone. A session stored before
+-- net GPH was counted gives its GPH. Names are plain text, not links. The
+-- note, which the player wrote, is cut where the line would be too long.
+function SessionText.reportLine(detail)
+  local figures = (", %s active%s, total %s, "):format(SessionText.duration(detail.activeTime),
+    detail.current and " so far" or "", wholeText(detail.total))
+  if detail.netGph then
+    figures = figures .. "net GPH " .. wholeText(detail.netGph)
+  else
+    figures = figures .. "GPH " .. wholeText(detail.gph)
+  end
+  local top = detail.items[1]
+  if top and top.value > 0 then
+    figures = ("%s, top drop [%s]%s %s"):format(figures, itemName(top.link),
+      top.quantity > 1 and " x" .. top.quantity or "", wholeText(top.value))
+  end
+  local start = "Kezan: "
+  local name = detail.note or detail.startZone or "Unknown zone"
+  local length = ns.SessionNote.MAX_CHARACTERS
+  while #start + #name + #figures > CHAT_BYTES and length > 0 do
+    length = length - 1
+    name = ns.SessionNote.firstCharacters(name, length)
+  end
+  return start .. name .. figures
 end
 
 ns.SessionText = SessionText

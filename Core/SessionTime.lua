@@ -367,11 +367,17 @@ function SessionTime.test(first, last)
     return SessionTime.NO_CHANGE, 0
   end
   local z = (p2 - p1) / math.sqrt(variance)
+  -- Both limits are compared in kills and corpses, whole numbers, since the
+  -- shares are rounded: 50 kills at 45 corpses in 50 expect 5 without a
+  -- drop, and 50 x (1 - 0.9) comes to just under.
+  local kills, corpses = first.kills + last.kills, first.corpses + last.corpses
   local changed
-  if math.min(first.kills, last.kills) * math.min(pooled, 1 - pooled) < MIN_EXPECTED then
+  if math.min(first.kills, last.kills) * math.min(corpses, kills - corpses) < MIN_EXPECTED * kills then
     changed = fisherP(first, last) < P_THRESHOLD
   else
-    changed = math.abs(z) >= Z_THRESHOLD
+    local apart = last.corpses * first.kills - first.corpses * last.kills
+    changed = apart * apart * kills
+      >= Z_THRESHOLD * Z_THRESHOLD * corpses * (kills - corpses) * first.kills * last.kills
   end
   if not changed then
     return SessionTime.NO_CHANGE, z

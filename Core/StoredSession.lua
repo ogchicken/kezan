@@ -8,6 +8,7 @@
 -- it (see Core/Repricing.lua):
 -- {
 --   character = "Name-Realm", startZone = <name or nil>,
+--   id = <n>: which of the character's sessions it is (StoredSession.id),
 --   startedAt = <s>, stoppedAt = <s>, activeTime = <s>,
 --   rawGold = <copper>, lootedItemValue = <copper>, total = <copper>,
 --   gph = <copper>, unreadableLines = <n>,
@@ -17,6 +18,8 @@
 --     slowSeller, saleRate, soldPerDay, buyingPrice, rulePercent } },
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
+--   otherGold = { [category] = <copper> } or nil: what quests and trades
+--     brought, in none of the figures (see Core/OtherGold.lua),
 --   note = <text or nil>, repricedAt = <s or nil>,
 --   stopValues = { [itemID] = { value, quantity } } or nil: the looted
 --     items' values at stop, kept from the first re-pricing on (see
@@ -36,6 +39,8 @@
 --   sources = { [kind] = { coin, items = { [itemLink] = <n> } } }: income
 --     by source (see Core/Sources.lua),
 --   kind, instance, deaths, pulls: a raid night's (see Core/Raid.lua),
+--   runs, runsFull: its dungeon runs, kept only when it has any (see
+--     Core/Runs.lua),
 --   currencies = { [currencyID] = { net, earned, byEncounter } }: its
 --     Reals, and reals, realsEarned, realsPerHour, realsValue, realValue,
 --     its Reals figures, kept only when it has any (see Core/Currency.lua),
@@ -69,11 +74,61 @@
 -- Core/DropTables.lua); and no sources: their detail has none. Those
 -- stored before #74 have no costsPerKill or netPerKill, which read as nil
 -- until the session is re-priced, and no timeBuckets, on the session or
--- its mobs: their detail has no Over time rows.
+-- its mobs: their detail has no Over time rows. Those stored before
+-- other gold and dungeon runs were kept (#82), and those with none, have
+-- no otherGold and no runs, and their detail none. Those started before
+-- sessions had an id (#82) have none, and go by their start time.
 
 local _, ns = ...
 
 local StoredSession = {}
+
+-- Which session of its character this is, current, set aside or stopped:
+-- a number that no other session of the character has and that the
+-- session keeps for good, higher for one started later. It is the time
+-- the session was started, in seconds, or the next free number when the
+-- one before was started the same second (Tracker:start), so that what
+-- names a session by its start, as versions before the id did, finds it
+-- all but always. A session, a detail or a row of the sessions port
+-- (Tracker:sessionsThatLooted) without one goes by its start time.
+function StoredSession.id(session)
+  return session.id or session.startedAt
+end
+
+-- Keeps the id of the character's current session (nil for none) beside it
+-- when its start time isn't it: version 0.5.0 stores a session it stops
+-- without its id, and by its start alone it would pass for the one started
+-- before it in the same second. In KezanDB.currentIds[character] =
+-- { startedAt, id }, an optional table with nothing in it as a rule.
+function StoredSession.keepCurrentId(saved, character, session)
+  local ids = saved.currentIds or {}
+  local isPlain = not session or StoredSession.id(session) == session.startedAt
+  ids[character] = not isPlain and { startedAt = session.startedAt, id = session.id } or nil
+  saved.currentIds = next(ids) ~= nil and ids or nil
+end
+
+-- Gives the sessions that 0.5.0 stopped their ids back, before anything
+-- reads the history: each character's kept id whose session is no longer
+-- current goes to the last one stored without an id that was started then.
+-- There is none when 0.5.0 discarded it.
+function StoredSession.restoreIds(saved)
+  for character, kept in pairs(saved.currentIds or {}) do
+    local current = saved.currentSessions[character]
+    if not current or current.id ~= kept.id then
+      for index = #saved.history, 1, -1 do
+        local stored = saved.history[index]
+        if stored.character == character and stored.id == nil and stored.startedAt == kept.startedAt then
+          stored.id = kept.id
+          break
+        end
+      end
+    end
+  end
+  saved.currentIds = nil
+  for character, session in pairs(saved.currentSessions) do
+    StoredSession.keepCurrentId(saved, character, session)
+  end
+end
 
 -- The stored session's items as a list, most valuable first. Each is
 -- { link, quantity, itemValue, value, pricing, source, ageDays, rule,
@@ -174,18 +229,22 @@ function StoredSession.new(session, figures, character, now)
   local stored = {
     character = character,
     startZone = session.startZone,
+    id = session.id,
     startedAt = session.startedAt,
     stoppedAt = now,
     note = session.note,
     items = copyItems(session.items),
     consumed = copyItems(session.consumed),
     spending = copySpending(session.spending),
+    otherGold = ns.OtherGold.copy(session.otherGold),
   }
   ns.Kills.store(stored, session)
   stored.timeBuckets = ns.SessionTime.copy(session.timeBuckets)
   stored.timeBucketsSince = ns.SessionTime.since(session)
   stored.sources = ns.Sources.copy(session.sources)
   ns.Raid.copy(session, stored)
+  stored.runs = ns.Runs.copy(session, figures.activeTime)
+  stored.runsFull = session.runsFull
   ns.Currency.store(stored, session)
   for key, value in pairs(figures) do
     if key ~= "state" then
@@ -196,11 +255,12 @@ function StoredSession.new(session, figures, character, now)
 end
 
 -- The key of a stored session: an opaque string, built from its
--- character, start time and stop time, so that it needs no stored field
--- and names the same session whatever is deleted around it. Only the
+-- character, id and stop time, so that it names the same session whatever
+-- is deleted around it. Only the
 -- session core reads it; the in-game layer passes it back unparsed.
 function StoredSession.key(stored)
-  return ("%s|%s|%s"):format(stored.character, tostring(stored.startedAt), tostring(stored.stoppedAt))
+  return ("%s|%s|%s"):format(stored.character, tostring(StoredSession.id(stored)),
+    tostring(stored.stoppedAt))
 end
 
 -- Whether a stored session's looted item values at stop are known: its
@@ -242,22 +302,25 @@ local function copyStopValues(stopValues)
   return copy
 end
 
--- The session detail of a stored session: its key, character, start zone
--- (nil when it wasn't known), start and stop times, figures, `items` and
+-- The session detail of a stored session: its key, its id, character, start
+-- zone (nil when it wasn't known), start and stop times, figures, `items` and
 -- `consumed`, every item by value (see itemsByValue), `spending` (see
--- spendingByAmount), its note, when it was re-priced and its values at
--- stop (each nil when it has none), its kill figures, `mobs`, each mob killed by value,
--- `objects`, each kind of gathering node by value (see Kills.mobList and
+-- spendingByAmount), its other gold (see Core/OtherGold.lua), its note,
+-- when it was re-priced and its values at stop (each nil when it has
+-- none), its kill figures, `mobs`, each mob killed by value, `objects`,
+-- each kind of gathering node by value (see Kills.mobList and
 -- Kills.nodeList), `sources`, its income by source (Sources.list; nil
 -- when it has none), `overTime`, its quarter hours (SessionTime.rows;
 -- nil when it has none), a raid night's `kind`, `deaths` and `raid` (see
--- Raid.addToDetail), and its Reals figures and `realsByBoss` (see
+-- Raid.addToDetail), its dungeon `runs` (Runs.summary; nil when it has
+-- none), and its Reals figures and `realsByBoss` (see
 -- Currency.addToDetail). New tables throughout, so a caller can't change
 -- the history through it.
 function StoredSession.detail(stored)
   local topDropValue, gphWithoutTop = topDropFigures(stored)
   local detail = {
     key = StoredSession.key(stored),
+    id = StoredSession.id(stored),
     character = stored.character,
     startZone = stored.startZone,
     startedAt = stored.startedAt,
@@ -277,6 +340,7 @@ function StoredSession.detail(stored)
     items = itemsByValue(stored.items),
     consumed = itemsByValue(stored.consumed),
     spending = spendingByAmount(stored.spending),
+    otherGold = ns.OtherGold.copy(stored.otherGold),
     note = stored.note,
     repricedAt = stored.repricedAt,
     stopValues = copyStopValues(stored.stopValues),
@@ -291,6 +355,7 @@ function StoredSession.detail(stored)
     objects = ns.Kills.nodeList(stored),
     sources = ns.Sources.list(stored),
     overTime = ns.SessionTime.rows(stored),
+    runs = ns.Runs.summary(stored),
   }
   ns.Raid.addToDetail(detail, stored)
   ns.Currency.addToDetail(detail, stored)

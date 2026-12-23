@@ -1,6 +1,6 @@
 -- Which posting an expired or cancelled mail goes back to, when expiries,
 -- named cancels and sales are taken in another order than they happened
--- (Core/Sales.lua's returnTargets, ADR 0007).
+-- (Core/Settling.lua, ADR 0007).
 local support = require("spec.support.sales")
 local trackerSupport = require("spec.support.tracker")
 
@@ -22,7 +22,7 @@ local function back(sales, kind, units, mailUnits)
 end
 
 -- Posts `quantity` silk at `price` in `auctions` auctions with these IDs,
--- for the duration index given (1: 12 hours, 2: 24, 3: 48).
+-- for the duration index given (1: 2 hours, 2: 8, 3: 24).
 local function post(sales, quantity, price, auctions, ids, duration)
   local posting = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", quantity, price,
     { auctions = auctions, duration = duration or 1 }))
@@ -145,7 +145,7 @@ describe("returns taken out of order", function()
     assert.are.same({ 0, 0, 0 }, counts(other))
   end)
 
-  it("moves a guess moved once before only to a posting made before its mail was taken", function()
+  it("counts a return on no posting once every one it could be of has sold", function()
     local sales, _, ports = support.newSales()
     ports.clock.set(START)
     local first = post(sales, 5, 10, 1, { 1 }, 3)
@@ -155,17 +155,19 @@ describe("returns taken out of order", function()
     -- An expiry of a posting from before Kezan is guessed onto the oldest.
     ports.clock.set(START + 600)
     back(sales, "expired", 5, 5)
+    assert.are.same({ 0, 5, 0 }, counts(first))
     ports.clock.set(START + 1200)
     local later = post(sales, 5, 30, 1, { 3 }, 3)
-    -- Both earlier postings sell: the guess moves to the second, and then
-    -- has nowhere to go that was up when its mail was taken.
+    -- The first sells, and the guess moves to the second; that sells too,
+    -- and only a posting made after the mail was taken is left.
     ports.clock.set(START + 1800)
     support.collect(sales, MAIN, support.saleMail("Silk Cloth", 5, 50))
+    assert.are.same({ { 5, 0, 0 }, { 0, 5, 0 } }, { counts(first), counts(second) })
     ports.clock.set(START + 2400)
     support.collect(sales, MAIN, support.saleMail("Silk Cloth", 5, 100))
 
     assert.are.same({ 5, 0, 0 }, counts(first))
-    assert.are.same({ 0, 5, 0 }, counts(second))
+    assert.are.same({ 5, 0, 0 }, counts(second))
     assert.are.same({ 0, 0, 0 }, counts(later))
   end)
 

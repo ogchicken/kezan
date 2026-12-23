@@ -27,6 +27,9 @@ local function patternFor(format, anchored)
   return "^" .. pattern .. "%.?$"
 end
 
+-- For the other lines the core reads by the client's own format strings.
+LootLines.patternFor = patternFor
+
 -- strings: the loot strings port, keyed by the WoW global names.
 function LootLines.new(strings)
   local reader = setmetatable({}, LootLines)

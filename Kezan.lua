@@ -81,14 +81,21 @@ end)
 -- of prices. Call it after ADDON_LOADED.
 local REFRESH_SECONDS = 10
 local lastRefreshAt
--- Whether the last refresh left items waiting for item info.
-local waitingForInfo = false
+-- How many items the last refresh left waiting for item info, and drops
+-- counted since that wait for it.
+local waitingForInfo = 0
 
 function ns.refreshTracker(force)
   local now = GetTime()
   if force or not lastRefreshAt or now - lastRefreshAt >= REFRESH_SECONDS then
     lastRefreshAt = now
-    waitingForInfo = (ns.tracker:refresh() or 0) > 0
+    local waited = waitingForInfo
+    waitingForInfo = ns.tracker:refresh() or 0
+    if waitingForInfo < waited then
+      -- What waited has a value now, in the session's figures too, whoever
+      -- asked for the refresh that gave it.
+      ns.changed("farm")
+    end
   end
 end
 
@@ -96,7 +103,7 @@ end
 -- `pending`, Tracker:chatLine): the next item info to arrive refreshes
 -- the tracker at once.
 function ns.dropWaitsForInfo()
-  waitingForInfo = true
+  waitingForInfo = waitingForInfo + 1
 end
 
 -- Item info has arrived: the tracker is refreshed at once when its last
@@ -105,7 +112,7 @@ end
 -- info in bursts that matter nothing to the session; an item that loaded
 -- with no value, such as a quest item, waits for nothing.
 function ns.itemInfoArrived()
-  ns.refreshTracker(waitingForInfo)
+  ns.refreshTracker(waitingForInfo > 0)
 end
 
 -- Ports for the session core (ADR 0003).
@@ -130,10 +137,66 @@ local lootStrings = {
   COPPER_AMOUNT = COPPER_AMOUNT,
 }
 
--- The key of the character logged in, "Name-Realm", as the tracker and
--- the ledger key characters.
+-- The client's lines on dungeons (Tracker:systemLine). Neither is in
+-- Blizzard's UI source, which carries no strings, so one that is missing
+-- is left out, and the tracker then never recognises it.
+local function clientString(value)
+  return type(value) == "string" and value or nil
+end
+
+local dungeonStrings = {
+  reset = clientString(INSTANCE_RESET_SUCCESS),
+  refused = clientString(TRANSFER_ABORT_TOO_MANY_INSTANCES),
+}
+
+-- A value from the game, or nil when it arrived secret.
+local function readable(value)
+  if ns.isSecret(value) then
+    return nil
+  end
+  return value
+end
+
+-- The key of the character logged in (Core/Characters.lua, ADR 0008), by
+-- its first name and surname, which UnitName gives apart on Forever, and
+-- by its class and GUID. What the client told once in this load counts
+-- when it is asked again. `mayWait`: see Characters.resolve.
+local characterSeen = {}
+
+local function resolveCharacter(mayWait)
+  local name, surname = UnitName("player")
+  name, surname = readable(name), readable(surname)
+  if name == UNKNOWNOBJECT then
+    name, surname = nil, nil -- the client doesn't know the name yet
+  end
+  local _, class = UnitClass("player")
+  ns.Characters.learn(characterSeen, {
+    name = name, surname = surname, realm = readable(GetRealmName()),
+    class = readable(class), guid = readable(UnitGUID("player")),
+  })
+  return ns.Characters.resolve(ns.db, characterSeen, mayWait)
+end
+
+-- Whether the key is settled for this load. The tracker is built with
+-- what the client says at ADDON_LOADED, when a surname can still be
+-- missing; the key is asked for once more when the player enters the
+-- world, or before that when something is about to be saved under it.
+-- From then on it stays the same until the UI reloads.
+local isCharacterSettled = false
+
+-- The key of the character logged in, which the tracker, the ledger and
+-- everything else saved per character goes by. Call it after ADDON_LOADED,
+-- and from there on only to read or save the character's data; a file that
+-- builds something at ADDON_LOADED takes ns.tracker.character.
 local function characterKey()
-  return UnitName("player") .. "-" .. GetRealmName()
+  if not isCharacterSettled then
+    isCharacterSettled = true
+    local character = resolveCharacter(false)
+    if character ~= ns.tracker.character then
+      ns.tracker:playAs(character)
+    end
+  end
+  return ns.tracker.character
 end
 ns.characterKey = characterKey
 
@@ -161,8 +224,9 @@ end
 --   it; the label when there is none;
 -- - isLoaded(): whether the addon's public API can be called now;
 -- - ahValue(itemLink): the AH value in copper or nil, its age in days or
---   nil, and true when the source can't tell this value's age (it is then
---   never marked stale);
+--   nil, true when the source can't tell this value's age (a session then
+--   never marks it stale), and true after that when the source does tell
+--   ages and only this one couldn't be had, which advice counts as stale;
 -- - credit, optional: a line the settings panel shows under the choice,
 --   or a function returning it, for sources whose terms ask for credit.
 -- Sources are preferred in the order they register (the TOC order).
@@ -248,10 +312,18 @@ ns.on("ADDON_LOADED", function(loadedName)
     -- The character's Reals (UI/Reals.lua), for the session's value.
     currencies = ns.currencies,
     lootStrings = lootStrings,
+    dungeonStrings = dungeonStrings,
     savedState = KezanDB,
-    character = characterKey(),
+    character = resolveCharacter(true),
   })
   ns.ledger = ns.Ledger.new({ savedState = KezanDB })
+end)
+
+-- Registered before every other file's, so that they find the key settled.
+ns.on("PLAYER_ENTERING_WORLD", function()
+  if ns.tracker then
+    characterKey()
+  end
 end)
 
 -- Slash commands. ns.addCommand(name, help, run) adds `/kz <name>`, help
@@ -265,9 +337,10 @@ local commands = {}
 -- The session commands, then the windows', then the settings', with
 -- /kz tsm, for some players only, last.
 local HELP_ORDER = {
-  "start", "pause", "resume", "stop", "discard", "note", "raid", "last", "watch", "unwatch",
+  "start", "pause", "resume", "stop", "aside", "back", "discard", "note", "raid", "run", "last", "report",
+  "watch", "unwatch",
   "show", "hide", "open", "reset",
-  "goal", "value", "alert", "real", "tsm",
+  "goal", "value", "cut", "alert", "real", "tsm",
 }
 
 local helpPlaces = {}

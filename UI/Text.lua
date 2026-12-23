@@ -106,6 +106,19 @@ function ns.timestampText(seconds)
   return date("%Y-%m-%d %H:%M", seconds)
 end
 
+-- When a session was played, on one line: "2026-11-29 18:05 to 21:40",
+-- "since 2026-11-29 18:05" for the current one, which has no stop, and the
+-- days alone, "2026-11-29 to 2026-12-01", when it stopped a day or more
+-- after it started.
+function ns.playedText(startedAt, stoppedAt)
+  if not stoppedAt then
+    return "since " .. ns.timestampText(startedAt)
+  elseif stoppedAt - startedAt < SECONDS_PER_DAY then
+    return ("%s to %s"):format(ns.timestampText(startedAt), date("%H:%M", stoppedAt))
+  end
+  return ("%s to %s"):format(date("%Y-%m-%d", startedAt), date("%Y-%m-%d", stoppedAt))
+end
+
 -- A count with its noun: "1 kill", "3 kills"; `plural` when the noun
 -- takes more than an s.
 function ns.countText(count, singular, plural)
@@ -138,12 +151,11 @@ function ns.weekdayTimeText(seconds)
   return date("%a %H:%M", seconds)
 end
 
--- A character as the player reads it. The tracker keys characters
--- "Name-Realm"; Forever has no realms in the usual sense and GetRealmName()
--- comes back empty, which leaves "Name-": show the name alone then. The key
--- itself stays as stored.
+-- A character as the player reads it, from its key: its first name, or its
+-- full name where another character shares the first
+-- (Core/Characters.lua). The key itself stays as stored.
 function ns.characterText(character)
-  return (character:gsub("%-$", ""))
+  return ns.Characters.displayName(ns.db, character)
 end
 
 -- A session's start zone as the player reads it: "Unknown" when the
@@ -253,6 +265,7 @@ function ns.sessionCopyText(detail)
     ahCut = tracker:ahCut(),
     stalePrices = tracker:stalePrices(),
     timestamp = ns.timestampText,
+    character = ns.characterText(detail.character),
   })
 end
 
@@ -280,10 +293,8 @@ local function valueExplanation(pricing, detail)
     end
     if detail.ageDays then
       return ("%s, %s."):format(text, ageText(detail.ageDays))
-    elseif pricing == "stale" then
-      return text .. ", of unknown age."
     end
-    return text .. "."
+    return text .. ", of unknown age."
   elseif pricing == "vendor" and detail.slowSeller then
     return "Vendor value, as a slow seller: its sale rate is below your threshold."
   elseif pricing == "vendor" then

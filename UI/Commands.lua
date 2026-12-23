@@ -26,7 +26,7 @@ sessionCommand("start", "start a session; /kz start raid starts a raid night", f
   local instance = ns.raidInstance()
   local isRaidNight = instance ~= nil or kind == "raid"
   local ok, reason = ns.tracker:start(ns.currentZone(), isRaidNight and "raid" or nil, instance)
-  ns.print(ok and (isRaidNight and "Raid night started." or "Session started.") or reason)
+  ns.print(ok and (isRaidNight and "Raid night started." or "Session started.") .. ns.asideStaysText() or reason)
   return ok
 end)
 
@@ -46,20 +46,16 @@ end)
 -- its label in the game's label yellow, so each figure reads at a glance.
 local STOP_FIGURE = "  |cffffd100%s:|r %s"
 
--- Stops the session, prints what it earned and each record it beat
--- (UI/Sections/Records.lua), rebuilds the History list or the Zones table if
--- the main window shows it, and opens the main window on the session's
--- detail (UI/Sections/History.lua). Returns true, or prints the tracker's reason and
--- returns nil. /kz stop and the frame's confirmed Stop both run it.
-function ns.stopSessionAndShowDetail()
-  local stopped, reason = ns.tracker:stop()
-  if not stopped then
-    ns.print(reason)
-    return nil
-  end
-  ns.refreshHistory()
-  ns.refreshZones()
-  ns.print(("Session stopped after %s of active time."):format(ns.activeTimeText(stopped.activeTime)))
+-- Prints what a stopped session earned, how that stands against your usual
+-- there (UI/UsualHere.lua) and each record it beat
+-- (UI/Sections/Records.lua), and offers the session set aside, if any
+-- (UI/SetAside.lua). isLate: it was held a moment, so that another session
+-- may have started or stopped since, and this one says which it is.
+-- isLeaving: the game unloads, so what is said once only waits for a stop
+-- the player can read it at.
+local function saySummary(stopped, isLate, isLeaving)
+  local name = isLate and "Your " .. ns.SetAside.name(stopped) or "Session"
+  ns.print(("%s stopped after %s of active time."):format(name, ns.activeTimeText(stopped.activeTime)))
   local figures = {
     { "Raw gold", GetMoneyString(stopped.rawGold) },
     { "Looted item value", GetMoneyString(stopped.lootedItemValue) },
@@ -71,26 +67,60 @@ function ns.stopSessionAndShowDetail()
   if ns.Currency.hasReals(stopped) then
     table.insert(figures, 3, { "Reals", ns.realsText(stopped) })
   end
+  local otherGold = ns.otherGoldText(stopped)
+  if otherGold then
+    table.insert(figures, { "Other gold", otherGold })
+  end
   for _, figure in ipairs(figures) do
     print(STOP_FIGURE:format(figure[1], figure[2]))
   end
+  -- How it stands against the earlier sessions there (UI/UsualHere.lua).
+  local usual = ns.usualHereText(stopped)
+  if usual then
+    print("  " .. usual)
+  end
   ns.printRecordsBeaten(stopped.key)
+  if not isLeaving then
+    ns.sayAhCutOnce(stopped)
+  end
+  ns.offerSetAside()
+end
+
+-- Stops the session, says what it earned (saySummary), a moment later when
+-- the category of some of its money isn't known yet, and opens the main
+-- window on its detail (UI/Sections/History.lua). Returns true, or prints
+-- the tracker's reason and returns nil. /kz stop runs it, and so does a
+-- confirmed Stop, with the id of the session it asked about
+-- (tracker:currentId): it stops no other.
+function ns.stopSessionAndShowDetail(id)
+  local stopped, reason = ns.tracker:stop(id)
+  if not stopped then
+    ns.print(reason)
+    return nil
+  end
+  ns.whenMoneySettled(stopped.id, function(isLate, isLeaving)
+    -- Read again for what was settled; as it stopped, if deleted since.
+    saySummary(isLate and ns.tracker:sessionDetail(stopped.key) or stopped, isLate, isLeaving)
+  end)
   ns.openSessionDetail(stopped)
   return true
 end
 
-sessionCommand("stop", "stop the session and show what it earned", ns.stopSessionAndShowDetail)
+sessionCommand("stop", "stop the session and show what it earned", function()
+  return ns.stopSessionAndShowDetail()
+end)
 
+-- Its data is the id of the session it asks about.
 StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
   text = "Discard the current session? Its loot and costs won't be kept in the history.",
   button1 = "Discard",
   button2 = "Cancel",
-  OnAccept = function()
-    local ok, reason = ns.tracker:discard()
+  OnAccept = function(_, id)
+    local ok, reason = ns.tracker:discard(id)
     ns.print(ok and "Session discarded. It isn't in the history." or reason)
-    ns.refreshSessionSection()
-    -- The Mobs and Nodes sections count the current session.
-    ns.refreshZones()
+    if ok then
+      ns.offerSetAside()
+    end
   end,
   timeout = 0,
   whileDead = true,
@@ -102,10 +132,12 @@ StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
 -- Discard. With no session it says so instead.
 function ns.confirmDiscardSession()
   if not ns.tracker:currentSession() then
-    ns.print("There is no session to discard.")
+    -- With none to discard, this gives the reason alone.
+    local _, reason = ns.tracker:discard()
+    ns.print(reason)
     return
   end
-  StaticPopup_Show("KEZAN_DISCARD_SESSION")
+  StaticPopup_Show("KEZAN_DISCARD_SESSION", nil, nil, ns.tracker:currentId())
 end
 
 ns.addCommand("discard", "end the session without keeping it in the history, after asking", function()
@@ -121,7 +153,6 @@ ns.addCommand("note", "give the session a short note; /kz note alone clears it",
   else
     ns.print("Note cleared.")
   end
-  ns.refreshSessionSection()
 end)
 
 ns.addCommand("last", "show your latest session's detail again", function()

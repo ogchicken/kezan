@@ -111,6 +111,19 @@ local function assertListed(ids, list, listName)
 end
 
 describe("the addon's files", function()
+  -- A tooltip filled by another file would pass for a link in chat, and be
+  -- given advice as if nobody had the item (UI/Tooltip.lua).
+  it("show an item's tooltip through ns.showItemTooltip alone", function()
+    for _, path in ipairs(luaFiles(".")) do
+      if path ~= "UI/Tooltip.lua" then
+        local text = readFile(path)
+        for _, call in ipairs({ "SetHyperlink", "SetItemByID", "SetBagItem", "SetInventoryItem", "SetItemKey" }) do
+          assert.is_nil(text:find("[:.]" .. call .. "%("), path .. " calls " .. call)
+        end
+      end
+    end
+  end)
+
   local addonFiles = luaFiles(".")
   -- The in-game layer: every addon file outside the session core.
   local inGameFiles = {}
@@ -159,5 +172,66 @@ describe("the addon's files", function()
       orderList(dropTable, "COLUMN_ORDER"), "COLUMN_ORDER")
     assertListed(registeredEverywhere(inGameFiles, "ns.addCommand", "sessionCommand"),
       orderList(kezan, "HELP_ORDER"), "HELP_ORDER")
+  end)
+
+  -- Game/Changes.lua tells the pages on screen by hooking these calls: one
+  -- left out would leave them showing the values from before.
+  it("hear of every call of the tracker's that values items again", function()
+    local tracker, setters = readFile("Core/Tracker.lua"), {}
+    for name, body in tracker:gmatch("\nfunction Tracker:(set%w+)(.-)\nend\n") do
+      if body:find("self:refresh()", 1, true) then
+        table.insert(setters, name)
+      end
+    end
+    assertListed(setters, orderList(readFile("Game/Changes.lua"), "VALUE_SETTERS"), "VALUE_SETTERS")
+  end)
+
+  -- What the running session counts: a call left out would leave a page
+  -- showing the figures from before it.
+  it("hear of every call of the tracker's that counts something", function()
+    local tracker, listed = readFile("Core/Tracker.lua"), {}
+    for _, name in ipairs(orderList(readFile("Game/Changes.lua"), "FARM_CALLS")) do
+      assert.is_truthy(tracker:find("\nfunction Tracker:" .. name .. "(", 1, true), name)
+      listed[name] = true
+    end
+    -- Told where they are called, or changing nothing the pages show.
+    local excepted = {
+      chatLine = "Game/Chat.lua tells the player's own lines",
+      otherMoney = "in no figure: the Session section redraws by itself",
+      bought = "the purchase's spending is told",
+      unreadableLine = "the Session section and the frame alone show it",
+      encounterStarted = "a pull is counted when it ends",
+      readCurrencies = "it tells the Reals it finds through realsCounted",
+      moneyOwner = "it only reads",
+      gameLoaded = "the clock of a session found at login, before any page is open",
+    }
+    -- A call that asks for the session running, or the one spending goes to,
+    -- counts something of it.
+    for name, body in tracker:gmatch("\nfunction Tracker:(%w+)(.-)\nend\n") do
+      if (body:find("self:runningSession()", 1, true) or body:find("self:spendingSession()", 1, true))
+        and not excepted[name] then
+        assert.is_true(listed[name], name)
+      end
+    end
+  end)
+
+  -- And which session is where: one swapped past these calls would leave
+  -- the pages naming another.
+  it("hear of every session that starts, stops or is set aside", function()
+    local tracker, listed = readFile("Core/Tracker.lua"), {}
+    for _, name in ipairs(orderList(readFile("Game/Changes.lua"), "SESSION_CALLS")) do
+      assert.is_truthy(tracker:find("\nfunction Tracker:" .. name .. "(", 1, true), name)
+      listed[name] = true
+    end
+    local writers = {}
+    for name, body in tracker:gmatch("\nfunction Tracker:(%w+)(.-)\nend\n") do
+      if body:find("currentSessions%[[^\n]-%] = ") or body:find("setAside%[[^\n]-%] = ")
+        or body:find("remove(self.saved.history", 1, true) then
+        table.insert(writers, name)
+        assert.is_true(listed[name], name)
+      end
+    end
+    table.sort(writers)
+    assert.are.same({ "deleteSession", "setCurrentSession", "setSessionAside" }, writers)
   end)
 end)

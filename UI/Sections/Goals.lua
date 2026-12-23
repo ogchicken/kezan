@@ -13,12 +13,15 @@
 -- weeks it takes at what its scope farms a week less what raids cost.
 -- Hovering a row says its progress, ETA and plan in full. The list is
 -- rebuilt when its pane is shown, after every change of money and, while
--- it is on screen, every few seconds when what it shows has changed, since
--- a running session moves the ETA.
+-- it is on screen, when anything becomes of a session (Game/Changes.lua)
+-- and every few seconds, when what it shows has changed, since a running
+-- session moves the ETA.
 --
 -- A goal reached for the first time prints a message and plays a sound,
 -- once: checked after every change of money, at login and when a goal is
--- added.
+-- added. It counts as reached at once; one found so at login, as by gold
+-- made on another character, is told in a sentence of the one line then
+-- (Game/Lifecycle.lua), or of the next login's after a logout before it.
 --
 -- For other modules:
 --   ns.goals, the goals, nil until the saved variables load.
@@ -148,23 +151,41 @@ function ns.pinnedGoal()
   return ns.goals and ns.goals:pinned()
 end
 
--- Prints a message and plays a sound for every goal reached since the
--- last check, once each, and rebuilds the list if one was.
-local function announceReached()
-  if not ns.goals then
-    return
-  end
-  local reached = ns.goals:checkReached()
-  for _, entry in ipairs(reached) do
-    ns.print(("Goal reached: %s, %s (%s)."):format(entry.name, GetMoneyString(entry.target), scopeText(entry)))
-  end
-  if #reached > 0 then
-    if REACHED_SOUND and C_Sound and C_Sound.PlaySound then
-      C_Sound.PlaySound(REACHED_SOUND)
-    end
+-- Marks the goals reached since the last check, for the pages on screen
+-- too.
+local function checkReached()
+  if ns.goals and #ns.goals:checkReached() > 0 then
     ns.refreshGoals()
+    ns.changed("goals")
   end
 end
+
+-- The goals reached that the player is to be told of now, once each, with a
+-- sound if there is one. The caller says which.
+local function takeUntold()
+  local reached = ns.goals and ns.goals:takeUntold() or {}
+  if #reached > 0 and REACHED_SOUND and C_Sound and C_Sound.PlaySound then
+    C_Sound.PlaySound(REACHED_SOUND)
+  end
+  return reached
+end
+
+-- Marks the goals reached and prints a message for each; until the line at
+-- login is said, the messages wait for that.
+local function announceReached()
+  checkReached()
+  if ns.isLoginLineToCome() then
+    return
+  end
+  for _, entry in ipairs(takeUntold()) do
+    ns.print(("Goal reached: %s, %s (%s)."):format(entry.name, GetMoneyString(entry.target), scopeText(entry)))
+  end
+end
+
+ns.addLoginText(function()
+  checkReached()
+  return Goals.loginText(takeUntold())
+end)
 
 -- A goal's plan as two lines, "Farms: 6h in Felwood or 9h in
 -- Winterspring" and "Weeks: raids cost you 180g a week · about 3 weeks",
@@ -387,7 +408,7 @@ local function planLine(row, anchor)
   local line = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   line:SetHeight(PLAN_LINE_HEIGHT)
   line:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", anchor == row.band and PLAN_X or 0, 0)
-  line:SetPoint("RIGHT")
+  line:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT")
   line:SetJustifyH("LEFT")
   line:SetWordWrap(false)
   return line
@@ -515,10 +536,14 @@ ns.on("ADDON_LOADED", function(loadedName)
   ns.goals = Goals.new({
     savedState = ns.db,
     clock = { now = time },
-    character = ns.characterKey(),
+    character = ns.tracker.character,
     money = money,
     history = function()
       return ns.db.history
+    end,
+    -- A session set aside is farming too (UI/SetAside.lua).
+    setAside = function()
+      return ns.tracker:setAsideAsStored()
     end,
     runningSession = runningSession,
   })
@@ -531,9 +556,21 @@ end
 
 ns.onMoneyChange(ns.checkGoals)
 
--- At login, once Game/Money.lua has noted the character's gold: a goal can be
--- reached by gold made on another character, or before Kezan counted.
-ns.on("PLAYER_ENTERING_WORLD", announceReached)
+ns.onChange(function(changes)
+  if changes.sessions and pane and pane:IsVisible() then
+    rebuild(true)
+  end
+end)
+
+-- At a loading screen, once Game/Money.lua has noted the character's gold: a
+-- goal can be reached by gold made on another character, or before Kezan
+-- counted. The character's key is settled by then (Kezan.lua).
+ns.on("PLAYER_ENTERING_WORLD", function()
+  if ns.goals then
+    ns.goals:playAs(ns.characterKey())
+  end
+  announceReached()
+end)
 
 -- /kz goal alone lists the goals; with an amount of gold and an optional
 -- name it adds one for this character.

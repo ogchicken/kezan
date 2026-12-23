@@ -53,25 +53,28 @@ end
 
 -- The age of the price ahCopper found, from the undocumented age call that
 -- matches the price call it came from: by item ID when the price did,
--- else by item link. Returns false when that call is missing or fails.
+-- else by item link. Returns false when that call is missing or fails, then
+-- true when ages are told all the same, so that this one is only missing:
+-- the call failed, or the other of the two is there.
 local function priceAge(v1, itemLink, itemID)
   local age, key = v1.GetAuctionAgeByItemLink, itemLink
   if itemID then
     age, key = v1.GetAuctionAgeByItemID, itemID
   end
   if type(age) ~= "function" then
-    return false
+    return false, type(v1.GetAuctionAgeByItemLink) == "function" or type(v1.GetAuctionAgeByItemID) == "function"
   end
   local ok, ageDays = pcall(age, CALLER_ID, key)
   if not ok then
-    return false
+    return false, true
   end
   return ageDays
 end
 
 -- Price source port (see Kezan.lua, ns.registerPriceSource): the AH value
 -- in copper or nil, then its age in whole days or nil when unknown, then
--- true when the age can't be told at all. The age comes from the
+-- true when the age can't be told at all, and true after that when it should
+-- have been (priceAge). The age comes from the
 -- undocumented GetAuctionAgeByItemLink, or GetAuctionAgeByItemID for a
 -- price found by item ID, so it is called only when it exists and inside
 -- pcall; when it is missing or fails, the age is unknown and no price is
@@ -104,9 +107,9 @@ ns.auctionatorPrices = {
     if type(copper) ~= "number" then
       return nil, nil
     end
-    local ageDays = priceAge(v1, itemLink, itemID)
+    local ageDays, isAgeMissing = priceAge(v1, itemLink, itemID)
     if ageDays == false then
-      return copper, nil, true
+      return copper, nil, true, isAgeMissing
     end
     -- nil: never seen, or older than Auctionator's price history (stale).
     -- Anything but a number counts as nil, since the core compares ages.
@@ -118,3 +121,15 @@ ns.auctionatorPrices = {
 }
 
 ns.registerPriceSource("auctionator", ns.auctionatorPrices)
+
+-- Auctionator says when a scan or a search gave it new prices; the bag plan
+-- on screen then follows them. An addon that stands in for it may not have
+-- the call. Every addon has loaded by PLAYER_LOGIN.
+ns.on("PLAYER_LOGIN", function()
+  local v1 = api()
+  if v1 and type(v1.RegisterForDBUpdate) == "function" then
+    pcall(v1.RegisterForDBUpdate, CALLER_ID, function()
+      ns.bagPlanChanged()
+    end)
+  end
+end)

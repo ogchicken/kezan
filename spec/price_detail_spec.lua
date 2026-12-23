@@ -44,6 +44,15 @@ describe("the AH cut", function()
     assert.are.equal(1001, (tracker:itemValue(SILK)))
   end)
 
+  it("counts 5% in the advice on an item until one is set, and what is set from then on, 0 too", function()
+    local tracker = silkTracker()
+    assert.are.same({ 0, 5 }, { tracker:ahCut(), tracker:planCut() })
+    tracker:setAhCut(0)
+    assert.are.same({ 0, 0 }, { tracker:ahCut(), tracker:planCut() })
+    tracker:setAhCut(15)
+    assert.are.same({ 15, 15 }, { tracker:ahCut(), tracker:planCut() })
+  end)
+
   it("takes 5% or 15% off a fresh AH value, rounded down to whole copper", function()
     assert.are.same({ quantity = 1, itemValue = 1001, pricing = "ah" }, silkValue(0, { copper = 1001, ageDays = 0 }))
     assert.are.same({ quantity = 1, itemValue = 950, pricing = "ah" }, silkValue(5, { copper = 1001, ageDays = 0 }))
@@ -310,5 +319,33 @@ describe("one item's value", function()
     tracker:itemValue(SILK)
 
     assert.are.same({ currentSessions = {}, history = {} }, savedState)
+  end)
+end)
+
+describe("the word about the AH cut", function()
+  -- Stops a session that looted silk at `value` on the AH, nil for none.
+  local function stopWith(savedState, value)
+    local tracker = silkTracker(value and { copper = value, ageDays = 0 }, { savedState = savedState })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK)
+    return tracker, tracker:stop()
+  end
+
+  it("is due once, after a session with an item at its AH value", function()
+    local savedState = {}
+    local tracker, stopped = stopWith(savedState, nil)
+    assert.is_false(tracker:ahCutHintDue(stopped))
+    tracker, stopped = stopWith(savedState, 1000)
+    assert.is_true(tracker:ahCutHintDue(stopped))
+    assert.is_false(tracker:ahCutHintDue(stopped))
+    tracker, stopped = stopWith(savedState, 1000)
+    assert.is_false(tracker:ahCutHintDue(stopped))
+  end)
+
+  it("is never due to a player who chose a cut, 0 included", function()
+    for _, cut in ipairs({ 0, 5 }) do
+      local tracker, stopped = stopWith({ ahCut = cut }, 1000)
+      assert.is_false(tracker:ahCutHintDue(stopped))
+    end
   end)
 end)

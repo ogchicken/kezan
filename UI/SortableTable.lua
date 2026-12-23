@@ -16,9 +16,9 @@
 --   table:setRows(rows, retainScroll) shows `rows`, sorted; rows the
 --     column holds equal keep the order given. retainScroll keeps the
 --     scroll position, for a refresh of the same rows; such a refresh
---     whose cells would read the same keeps the rows where they are and
---     only gives each its new row, so that a row's tooltip stays up
---     under the mouse, and shows the new row's figures.
+--     with as many rows as before keeps them where they are and only fills
+--     each again, so that the tooltip under the mouse stays up, and shows
+--     the new figures.
 --   table.emptyText: a greyed line under the headings, hidden; set its
 --     text and show it when there are no rows.
 
@@ -68,18 +68,6 @@ function SortableTable:showSortArrow()
   end
 end
 
--- What the sorted rows' cells read, as one string.
-function SortableTable:cellsText(list)
-  local parts = {}
-  for _, row in ipairs(list) do
-    for _, column in ipairs(self.columns) do
-      table.insert(parts, tostring(column.text(row)))
-    end
-    table.insert(parts, "\n")
-  end
-  return table.concat(parts, "\t")
-end
-
 function SortableTable:setRows(rows, retainScroll)
   self.rows = rows
   local list = {}
@@ -87,12 +75,10 @@ function SortableTable:setRows(rows, retainScroll)
     list[index] = row
   end
   list = self:sorted(list)
-  local text = self:cellsText(list)
-  if retainScroll and text == self.shownText then
+  if retainScroll and self.slots and #list == #self.slots then
     self:rebind(list)
     return
   end
-  self.shownText = text
   -- The list view holds slots, not rows, so that a refresh that leaves the
   -- rows where they are can give each slot its new row (rebind).
   local slots = {}
@@ -104,11 +90,11 @@ function SortableTable:setRows(rows, retainScroll)
   self:showSortArrow()
 end
 
--- Gives each slot its row from `list`, which reads the same as the rows
--- shown, and fills the rows on screen again from them; a row whose
--- tooltip is up shows it again, with the new row's figures.
+-- Gives each slot its row from `list`, as many as are shown, and fills the
+-- rows on screen again from them; a row whose tooltip is up shows it again,
+-- with the new row's figures.
 function SortableTable:rebind(list)
-  for index, slot in ipairs(self.slots or {}) do
+  for index, slot in ipairs(self.slots) do
     slot.row = list[index]
   end
   for frame in pairs(self.frames) do

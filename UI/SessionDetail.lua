@@ -6,26 +6,32 @@
 -- own view under a header of its own buttons. Top to bottom, a view has:
 -- - the figures, in two columns;
 -- - the detail blocks, each only when it has something to show, in
---   BLOCK_ORDER's order: the kill figures (UI/Sections/Mobs.lua), the Reals
---   (UI/Reals.lua), the warnings (lines that couldn't be read, here, and
---   hidden loot, UI/Sections/Mobs.lua), the sold line (UI/Sections/Sales.lua), the lines on
---   today's prices and on the safe share (UI/TodayPrices.lua), the note and
---   when the session was re-priced, then the raid night box (UI/Raid.lua);
+--   BLOCK_ORDER's order: how it stands against your usual there
+--   (UI/UsualHere.lua), the kill figures (UI/Sections/Mobs.lua), the Reals
+--   (UI/Reals.lua), the other gold (UI/OtherGold.lua), the warnings (lines
+--   that couldn't be read, here, and hidden loot, UI/Sections/Mobs.lua),
+--   the sold line (UI/Sections/Sales.lua), what became of the loot in one
+--   line (UI/Outcomes.lua), the lines on today's prices and on the safe
+--   share (UI/TodayPrices.lua), the dungeon runs' medians (UI/Runs.lua),
+--   then the note and when the session was re-priced, and the raid night
+--   box (UI/Raid.lua). Lines of text follow each other with no gap, as
+--   the figures do, so that the table keeps its room;
 -- - a row of tab buttons, each as wide as its label, wrapping to a second
 --   row when they would pass the pane's width, over a table in a
 --   ScrollBox that shows the tab chosen: every item looted, or the
 --   session's spending (each money category, then each consumable used,
---   most first), or a tab another file adds (Sources, Over time, the raid
---   night's Bosses and Pulls, Mobs & nodes). Looted items are listed by
---   value; the current session's can be listed newest looted first
---   instead, as two buttons choose, and are until the player picks By
---   value. The two buttons sit at the right of the tab row, or on a row of
+--   most first), or a tab another file adds (What became of it, Sources,
+--   Over time, Runs, the raid night's Bosses and Pulls, Mobs & nodes).
+--   Looted items are listed by value; the current session's can be listed
+--   newest looted first instead, as two buttons choose, and are until the
+--   player picks By value. The two buttons sit at the right of the tab row, or on a row of
 --   their own under it when the tabs leave no room.
 -- It reads nothing but the tracker's calls.
 --
 -- Item rows show how each item was priced in the Priced column, and their
--- tooltip says it in full. Right-clicking one opens a menu that gives the
--- item an item rule, or removes its rule, through the tracker. A rule
+-- tooltip says it in full. Right-clicking one opens a menu that opens the
+-- item's page (UI/Sections/Items.lua), and gives the item an item rule, or
+-- removes its rule, through the tracker. A rule
 -- changes values from now on: a stopped session keeps its frozen values,
 -- and the current session takes the new ones at its next refresh.
 --
@@ -47,7 +53,8 @@
 --     the block's own frame, as wide as the view. block.fill(frame,
 --     detail) runs each time a detail is shown, the current session's
 --     every few seconds, and returns the block's height in pixels: 0
---     hides it.
+--     hides it. block.hasControls is true for a block with a box to type
+--     in or to tick, which gets a gap around it.
 --   ns.addSessionDetailTab(tab) adds a tab: a button over the table and
 --     what the table shows when it is chosen. tab = { id, label, empty,
 --     elements, columns, heading, initRow, shown, sortable }:
@@ -86,6 +93,8 @@ local INPUT_HEIGHT = 20
 local LABEL_WIDTH = 110
 local FIGURE_COLUMN_WIDTH = 270
 local SECTION_GAP = 8
+-- Between two blocks with a box to type in or to tick.
+local CONTROL_GAP = 2
 -- A tab button is its label's width and this much more, and no
 -- narrower than MIN_TAB_WIDTH.
 local TAB_PADDING = 20
@@ -177,14 +186,6 @@ local function costs(detail)
   return (detail.spent or 0) + (detail.consumedValue or 0)
 end
 
--- When the session stopped: the current session hasn't yet.
-local function stoppedText(detail)
-  if detail.current then
-    return "Not yet"
-  end
-  return ns.timestampText(detail.stoppedAt)
-end
-
 -- The detail's figure rows in two columns, top to bottom: label and how a
 -- session detail's figure reads. The first column says what the session
 -- was and what it earned, the second its rates and costs. A session
@@ -194,8 +195,10 @@ local FIGURE_COLUMNS = {
   {
     { label = "Character", text = function(d) return ns.characterText(d.character) end },
     { label = "Start zone", text = function(d) return ns.startZoneText(d.startZone) end },
-    { label = "Started", text = function(d) return ns.timestampText(d.startedAt) end },
-    { label = "Stopped", text = stoppedText },
+    {
+      label = "Played",
+      text = function(d) return ns.playedText(d.startedAt, not d.current and d.stoppedAt or nil) end,
+    },
     { label = "Active time", text = function(d) return ns.activeTimeText(d.activeTime) end },
     { label = "Raw gold", text = function(d) return GetMoneyString(d.rawGold) end },
     { label = "Looted item value", text = function(d) return GetMoneyString(d.lootedItemValue) end },
@@ -215,8 +218,11 @@ local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
 
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
-local BLOCK_ORDER = { "kills", "reals", "unreadable", "hiddenLoot", "sold", "today", "haul", "note", "raidNight" }
-local TAB_ORDER = { "items", "spending", "sources", "overTime", "bosses", "pulls", "mobs" }
+local BLOCK_ORDER = {
+  "usual", "kills", "reals", "otherGold", "unreadable", "hiddenLoot", "sold", "outcomes", "today", "haul",
+  "runs", "note", "raidNight",
+}
+local TAB_ORDER = { "items", "outcomes", "spending", "sources", "overTime", "runs", "bosses", "pulls", "mobs" }
 
 -- The blocks and tabs, each list in its order once the first view is
 -- built.
@@ -263,34 +269,13 @@ local function fontString(parent, template, width)
   return text
 end
 
--- The right-click menu of an item row: the item rules it can be given,
--- and Remove rule when it has one, each set through ns.setItemRule
--- (UI/Sections/ItemRules.lua). A fixed price needs typing, so that opens the Values
--- section with the item filled in.
+-- The right-click menu of an item row (UI/Sections/Items.lua).
 local function openItemMenu(row)
   local link = row.item.link
   local itemID = link and ns.ItemLinks.itemID(link)
-  if not itemID then
-    return
+  if itemID then
+    ns.openItemMenu(row, itemID, link)
   end
-  local name = link:match("|h%[(.-)%]|h") or link
-  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
-    rootDescription:CreateTitle(name)
-    rootDescription:CreateButton("Value at vendor value", function()
-      ns.setItemRule(itemID, { kind = "vendor" })
-    end)
-    rootDescription:CreateButton("Ignore this item", function()
-      ns.setItemRule(itemID, { kind = "ignore" })
-    end)
-    rootDescription:CreateButton("Set a fixed price…", function()
-      ns.openValueRule(link)
-    end)
-    if ns.tracker:itemRule(itemID) then
-      rootDescription:CreateButton("Remove rule", function()
-        ns.setItemRule(itemID, nil)
-      end)
-    end
-  end)
 end
 
 -- Fills an item row from an element of the table; hovering an item shows
@@ -332,8 +317,8 @@ local function initItemRow(row, item)
               shown.sold, looted)
             or ("%d of the %d looted sold at the auction house."):format(shown.sold, looted), 1, 1, 1, true)
         end
-        tooltip:AddLine("Right-click for item rules.", 0.6, 0.6, 0.6)
-      end)
+        tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
+      end, { inBags = true })
     end)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
@@ -409,14 +394,14 @@ ns.addSessionDetailBlock({
 
 -- Whether two session details are of the same session.
 local function sameSession(a, b)
-  return a ~= nil and b ~= nil and a.current == b.current and a.key == b.key and a.startedAt == b.startedAt
+  return a ~= nil and b ~= nil and a.current == b.current and a.key == b.key and a.id == b.id
 end
 
 -- Keeps the note typed in the note box for the session it was typed for,
--- through the tracker, and shows it as kept. ns.refreshHistory shows it
--- in the history list. The tracker refuses only when that session is gone,
--- stopped or deleted while the note was being typed: there is nothing to
--- keep it on, so the box goes back to the note as it was, quietly.
+-- through the tracker, and shows it as kept. The tracker keeps it on a
+-- session set aside or stopped meanwhile, and refuses only when that
+-- session is gone, discarded or deleted: it says so, and the box goes back
+-- to the note as it was.
 local function saveNote(box)
   local detail = box.detail
   local text = box:GetText()
@@ -425,20 +410,20 @@ local function saveNote(box)
   end
   local ok, note
   if detail.current then
-    ok, note = ns.tracker:setNote(text, detail.startedAt)
+    ok, note = ns.tracker:setNote(text, detail.id)
   else
     ok, note = ns.tracker:setStoredNote(detail.key, text)
   end
   if not ok then
+    ns.print(note)
     note = detail.note
   end
   detail.note = note
   box:SetText(note or "")
-  ns.refreshHistory()
 end
 
 ns.addSessionDetailBlock({
-  id = "note",
+  id = "note", hasControls = true,
   build = function(frame)
     local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
     label:SetPoint("LEFT")
@@ -707,7 +692,7 @@ function View:show(detail, keepScroll)
   -- The copy box holds the text of the session it was opened on: showing
   -- another closes it.
   local before = self.detail
-  if before and (before.key ~= detail.key or before.current ~= detail.current) then
+  if before and not sameSession(before, detail) then
     self.copyBox:Hide()
   end
   self.detail = detail
@@ -717,18 +702,25 @@ function View:show(detail, keepScroll)
     end
   end
 
-  local y = -FIGURE_HEIGHT * FIGURE_ROWS - SECTION_GAP
+  local y = -FIGURE_HEIGHT * FIGURE_ROWS
+  -- The block above: the figures count as one with a gap below it.
+  local isLoose = true
   for index, block in ipairs(blocks) do
     local frame = self.blockFrames[index]
     local height = block.fill(frame, detail) or 0
     frame:SetShown(height > 0)
     if height > 0 then
+      if isLoose or block.hasControls then
+        y = y - (isLoose and block.hasControls and CONTROL_GAP or SECTION_GAP)
+      end
       frame:SetPoint("TOPLEFT", 0, y)
       frame:SetPoint("TOPRIGHT", 0, y)
       frame:SetHeight(height)
-      y = y - height - SECTION_GAP
+      y = y - height
+      isLoose = block.hasControls
     end
   end
+  y = y - SECTION_GAP
 
   -- A tab that doesn't apply to this detail gives way to the first.
   local chosen

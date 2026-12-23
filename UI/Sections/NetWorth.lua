@@ -21,11 +21,13 @@
 --   character out of net worth, as one deleted or renamed, and a "Left
 --   out" line, while any are, brings one back; clicking a row opens
 -- - the detail view: the character's figures, then every item it holds,
---   the most valuable first, with where it is. Back returns to the list.
+--   the most valuable first, with where it is, a right-click opening the
+--   item menu (UI/Sections/Items.lua). Back returns to the list.
 --
 -- Values are Kezan's item values now, computed whenever the section is
 -- rebuilt: when its pane is shown and, while it is on screen, after every
--- change of money or inventory and when item info arrives.
+-- change of money, inventory, listings or values, and when item info it
+-- asked for arrives (Game/Changes.lua).
 
 local _, ns = ...
 
@@ -67,6 +69,9 @@ local function characterName(entry)
   end
   return text
 end
+
+-- The item page (UI/ItemPage.lua) names who holds an item the same way.
+ns.characterInClassColor = characterName
 
 local agoText = ns.agoText
 
@@ -231,15 +236,16 @@ local function showRowTooltip(row)
   for _, group in ipairs(ns.NetWorth.GROUPS) do
     local valued = entry.groups[group]
     if valued then
-      GameTooltip:AddDoubleLine(("%s (%s)"):format(GROUP_TEXT[group], seenText(valued)),
-        GetMoneyString(valued.value), nil, nil, nil, 1, 1, 1)
+      local seen = seenText(valued)
+      local label = seen == "" and GROUP_TEXT[group] or ("%s (%s)"):format(GROUP_TEXT[group], seen)
+      GameTooltip:AddDoubleLine(label, GetMoneyString(valued.value), nil, nil, nil, 1, 1, 1)
     elseif group == "bank" then
       GameTooltip:AddLine("Bank: not seen yet. Open the bank on this character to count it.", 0.6, 0.6, 0.6)
     end
   end
   if entry.mailGold then
     local label = ("Mail gold (seen %s%s)"):format(agoText(entry.mailGold.seenAt),
-      entry.mailGold.partial and ", first 50 mails" or "")
+      entry.mailGold.partial and ", not all mails" or "")
     GameTooltip:AddDoubleLine(label, GetMoneyString(entry.mailGold.value), nil, nil, nil, 1, 1, 1)
   end
   GameTooltip:AddDoubleLine("Net worth", GetMoneyString(entry.worth), nil, nil, nil, 1, 1, 1)
@@ -323,17 +329,34 @@ local function initRow(row, entry)
   end
 end
 
--- An item of the detail as its row shows it: the item's link, from the
--- report or the client, or "Item <ID>" while the client loads it.
-local function itemElement(item)
-  local link = item.link or select(2, C_Item.GetItemInfo(item.itemID))
-  if ns.isSecret(link) then
-    link = nil
-  end
+-- An item of `character`'s detail as its row shows it: the item's link,
+-- from the report or the client, or "Item <ID>" while the client loads it,
+-- and what its tooltip knows (ns.showItemTooltip): the units the row
+-- values, and for the logged-in character's bags the bag plan's advice. Of
+-- what is in a bank, in the mail or another character's, Kezan knows
+-- neither whether it is in an equipment set nor whether it is a quest's.
+-- Units of several versions, as "of the Owl" and "of the Bear", are each
+-- valued by themselves: the tooltip is of one unit then, and lists the
+-- versions (addVersions).
+local function itemElement(item, character)
+  local link = item.link or select(2, ns.itemInfo(item.itemID))
+  local isOfSeveral = item.versions ~= nil and #item.versions > 1
   return {
+    versions = isOfSeveral and item.versions or nil,
     itemID = item.itemID, link = link, count = item.count, value = item.value, group = item.group,
     text = link or ("Item %d"):format(item.itemID),
+    known = {
+      holding = not isOfSeveral and { count = item.count, bound = item.bound } or nil,
+      inBags = item.group == "bags" and character == ns.characterKey(),
+    },
   }
+end
+
+local function addVersions(tooltip, versions)
+  tooltip:AddLine("Held of each, valued by itself:", 1, 1, 1)
+  for _, version in ipairs(versions) do
+    tooltip:AddLine(("%s x%d"):format(version.link, version.count))
+  end
 end
 
 local function initItemRow(row, item)
@@ -341,9 +364,16 @@ local function initItemRow(row, item)
     row.cells = ListView.cells(row, ITEM_COLUMNS, "GameFontHighlightSmall")
     ns.addRowHighlight(row)
     row:SetScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetHyperlink(self.item.link or ("item:%d"):format(self.item.itemID))
-      GameTooltip:Show()
+      ns.showItemTooltip(self, self.item.link or ("item:%d"):format(self.item.itemID), function(tooltip)
+        if self.item.versions then
+          addVersions(tooltip, self.item.versions)
+        end
+        tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
+      end, self.item.known)
+    end)
+    row:RegisterForClicks("RightButtonUp")
+    row:SetScript("OnClick", function(self)
+      ns.openItemMenu(self, self.item.itemID, self.item.link)
     end)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
@@ -542,7 +572,7 @@ local function figureText(entry, figure)
       return "—"
     end
     return ("%s  |cff999999seen %s%s|r"):format(GetMoneyString(entry.mailGold.value), agoText(entry.mailGold.seenAt),
-      entry.mailGold.partial and ", first 50 mails" or "")
+      entry.mailGold.partial and ", not all mails" or "")
   end
   local valued = entry.groups[figure]
   if not valued then
@@ -584,7 +614,7 @@ local function fillDetail(startAtTop)
   end
   local elements = {}
   for _, item in ipairs(entry.items) do
-    table.insert(elements, itemElement(item))
+    table.insert(elements, itemElement(item, entry.character))
   end
   itemScrollBox:SetDataProvider(CreateDataProvider(elements), not startAtTop and RETAIN_SCROLL or nil)
   noItems:SetShown(#elements == 0)
@@ -683,11 +713,8 @@ local function buildDetail()
 end
 
 ns.onMoneyChange(rebuildSoon)
-ns.onInventoryChange(rebuildSoon)
--- Item info arriving rebuilds only when the report waited for that item:
--- browsing the auction house brings it for hundreds of others.
-ns.on("GET_ITEM_INFO_RECEIVED", function(itemID, success)
-  if not ns.isSecret(success) and not ns.isSecret(itemID) and success ~= false and ns.netWorthWaitsFor(itemID) then
+ns.onChange(function(changes)
+  if changes.holdings or changes.sales or changes.values or changes.info then
     rebuildSoon()
   end
 end)

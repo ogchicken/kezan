@@ -18,18 +18,26 @@
 -- was); Deaths the player's deaths in its sessions, raid nights left out
 -- (#74).
 --
+-- A second choice beside the scope, All time or since the last hotfix
+-- (UI/PatchFilter.lua), counts only the sessions started since; it isn't
+-- saved either. Clicking a row opens the zone's page (UI/ZonePage.lua),
+-- which keeps both choices; Back returns to the table.
+--
 -- The Today column is the GPH of the zone's sessions at today's item
 -- values (tracker:zoneTodayValues, #75), worked out when the pane is shown
 -- and kept while the player sorts or changes scope, and worked out again
--- when an item rule, an Item values setting (the TSM price string's
--- through ns.setTsmPriceString) or the value of a Real changes while the
--- section is on screen. Hovering a row shows
--- when the zone was last played and, beside Today, the items that fell
--- and rose most in value since those sessions stopped.
+-- when what items are worth changes or their info arrives
+-- (Game/Changes.lua). Hovering a row
+-- shows when the zone was last played and, beside Today, the items that
+-- fell and rose most in value since those sessions stopped.
 --
 -- The table is rebuilt whenever the pane is shown (the section selected or
--- the window opened) and, through ns.refreshZones, whenever a session stops,
--- is discarded or deleted, or is re-priced while the window is open.
+-- the window opened) and, while the window is open, whenever a session
+-- stops, is deleted or re-priced or anything else becomes of one, a value
+-- changes, item info arrives or a mob's name is learned
+-- (Game/Changes.lua). The sections made from the same
+-- sessions, such as Mobs and Items, hook ns.refreshZones and so follow the
+-- sessions and values too.
 --
 -- For other modules:
 --   ns.refreshZones() rebuilds the table if the section is on screen.
@@ -117,10 +125,18 @@ local scopeButtons = {} -- each scope's button, by scope id
 -- The scope on screen.
 local scope = "all"
 
--- Each scope's zones at today's values, by scope id, until the pane is
--- shown again or a session stops: valuing the whole history is the
--- slowest part of a rebuild.
+-- Each scope's zones at today's values, by scope id and side of the
+-- hotfix chosen, until the pane is shown again or a session stops: valuing
+-- the whole history is the slowest part of a rebuild.
 local todayByScope = {}
+
+local listView -- the choices and the table
+local pageView -- the page of one zone (UI/PageView.lua)
+local patchFilter
+-- The zone whose page is open, nil while the table is shown: { zone,
+-- character, since, scopeLabel, expanded, refresh }, zone nil when unknown
+-- and the rest as ns.zonePageLines takes it.
+local shownZone
 
 local function chosenScope()
   for _, entry in ipairs(SCOPES) do
@@ -130,19 +146,50 @@ local function chosenScope()
   end
 end
 
--- Rebuilds the table. `retainScroll` keeps the scroll position, for a
--- refresh of the same view; a new order or scope starts at the top.
+local function showList()
+  ns.clearTrail()
+  shownZone = nil
+  pageView.frame:Hide()
+  listView:Show()
+end
+
+-- Fills the zone's page, or goes back to the table when no session is left
+-- there, as after they were deleted.
+local function fillPage(retainScroll)
+  local page = ns.tracker:zonePage(shownZone.zone, shownZone.character, shownZone.since)
+  if not page then
+    showList()
+    return
+  end
+  pageView:show(("%s · %s"):format(ns.startZoneText(shownZone.zone), shownZone.scopeLabel),
+    ns.zonePageLines(page, shownZone), retainScroll)
+end
+
+local function openPage(view)
+  shownZone = view
+  listView:Hide()
+  pageView.frame:Show()
+  fillPage(false)
+end
+
+-- Rebuilds the table, and the page when it is open. `retainScroll` keeps
+-- the scroll position, for a refresh of the same view; a new order or
+-- scope starts at the top.
 local function rebuild(retainScroll)
+  if shownZone then
+    fillPage(true)
+  end
   local chosen = chosenScope()
-  todayByScope[scope] = todayByScope[scope] or ns.tracker:zoneTodayValues(chosen.character())
-  local rows = ns.tracker:zoneStats(chosen.character())
+  local key = ("%s|%s"):format(scope, tostring(patchFilter.since))
+  todayByScope[key] = todayByScope[key] or ns.tracker:zoneTodayValues(chosen.character(), patchFilter.since)
+  local rows = ns.tracker:zoneStats(chosen.character(), patchFilter.since)
   for _, row in ipairs(rows) do
-    local today = todayByScope[scope][row.zone or false]
+    local today = todayByScope[key][row.zone or false]
     row.todayGph = today and today.todayGph
     row.faller, row.riser = today and today.faller, today and today.riser
   end
   zoneTable:setRows(rows, retainScroll)
-  zoneTable.emptyText:SetText(chosen.empty)
+  zoneTable.emptyText:SetText(patchFilter:emptyText("sessions", chosen.empty))
   zoneTable.emptyText:SetShown(#rows == 0)
   for id, button in pairs(scopeButtons) do
     button:SetSelected(id == scope)
@@ -180,10 +227,24 @@ local function initRow(row, entry)
           end
         end
       end
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine("Click for the zone's page.", 0.6, 0.6, 0.6)
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
+    end)
+    row:SetScript("OnClick", function(self)
+      GameTooltip:Hide()
+      ns.clearTrail()
+      local chosen = chosenScope()
+      openPage({
+        zone = self.zone, character = chosen.character(), since = patchFilter.since,
+        scopeLabel = patchFilter:withLabel(chosen.label), expanded = {},
+        refresh = function()
+          fillPage(true)
+        end,
+      })
     end)
   end
   row.entry, row.zone, row.lastPlayedAt = entry, entry.zone, entry.lastPlayedAt
@@ -193,36 +254,60 @@ local function initRow(row, entry)
   end
 end
 
--- The tracker's calls that change item values now, and so Today.
-local VALUE_SETTERS = {
-  "setItemRule", "setPriceSource", "setAhCut", "setStalePrices", "setGearValue", "setSlowSellers",
-  "setRealPrice",
-}
-
 local function build()
-  for _, name in ipairs(VALUE_SETTERS) do
-    hooksecurefunc(ns.tracker, name, function()
-      ns.refreshZones()
-    end)
-  end
+  listView = CreateFrame("Frame", nil, pane)
+  listView:SetAllPoints()
+  pageView = ns.PageView.new(pane, function()
+    if not ns.goBack() then
+      showList()
+    end
+  end)
   for index, entry in ipairs(SCOPES) do
-    local button = ns.choiceButton(pane, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
+    local button = ns.choiceButton(listView, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
       scope = entry.id
       rebuild()
     end)
     button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + BUTTON_GAP), 0)
     scopeButtons[entry.id] = button
   end
+  patchFilter = ns.PatchFilter.new(listView, #SCOPES * (SCOPE_BUTTON_WIDTH + BUTTON_GAP) + SECTION_GAP, function()
+    rebuild()
+  end)
 
-  zoneTable = ns.SortableTable.new(pane, COLUMNS, -BUTTON_HEIGHT - SECTION_GAP, initRow, GPH_COLUMN, true)
+  zoneTable = ns.SortableTable.new(listView, COLUMNS, -BUTTON_HEIGHT - SECTION_GAP, initRow, GPH_COLUMN, true)
 end
 
-function ns.refreshZones()
+local function refresh()
   todayByScope = {}
   if pane and pane:IsVisible() then
     rebuild(true)
   end
 end
+
+function ns.refreshZones()
+  refresh()
+end
+
+ns.onChange(function(changes)
+  if changes.values or changes.sessions then
+    ns.refreshZones()
+  elseif changes.info or changes.names then
+    refresh()
+  end
+end)
+
+-- Returning here by Back opens the same zone's page again, or the table.
+ns.addTrailPlace("zones", function()
+  local shown = shownZone
+  return function()
+    ns.openMainWindow("zones")
+    if shown == nil then
+      showList()
+    elseif shown ~= shownZone then
+      openPage(shown)
+    end
+  end
+end)
 
 ns.addMainWindowSection("zones", "Zones", function(builtPane)
   pane = builtPane

@@ -87,17 +87,29 @@ local function realsOf(session)
 end
 
 -- Credits a rise of `change` to the boss killed within BOSS_SECONDS
--- before `now`, if any whose encounter is known.
+-- before `now`, if any whose encounter is known: by its ID, else as one
+-- that already gave some under its name (Runs.isSameBoss).
 local function creditBoss(session, entry, change, now)
   local kill = session.lastBossKill
-  if not kill or kill.encounterID == nil or now < kill.at or now - kill.at > Currency.BOSS_SECONDS then
+  if not kill or now < kill.at or now - kill.at > Currency.BOSS_SECONDS then
     return
   end
+  local encounterID = kill.encounterID
+  if encounterID == nil then
+    for id, boss in pairs(entry.byEncounter or {}) do
+      if ns.Runs.isSameBoss({ encounterID = id, name = boss.name }, nil, kill.name) then
+        encounterID = id
+      end
+    end
+    if encounterID == nil then
+      return
+    end
+  end
   entry.byEncounter = entry.byEncounter or {}
-  local boss = entry.byEncounter[kill.encounterID]
+  local boss = entry.byEncounter[encounterID]
   if not boss then
     boss = { name = kill.name, n = 0 }
-    entry.byEncounter[kill.encounterID] = boss
+    entry.byEncounter[encounterID] = boss
   end
   boss.n = boss.n + change
 end
@@ -108,25 +120,35 @@ end
 -- kill, into that boss's. A quantity that is not a whole number, as when
 -- the game could not tell it, is ignored and keeps the last one read.
 -- With `risesOnly`, a fall is ignored too, for a read the game may answer
--- wrongly, as while it unloads.
+-- wrongly, as while it unloads. Returns the change counted, 0 for none.
 function Currency.read(session, currencyID, quantity, now, risesOnly)
   if not isWholeNumber(quantity) then
-    return
+    return 0
   end
   local entry = entryOf(session, currencyID)
   if entry.seen == nil or entry.run ~= session.runStartedAt then
     entry.seen, entry.run = quantity, session.runStartedAt
-    return
+    return 0
   end
   local change = quantity - entry.seen
   if change == 0 or (risesOnly and change < 0) then
-    return
+    return 0
   end
   entry.seen = quantity
   entry.net = entry.net + change
   if change > 0 then
     entry.earned = entry.earned + change
     creditBoss(session, entry, change, now)
+  end
+  return change
+end
+
+-- The session is set aside: its next read is a baseline, even one in the
+-- same second, so that what the character's other session gains or spends
+-- meanwhile is never its own.
+function Currency.endRun(session)
+  for _, entry in pairs(session.currencies or {}) do
+    entry.seen, entry.run = nil, nil
   end
 end
 

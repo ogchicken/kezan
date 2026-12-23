@@ -332,6 +332,25 @@ describe("pulls", function()
       encounters[2].name, encounters[2].pulls, encounters[2].kills, encounters[2].wipes,
     })
   end)
+
+  it("are one encounter's by its name where the game left its ID out, and one group where it told nothing", function()
+    for missing = 1, 2 do
+      local tracker = raidNight()
+      for number = 1, 2 do
+        local encounter = { number ~= missing and LUCIFRON[1] or nil, LUCIFRON[2] }
+        pull(tracker, encounter)
+        endPull(tracker, encounter, number == 2)
+        pull(tracker, {})
+        endPull(tracker, {}, false)
+      end
+      local encounters = tracker:currentDetail().raid.encounters
+      assert.are.equal(2, #encounters)
+      assert.are.same({ LUCIFRON[1], "Lucifron", 2, 1, 1 }, {
+        encounters[1].encounterID, encounters[1].name, encounters[1].pulls, encounters[1].kills, encounters[1].wipes,
+      })
+      assert.are.same({ nil, nil, 2 }, { encounters[2].encounterID, encounters[2].name, encounters[2].pulls })
+    end
+  end)
 end)
 
 describe("deaths", function()
@@ -749,7 +768,7 @@ describe("auto-start", function()
     assert.are.same({ 200, "kill" }, { ended.endedAt, ended.result })
   end)
 
-  it("never resumes a raid night the player paused", function()
+  it("never resumes a raid night the player paused, and says that nothing counts", function()
     local tracker = newTracker()
     tracker:setRaidAutoStart(true)
     enterRaid(tracker)
@@ -757,13 +776,15 @@ describe("auto-start", function()
     tracker:resume()
     tracker:pause()
 
-    assert.is_nil(tracker:instanceEntered("raid", "Molten Core"))
+    assert.are.equal("uncounted", tracker:instanceEntered("raid", "Molten Core"))
     assert.are.equal("paused", tracker:currentSession().state)
   end)
 
-  it("leaves an ordinary session alone, and says so on entering a raid", function()
+  it("leaves an ordinary session alone, and says so, when another is set aside already", function()
     local tracker = newTracker()
     tracker:setRaidAutoStart(true)
+    tracker:start("Felwood")
+    tracker:aside()
     tracker:start("Burning Steppes")
 
     assert.are.equal("busy", enterRaid(tracker))

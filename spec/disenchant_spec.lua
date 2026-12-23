@@ -231,14 +231,30 @@ describe("the gear value policy", function()
     assert.are.same({ 357, "disenchant" }, valued("best", nil, { vendorValue = 40 }))
   end)
 
+  it("values uncommon and rare gear at its vendor value with \"vendor\", whatever its AH value", function()
+    assert.are.same({ 40, "vendor" }, valued("vendor", 5000, { vendorValue = 40 }))
+    assert.are.same({ 40, "vendor" }, valued("vendor", 10, { vendorValue = 40 }))
+    assert.are.same({ 40, "vendor" }, valued("vendor", nil, { vendorValue = 40 }))
+  end)
+
+  it("leaves gear no merchant buys, and all other items, at their usual value with \"vendor\"", function()
+    assert.are.same({ 5000, "ah" }, valued("vendor", 5000))
+    for _, options in ipairs({ { quality = COMMON }, { quality = 4 }, { classID = TRADE_GOODS } }) do
+      options.itemLevel, options.vendorValue = 20, 40
+      local link, facts = gear(options)
+      local tracker = trackerWith({ [link] = facts }, { [link] = 5000 }, { gearValue = "vendor" })
+      assert.are.same({ 5000, "ah" }, { (tracker:itemValue(link)), (select(2, tracker:itemValue(link))) })
+    end
+  end)
+
   it("leaves soulbound gear at its vendor value", function()
-    for _, gearValue in ipairs({ "disenchant", "best" }) do
+    for _, gearValue in ipairs({ "disenchant", "best", "vendor" }) do
       assert.are.same({ 40, "vendor" }, valued(gearValue, 5000, { soulbound = true, vendorValue = 40 }))
     end
   end)
 
   it("leaves gear with an item rule to its rule", function()
-    for _, gearValue in ipairs({ "disenchant", "best" }) do
+    for _, gearValue in ipairs({ "disenchant", "best", "vendor" }) do
       assert.are.same({ 0, "ignored" }, valued(gearValue, 5000, { rule = { kind = "ignore" } }))
       assert.are.same({ 100, "fixed" }, valued(gearValue, 5000, { rule = { kind = "fixed", copper = 100 } }))
     end
@@ -278,7 +294,7 @@ describe("the gear value policy", function()
 
   it("refuses a policy it doesn't know", function()
     local tracker = support.newTracker()
-    for _, policy in ipairs({ "vendor", "", 1 }) do
+    for _, policy in ipairs({ "auction", "", 1 }) do
       local ok, reason = tracker:setGearValue(policy)
       assert.is_nil(ok)
       assert.is_string(reason)

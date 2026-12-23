@@ -8,7 +8,8 @@
 -- row each with the item, the rule and a Remove rule button, as the
 -- session detail's right-click menu words it. A realised rule ("83% of
 -- its value") is listed too; it is set from the Sales section or with
--- /kz value, not from the "Add a rule" row.
+-- /kz value, not from the "Add a rule" row. A right-click on a row opens
+-- the item's menu, as on every item's row (ns.openItemMenu).
 --
 -- The item box takes an item ID typed in, or a link shift-clicked into it
 -- while it has focus: the client puts shift-clicked links through
@@ -21,8 +22,12 @@
 --
 -- For other modules:
 --   ns.setItemRule(itemID, rule) sets an item rule, or removes it when
---     rule is nil, says what changed and rebuilds the list if it is on
---     screen.
+--     rule is nil, and says what changed. The list follows, as every page
+--     on screen does (Game/Changes.lua).
+--   ns.addItemRuleChoices(rootDescription, itemID, link, percent) adds the
+--     item rules an item can be given to a right-click menu, and Remove rule
+--     when it has one; link may be nil while the client has not loaded the
+--     item. percent, or nil: the realised rule the Sales section offers.
 --   ns.refreshValues() rebuilds the list if the section is on screen.
 --   ns.openValueRule(link) opens the main window on Item rules with the item
 --     in the item box and a fixed price chosen, for the price to be typed.
@@ -59,41 +64,23 @@ local pane -- the section's pane, built with the main window
 local scrollBox, noRules
 local itemBox, kindDropdown, priceBox
 local selectedKind = "vendor"
--- The item IDs of the rows shown without their item's info, since the
--- last rebuild: { [itemID] = true }.
-local waitingFor = {}
--- Item info arriving waits this long, in seconds, before the list is
--- rebuilt, so that a burst of it rebuilds once.
-local REBUILD_DELAY = 0.5
-local rebuildPending = false
 
 -- The item with this item ID as the player reads it: its link, or its
 -- item ID until the client has loaded it.
 local function itemText(itemID)
-  local _, link = C_Item.GetItemInfo(itemID)
-  return link or ("item %d"):format(itemID)
-end
-
--- A row's item cell: itemText, noting an item shown without its info.
-local function itemCellText(rule)
-  local _, link = C_Item.GetItemInfo(rule.itemID)
-  if link then
-    return link
-  end
-  waitingFor[rule.itemID] = true
-  return itemText(rule.itemID)
+  local _, link = ns.itemInfo(itemID)
+  return link or ("Item %d"):format(itemID)
 end
 
 -- The rules list's columns, left to right, as UI/ListView.lua's: heading,
 -- width, justification and how a rule's cell reads. Each row also has a
 -- Remove rule button at its right end.
 local COLUMNS = {
-  { heading = "Item", width = 280, justify = "LEFT", text = itemCellText },
+  { heading = "Item", width = 280, justify = "LEFT", text = function(rule) return itemText(rule.itemID) end },
   { heading = "Rule", width = 160, justify = "LEFT", text = function(rule) return ns.ruleText(rule) end },
 }
 
 local function rebuild()
-  waitingFor = {}
   local rules = ns.tracker:itemRules()
   scrollBox:SetDataProvider(CreateDataProvider(rules), ScrollBoxConstants.RetainScrollPosition)
   noRules:SetShown(#rules == 0)
@@ -113,8 +100,31 @@ function ns.setItemRule(itemID, rule)
   end
   local change = rule and ns.ruleText(rule) or "no rule, valued as usual"
   ns.print(("%s: %s from now on. Stopped sessions keep their values."):format(itemText(itemID), change))
-  ns.refreshValues()
   return true
+end
+
+-- A fixed price needs typing, so that choice opens this section with the
+-- item filled in.
+function ns.addItemRuleChoices(rootDescription, itemID, link, percent)
+  if percent then
+    rootDescription:CreateButton(("Value at what it sells for (%d%%)"):format(percent), function()
+      ns.setItemRule(itemID, { kind = "realised", percent = percent })
+    end)
+  end
+  rootDescription:CreateButton("Value at vendor value", function()
+    ns.setItemRule(itemID, { kind = "vendor" })
+  end)
+  rootDescription:CreateButton("Ignore this item", function()
+    ns.setItemRule(itemID, { kind = "ignore" })
+  end)
+  rootDescription:CreateButton("Set a fixed price…", function()
+    ns.openValueRule(link or tostring(itemID))
+  end)
+  if ns.tracker:itemRule(itemID) then
+    rootDescription:CreateButton("Remove rule", function()
+      ns.setItemRule(itemID, nil)
+    end)
+  end
 end
 
 -- Chooses the kind of rule to add, showing the price box only for a
@@ -209,10 +219,17 @@ local function initRow(row, rule)
     row.remove:SetScript("OnClick", function(self)
       ns.setItemRule(self:GetParent().itemID, nil)
     end)
+    row:RegisterForClicks("RightButtonUp")
+    row:SetScript("OnClick", function(self)
+      GameTooltip:Hide()
+      ns.openItemMenu(self, self.itemID, (select(2, ns.itemInfo(self.itemID))))
+    end)
     row:SetScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetHyperlink("item:" .. self.itemID)
-      GameTooltip:Show()
+      local link = select(2, ns.itemInfo(self.itemID))
+      ns.showItemTooltip(self, link or "item:" .. self.itemID, function(tooltip)
+        tooltip:AddLine(" ")
+        tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
+      end, { inBags = true })
     end)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()
@@ -248,7 +265,7 @@ ns.addMainWindowSection("values", "Item rules", function(builtPane)
   intro:SetJustifyH("LEFT")
   intro:SetJustifyV("TOP")
   intro:SetText("An item rule sets how Kezan values an item from now on, in the running session too."
-    .. " Stopped sessions keep the values they had. Right-click an item in a session detail for its rules.")
+    .. " Stopped sessions keep the values they had. Right-click an item's row anywhere in this window for its rules.")
   buildAddRow(-INTRO_HEIGHT - SECTION_GAP)
   buildList(-INTRO_HEIGHT - SECTION_GAP - HEADING_HEIGHT - INPUT_HEIGHT - 2 * SECTION_GAP)
   pane:SetScript("OnShow", rebuild)
@@ -265,19 +282,10 @@ if ChatFrameUtil and type(ChatFrameUtil.InsertLink) == "function" then
   end)
 end
 
--- Item info arriving rebuilds the list only when a row showed that item
--- without it, a moment later: browsing the auction house brings info for
--- hundreds of other items.
-ns.on("GET_ITEM_INFO_RECEIVED", function(itemID, success)
-  if ns.isSecret(itemID) or ns.isSecret(success) or success == false or not waitingFor[itemID] then
-    return
-  end
-  if pane and pane:IsVisible() and not rebuildPending then
-    rebuildPending = true
-    C_Timer.After(REBUILD_DELAY, function()
-      rebuildPending = false
-      ns.refreshValues()
-    end)
+-- Item info: a row shows its item's ID until the client has loaded it.
+ns.onChange(function(changes)
+  if changes.values or changes.info then
+    ns.refreshValues()
   end
 end)
 

@@ -26,6 +26,11 @@ function support.newSales(ports)
   return sales, built, builtPorts
 end
 
+-- The sales record over the same saved state after a login or a reload.
+function support.reload(sales)
+  return tracker.loadCore().Sales.new(sales.ports)
+end
+
 -- Sales.postedUnits, for tests of what a post call makes.
 function support.postedUnits(call)
   return tracker.loadCore().Sales.postedUnits(call)

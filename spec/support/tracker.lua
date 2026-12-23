@@ -21,6 +21,14 @@ support.enUSLootStrings = {
   COPPER_AMOUNT = "%d Copper",
 }
 
+-- The enUS values of the client's lines on a dungeon that was reset
+-- (INSTANCE_RESET_SUCCESS) and on an entry refused
+-- (TRANSFER_ABORT_TOO_MANY_INSTANCES).
+support.enUSDungeonStrings = {
+  reset = "%s has been reset.",
+  refused = "You have entered too many instances recently.",
+}
+
 -- An item link as the client puts it in a chat line, such as
 -- "|cffffffff|Hitem:2447::::::::60:::::::::|h[Peacebloom]|h|r". `color`
 -- is the quality colour without "|c"; white when left out. `level` is the
@@ -58,7 +66,7 @@ end
 
 -- Item facts port: `lookup(itemLink)` returns
 -- { itemID, quality, soulbound, vendorValue, itemLevel, classID,
--- subclassID }, or nil while not loaded; the last three as
+-- subclassID, bindType }, or nil while not loaded; the last four as
 -- C_Item.GetItemInfo gives them, and nil when a test leaves them out.
 -- `itemLink` may be an item string, "item:<itemID>", as the core asks
 -- about a disenchant material.
@@ -148,13 +156,16 @@ end
 -- no price addon loaded, and `priceSourceOrder` for an order of
 -- preference. `saleRates` is optional: without it no sales are known;
 -- so is `currencies`: without it no session counts Reals.
+-- `dungeonStrings` gets the enUS lines on dungeons.
+-- `core`, optional, is a namespace loadCore gave, for a spec that builds
+-- many trackers and need not load the files for each.
 -- Options left out get an empty saved state and the character
 -- "Farmer-Realm"; pass one `savedState` to two trackers to see what a
 -- later tracker finds. Returns the tracker and the ports it was built
 -- with.
 function support.newTracker(ports)
   ports = ports or {}
-  local ns = support.loadCore()
+  local ns = ports.core or support.loadCore()
   local built = {
     clock = ports.clock or support.fakeClock(0),
     itemFacts = ports.itemFacts or support.fakeItemFacts(),
@@ -163,6 +174,7 @@ function support.newTracker(ports)
     saleRates = ports.saleRates,
     currencies = ports.currencies,
     lootStrings = ports.lootStrings or support.enUSLootStrings,
+    dungeonStrings = ports.dungeonStrings or support.enUSDungeonStrings,
     savedState = ports.savedState or {},
     character = ports.character or "Farmer-Realm",
   }

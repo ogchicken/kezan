@@ -7,11 +7,14 @@
 -- core never sees it.
 --
 -- The XP gained is kept in KezanDB.experience[character] = { startedAt,
--- gained }: the start of the session it was gained in, and how much. An
--- optional table, made on first use; no schema change. A new session
--- starts again from 0, and a reload carries on. XP gained while paused or
--- with no session never counts. A value that arrives secret counts as
--- unknown, and the row hides.
+-- id, gained, aside }: the session it was gained in, by its start time and
+-- its id (StoredSession.id), and how much; aside, the same three of the
+-- session set aside (Core/SetAside.lua), if it gained any. Version 0.5.0
+-- keeps no id and goes by the start time, so an entry without one does
+-- too. An optional table, made on first use; no schema change. A new
+-- session starts again from 0, and a reload carries on. XP gained while
+-- paused or with no session never counts. A value that arrives secret
+-- counts as unknown, and the row hides.
 
 local _, ns = ...
 
@@ -39,7 +42,15 @@ function ns.isGainingExperience()
   return not ns.isSecret(maxLevel) and type(maxLevel) == "number" and level < maxLevel
 end
 
--- The XP gained in the current session, kept with the session's start;
+-- Whether this entry was kept for this session.
+local function isFor(entry, session)
+  if entry.id == nil then
+    return entry.startedAt == ns.StoredSession.id(session)
+  end
+  return entry.id == ns.StoredSession.id(session)
+end
+
+-- The XP gained in the current session, kept with the session's id;
 -- nil with no current session.
 local function sessionExperience()
   local session = ns.tracker and ns.tracker:currentSession()
@@ -49,8 +60,18 @@ local function sessionExperience()
   local saved = ns.savedTable("experience", {})
   local character = ns.characterKey()
   local entry = saved[character]
-  if not entry or entry.startedAt ~= session.startedAt then
-    entry = { startedAt = session.startedAt, gained = 0 }
+  if not entry or not isFor(entry, session) then
+    -- Another session is current: it may be back from being set aside, and
+    -- the one before it may be set aside now.
+    local before, setAside = entry, ns.tracker:sessionAside()
+    local kept = before and before.aside
+    entry = kept and isFor(kept, session) and kept
+      or { startedAt = session.startedAt, id = ns.StoredSession.id(session), gained = 0 }
+    for _, other in ipairs({ before or false, kept or false }) do
+      if other and other ~= entry and setAside and isFor(other, setAside) then
+        entry.aside = { startedAt = other.startedAt, id = other.id, gained = other.gained }
+      end
+    end
     saved[character] = entry
   end
   return entry

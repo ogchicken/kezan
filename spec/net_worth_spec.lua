@@ -96,6 +96,28 @@ describe("net worth", function()
       assert.are.equal(0 + 50000 + 400, valued.value)
     end)
 
+    it("values each version of an item by its own link, bound or not", function()
+      local _, _, _, NetWorth = newNetWorth()
+      local owl = "|cff1eff00|Hitem:9794::::::771::60:::::::::|h[Bandit Cloak of the Owl]|h|r"
+      local otherOwl = "|cff1eff00|Hitem:9794::::::771:55:60:::::::::|h[Bandit Cloak of the Owl]|h|r"
+      local bear = "|cff1eff00|Hitem:9794::::::1179::60:::::::::|h[Bandit Cloak of the Bear]|h|r"
+      local worth = { [owl] = 200, [bear] = 100 }
+      local built = holding(NetWorth, {
+        { 9794, 1, false, owl }, { 9794, 1, false, bear }, { 9794, 2, false, otherOwl }, { 9794, 1, true, bear },
+        { 9794, 1 },
+      })
+
+      local valued = NetWorth.valueHolding(built, function(_, link, bound)
+        return bound and 7 or worth[link]
+      end)
+
+      -- The one of no known link goes by the first.
+      assert.are.equal(3 * 200 + 100 + 7 + 200, valued.value)
+      assert.are.equal(1, #valued.items)
+      assert.are.same({ 6, 1, 7 }, { valued.items[1].count, valued.items[1].bound, valued.items[1].boundValue })
+      assert.are.same({ owl, bear }, { valued.items[1].versions[1].link, valued.items[1].versions[2].link })
+    end)
+
     it("counts an item whose info has not arrived as pending, at 0", function()
       local _, itemValue, _, NetWorth = newNetWorth()
 
@@ -218,7 +240,8 @@ describe("net worth", function()
       local silk = { name = "Silk Cloth", units = 3, buyout = 6000 }
 
       assert.is_true(netWorth:seenInbox(MAIN, { { copper = 6000, sale = silk }, nil, { copper = 300 } }, 3, NOW, true))
-      assert.are.same({ silk }, netWorth:mailSales(MAIN))
+      assert.are.same({ { kind = "sold", name = "Silk Cloth", units = 3, buyout = 6000, at = NOW } },
+        netWorth:mailSeen(MAIN))
       assert.are.same({ copper = 6300, seenAt = NOW, sales = { silk }, partial = true },
         netWorth.savedState.inventory.characters[MAIN].mailGold)
 
@@ -236,7 +259,7 @@ describe("net worth", function()
 
       assert.is_true(netWorth:inboxTaken(MAIN, 1, 6000, silk))
       assert.is_false(netWorth:inboxTaken(MAIN, 1, 6000, silk))
-      assert.are.same({}, netWorth:mailSales(MAIN))
+      assert.are.same({}, netWorth:mailSeen(MAIN))
       assert.is_false(netWorth:inboxTaken(MAIN, 2, 0))
       assert.is_true(netWorth:inboxTaken(MAIN, 2, 300))
       assert.are.equal(0, netWorth.savedState.inventory.characters[MAIN].mailGold.copper)
@@ -286,14 +309,15 @@ describe("net worth", function()
       local single = { name = "Silk Cloth", units = 1, bid = 2000 }
       netWorth:seenMailGold(MAIN, 9000, NOW, { silk, { name = 7 }, single }, true)
 
-      assert.are.same({ silk, { name = "Silk Cloth", units = 1, bid = 2000 } }, netWorth:mailSales(MAIN))
-      netWorth:mailSales(MAIN)[1].units = 99
+      assert.are.same({ 3, 1 }, { netWorth:mailSeen(MAIN)[1].units, netWorth:mailSeen(MAIN)[2].units })
+      netWorth:mailSeen(MAIN)[1].units = 99
       netWorth:mailGoldTaken(MAIN, 6000, { name = "Silk Cloth", units = 3, buyout = 9999 })
-      assert.are.equal(2, #netWorth:mailSales(MAIN))
+      assert.are.equal(2, #netWorth:mailSeen(MAIN))
       netWorth:mailGoldTaken(MAIN, 1000, { name = "Silk Cloth", units = 3, buyout = 6000 })
-      assert.are.same({ { name = "Silk Cloth", units = 1, bid = 2000 } }, netWorth:mailSales(MAIN))
+      assert.are.same({ { kind = "sold", name = "Silk Cloth", units = 1, bid = 2000, at = NOW } },
+        netWorth:mailSeen(MAIN))
       netWorth:mailGoldTaken(MAIN, 9999, { name = "Silk Cloth", units = 1, bid = 2000 })
-      assert.are.same({}, netWorth:mailSales(MAIN))
+      assert.are.same({}, netWorth:mailSeen(MAIN))
       netWorth:mailGoldTaken(ALT, 100)
       netWorth:seenMailGold(ALT, 300, NOW)
 
@@ -310,42 +334,32 @@ describe("net worth", function()
       assert.are.same({ 300, 300 }, { report.total.mailGold, report.factions[1].mailGold })
     end)
 
-    it("takes a sale in the mail off the posting whose price fits it, the ended ones first", function()
-      local _, _, _, NetWorth = newNetWorth()
-      -- 5 Silk came back unsold at 10s; 20 are up at 20s and 4 at 10s.
-      local ended = { { itemID = SILK, name = "Silk Cloth", quantity = 5, unitPrice = 1000 } }
-      local listings = {
-        { itemID = SILK, name = "Silk Cloth", quantity = 20, unitPrice = 2000, link = "item:" .. SILK },
-        { itemID = SILK, name = "Silk Cloth", quantity = 4, unitPrice = 1000 },
-        { itemID = DAGGER, name = "Dagger", quantity = 1, unitPrice = 50000 },
-      }
-      local function listed(sales)
-        local left = NetWorth.listingsHolding(listings, ended, sales)
-        return left and left.items
-      end
+    it("keeps the auctions that came back in the inbox beside its gold", function()
+      local netWorth = newNetWorth()
+      local back = { kind = "expired", itemID = SILK, name = "Silk Cloth", units = 20 }
+      netWorth:seenInbox(MAIN, { { returned = back }, { copper = 300 } }, 2, NOW)
 
-      -- Sold at 20s: off the 20 up at 20s, not the ended posting at 10s.
-      assert.are.same({ [SILK] = 15 + 4, [DAGGER] = 1 }, listed({ { name = "Silk Cloth", units = 5, buyout = 10000 } }))
-      -- Sold at 10s: off the ended posting at 10s first, then the 4 up at 10s.
-      assert.are.same({ [SILK] = 20 + 2, [DAGGER] = 1 }, listed({ { name = "Silk Cloth", units = 7, bid = 7000 } }))
-      -- No price fits: off the item's postings in order, ended first.
-      assert.are.same({ [SILK] = 18 + 4, [DAGGER] = 1 }, listed({ { name = "Silk Cloth", units = 7, buyout = 1 } }))
-      assert.are.equal("item:" .. SILK, NetWorth.listingsHolding(listings, ended, {}).links[SILK])
-      -- Selling out what is listed leaves nothing; no sales leave it all.
-      assert.is_nil(NetWorth.listingsHolding({ listings[3] }, {}, { { name = "Dagger", units = 3, buyout = 150000 } }))
-      assert.are.same({ [DAGGER] = 1 }, NetWorth.listingsHolding({ listings[3] }, nil, nil).items)
+      local seen = netWorth:mailSeen(MAIN)
+      assert.are.same({ { kind = "expired", itemID = SILK, name = "Silk Cloth", units = 20, at = NOW } }, seen)
+      seen[1].units = 99
+      assert.are.equal(20, netWorth:mailSeen(MAIN)[1].units)
+      assert.are.equal(300, netWorth.savedState.inventory.characters[MAIN].mailGold.copper)
+      netWorth:seenInbox(MAIN, {}, 0, NOW + 60)
+      assert.are.same({}, netWorth:mailSeen(MAIN))
+      assert.are.same({}, netWorth:mailSeen(ALT))
     end)
 
-    it("takes a sale no price fits off the newest listing first", function()
+    it("adds the listings up as a holding, or none", function()
       local _, _, _, NetWorth = newNetWorth()
-      local listings = {
-        { itemID = SILK, name = "Silk Cloth", quantity = 20, unitPrice = 2000 },
-        { itemID = PEACEBLOOM, name = "Silk Cloth", quantity = 4, unitPrice = 1000 },
-      }
+      local holdingOf = NetWorth.listingsHolding({
+        { itemID = SILK, quantity = 20, link = "item:" .. SILK },
+        { itemID = SILK, quantity = 4 },
+        { itemID = DAGGER, quantity = 1 },
+      })
 
-      local left = NetWorth.listingsHolding(listings, {}, { { name = "Silk Cloth", units = 2, buyout = 1 } })
-
-      assert.are.same({ [SILK] = 18, [PEACEBLOOM] = 4 }, left.items)
+      assert.are.same({ [SILK] = 24, [DAGGER] = 1 }, holdingOf.items)
+      assert.are.equal("item:" .. SILK, holdingOf.links[SILK])
+      assert.is_nil(NetWorth.listingsHolding({}))
     end)
 
     it("says when the inbox showed only some of its mails", function()
@@ -451,14 +465,46 @@ describe("net worth", function()
       assert.is_nil(NetWorth.matchCharacter(keys, "Nobody-PvP"))
     end)
 
+    it("matches Syndicator's full names to the keys Kezan gave them", function()
+      local _, _, _, NetWorth = newNetWorth()
+      local keys = { "Grim-", "Grim Vale-", "Zap-" }
+      local fullNames = { ["Grim Stone"] = "Grim-", ["Grim Vale"] = "Grim Vale-" }
+
+      assert.are.equal("Grim-", NetWorth.matchCharacter(keys, "Grim Stone-PvE", fullNames))
+      assert.are.equal("Grim Vale-", NetWorth.matchCharacter(keys, "Grim Vale-PvE", fullNames))
+      -- Another of the first name, whose key has a full name already.
+      assert.is_nil(NetWorth.matchCharacter(keys, "Grim Reed-PvE", fullNames))
+      -- A character not played since its full name began to be kept.
+      local key, rule = NetWorth.matchCharacter(keys, "Zap Reed-PvE", fullNames)
+      assert.are.same({ "Zap-", "firstName" }, { key, rule })
+    end)
+
+    it("counts a character once though Syndicator knows it by its full name", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      local function worthOf(records, class)
+        local report = netWorth:report({
+          known = { { character = ALT, money = 1, class = class } }, syndicator = records, itemValue = itemValue,
+        })
+        return #report.characters, report.total.worth
+      end
+      local bags = holding(NetWorth, { { PEACEBLOOM, 1 } })
+      local one = { name = "Fizzle Reed-PvE", class = "MAGE", money = 2, bags = bags }
+
+      assert.are.same({ 1, 101 }, { worthOf({ one }, "MAGE") })
+      assert.are.same({ 1, 101 }, { worthOf({ one }) })
+      -- By first name alone, another class or two records say nothing.
+      assert.are.same({ 2, 103 }, { worthOf({ one }, "ROGUE") })
+      assert.are.same({ 3, 106 }, { worthOf({ one, { name = "Fizzle Vale-PvE", class = "MAGE", money = 3 } }, "MAGE") })
+    end)
+
     it("keeps a second Syndicator character matched to the same one apart", function()
       local netWorth, itemValue, _, NetWorth = newNetWorth()
 
       local report = netWorth:report({
         known = { { character = ALT, money = 1 } },
         syndicator = {
-          { name = "Fizzle-PvP", money = 2, bags = holding(NetWorth, { { PEACEBLOOM, 1 } }) },
-          { name = "Fizzle-PvE", money = 3 },
+          { name = "Fizzle-PvP", money = 3 },
+          { name = "Fizzle-PvE", money = 2, bags = holding(NetWorth, { { PEACEBLOOM, 1 } }) },
         },
         itemValue = itemValue,
       })
@@ -466,7 +512,45 @@ describe("net worth", function()
       local rows = byCharacter(report)
       assert.are.equal(2, #report.characters)
       assert.are.equal(100, rows[ALT].groups.bags.value)
-      assert.are.equal(3, rows["Fizzle-PvE"].money)
+      assert.are.equal(3, rows["Fizzle-PvP"].money)
+    end)
+
+    it("gives a renamed character's key to no other, in whatever order the records come", function()
+      -- Iris Blue became Iris Green and kept her key; another took her old
+      -- name since. Zap has no full name yet.
+      local netWorth, _, _, NetWorth = newNetWorth()
+      local keys = { "Iris Blue-", "Iris-", "Zap-", "Zed-Old" }
+      local fullNames = { ["Iris Green"] = "Iris Blue-", ["Iris Stone"] = "Iris-", ["Zoe-Old"] = "Zed-Old" }
+      local known = {}
+      for index, key in ipairs(keys) do
+        known[index] = { character = key, money = 0 }
+      end
+      local records = {}
+      for index, name in ipairs({ "Iris Green-PvE", "Iris Blue-PvE", "Iris Stone-PvE", "Iris Reed-PvE", "Zap Reed-PvE",
+        "Zed-Old", "Zoe-Old", "Zoe-PvE" }) do
+        records[index] = { name = name, money = 1, bags = holding(NetWorth, { { PEACEBLOOM, 10 ^ (index - 1) } }) }
+      end
+      local expected = {
+        ["Iris Blue-"] = 1, ["Iris Blue-PvE"] = 10, ["Iris-"] = 100, ["Iris Reed-PvE"] = 1000, ["Zap-"] = 10000,
+        ["Zed-Old (Syndicator)"] = 100000, ["Zed-Old"] = 1000000, ["Zoe-PvE"] = 10000000,
+      }
+      math.randomseed(20)
+      for _ = 1, 200 do
+        for index = #records, 2, -1 do
+          local other = math.random(index)
+          records[index], records[other] = records[other], records[index]
+        end
+        local report = netWorth:report({
+          known = known, syndicator = records, fullNames = fullNames, itemValue = function()
+            return 1
+          end,
+        })
+        local units = {}
+        for _, entry in ipairs(report.characters) do
+          units[entry.character] = entry.groups.bags.value
+        end
+        assert.are.same(expected, units)
+      end
     end)
   end)
 

@@ -86,7 +86,11 @@ local function learnName(unit)
   if isSecret(name) or name == nil or name == "" or name == UNKNOWNOBJECT then
     return
   end
-  mobNames()[npcID] = name
+  local names = mobNames()
+  if names[npcID] ~= name then
+    names[npcID] = name
+    ns.changed("names")
+  end
 end
 
 ns.on("PLAYER_TARGET_CHANGED", function()

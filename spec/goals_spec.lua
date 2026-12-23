@@ -463,6 +463,21 @@ describe("gold goals", function()
   end)
 
   describe("reached", function()
+    it("reads as one short sentence of the line at login", function()
+      local Goals = support.loadCore().Goals
+      local function text(...)
+        local reached = {}
+        for _, name in ipairs({ ... }) do
+          table.insert(reached, { name = name })
+        end
+        return Goals.loginText(reached)
+      end
+      assert.is_nil(text())
+      assert.are.equal("Goal reached: Epic riding.", text("Epic riding"))
+      assert.are.equal("Goals reached: Epic riding and Bags.", text("Epic riding", "Bags"))
+      assert.are.equal("Goals reached: Epic riding, Bags and 2 more.", text("Epic riding", "Bags", "A", "B"))
+    end)
+
     it("is reported once and only once", function()
       local goals, state = newGoals({ gold = { [MAIN] = 900 * GOLD } })
       goals:add({ name = "Epic riding", target = 1000 * GOLD })
@@ -530,6 +545,34 @@ describe("gold goals", function()
 
       assert.are.same({}, later:checkReached())
       assert.is_true(later:list()[1].reached)
+    end)
+
+    it("is told once, at the next login when the player logged out before", function()
+      local savedState = {}
+      local gold = { [MAIN] = 1000 * GOLD }
+      local goals = newGoals({ savedState = savedState, gold = gold })
+      goals:add({ name = "Epic riding", target = 1000 * GOLD })
+      goals:add({ name = "Far off", target = 9000 * GOLD })
+      assert.are.same({}, goals:takeUntold())
+      goals:checkReached()
+      gold[MAIN] = 10 * GOLD
+
+      local later = newGoals({ savedState = savedState, gold = gold })
+      later:checkReached()
+      local untold = later:takeUntold()
+
+      assert.are.same({ 1, "Epic riding", true }, { #untold, untold[1].name, untold[1].reached })
+      assert.are.same({}, later:takeUntold())
+      assert.are.same({}, newGoals({ savedState = savedState, gold = gold }):takeUntold())
+    end)
+
+    it("isn't told again of a goal reached before Kezan kept whether it told", function()
+      local savedState = { goals = { nextID = 2, list = {
+        { id = 1, name = "Old", target = GOLD, addedAt = NOW - HOUR, reachedAt = NOW - 60 },
+      } } }
+      local goals = newGoals({ savedState = savedState, gold = { [MAIN] = 5 * GOLD } })
+      assert.are.same({}, goals:checkReached())
+      assert.are.same({}, goals:takeUntold())
     end)
   end)
 

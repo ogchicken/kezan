@@ -4,20 +4,25 @@
 -- The Sales section of the main window has four views, as a row of
 -- choice buttons picks, each one table in a ScrollBox list view:
 -- - Listings: the postings whose auctions can still be up, newest first,
---   with when the owned auctions last showed each still listed;
+--   with when each ends ("about" when worked out rather than read;
+--   Core/Reminders.lua) and when the owned auctions last showed it still
+--   listed;
 -- - Awaiting mail: the postings whose auctions have ended, sold, expired
 --   or cancelled, until the player takes their mail; not in net worth;
 -- - Activity: the sales, expiries and cancellations kept, newest first;
--- - Items: per item, units posted, sold and expired, sell-through, and
---   what a unit sold brought against Kezan's estimate at posting.
+-- - Items: per item, units posted, sold and expired, sell-through, what a
+--   unit sold brought against Kezan's estimate at posting, and the
+--   deposits lost on auctions that expired or were cancelled.
 -- A second row of choice buttons, This character and All characters, as
 -- the History's, picks whose. Neither choice is saved: the section opens
 -- on Listings for all characters after a reload. The table is rebuilt
 -- whenever the pane is shown, a choice changes, and, while it is on
--- screen, after every posting, sale or return (ns.onSalesChange); it keeps
--- its scroll position unless a choice changed.
+-- screen, after every posting, sale or return (ns.onSalesChange), and once
+-- a minute while Listings shows, as the time to each end goes by; it
+-- keeps its scroll position unless a choice changed.
 --
--- Hovering a row with an item shows the item's tooltip. Right-clicking an
+-- Hovering a row with an item shows the item's tooltip, and right-clicking
+-- it opens the item menu (UI/Sections/Items.lua). Right-clicking an
 -- Items row whose item has sold at least 3 units with an estimate, on
 -- average below its estimate with no item rule, offers a realised rule
 -- (#75): "Value at what it sells for (83%)", the percent being what such
@@ -48,6 +53,8 @@ local BUTTON_GAP = 4
 local SECTION_GAP = 8
 local VIEW_BUTTON_WIDTH = 100
 local SCOPE_BUTTON_WIDTH = 120
+-- How often Listings is rebuilt while it shows, in seconds.
+local REBUILD_SECONDS = 60
 
 -- The session detail.
 
@@ -68,7 +75,7 @@ end
 
 function ns.addSalesToDetail(detail)
   detail.sales = ns.sales
-    and ns.sales:sessionFigures(detail.character, detail.startedAt, detail.items, detail.stopValues,
+    and ns.sales:sessionFigures(detail.character, detail.id, detail.items, detail.stopValues,
       detail.repricedAt) or nil
   if not detail.sales then
     return
@@ -114,8 +121,9 @@ function ns.soldLineText(detail)
   for _, part in ipairs({
     { count = sales.expired, label = "expired" },
     { count = sales.cancelled, label = "cancelled" },
-    { count = sales.open, label = "still listed" },
-    -- Units still awaiting mail when their posting was archived.
+    { count = sales.open - sales.awaiting, label = "still listed" },
+    { count = sales.awaiting, label = "awaiting mail" },
+    -- Units whose mail was taken where Kezan didn't see it, or ran out.
     { count = sales.lost or 0, label = "lost track of" },
   }) do
     if part.count > 0 then
@@ -154,6 +162,11 @@ local function itemText(row)
   return row.link or row.name or "?"
 end
 
+-- "?" for a sale whose mail didn't say how many units it was of.
+local function eventQuantityText(row)
+  return row.unitsUnknown and "?" or tostring(row.quantity)
+end
+
 -- "75%", or "—" before anything sold or expired.
 local function sellThroughText(sellThrough)
   if sellThrough == nil then
@@ -167,6 +180,28 @@ local function seenText(seconds)
   return seconds and ns.shortTimestampText(seconds) or "—"
 end
 
+-- What an item's auctions that expired or were cancelled lost in deposits,
+-- or "—" when none did, or when no deposit is known.
+local function lostDepositText(row)
+  return row.lostDepositUnits > 0 and ns.shortMoneyText(row.lostDeposit) or "—"
+end
+
+-- The same in full, for an Items row's tooltip; nil when nothing came back.
+local function lostDepositLine(row)
+  local returned = row.expired + row.cancelled
+  if returned == 0 then
+    return nil
+  elseif row.lostDepositUnits == 0 then
+    return "Lost deposits: not known, as Kezan didn't see what these auctions cost to post."
+  end
+  local line = ("Lost deposits: %s on %d expired or cancelled."):format(GetMoneyString(row.lostDeposit),
+    row.lostDepositUnits)
+  if row.lostDepositUnits < returned then
+    line = ("%s The deposit of %d more isn't known."):format(line, returned - row.lostDepositUnits)
+  end
+  return line
+end
+
 -- How each event reads.
 local EVENT_TEXT = { sold = "Sold", expired = "Expired", cancelled = "Cancelled" }
 
@@ -176,10 +211,10 @@ local VIEWS = {
   {
     id = "listings", label = "Listings",
     columns = {
-      { heading = "Item", width = 170, justify = "LEFT", text = itemText },
-      { heading = "Qty", width = 40, justify = "RIGHT", text = function(row) return tostring(row.quantity) end },
+      { heading = "Item", width = 130, justify = "LEFT", text = itemText },
+      { heading = "Qty", width = 34, justify = "RIGHT", text = function(row) return tostring(row.quantity) end },
       {
-        heading = "Each", width = 80, justify = "RIGHT",
+        heading = "Each", width = 70, justify = "RIGHT",
         text = function(row) return ns.shortMoneyText(row.unitPrice) end,
       },
       {
@@ -187,11 +222,15 @@ local VIEWS = {
         text = function(row) return ns.shortTimestampText(row.postedAt) end,
       },
       {
+        heading = "Ends", width = 58, justify = "LEFT",
+        text = function(row) return ns.Reminders.endsText(row, time()) end,
+      },
+      {
         heading = "Seen listed", width = 66, justify = "LEFT",
         text = function(row) return seenText(row.seenListedAt) end,
       },
       {
-        heading = "Character", width = 80, justify = "LEFT",
+        heading = "Character", width = 74, justify = "LEFT",
         text = function(row) return ns.characterText(row.character) end,
       },
     },
@@ -213,7 +252,7 @@ local VIEWS = {
       },
       {
         heading = "Ended", width = 66, justify = "LEFT",
-        text = function(row) return ns.shortTimestampText(row.endsAt) end,
+        text = function(row) return row.endIsUnknown and "—" or ns.shortTimestampText(row.endsAt) end,
       },
       {
         heading = "Character", width = 80, justify = "LEFT",
@@ -228,7 +267,7 @@ local VIEWS = {
     columns = {
       { heading = "When", width = 66, justify = "LEFT", text = function(row) return ns.shortTimestampText(row.at) end },
       { heading = "Item", width = 170, justify = "LEFT", text = itemText },
-      { heading = "Qty", width = 40, justify = "RIGHT", text = function(row) return tostring(row.quantity) end },
+      { heading = "Qty", width = 40, justify = "RIGHT", text = eventQuantityText },
       {
         heading = "What", width = 66, justify = "LEFT",
         text = function(row) return EVENT_TEXT[row.kind] or row.kind end,
@@ -248,43 +287,66 @@ local VIEWS = {
   {
     id = "items", label = "Items",
     columns = {
-      { heading = "Item", width = 160, justify = "LEFT", text = itemText },
-      { heading = "Posted", width = 46, justify = "RIGHT", text = function(row) return tostring(row.posted) end },
-      { heading = "Sold", width = 40, justify = "RIGHT", text = function(row) return tostring(row.sold) end },
-      { heading = "Expired", width = 46, justify = "RIGHT", text = function(row) return tostring(row.expired) end },
+      { heading = "Item", width = 116, justify = "LEFT", text = itemText },
+      { heading = "Posted", width = 42, justify = "RIGHT", text = function(row) return tostring(row.posted) end },
+      { heading = "Sold", width = 36, justify = "RIGHT", text = function(row) return tostring(row.sold) end },
+      { heading = "Expired", width = 44, justify = "RIGHT", text = function(row) return tostring(row.expired) end },
       {
-        heading = "Sell-through", width = 70, justify = "RIGHT",
+        heading = "Sell-through", width = 66, justify = "RIGHT",
         text = function(row) return sellThroughText(row.sellThrough) end,
       },
       {
-        heading = "Sold at", width = 68, justify = "RIGHT",
+        heading = "Sold at", width = 60, justify = "RIGHT",
         text = function(row) return row.realisedUnit and ns.shortMoneyText(row.realisedUnit) or "—" end,
       },
       {
-        heading = "Estimate", width = 68, justify = "RIGHT",
+        heading = "Estimate", width = 60, justify = "RIGHT",
         text = function(row) return row.estimateUnit and ns.shortMoneyText(row.estimateUnit) or "—" end,
       },
+      { heading = "Lost deposits", width = 70, justify = "RIGHT", text = lostDepositText },
     },
     rows = function(character) return ns.sales:itemTotals(character) end,
     empty = "Nothing posted yet.",
   },
 }
 
+-- When a listing's auction ends, in full, for its tooltip.
+local function endsLine(row)
+  local now = time()
+  local verb = now < row.endsAt and "Ends" or "Ended"
+  if row.endIsUnknown then
+    return "It was still up after its end, so when it ends isn't known."
+  elseif row.endIsRead then
+    return ("%s %s, as the auction house said."):format(verb, ns.timestampText(row.endsAt))
+  end
+  return ("%s about %s, worked out from when it was posted."):format(verb, ns.timestampText(row.endsAt))
+end
+
 -- What each item view's row says in its tooltip, under the item.
 local TOOLTIP_LINES = {
   listings = function(row)
-    if row.seenListedAt then
-      return "Seen listed " .. ns.timestampText(row.seenListedAt) .. "."
-    end
-    return "Not seen listed since it was posted. Open the auction house's Auctions tab to check."
+    local seen = row.seenListedAt and "Seen listed " .. ns.timestampText(row.seenListedAt) .. "."
+      or "Not seen listed since it was posted. Open the auction house's Auctions tab to check."
+    return ("Posted by %s. %s %s"):format(ns.characterText(row.character), endsLine(row), seen)
   end,
-  awaiting = function()
-    return "Its auction has ended: sold, expired or cancelled. It counts when you take its mail;"
-      .. " net worth counts a sale's gold once you open the mailbox."
+  awaiting = function(row)
+    return ("Posted by %s. Its auction has ended: sold, expired or cancelled. It counts when you take its"
+      .. " mail; net worth counts a sale's gold once you open the mailbox. When the mailbox shows no mail for it,"
+      .. " it leaves this list."):format(ns.characterText(row.character))
   end,
-  items = function()
-    return "Sell-through: sold over sold plus expired. Sold at: what a unit brought, net of the AH cut."
+  activity = function(row)
+    return row.unitsUnknown and "Its mail gave no invoice, so how many units sold isn't known. The gold is counted."
+      or nil
+  end,
+  items = function(row)
+    local text = "Sell-through: sold over sold plus expired. Sold at: what a unit brought, net of the AH cut."
       .. " Estimate: Kezan's item value when it was posted."
+    if row.lost > 0 then
+      text = ("%s\nLost track of: %d. Their mail was taken where Kezan didn't see it, or ran out."):format(text,
+        row.lost)
+    end
+    local deposits = lostDepositLine(row)
+    return deposits and text .. "\n" .. deposits or text
   end,
 }
 
@@ -344,55 +406,47 @@ local function offerLine(row, percent)
   if ns.tracker:itemRule(row.itemID) then
     line = ("%s without item rules (%s a unit)"):format(line, ns.shortMoneyText(row.baseEstimateUnit))
   end
-  return line .. ". Right-click to value it at that."
+  return line .. ". The menu can value it at that."
 end
 
--- The right-click menu of an Items row: the realised rule it offers, if
--- any, and Remove rule when the item has a rule. No menu when it has
--- neither.
-local function openItemMenu(row)
-  local itemID, percent = offeredRule(row.element)
-  itemID = itemID or row.element.itemID
-  local hasRule = itemID and ns.tracker:itemRule(itemID) ~= nil
-  if not percent and not hasRule then
-    return
+-- The right-click menu of a row (UI/Sections/Items.lua); an Items row's has
+-- the realised rule it offers, if any. No menu while the row's item is
+-- unknown, as on a sale whose posting Kezan never saw.
+local function openItemMenu(row, isItemsRow)
+  local element = row.element
+  if element.itemID then
+    ns.openItemMenu(row, element.itemID, element.link,
+      { percent = isItemsRow and select(2, offeredRule(element)) or nil })
   end
-  MenuUtil.CreateContextMenu(row, function(_, rootDescription)
-    rootDescription:CreateTitle(row.element.name or ("item %d"):format(itemID))
-    if percent then
-      rootDescription:CreateButton(("Value at what it sells for (%d%%)"):format(percent), function()
-        ns.setItemRule(itemID, { kind = "realised", percent = percent })
-      end)
-    end
-    if hasRule then
-      rootDescription:CreateButton("Remove rule", function()
-        ns.setItemRule(itemID, nil)
-      end)
-    end
-  end)
 end
 
 -- A table's row initializer for one view: cells on first use, the item's
--- tooltip on hover, and on an Items row the right-click menu.
+-- tooltip on hover, and the right-click menu.
 local function rowInitializer(entry)
   return function(row, element)
     if not row.cells then
       row.cells = ListView.cells(row, entry.columns, "GameFontHighlightSmall")
       ns.addRowHighlight(row)
-      if entry.id == "items" then
-        row:RegisterForClicks("RightButtonUp")
-        row:SetScript("OnClick", openItemMenu)
-      end
+      row:RegisterForClicks("RightButtonUp")
+      row:SetScript("OnClick", function(self)
+        openItemMenu(self, entry.id == "items")
+      end)
       row:SetScript("OnEnter", function(self)
         local shown = self.element
+        local line = TOOLTIP_LINES[entry.id] and TOOLTIP_LINES[entry.id](shown)
         if not shown.link then
+          if line and shown.name then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(shown.name)
+            GameTooltip:AddLine(line, 0.6, 0.6, 0.6, true)
+            GameTooltip:Show()
+          end
           return
         end
         ns.showItemTooltip(self, shown.link, function(tooltip)
-          local line = TOOLTIP_LINES[entry.id]
           if line then
             tooltip:AddLine(" ")
-            tooltip:AddLine(line(shown), 0.6, 0.6, 0.6, true)
+            tooltip:AddLine(line, 0.6, 0.6, 0.6, true)
           end
           local percent
           if entry.id == "items" then
@@ -401,7 +455,12 @@ local function rowInitializer(entry)
           if percent then
             tooltip:AddLine(offerLine(shown, percent), 0.6, 0.6, 0.6, true)
           end
-        end)
+          if shown.itemID then
+            tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
+          end
+          -- The other tables are of units at the auction house, in the mail
+          -- or gone.
+        end, { inBags = entry.id == "items" })
       end)
       row:SetScript("OnLeave", function()
         GameTooltip:Hide()
@@ -451,7 +510,19 @@ end)
 ns.addMainWindowSection("sales", "Sales", function(builtPane)
   pane = builtPane
   build()
+  local sinceRebuild = 0
   pane:SetScript("OnShow", function()
+    sinceRebuild = 0
     rebuild(true)
+  end)
+  -- OnUpdate runs only while the pane is shown.
+  pane:SetScript("OnUpdate", function(_, elapsed)
+    sinceRebuild = sinceRebuild + elapsed
+    if sinceRebuild >= REBUILD_SECONDS then
+      sinceRebuild = 0
+      if view == "listings" then
+        rebuild(true)
+      end
+    end
   end)
 end)

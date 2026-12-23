@@ -10,18 +10,25 @@
 -- - RepairAllItems, unless the guild bank pays or it costs the player
 --   nothing, and the repair cursor (InRepairMode) mark a repair;
 -- - TakeInboxMoney, AutoLootMailItem and, for cash on delivery,
---   TakeInboxItem mark a mail taken: "auction" when its invoice is an
+--   TakeInboxItem mark a mail taken, with its money: "auction" when it is an
 --   auction house sale, else "mail";
 -- - QUEST_TURNED_IN with money marks a quest, CHAT_MSG_MONEY a coin loot
 --   line.
 -- A change nothing explains is checked again a moment later, since the
 -- chat line or the quest can come after the change; then it is "other".
+-- The session it belongs to is the one of when the money moved.
 --
 -- For other modules:
---   ns.onMoneyChange(handler) calls handler(category, delta) after each
---     change is recorded: category is one of Ledger.CATEGORIES, delta the
---     change in whole copper, positive when gained and negative when spent.
+--   ns.onMoneyChange(handler) calls handler(category, delta, owner) after
+--     each change is recorded, once for each category when it is the money of
+--     several mails: category is one of Ledger.CATEGORIES, delta
+--     the change in whole copper, positive when gained and negative when
+--     spent, and owner whose it was when it moved (tracker:moneyOwner).
 --     Handlers run in the order they were added.
+--   ns.whenMoneySettled(id, tell) calls tell(isLate, isLeaving) once, when
+--     the category of all the money that moved in the session with this id
+--     (StoredSession.id) is known: at once, or, isLate true, within
+--     LATE_CHECK seconds. isLeaving is true when the game unloads first.
 --   ns.onWindow(handler) calls handler(window, isOpen) whenever a window
 --     this file watches opens or closes: a money category's window, as
 --     the money context knows them ("merchant", "mail", "auction",
@@ -84,21 +91,63 @@ local function noteCharacter(money)
   })
 end
 
-local function record(category, delta)
-  local recorded = ns.ledger:record(ns.characterKey(), category, delta, today())
-  ns.callEach(listeners, recorded, delta)
+-- parts: the change by category, as the money context gives it.
+local function record(parts, owner)
+  for _, part in ipairs(parts) do
+    local recorded = ns.ledger:record(ns.characterKey(), part.category, part.delta, today())
+    ns.callEach(listeners, recorded, part.delta, owner)
+  end
 end
 
--- Changes waiting for their late check, each { delta, recorded }, so
+-- Changes waiting for their late check, each { delta, owner, recorded }, so
 -- that a reload or logout within it still records them, once.
 local lateChanges = {}
+
+-- What waits for a session's money, each { id, tell }, oldest first.
+local settling = {}
+
+-- Whether the category of some of this session's money isn't known yet.
+local function isWaitingFor(id)
+  for _, change in ipairs(lateChanges) do
+    if not change.recorded and (change.owner.running == id or change.owner.spending == id) then
+      return true
+    end
+  end
+  return false
+end
+
+-- Tells what waited for money that is settled now, once.
+local function tellSettled(isLeaving)
+  local waiting = settling
+  settling = {}
+  for _, each in ipairs(waiting) do
+    if isWaitingFor(each.id) then
+      table.insert(settling, each)
+    else
+      ns.callEach({ each.tell }, true, isLeaving)
+    end
+  end
+end
+
+function ns.whenMoneySettled(id, tell)
+  if isWaitingFor(id) then
+    table.insert(settling, { id = id, tell = tell })
+  else
+    tell(false, false)
+  end
+end
 
 local function recordLate(change)
   if change.recorded then
     return
   end
   change.recorded = true
-  record(context:lateCategory(change.delta), change.delta)
+  record(context:lateCategories(change.delta), change.owner)
+  -- It was the money of a session set aside or stopped meanwhile.
+  local id = change.owner.running or change.owner.spending
+  if id and id ~= ns.tracker:currentId() then
+    ns.changed("sessions")
+  end
 end
 
 local function inRepairMode()
@@ -122,14 +171,15 @@ local function moneyChanged()
   if delta < 0 and inRepairMode() then
     context:repairing()
   end
-  local category = context:category(delta)
-  if category then
-    record(category, delta)
+  local parts, owner = context:categories(delta), ns.tracker:moneyOwner()
+  if parts then
+    record(parts, owner)
   else
-    local change = { delta = delta }
+    local change = { delta = delta, owner = owner }
     table.insert(lateChanges, change)
     C_Timer.After(LATE_CHECK, function()
       recordLate(change)
+      tellSettled(false)
       for index, waiting in ipairs(lateChanges) do
         if waiting == change then
           table.remove(lateChanges, index)
@@ -149,6 +199,7 @@ ns.on("PLAYER_LOGOUT", function()
     recordLate(change)
   end
   lateChanges = {}
+  tellSettled(true)
 end)
 
 -- The base reading, once per UI load; zoning changes no money.
@@ -285,6 +336,9 @@ end
 -- is still in the inbox when the take's hook runs: the server answers
 -- later.
 local function mailCategory(index)
+  if ns.isSaleMail and ns.isSaleMail(index) then
+    return "auction"
+  end
   if type(GetInboxInvoiceInfo) ~= "function" then
     return "mail"
   end
@@ -305,12 +359,12 @@ end
 -- money only for the mail's money or a cash-on-delivery charge; a take of
 -- a plain item leaves no note, so the next change is not put down to it.
 hookAfter("TakeInboxMoney", function(index)
-  context:mailTaken(mailCategory(index))
+  context:mailTaken(mailCategory(index), (mailMoney(index)))
 end)
 hookAfter("AutoLootMailItem", function(index)
   local money, cod = mailMoney(index)
   if movesMoney(money) or movesMoney(cod) then
-    context:mailTaken(mailCategory(index))
+    context:mailTaken(mailCategory(index), money)
   end
 end)
 hookAfter("TakeInboxItem", function(index)

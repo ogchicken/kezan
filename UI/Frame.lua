@@ -33,6 +33,8 @@ local PADDING = 10
 local ROW_HEIGHT = 16
 local BUTTON_HEIGHT = 22
 local BUTTON_GAP = 6
+-- A label that changes gets this much of a row's 220 pixels.
+local LABEL_WIDTH = 145
 
 local DEFAULT_LAYOUT = { shown = true, point = "RIGHT", relativePoint = "RIGHT", x = -120, y = 120 }
 
@@ -72,9 +74,12 @@ local BUTTON_LABELS = {
 -- frame figures read. A row with a `group` is shown only while that group
 -- is (see ns.setFrameRowsShown), and one with `available` only while
 -- available(figures) is true, given the figures last shown (nil before
--- the first). Every row's text is read, shown or not. The compact layout
--- shows only rows with `compact` set, under its two lines; its tooltip
--- shows them all.
+-- the first). Every row's text is read, shown or not. A row with
+-- `labelText` has a label that changes, cut short to `labelWidth` or else
+-- LABEL_WIDTH, and one with `tooltip` has a tooltip of its own in the full layout, which
+-- tooltip(GameTooltip) adds its lines to. The compact layout shows only
+-- rows with `compact` set, under its two lines; its tooltip shows them
+-- all.
 local ROWS = {
   { label = "Active time", text = function(f) return ns.activeTimeText(f.activeTime) end },
   { label = "Raw gold", text = function(f) return GetMoneyString(f.rawGold) end },
@@ -119,7 +124,30 @@ local ROWS = {
     available = function() return ns.tracker ~= nil and ns.tracker:hasWatched() end,
     text = function() return ns.watchedFrameText() end,
   },
+  -- The copies of a dungeon entered this hour (UI/Runs.lua), only in a
+  -- dungeon and up to an hour after.
+  {
+    label = "Dungeons this hour", group = "dungeonHour",
+    labelText = function() return ns.dungeonHourLabel() end,
+    available = function() return ns.tracker ~= nil and ns.tracker:dungeonHour() ~= nil end,
+    text = function() return ns.dungeonHourText() end,
+    tooltip = function(tooltip) ns.addDungeonHourLines(tooltip) end,
+  },
+  -- The session set aside (UI/SetAside.lua), only while there is one. It
+  -- has no setting and is in both layouts, so that it isn't forgotten.
+  {
+    label = "Set aside", compact = true, labelWidth = 130,
+    labelText = function() return ns.setAsideLabel() end,
+    available = function() return ns.tracker ~= nil and ns.tracker:sessionAside() ~= nil end,
+    text = function() return ns.setAsideText() end,
+    tooltip = function(tooltip) ns.addSetAsideLines(tooltip) end,
+  },
 }
+
+-- A row's label now: its own, or what labelText() gives when it has one.
+local function labelOf(row)
+  return row.labelText and row.labelText() or row.label
+end
 
 -- The optional row groups, each with the KezanDB.frame key that hides it.
 -- The costs rows keep the key they had when the row was called Spent.
@@ -130,13 +158,14 @@ local ROW_GROUPS = {
   xp = "hideExperience",
   reals = "hideReals",
   watched = "hideWatched",
+  dungeonHour = "hideDungeonHour",
 }
 
 -- KezanDB.frame: { shown, point, relativePoint, x, y, and hideSpending
 -- (the costs rows), hideWithoutTop, hideRecent, hideExperience,
--- hideReals and hideWatched, true when those rows are hidden, locked,
--- true when the frame can't be dragged, and layout, "compact" for the
--- compact layout }. An optional table, filled with defaults on first
+-- hideReals, hideWatched and hideDungeonHour, true when those rows are
+-- hidden, locked, true when the frame can't be dragged, and layout,
+-- "compact" for the compact layout }. An optional table, filled with defaults on first
 -- use; no schema change. A table saved before the row toggles, the lock
 -- or the layouts has none of those keys, so every row shows, the frame
 -- moves and its layout is Full.
@@ -156,8 +185,8 @@ local buttons = { full = {}, compact = {} }
 local fullRegions, compactRegions = {}, {}
 -- The compact layout's font strings.
 local compact = {}
--- While the frame asks whether to stop: the startedAt of the session it
--- asks about; false otherwise.
+-- While the frame asks whether to stop: the id of the session it asks
+-- about (tracker:currentId); false otherwise.
 local confirmingStop = false
 -- The figures last shown, for the compact layout's tooltip.
 local lastFigures
@@ -243,6 +272,15 @@ local function updateCompact(figures)
   end
 end
 
+-- The free bag slots and the bags' worth, while their setting is on
+-- (Game/Bags.lua), on the frame's tooltips.
+local function addBagsLine()
+  local line = ns.bagsLine()
+  if line then
+    GameTooltip:AddLine(line, 1, 1, 1)
+  end
+end
+
 -- The compact layout's tooltip: what the full layout shows, every row on.
 local function showFiguresTooltip()
   if not lastFigures then
@@ -255,9 +293,10 @@ local function showFiguresTooltip()
   GameTooltip:AddLine(text, color.r, color.g, color.b, true)
   for _, row in ipairs(ROWS) do
     if isRowOn(row) then
-      GameTooltip:AddDoubleLine(row.label, row.text(lastFigures), 1, 0.82, 0, 1, 1, 1)
+      GameTooltip:AddDoubleLine(labelOf(row), row.text(lastFigures), 1, 0.82, 0, 1, 1, 1)
     end
   end
+  addBagsLine()
   GameTooltip:Show()
 end
 
@@ -286,7 +325,7 @@ local function placeGoalLine()
   goalLine.value:SetPoint("BOTTOMRIGHT", -padding, y)
   goalLine.label:ClearAllPoints()
   goalLine.label:SetPoint("BOTTOMLEFT", padding, y)
-  goalLine.label:SetPoint("RIGHT", goalLine.value, "LEFT", -6, 0)
+  goalLine.label:SetPoint("BOTTOMRIGHT", goalLine.value, "BOTTOMLEFT", -6, 0)
 end
 
 -- Fills the goal line from the pinned goal and shows or hides it, making
@@ -325,8 +364,7 @@ local function update()
   local figures = tracker:frameFigures()
   lastFigures = figures
   updatePricedBy()
-  local session = tracker:currentSession()
-  if not session or session.startedAt ~= confirmingStop then
+  if tracker:currentId() ~= confirmingStop then
     -- The session asked about was stopped some other way, such as
     -- /kz stop, maybe with another started since: the question is not
     -- about that one.
@@ -339,6 +377,9 @@ local function update()
       layOutRows()
     end
     rowTexts[index].value:SetText(row.text(figures))
+    if row.labelText then
+      rowTexts[index].label:SetText(labelOf(row))
+    end
   end
   warning.unreadableLines = figures.unreadableLines
   warning:SetShown(figures.unreadableLines > 0)
@@ -360,16 +401,14 @@ end
 
 local function onButton(name)
   if name == "stop" then
-    local session = ns.tracker:currentSession()
-    confirmingStop = session and session.startedAt or false
+    confirmingStop = ns.tracker:currentId() or false
   elseif name == "confirmStop" then
     -- Only the session asked about, should another have started since
     -- the frame last updated.
-    local session = ns.tracker:currentSession()
-    local asked = session ~= nil and session.startedAt == confirmingStop
+    local asked = confirmingStop
     confirmingStop = false
     if asked then
-      ns.stopSessionAndShowDetail()
+      ns.stopSessionAndShowDetail(asked)
     end
   elseif name == "cancelStop" then
     confirmingStop = false
@@ -391,6 +430,9 @@ function layOutRows()
     texts.shown = isShown
     texts.label:SetShown(isShown)
     texts.value:SetShown(isShown)
+    if texts.hover then
+      texts.hover:SetShown(isShown)
+    end
     if isShown then
       shown = shown + 1
       local top
@@ -486,17 +528,37 @@ local function showPricedByTooltip(owner)
   GameTooltip:Show()
 end
 
+-- The region over a row that shows its tooltip. Hover only, as the
+-- priced-by line's.
+local function rowHover(row, label, value)
+  local hover = CreateFrame("Frame", nil, frame)
+  hover:SetPoint("TOPLEFT", label)
+  hover:SetPoint("BOTTOMRIGHT", value)
+  hover:SetMouseMotionEnabled(true)
+  hover:SetMouseClickEnabled(false)
+  hover:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(labelOf(row))
+    row.tooltip(GameTooltip)
+    GameTooltip:Show()
+  end)
+  hover:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  return hover
+end
+
 local function build()
   frame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
   frame:SetWidth(WIDTH)
   frame:SetFrameStrata("MEDIUM")
   frame:SetClampedToScreen(true)
   ns.styleWindow(frame, 0.8, savePosition, isLocked)
-  -- Right-clicking the frame marks the session as a raid night, or not
-  -- (UI/Raid.lua).
+  -- Right-clicking the frame marks the session as a raid night, or not, and
+  -- sets it aside or brings back the one set aside (UI/Raid.lua).
   frame:SetScript("OnMouseUp", function(self, button)
     if button == "RightButton" then
-      ns.openRaidNightMenu(self)
+      ns.openSessionMenu(self)
     end
   end)
 
@@ -506,7 +568,7 @@ local function build()
 
   -- The open button, placed and sized for the layout by applyLayout. A
   -- button takes its own clicks, so right-clicking it opens the settings,
-  -- not the frame's raid night menu. Its tooltip leaves out the minimap
+  -- not the frame's session menu. Its tooltip leaves out the minimap
   -- button's session figures, which the frame already shows.
   openButton = CreateFrame("Button", nil, frame)
   openButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -518,6 +580,7 @@ local function build()
   openButton:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Kezan")
+    addBagsLine()
     ns.addKezanClickLines(GameTooltip)
     GameTooltip:Show()
   end)
@@ -600,7 +663,12 @@ local function build()
       value:SetWidth(WIDTH - 2 * PADDING - label:GetStringWidth() - 6)
       value:SetWordWrap(false)
     end
-    rowTexts[index] = { label = label, value = value }
+    if row.labelText then
+      label:SetWidth(row.labelWidth or LABEL_WIDTH)
+      label:SetJustifyH("LEFT")
+      label:SetWordWrap(false)
+    end
+    rowTexts[index] = { label = label, value = value, hover = row.tooltip and rowHover(row, label, value) }
   end
 
   for name, label in pairs(BUTTON_LABELS) do
@@ -669,8 +737,9 @@ end
 
 -- Shows or hides a group of the frame's optional rows, for the settings:
 -- "costs" (Costs and Net GPH), "withoutTop" (GPH w/o top drop), "recent"
--- (Last 10 min), "xp" (XP per hour), "reals" (Reals) or "watched"
--- (Watched). The choice is saved. Call it after ADDON_LOADED.
+-- (Last 10 min), "xp" (XP per hour), "reals" (Reals), "watched"
+-- (Watched) or "dungeonHour" (the dungeon's copies this hour). The choice
+-- is saved. Call it after ADDON_LOADED.
 function ns.setFrameRowsShown(group, shown)
   frameLayout()[ROW_GROUPS[group]] = not shown or nil
   if frame then
