@@ -140,7 +140,16 @@ function Sales.new(ports)
   -- What was recorded of a returned mail, by the loot that took it
   -- (mail.mailTake): { units, at, mail }, mail as on a posting (mails).
   sales.mailLoots = {}
+  -- By character, the postings with the mails seen counted on them
+  -- (withMailSeen), until one of either changes (postingsChange).
+  sales.withMail = {}
   return sales
+end
+
+-- To be called by whatever changes a posting's quantities, mails, cancels or
+-- looks.
+local function postingsChange(self)
+  self.withMail = {}
 end
 
 -- The key a posting's share names a session by: its character and its id
@@ -403,6 +412,7 @@ end
 
 -- Keeps a confirmed post as a posting.
 local function keepPosting(self, post)
+  postingsChange(self)
   local saved = self:saved()
   local posting = {
     id = saved.nextId,
@@ -512,6 +522,7 @@ function Sales:auctionCreated(auctionID)
       post.auctionsLeft = post.auctionsLeft - 1
       local posting = confirmPost(self, post)
       if auctionID ~= nil then
+        postingsChange(self)
         posting.auctionIDs = posting.auctionIDs or {}
         table.insert(posting.auctionIDs, auctionID)
       end
@@ -616,6 +627,7 @@ function Sales:auctionCancelled(auctionID)
   for _, posting in ipairs(postings) do
     for _, id in ipairs(posting.auctionIDs or {}) do
       if id == auctionID then
+        postingsChange(self)
         Settling.cancelAsked(posting, auctionID, self.ports.clock.now())
         reseat(self, Settling.seatAgain(postings, posting))
         return posting
@@ -682,7 +694,9 @@ local function stillInMail(self, mail)
   return mail.mailUnits - (recorded and recorded.units or 0)
 end
 
+-- Keeps what a mail taken was, once the postings have it.
 local function addEvent(self, event)
+  postingsChange(self)
   local saved = self:saved()
   table.insert(saved.events, event)
   return event
@@ -920,6 +934,7 @@ end
 -- (rowsWithNoID). It keeps when its auction ends, when the rows say; and an
 -- auction shown well after the player asked to cancel it was not cancelled.
 function Sales:ownedAuctions(character, rows)
+  postingsChange(self)
   local now, postings = self.ports.clock.now(), self:saved().postings
   local ofPosting, activeIDs, others = {}, {}, {}
   for _, posting in ipairs(postings) do
@@ -1015,7 +1030,7 @@ end
 -- Copies of the postings with the mails seen in the character's inbox
 -- counted on them (NetWorth:mailSeen): those not taken yet, as what was
 -- taken since is counted already.
-local function withMailSeen(postings, character, mailSeen)
+local function countMailSeen(postings, character, mailSeen)
   local copies, taken = {}, {}
   for index, posting in ipairs(postings) do
     local copy = {}
@@ -1051,6 +1066,24 @@ local function withMailSeen(postings, character, mailSeen)
   return copies
 end
 
+-- The same, worked out once until a posting or the mails change: with a full
+-- inbox and many postings it takes a while, and net worth asks again and
+-- again.
+local function withMailSeen(self, character, mailSeen)
+  local parts = {}
+  for _, seen in ipairs(mailSeen) do
+    for _, field in ipairs({ "kind", "itemID", "name", "units", "bid", "buyout", "at" }) do
+      table.insert(parts, tostring(seen[field]))
+    end
+  end
+  local key, kept = table.concat(parts, "\n"), self.withMail[character]
+  if not kept or kept.key ~= key then
+    kept = { key = key, postings = countMailSeen(self:saved().postings, character, mailSeen) }
+    self.withMail[character] = kept
+  end
+  return kept.postings
+end
+
 -- Every open posting whose auction can still be up, of the character or
 -- of every character when it is nil, newest first: { id, character,
 -- itemID, link, name, quantity (units still listed), unitPrice, postedAt,
@@ -1064,7 +1097,7 @@ end
 function Sales:openListings(character, mailSeen)
   local now, postings = self.ports.clock.now(), self:saved().postings
   if mailSeen and mailSeen[1] then
-    postings = withMailSeen(postings, character, mailSeen)
+    postings = withMailSeen(self, character, mailSeen)
   end
   local list = {}
   eachOpen(postings, character, function(posting)
@@ -1653,6 +1686,7 @@ end
 -- archive, so that session figures and item totals keep them; events that old are
 -- dropped. Returns how many postings and events were pruned.
 function Sales:prune()
+  postingsChange(self)
   local saved = self:saved()
   local cutoff = self.ports.clock.now() - KEEP_DAYS * SECONDS_PER_DAY
   local kept, pruned = {}, 0

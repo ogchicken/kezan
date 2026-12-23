@@ -342,3 +342,66 @@ describe("what 0.5.0 kept of returns and cancels", function()
     assert.are.same({ 0, 40, 0 }, counts(posting))
   end)
 end)
+
+describe("the listings less the mail seen in the inbox", function()
+  local function seen(kind, count, price)
+    return { kind = kind, itemID = SILK_ID, name = NAME, units = count, at = ports.clock.now(),
+      bid = kind == "sold" and count * (price or 60) or nil }
+  end
+
+  it("are as worked out anew after anything that changes a posting, or the mail", function()
+    local mail = {}
+    local function listed(from)
+      local rows = {}
+      for _, row in ipairs(from:openListings(MAIN, mail)) do
+        table.insert(rows, { row.id, row.quantity, row.endsAt })
+      end
+      return rows
+    end
+    local before
+    local function check(what)
+      local rows = listed(sales)
+      assert.are.same(listed(support.reload(sales)), rows, what)
+      assert.are_not.same(before, rows, what .. " changes nothing")
+      before = rows
+    end
+    post(20, { 1 })
+    at(60)
+    mail = { seen("sold", 5) }
+    check("a post")
+    post(30, { 2, 3, 4 }, { auctions = 3 }, 75)
+    check("another post")
+    at(120)
+    sales:auctionCancelled(3)
+    check("a cancel")
+    at(180)
+    sales:ownedAuctions(MAIN, { { auctionID = 1, itemID = SILK_ID, active = true, timeLeftSeconds = 3 * HOUR } })
+    check("a look at the auctions")
+    at(240)
+    mail = { mail[1], seen("sold", 10, 75) }
+    check("a mail seen")
+    mail = { mail[1] }
+    check("a mail seen no more")
+    sold(10, 75)
+    check("a mail taken")
+    at(100 * 24 * HOUR)
+    sales:prune()
+    assert.are.same({}, listed(sales))
+  end)
+
+  it("are worked out once while nothing changes", function()
+    post(20, { 1 })
+    at(60)
+    local mail = { seen("sold", 5) }
+    sales:openListings(MAIN, mail)
+    local kept = sales.withMail[MAIN]
+    at(120)
+    assert.are.equal(15, sales:openListings(MAIN, { seen("sold", 5) })[1].quantity)
+    assert.are_not.equal(kept, sales.withMail[MAIN])
+    kept = sales.withMail[MAIN]
+    at(180)
+    mail[1].at = mail[1].at + 60
+    assert.are.equal(15, sales:openListings(MAIN, mail)[1].quantity)
+    assert.are.equal(kept, sales.withMail[MAIN])
+  end)
+end)
