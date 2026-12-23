@@ -2170,18 +2170,20 @@ function Tracker:startNewRun()
   if not session then
     return nil, withAside(self, "There is no session to split a run of.")
   end
-  local did, reason = ns.Runs.startNew(session)
-  if did == "split" then
-    ns.DungeonHour.split(self.saved, self.character)
-  elseif did == "ended" then
+  local did, record, before = ns.Runs.startNew(session)
+  if not did then
+    return nil, record
+  elseif did == "split" then
+    ns.DungeonHour.corrected(self.saved, self.character, record, before, false)
+  else
     ns.DungeonHour.reset(self.saved, self.character)
   end
-  return did, reason
+  return did
 end
 
 -- The records of the session with this key, or of the current one when it
--- is nil, or nil and a reason. `id`, optional: the current session's when
--- the player was asked.
+-- is nil, and the session's character; or nil and a reason. `id`, optional:
+-- the current session's when the player was asked.
 local function recordsOf(tracker, key, id)
   local session
   if key == nil then
@@ -2196,28 +2198,39 @@ local function recordsOf(tracker, key, id)
   if not session then
     return nil, "That session is not there any more."
   end
-  return session.runs or {}
+  return session.runs or {}, session.character or tracker.character
 end
 
 -- Joins a run to the one before it, or splits one at an entry, in the
 -- stopped session with this key or, when it is nil, the current one.
 -- index: a run's index, or one of its parts' (see Runs.summary). id,
 -- optional: the current session's, as Tracker:stop's. No figure of the
--- session changes. True, or nil and a reason.
+-- session changes; the copies counted this hour do, where the entry is one
+-- of them. True, or nil and a reason.
 function Tracker:joinRun(key, index, id)
-  local runs, reason = recordsOf(self, key, id)
+  local runs, character = recordsOf(self, key, id)
   if not runs then
-    return nil, reason
+    return nil, character
   end
-  return ns.Runs.join(runs, index)
+  local joined, record, before = ns.Runs.join(runs, index)
+  if not joined then
+    return nil, record
+  end
+  ns.DungeonHour.corrected(self.saved, character, record, before, true)
+  return true
 end
 
 function Tracker:splitRun(key, index, id)
-  local runs, reason = recordsOf(self, key, id)
+  local runs, character = recordsOf(self, key, id)
   if not runs then
-    return nil, reason
+    return nil, character
   end
-  return ns.Runs.split(runs, index)
+  local split, record, before = ns.Runs.split(runs, index)
+  if not split then
+    return nil, record
+  end
+  ns.DungeonHour.corrected(self.saved, character, record, before, false)
+  return true
 end
 
 -- The history, the current sessions and those set aside as DungeonStats
