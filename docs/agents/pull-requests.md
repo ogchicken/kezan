@@ -15,14 +15,18 @@ error appeared with `/console scriptErrors 1`. CI's "Test zip" job builds
 the zip a release of the pull request would be: its run's artifact unpacks
 into `Interface\AddOns` for those checks.
 
-Milestones 1 to 4 deferred their in-game checks to the owner's
-verification passes, #28, #40 and #55, and listed them under "In game:
-pending". Milestone 5 did the same with #79, and milestone 6 with #83. All
-five passes are closed (AGENTS.md). Any other pull request states what was
+Milestones 1 to 6 deferred their in-game checks to verification passes, all
+closed; AGENTS.md has their history. Any other pull request states what was
 checked in game.
 
 If `main` gained commits after the pull request's last check, merge `main`
 into the branch and push before merging.
 
-A pull request changes the README only when setup, the docs map or the
-status paragraph changes.
+## Which docs a pull request updates
+
+- A change the player sees or types: its page in `docs/guide/`, in the same
+  pull request. A new command or setting goes in `commands-and-settings.md`.
+- Setup, tests or the folder layout: `docs/DEVELOPMENT.md`.
+- The README is a short front page. It changes only when the install steps,
+  the highlights, the supported addons, the status line or its links do.
+  Detail goes in the pages it links to.
