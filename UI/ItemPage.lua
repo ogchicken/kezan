@@ -257,7 +257,7 @@ local function soldLine(row)
     difference = ns.TodayValues.percentText((row.realisedUnit - row.estimateUnit) / row.estimateUnit)
   end
   return {
-    text = row.name, widths = SOLD_WIDTHS,
+    text = row.itemIDs and "Either: " .. row.name or row.name, widths = SOLD_WIDTHS,
     cells = {
       ("%d of %d"):format(row.sold, row.posted), tostring(row.expired),
       row.realisedUnit and ns.shortMoneyText(row.realisedUnit) or "—",
@@ -265,8 +265,13 @@ local function soldLine(row)
     },
     tooltip = function(tooltip)
       tooltip:SetText(row.name)
-      tooltip:AddLine(("Sold %d of %d posted for %s. %d expired, %d cancelled, %d still listed."):format(row.sold,
-        row.posted, GetMoneyString(row.received), row.expired, row.cancelled, row.open), 1, 1, 1, true)
+      tooltip:AddLine(("Sold %d of %d posted for %s. %d expired, %d cancelled, %d still listed,"
+        .. " %d awaiting mail."):format(row.sold, row.posted, GetMoneyString(row.received), row.expired,
+        row.cancelled, row.open - row.awaiting, row.awaiting), 1, 1, 1, true)
+      if row.itemIDs then
+        tooltip:AddLine("Kept by name alone before Kezan 0.6.0, and another item has this name too: whose these"
+          .. " were isn't known.", 1, 1, 1, true)
+      end
       tooltip:AddLine(("Sell-through %s: sold over sold plus expired."):format(percentText(row.sellThrough)),
         1, 1, 1, true)
       tooltip:AddLine("Sold at: what a unit brought, net of the AH cut. Estimate: Kezan's item value when it was"

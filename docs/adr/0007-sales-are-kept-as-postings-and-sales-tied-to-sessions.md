@@ -22,7 +22,7 @@ When Blizzard's Auctions tab or another addon has the client list the player's a
 
 ## Listings and mail awaited
 
-A posting with units neither sold nor back is a listing only while its auction can still be up: until its duration has run from when it was posted (2, 8 or 24 hours by the index the auction house was asked for, 24 when unknown), or until the end the owned auctions gave, or while they showed it within the last hour. After that it is awaiting mail: its auction has ended, sold, expired or cancelled, and its mail has not been taken. Listings count in net worth; postings awaiting mail do not, since what they became is in the mail, which Syndicator may already count, and a sale Kezan missed would otherwise stay in net worth until the posting is pruned. The Sales section shows the two apart.
+A posting with units neither sold nor back is a listing only while its auction can still be up: until the end the owned auctions gave, else until its duration has run from when it was posted (2, 8 or 24 hours by the index the auction house was asked for, 24 when unknown). A look at the owned auctions before that end changes nothing; one that shows the auction still up a minute or more after it means that the end isn't known, and the posting stays a listing for an hour from that look. After that it is awaiting mail: its auction has ended, sold, expired or cancelled, and its mail has not been taken. The units of an auction the player cancelled await mail from the cancel on, while the posting's other auctions stay listed, unless the owned auctions still show it more than 30 seconds later. So no unit is both. Listings count in net worth; postings awaiting mail do not, since what they became is in the mail, which Syndicator may already count, and a sale Kezan missed would otherwise stay in net worth until the posting is pruned. The Sales section shows the two apart.
 
 ## Session figures
 
@@ -30,7 +30,7 @@ A session's figures are worked out when asked, never frozen: units listed, sold,
 
 Each share of a posting keeps its own counters, units sold, expired and cancelled and the money received, added to when each sale or return is recorded: the oldest share with units still out first, the unattributed units last, and a sale's money split between shares by units. So a partial sale settles the oldest session's units first, and what was recorded stays where it was: a return recorded before a later sale of the same posting is not moved onto another share by it. Postings saved before shares kept counters are given them once, as their totals were then read, sold first, then expired, then cancelled, in share order. Deposits are not taken off: the ledger already counts them as auction house spending, and a sale gives its deposit back.
 
-Postings settled, and postings made, more than 90 days ago are folded into an archive that keeps their counts per session and per item, and per item the duration and deposits last posted for, so the figures and the bag plan's advice (ADR 0009) outlive them; the activity list keeps 90 days.
+Postings settled, and postings made, more than 90 days ago are folded into an archive that keeps their counts per session and per item, by name, as before 0.6.0, and since then by item ID too, so that the item pages of two items of one name each count their own (what was folded by name alone before is shown on both, as either's), and per item the duration and deposits last posted for, so the figures and the bag plan's advice (ADR 0009) outlive them; the activity list keeps 90 days.
 
 ## What Kezan does not do
 

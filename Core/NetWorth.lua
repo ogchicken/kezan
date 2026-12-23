@@ -332,21 +332,25 @@ end
 -- { itemID, name, quantity, unitPrice, link } each; `sales` the sales in
 -- the mail (NetWorth:mailSales). Each sale's units come off the postings
 -- of its item whose price fits it, the ended ones first, which it most
--- likely came from, then the listings, the newest first, as listed; only
+-- likely came from, then the listings, the newest first, as listed, and last
+-- those the player cancelled (`cancelled` true), which hardly sold; only
 -- units no posting's price fits come off any of its item, in that order.
 -- Nil when nothing is left listed.
 function NetWorth.listingsHolding(listings, ended, sales)
-  local queue, listed = {}, {}
+  local queue, listed, cancelled = {}, {}, {}
   for _, postings in ipairs({ ended or {}, listings or {} }) do
     for _, posting in ipairs(postings) do
       if type(posting) == "table" and type(posting.quantity) == "number" then
         local entry = { posting = posting, open = posting.quantity }
-        table.insert(queue, entry)
+        table.insert(posting.cancelled and cancelled or queue, entry)
         if postings == listings then
           table.insert(listed, entry)
         end
       end
     end
+  end
+  for _, entry in ipairs(cancelled) do
+    table.insert(queue, entry)
   end
   for _, sale in ipairs(sales or {}) do
     local left = placeSale(queue, sale, sale.units, false)
