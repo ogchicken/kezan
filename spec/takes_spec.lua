@@ -239,6 +239,28 @@ describe("mails that are alike", function()
     assert.are.same({ 2, 10, 570 }, sold())
   end)
 
+  it("count each when one like it comes as one paid for leaves", function()
+    post({ 5, 5 })
+    local first = saleIn(5)
+    ask(first)
+    pay(first)
+    -- It left and another came, so the inbox looks the same.
+    sales:inboxChanged(function(signature) return inbox[signature] end, MAIN)
+    ask(first)
+    pay(first)
+    assert.are.same({ 2, 10, 570 }, sold())
+  end)
+
+  it("count one by its invoice when the mail doesn't say its money", function()
+    post({ 5 })
+    local mail = saleIn(5, { deposit = 30 })
+    local copper = mail.money
+    mail.money = nil
+    ask(mail)
+    pay({ money = copper })
+    assert.are.same({ 1, 5, 285 }, sold())
+  end)
+
   it("count each when more come up in the inbox as they are taken", function()
     post({ 5, 5, 5 })
     local first, second = saleIn(5), saleIn(5)

@@ -193,9 +193,11 @@ end
 
 -- The sales of `character` whose money is still to come, oldest first: those the
 -- inbox has proven, and of the others no more of one signature than there are
--- mails with it that no money came for, as one mail can be asked for twice.
+-- mails with it that no money came for, as one mail can be asked for twice. A
+-- take paid for before the newest of its signature was asked says nothing of how
+-- many are left: its mail can have gone since, and another like it come.
 local function unpaid(self, character)
-  local room, takes = {}, {}
+  local room, newest, takes = {}, {}, {}
   local function eachSale(call)
     for _, take in ipairs(self.list) do
       if take.mail.kind == SOLD and take.character == character then
@@ -206,10 +208,11 @@ local function unpaid(self, character)
   eachSale(function(take, signature)
     if signature then
       room[signature] = math.max(room[signature] or 0, take.inInbox)
+      newest[signature] = math.max(newest[signature] or 0, take.number)
     end
   end)
   eachSale(function(take, signature)
-    if signature and take.isPaid then
+    if signature and take.isPaid and take.paidUpTo >= newest[signature] then
       room[signature] = room[signature] - 1
     end
   end)
