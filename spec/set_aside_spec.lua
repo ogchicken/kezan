@@ -747,6 +747,116 @@ describe("the dungeon setting", function()
     assert.is_nil(outside())
   end)
 
+  -- Whatever state the current session is in, with a session set aside or
+  -- none and the setting on or off: what is looted in the dungeon counts in
+  -- the session current then, or entering says that nothing does.
+  it("counts the dungeon, or says that nothing counts, whatever state the session is in", function()
+    local states = {
+      running = function() end,
+      ["paused by the player"] = function() game.tracker:pause() end,
+      ["paused on leaving a raid"] = function()
+        game.tracker:markRaidNight(true, "Molten Core")
+        game.tracker:setRaidAutoStart(true)
+        game.tracker:instanceEntered("raid", "Molten Core")
+        assert.are.equal("paused", game.tracker:instanceEntered("none", "Burning Steppes"))
+      end,
+      ["paused by a login"] = function()
+        game.load("login")
+        game.leave()
+      end,
+    }
+    local function rawGold()
+      local total = 0
+      for _, session in pairs({ game.tracker:currentSession(), game.tracker:sessionAside() }) do
+        total = total + session.rawGold
+      end
+      return total
+    end
+    for state, bringAbout in pairs(states) do
+      for _, isTaken in ipairs({ true, false }) do
+        for _, isOn in ipairs({ true, false }) do
+          local note = ("%s, slot taken %s, setting %s"):format(state, tostring(isTaken), tostring(isOn))
+          game = newGame()
+          game.tracker:setDungeonAside(isOn)
+          game.tracker:start("Tanaris")
+          game.wait(600)
+          if isTaken then
+            game.tracker:aside()
+            game.tracker:start("Gadgetzan")
+          end
+          bringAbout()
+          local expected
+          if isOn and not isTaken then
+            expected = "aside"
+          elseif state ~= "running" then
+            expected = "uncounted"
+          elseif isOn then
+            expected = "taken"
+          end
+          assert.are.equal(expected, (game.enter(ZF)), note)
+          local before = rawGold()
+          game.wait(60)
+          game.coin(100)
+          assert.are.equal(expected == "uncounted" and 0 or 100, rawGold() - before, note)
+          if expected == "uncounted" then
+            game.tracker:resume()
+            game.coin(100)
+            assert.are.equal(100, rawGold() - before, note)
+          end
+        end
+      end
+    end
+  end)
+
+  it("says that nothing counts once for each copy, until the session is resumed", function()
+    game.tracker:setDungeonAside(false)
+    game.tracker:pause()
+    local function goIn()
+      game.leave()
+      game.wait(30)
+      return (game.enter(ZF))
+    end
+    assert.are.equal("uncounted", goIn())
+    assert.is_nil((game.enter(ZF)))
+    assert.is_nil(goIn())
+    game.leave()
+    game.tracker:dungeonReset("Zul'Farrak")
+    assert.are.equal("uncounted", goIn())
+    game.tracker:resume()
+    assert.is_nil(goIn())
+    game.tracker:pause()
+    assert.are.equal("uncounted", goIn())
+  end)
+
+  it("says once that the dungeon's goes on outside, when none is left to swap it with", function()
+    for _, isTurnedOff in ipairs({ true, false }) do
+      game = newGame()
+      game.tracker:setDungeonAside(true)
+      game.tracker:start("Tanaris")
+      game.wait(60)
+      game.enter(ZF)
+      if isTurnedOff then
+        game.tracker:setDungeonAside(false)
+      else
+        assert.are.equal("left", outside())
+        game.tracker:stop()
+        assert.are.equal("continued", (game.enter(ZF)))
+      end
+      assert.is_nil(outside(true))
+      game.enter(ZF)
+      assert.are.equal("stays", outside())
+      assert.are.equal("Zul'Farrak", zones()[1])
+      assert.are.equal("running", game.tracker:currentSession().state)
+      assert.is_nil((game.enter(ZF)))
+      assert.is_nil(outside())
+    end
+    -- From then on it is set aside like any other, and comes back.
+    assert.are.equal("aside", (game.enter(SM)))
+    assert.is_false(game.tracker:asideFigures().isWaiting)
+    assert.are.equal("left", outside())
+    assert.are.same({ "Zul'Farrak", "Scarlet Monastery" }, zones())
+  end)
+
   it("leaves a dungeon's alone once the player set it aside or brought it back", function()
     game.enter(ZF)
     outside()

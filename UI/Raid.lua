@@ -140,9 +140,14 @@ local function asideText(did)
   end
   local name = ns.SetAside.name(aside)
   if did == "busy" then
-    return ("No raid night started: you have a %s, and your %s is set aside already. /kz stop keeps the first in the"
-      .. " history, then /kz start starts a raid night; or /kz raid makes the first one the raid night."):format(
-      ns.SetAside.name(current), ns.SetAside.otherName(aside, current))
+    local text = "No raid night started: you have a %s, and your %s is set aside already. /kz stop keeps the first in"
+      .. " the history, then /kz start starts a raid night; or /kz raid makes the first one the raid night."
+    if current.state == "paused" then
+      text = "No raid night started, and nothing counts: your %s is paused, and your %s is set aside already. /kz stop"
+        .. " keeps the first in the history, then /kz start starts a raid night; or /kz raid makes the first one the"
+        .. " raid night, and /kz resume continues it."
+    end
+    return text:format(ns.SetAside.name(current), ns.SetAside.otherName(aside, current))
   elseif did == "aside" or did == "swapped" then
     return ("Your %s is set aside; /kz back stops the raid night and returns to it."):format(name)
   elseif did == "paused" and not ns.isGhost() then

@@ -33,14 +33,19 @@ The slot is `KezanDB.setAside`, an optional table with one entry per character, 
 - The swap happens a second after the loading screen, once the last loot lines have arrived.
 - Nothing swaps on the first loading screen of a login or reload.
 - A session that already farms the dungeon, because it was there within the hour, isn't set aside for it.
+- The dungeon's session goes on outside when there is none to swap it with, as when the player stopped the first while it waited. A line says so once, on leaving, and from then on it is a session like any other: nothing stops it by itself, and the next dungeon sets it aside.
 
 ## When the slot is taken
 
-Kezan never stops a session the player set aside. `/kz aside` is refused, a raid night doesn't start, and a dungeon counts in the current session. Each says so and what to do. Two sessions do give way, as Kezan put them there and their time is over: a dungeon's session that waits, and a raid night paused on leaving that can't be resumed any more.
+Kezan never stops a session the player set aside. `/kz aside` is refused, a raid night doesn't start, and a dungeon counts in the current session if that one runs. Each says so and what to do. Two sessions do give way, as Kezan put them there and their time is over: a dungeon's session that waits, and a raid night paused on leaving that can't be resumed any more.
 
 Sessions swap by themselves, so another can be current by the time the player answers a question or picks from a menu. Whatever is asked about a session therefore carries its id (ADR 0007), and the core does nothing to any other: it says where that session is now instead. A note is the exception, as it can still be kept: it goes to the session it was typed for, set aside or stopped. So is money: when a quest or a trade turns out a moment later to be where it came from, it goes to the session that ran when it moved.
 
 A session set aside must not be forgotten. The GPH frame has a row for it that no setting hides, the Session section a line with a button, the minimap button's tooltip a line, and the one line at login names it. Commands that find no session say where it is. No view shows its detail, so a row that names it, on an item's page or among a dungeon's runs, says that it is set aside and opens nothing, rather than the session current now.
+
+A session that is paused counts nothing, in a dungeon as anywhere, and Kezan doesn't resume it: the player, a login or the end of a raid paused it. But whoever turned the dungeon setting on expects the dungeon to count. So entering one with a paused session current says that nothing counts and what to type, once for each copy. That happens when the slot is taken, when the paused session already farms the dungeon, and with the setting off. With the setting on and the slot free, the paused session is set aside like a running one, and the dungeon counts in its own.
+
+Letting a raid night paused on leaving give way to a dungeon was considered: it would end a night the player may go back to within 12 hours.
 
 ## What it can get wrong
 

@@ -730,6 +730,7 @@ function Tracker:resume()
   session.runStartedAt = self.ports.clock.now()
   session.state = RUNNING
   session.autoPaused, session.autoPausedAt = nil, nil
+  self.pausedIn = nil
   self:readCurrencies()
   self:runPlaceSeen("resumed")
   return true
@@ -2079,7 +2080,9 @@ end
 --
 -- With the dungeon setting on, entering one can set the current session
 -- aside first: returns what SetAside.dungeonEntered did, and the detail of
--- a session it stopped.
+-- a session it stopped. With the setting on or off, returns "uncounted" when
+-- the session that is current then is paused, so that nothing in the dungeon
+-- counts: once for each copy, until it is resumed.
 function Tracker:placeSeen(instanceType, instanceID, name, difficultyID)
   local isDungeon = instanceType == ns.Runs.DUNGEON_INSTANCE
   if instanceType == nil or (isDungeon and type(instanceID) ~= "number") then
@@ -2091,11 +2094,12 @@ function Tracker:placeSeen(instanceType, instanceID, name, difficultyID)
   -- holds no run of, was entered before.
   local partial = not self.placeKnown and "started" or nil
   local before = self.dungeon
+  local isEntered = isDungeon and self.placeKnown and (not before or before.instanceID ~= instanceID)
   local did, stopped
   self.dungeon = nil
   if isDungeon then
     self.leftDungeon = nil
-    if self.placeKnown and (not before or before.instanceID ~= instanceID) then
+    if isEntered then
       did, stopped = ns.SetAside.dungeonEntered(self, { instanceID = instanceID, name = name },
         self.ports.clock.now())
     end
@@ -2109,7 +2113,11 @@ function Tracker:placeSeen(instanceType, instanceID, name, difficultyID)
     self.dungeon.enteredBefore = enteredBefore
   end
   self:runPlaceSeen(partial)
-  local aside = self:sessionAside()
+  local current, aside = self:currentSession(), self:sessionAside()
+  if isEntered and did ~= "continued" and current and current.state == PAUSED then
+    local isSaid = enteredBefore and self.pausedIn == instanceID
+    did, self.pausedIn = not isSaid and "uncounted" or nil, instanceID
+  end
   if aside then
     -- It counts nothing in this copy, so a run it holds of it is partial.
     ns.Runs.placeSeen(aside, self.dungeon, activeTime(aside), self.ports.clock.now(), false)

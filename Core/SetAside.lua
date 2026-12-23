@@ -22,7 +22,8 @@
 -- Dungeons (KezanDB.dungeonAside, off until turned on). Entering one with
 -- a current session sets that session aside and starts one for the
 -- dungeon, which has dungeonID = <the instance ID> until the player sets
--- it aside or brings it back by hand. Leaving swaps the two: the first goes
+-- it aside or brings it back by hand, or it goes on outside as there is
+-- none to swap it with. Leaving swaps the two: the first goes
 -- on, and the dungeon's waits in the slot for WAIT_SECONDS. Going back in
 -- swaps them again, so runs of one dungeon stay in one session. After
 -- that, or when the slot is needed, the dungeon's stops and is in the
@@ -82,6 +83,8 @@ end
 -- - "continued": the dungeon's own session, set aside, is current again;
 -- - "taken": nothing, as the player has a session set aside already;
 -- - nil: nothing, as there is no session, or it is one of this dungeon.
+-- Where the current session stays and is paused, Tracker:placeSeen says
+-- "uncounted" instead, as nothing counts then.
 -- Then the detail of a dungeon's session it stopped to make room, or nil.
 function SetAside.dungeonEntered(tracker, dungeon, now)
   if not tracker:dungeonAside() then
@@ -131,9 +134,17 @@ end
 -- The player has left a dungeon and is alive outside. Returns
 -- "left" when the dungeon's session was swapped for the one set aside for
 -- it, "returned" when the dungeon's had stopped already and only the one
--- set aside comes back, or nil.
+-- set aside comes back, "stays" when the dungeon's runs on outside, as none
+-- comes back: the farm it was swapped with has stopped, or the setting is
+-- off by now. It is a session like any other from then on, so that is
+-- returned once. Else nil.
 function SetAside.dungeonLeft(tracker)
   if not SetAside.returnsOnLeaving(tracker) then
+    local current = tracker:runningSession()
+    if current and current.dungeonID then
+      current.dungeonID = nil
+      return "stays"
+    end
     return nil
   end
   local isDungeonCurrent = tracker:currentSession() ~= nil
