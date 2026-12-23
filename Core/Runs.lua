@@ -311,20 +311,32 @@ function Runs.reset(session, name)
   end
 end
 
-local function isSameBoss(boss, encounterID, name)
+-- Whether `boss`, { encounterID, name }, is the one with this encounter ID and
+-- name: by the IDs when both are known, else by the names, since the game
+-- can leave out either.
+function Runs.isSameBoss(boss, encounterID, name)
   if boss.encounterID and encounterID then
     return boss.encounterID == encounterID
   end
   return boss.name ~= nil and boss.name == name
 end
 
-local function hasKilled(record, encounterID, name)
-  for _, boss in ipairs(record.bosses) do
-    if isSameBoss(boss, encounterID, name) then
-      return true
+-- The entry of the list `bosses` that is the boss with this encounter ID and
+-- name, or nil: one with its ID before one that only its name tells.
+function Runs.findBoss(bosses, encounterID, name)
+  local byName
+  for _, boss in ipairs(bosses) do
+    if encounterID and boss.encounterID == encounterID then
+      return boss
+    elseif not byName and Runs.isSameBoss(boss, encounterID, name) then
+      byName = boss
     end
   end
-  return false
+  return byName
+end
+
+local function hasKilled(record, encounterID, name)
+  return Runs.findBoss(record.bosses, encounterID, name) ~= nil
 end
 
 -- A boss died at `now` while the session ran. One already killed in the

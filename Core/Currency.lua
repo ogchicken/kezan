@@ -87,17 +87,29 @@ local function realsOf(session)
 end
 
 -- Credits a rise of `change` to the boss killed within BOSS_SECONDS
--- before `now`, if any whose encounter is known.
+-- before `now`, if any whose encounter is known: by its ID, else as one
+-- that already gave some under its name (Runs.isSameBoss).
 local function creditBoss(session, entry, change, now)
   local kill = session.lastBossKill
-  if not kill or kill.encounterID == nil or now < kill.at or now - kill.at > Currency.BOSS_SECONDS then
+  if not kill or now < kill.at or now - kill.at > Currency.BOSS_SECONDS then
     return
   end
+  local encounterID = kill.encounterID
+  if encounterID == nil then
+    for id, boss in pairs(entry.byEncounter or {}) do
+      if ns.Runs.isSameBoss({ encounterID = id, name = boss.name }, nil, kill.name) then
+        encounterID = id
+      end
+    end
+    if encounterID == nil then
+      return
+    end
+  end
   entry.byEncounter = entry.byEncounter or {}
-  local boss = entry.byEncounter[kill.encounterID]
+  local boss = entry.byEncounter[encounterID]
   if not boss then
     boss = { name = kill.name, n = 0 }
-    entry.byEncounter[kill.encounterID] = boss
+    entry.byEncounter[encounterID] = boss
   end
   boss.n = boss.n + change
 end

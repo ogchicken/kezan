@@ -20,8 +20,9 @@
 --     refusedAt = <s or nil>,
 --     savedAt = <s, when the game last unloaded, or nil> } }
 -- An entry is { instanceID, name, difficultyID, enteredAt,
---   leftAt (nil while inside), bosses = { [key] = true }, those that died
---   since it,
+--   leftAt (nil while inside), bosses = { [encounterID] = <name, or true
+--   when unknown>, or [name] = true for one with no known ID }, those that
+--   died since it,
 --   continues = true when it went back into the copy of the entry before,
 --   over = true once that copy was reset,
 --   byHand = true when the player said that it continues,
@@ -188,6 +189,20 @@ function DungeonHour.corrected(saved, character, record, before, continues)
   entry.byHand = continues or nil
 end
 
+-- Whether the boss died since the entry (Runs.isSameBoss).
+local function hasKilled(entry, encounterID, name)
+  for key, value in pairs(entry.bosses) do
+    local boss = { name = key }
+    if type(key) == "number" then
+      boss = { encounterID = key, name = type(value) == "string" and value or nil }
+    end
+    if ns.Runs.isSameBoss(boss, encounterID, name) then
+      return true
+    end
+  end
+  return false
+end
+
 -- A boss died in the copy the character is in. One already killed there
 -- before they last went in means a reset was missed, unless the player
 -- said it is the same copy, as for a run (Runs.bossKilled).
@@ -199,13 +214,14 @@ function DungeonHour.bossKilled(saved, character, encounterID, name)
     return
   end
   local index = #log.copies
-  while not entry.bosses[key] and entry.continues and not entry.byHand and index and log.copies[index].continues do
+  while not hasKilled(entry, encounterID, name) and entry.continues and not entry.byHand
+    and index and log.copies[index].continues do
     index = ns.Runs.newestOf(log.copies, entry.instanceID, index)
-    if index and log.copies[index].bosses[key] then
+    if index and hasKilled(log.copies[index], encounterID, name) then
       startCopy(entry)
     end
   end
-  entry.bosses[key] = true
+  entry.bosses[key] = encounterID and name or entry.bosses[key] or true
 end
 
 -- The game refused an entry at `now`: too many dungeons entered.

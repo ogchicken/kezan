@@ -905,6 +905,32 @@ describe("dungeon runs", function()
       assert.same({ "Antu'sul", 1 }, { entry.bosses[2].name, entry.bosses[2].kills })
     end)
 
+    it("knows a boss by its name where the game left its encounter ID out, in any run", function()
+      for missing = 1, 3 do
+        tracker, game = newTracker()
+        tracker:start("Tanaris")
+        for run = 1, 3 do
+          game.enter(ZF)
+          game.kill(run ~= missing and GAHZRILLA or nil, "Gahz'rilla")
+          -- Another boss of that name has an ID of its own.
+          game.kill(ANTUSUL, "Gahz'rilla")
+          game.leave()
+          game.reset(ZF)
+        end
+        local bosses = tracker:dungeonDetail("209:1").bosses
+        assert.equal(2, #bosses)
+        local kills = {}
+        for _, boss in ipairs(bosses) do
+          kills[boss.encounterID] = boss.kills
+        end
+        -- In the first run the kill can be of either.
+        assert.equal(6, kills[GAHZRILLA] + kills[ANTUSUL])
+        if missing > 1 then
+          assert.same({ [GAHZRILLA] = 3, [ANTUSUL] = 3 }, kills)
+        end
+      end
+    end)
+
     it("gives a dungeon's runs newest first, and its bosses by what they gave", function()
       game.enter(ZF)
       game.kill(ANTUSUL, "Antu'sul")
@@ -1050,6 +1076,44 @@ describe("dungeons this hour", function()
       end
     end
     assert.equal(3, tracker:dungeonHour().count)
+  end)
+
+  it("knows a boss killed again by its name where its encounter ID was left out once, as a run does", function()
+    for _, kills in ipairs({
+      { { GAHZRILLA, "Gahz'rilla" }, { nil, "Gahz'rilla" } }, { { nil, "Gahz'rilla" }, { GAHZRILLA, "Gahz'rilla" } },
+      { { nil, "Gahz'rilla" }, { nil, "Gahz'rilla" } }, { { GAHZRILLA, "Gahz'rilla" }, { GAHZRILLA } },
+    }) do
+      tracker, game = newTracker()
+      tracker:start("Tanaris")
+      for _, kill in ipairs(kills) do
+        game.enter(ZF)
+        game.kill(kill[1], kill[2])
+        game.leave()
+        game.wait(30)
+      end
+      assert.equal(2, tracker:dungeonHour().count)
+      assert.equal(2, #runs(tracker))
+    end
+    -- Two bosses of one name have IDs that differ.
+    tracker, game = newTracker()
+    tracker:start("Tanaris")
+    for _, boss in ipairs({ GAHZRILLA, ANTUSUL }) do
+      game.enter(ZF)
+      game.kill(boss, "Twin")
+      game.leave()
+    end
+    assert.equal(1, tracker:dungeonHour().count)
+    assert.equal(1, #runs(tracker))
+  end)
+
+  it("reads an entry whose bosses were kept without their names", function()
+    game.enter(ZF)
+    game.kill(ANTUSUL, "Antu'sul")
+    game.leave()
+    game.saved.dungeonHour["Farmer-Realm"].copies[1].bosses = { [ANTUSUL] = true, ["Gahz'rilla"] = true }
+    game.enter(ZF)
+    game.kill(ANTUSUL, "Antu'sul")
+    assert.equal(2, tracker:dungeonHour().count)
   end)
 
   it("reads a copy kept before each entry had a record of its own", function()

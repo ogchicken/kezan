@@ -1991,7 +1991,7 @@ function Tracker:encounterEnded(encounterID, name, difficultyID, groupSize, succ
     if success then
       ns.Currency.bossKilled(session, encounterID, name, self.ports.clock.now())
       if session.state == RUNNING then
-        ns.Watch.bossKilled(self.saved.watched, session, encounterID, self.ports.clock.now())
+        ns.Watch.bossKilled(self.saved.watched, session, encounterID, name, self.ports.clock.now())
         ns.Runs.bossKilled(session, encounterID, name, self.ports.clock.now())
       end
     end
