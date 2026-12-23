@@ -121,12 +121,12 @@ Each unit of a posting is in one state:
 | Sold, expired or cancelled | Its mail was taken |
 | Lost track of | None of those 90 days after the post |
 
-The evidence is the mails taken, the cancels the player asked for (by auction ID, so that one asked for twice is one), the looks at the owned auctions, and each auction's end. It is kept with the posting (`mails`, `cancels`, `seenUp`), and time passing undoes none of it. When each mail in a character's inbox was first seen is kept too, until it is taken or gone (`KezanDB.sales.inbox`, `Core/Sightings.lua`): a mail seen before a posting was made is not of it, however late it is taken. A mail has no ID, so mails that say the same are counted, and the first seen is taken first. The rest of a mail taken in part goes by when it was begun. A look that shows an auction still up 30 seconds or more after its cancel says that the cancel failed.
+The evidence is the mails taken, the cancels the player asked for (by auction ID, so that one asked for twice is one), the looks at the owned auctions, and each auction's end. It is kept with the posting (`mails`, `cancels`, `seenUp`, `seenBefore`), and time passing undoes none of it. When each mail in a character's inbox was first seen is kept too, until it is taken or gone (`KezanDB.sales.inbox`, `Core/Sightings.lua`): a mail seen before a posting was made is not of it, however late it is taken. A mail has no ID, so mails that say the same are counted, and the first seen is taken first. The rest of a mail taken in part goes by when it was begun. A look that shows an auction still up 30 seconds or more after its cancel says that the cancel failed.
 
 A mail is seated on a posting it can be of: of its character and item, at its price for a sale, with room for its units, made before the mail was first seen, and no more than 32 days before it was taken: an auction lasts a day at most and its mail thirty. When it can be of several, or of none unless others make way, the seating that goes least against the evidence is taken; `Core/Settling.lua` lists what goes against it, the worst first. In short:
 
 - A posting whose auction was seen up, or was there to cancel, had no mail before that.
-- A cancelled mail goes to a cancel the player asked for, and a sale to units not cancelled. A sale can't take a posting from its cancelled mail; without that mail it can, as a cancel can fail.
+- A cancelled mail goes to a cancel the player asked for before the mail was seen, and a sale to units not cancelled. A sale can't take a posting from its cancelled mail; without that mail it can, as a cancel can fail.
 - A return goes to the posting whose open units it equals. An item's auction sells and comes back whole, and a commodity's comes back once.
 - A sale's price fits to the copper: for a commodity the unit price times the units sold, for a stack its whole buyout. For a posting kept before 0.6.0, whose stack price was only kept per unit and rounded, a price that rounds to it fits too, but an exact one comes first.
 - A return goes to a posting of the name it gives, as two items can share an ID.
@@ -149,7 +149,7 @@ What the evidence can't tell, and what Kezan says then:
 - Which posting a bid won when the sale price is above the bid asked and there was no buyout: it fits none.
 - A cancel that failed. Its units await mail until the owned auctions show it again or its mail comes.
 - A cancel Kezan didn't see, or of a posting with no auction ID. Its units are listed until its mail is seen or its time is up.
-- Whether a returned mail is a new one or the rest of one taken in part, when it holds as many units as that one has left. It is read as the rest; when the other is taken, both are right.
+- Whether a returned mail is a new one or the rest of one taken in part, when it holds as many units as that one has left. It is read as the rest, of the one last taken from when there are several; when the other is taken, both are right.
 - Which posting with no auction ID an owned auction is. It goes by the item and the end, each auction to one posting.
 - A mail of a posting Kezan never saw, at another's price. It can settle that posting, whose own mail then fits nothing.
 
