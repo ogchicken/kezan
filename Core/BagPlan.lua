@@ -564,11 +564,12 @@ local function nameOf(link)
   return link and link:match("|h%[(.-)%]|h") or ""
 end
 
--- What the player tells a row's item by when Kezan names it: the item and
--- its name, which a random suffix is part of. Nil for a stack that can't be
--- read.
+-- What the player tells a row's item by when Kezan names it: its name, which
+-- a random suffix is part of, whatever its item ID, as two items can have one
+-- name. Its ID while its link has no name. Nil for a stack that can't be read.
 local function lookOf(row)
-  return row.itemID and row.itemID .. "\031" .. nameOf(row.link)
+  local name = nameOf(row.link)
+  return row.itemID and (name ~= "" and name or row.itemID)
 end
 
 -- What tells one stack from another but its units: the item, and all else
@@ -1157,9 +1158,11 @@ end
 -- bags, best: vendor", "In your bags (soulbound), best: vendor". Nil without
 -- one, while a stack can't be read, which could be another, and when the
 -- stacks don't all have the same: of two swords, one in an equipment set,
--- nothing is said. A random suffix makes another item of it (lookOf).
+-- nothing is said, nor of an item whose namesake with another item ID has
+-- another line. A random suffix makes another item of it (lookOf).
 function BagPlan.heldText(plan, link, money)
-  local look, text = lookOf({ itemID = ns.ItemLinks.itemID(link), link = link }), nil
+  local itemID, text, isHeld = ns.ItemLinks.itemID(link), nil, false
+  local look = lookOf({ itemID = itemID, link = link })
   for _, row in ipairs(plan.rows) do
     if not row.itemID then
       return nil
@@ -1168,10 +1171,10 @@ function BagPlan.heldText(plan, link, money)
       if not said or (text and text ~= said) then
         return nil
       end
-      text = said
+      text, isHeld = said, isHeld or row.itemID == itemID
     end
   end
-  return text
+  return isHeld and text or nil
 end
 
 ns.BagPlan = BagPlan

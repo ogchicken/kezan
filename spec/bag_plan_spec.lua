@@ -1069,6 +1069,38 @@ describe("the least valuable stack that may go", function()
     assert.are.same({ shield.facts.itemID, false }, { least.row.itemID, least.others })
   end)
 
+  it("goes by the name and not the item ID, as two items can have one name", function()
+    local function twin(id, vendorValue)
+      local link = support.itemLink(id, "Twin", "ff9d9d9d")
+      return { link = link, facts = {
+        itemID = id, quality = GREY, classID = 15, subclassID = 0, bindType = 0, soulbound = false,
+        vendorValue = vendorValue,
+      } }
+    end
+    local one, other = twin(70001, 10), twin(70002, 10)
+    local kept = { kept = { [70002] = true } }
+    -- Whichever is dropped may be the one to keep.
+    assert.is_nil(BagPlan.leastValuable(planOf({ { one }, { other } }, kept)))
+    assert.is_nil(BagPlan.leastValuable(planOf({ { other }, { one } }, kept)))
+    assert.is_nil(BagPlan.leastValuable(planOf({ { one }, { twin(70002, 90) } })))
+    assert.are.equal(10, BagPlan.leastValuable(planOf({ { one }, { other } })).value)
+    -- Another count tells it from the one to keep.
+    local least = BagPlan.leastValuable(planOf({ { one }, { other, nil, { count = 5 } } }, kept))
+    assert.are.same({ 10, true }, { least.value, least.others })
+
+    -- The line on the item itself, and on one that isn't in the bags.
+    local plan = planOf({ { one }, { other } }, kept)
+    assert.is_nil(BagPlan.heldText(plan, one.link, copper))
+    assert.are.equal("In your bags, best: vendor", BagPlan.heldText(planOf({ { one }, { other } }), one.link, copper))
+    assert.is_nil(BagPlan.heldText(planOf({ { other } }), one.link, copper))
+
+    -- The merchant's panel says that not every one that looks so is meant.
+    local rich = { price = 100000, rate = 1 }
+    local list = BagPlan.warnings(planOf({ { one, rich }, { other, rich } }, kept), 5000, 6)
+    assert.are.equal(1, #list)
+    assert.are.equal(2, list[1].units)
+  end)
+
   it("tells a stack from the item's others by its count, and from a namesake by its suffix", function()
     local cloth = item({ quality = GREY, vendorValue = 10 })
     local plan = planOf({ { cloth }, { cloth, nil, { count = 20, inSet = true } } })
