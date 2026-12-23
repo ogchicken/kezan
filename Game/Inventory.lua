@@ -18,7 +18,7 @@
 --
 -- While the mailbox is open, Kezan also reads the gold its inbox holds,
 -- sales' money included, at every inbox update: the gold of every mail
--- the inbox shows (the client shows at most 50 at a time, which the
+-- the inbox shows (the client shows at most 100 at a time, which the
 -- figure then says), as the character's mail gold, with the units whose
 -- sale money it holds, by the seller's invoices. Taking a mail's gold
 -- takes it off at once, should the mailbox close before the next read. A
