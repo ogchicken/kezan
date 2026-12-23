@@ -762,7 +762,7 @@ describe("estimated versus sold", function()
   end)
 
   describe("each share's own counters", function()
-    it("keeps a return where it was recorded when a later sale of the same posting comes", function()
+    it("are the same whichever mail of the posting came first, units posted again too", function()
       local sales, built, ports = newSales()
       support.lootSession(built, ports.clock, 1000, SILK, 5)
       support.lootSession(built, ports.clock, 5000, SILK, 5)
@@ -774,12 +774,14 @@ describe("estimated versus sold", function()
       local repost = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 3, 55))
       support.collect(sales, MAIN, support.saleMail("Silk Cloth", 7, 7 * 60, { consignment = 0 }))
 
-      assert.are.same({ [1000] = 3 }, (sharesOf(repost)))
+      -- As with the sale first: the oldest session's sold, and what came back,
+      -- and was posted again, is the other's.
+      assert.are.same({ [1000] = 0, [5000] = 3 }, (sharesOf(repost)))
       local old, new = figuresOf(sales, built, 1000), figuresOf(sales, built, 5000)
-      assert.are.same({ 8, 2, 3, 3 }, { old.listed, old.sold, old.cancelled, old.open })
-      assert.are.same({ 5, 5, 0, 0 }, { new.listed, new.sold, new.cancelled, new.open })
-      assert.are.equal(120, old.received)
-      assert.are.equal(300, new.received)
+      assert.are.same({ 5, 5, 0, 0 }, { old.listed, old.sold, old.cancelled, old.open })
+      assert.are.same({ 8, 2, 3, 3 }, { new.listed, new.sold, new.cancelled, new.open })
+      assert.are.equal(300, old.received)
+      assert.are.equal(120, new.received)
     end)
 
     it("never gives a session more units to post than it looted", function()
@@ -796,6 +798,24 @@ describe("estimated versus sold", function()
       local shares, unattributed = sharesOf(later)
       assert.are.same({}, shares)
       assert.are.equal(4, unattributed)
+    end)
+
+    it("give a session no more than it looted when units it had back are the unattributed ones", function()
+      local sales, built, ports = newSales()
+      support.lootSession(built, ports.clock, 1000, SILK, 17)
+      local first = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60))
+      silkCameBack(sales, "expired", 17)
+      local repost = support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 17, 55))
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 17, 17 * 55))
+
+      -- The three that sold are the session's, so three of those that came back
+      -- weren't, and yet all of its seventeen have sold in the second posting.
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 3, 3 * 60))
+
+      assert.are.same({ 3, 17 }, { first.sold, first.expired })
+      assert.are.equal(17, repost.sold)
+      local _, key = next(repost.shares)
+      assert.are.equal(17, sales:unitsTaken(SILK_ID)[SILK_ID][key.session])
     end)
 
     it("takes a return from the oldest session with units still out, after a partial sale", function()
@@ -836,8 +856,7 @@ describe("estimated versus sold", function()
       assert.are.same({ session = key1, units = 10, sold = 10, expired = 0, cancelled = 0, received = 610 }, shares[1])
       assert.are.same({ session = key5, units = 10, sold = 2, expired = 3, cancelled = 2, received = 122 }, shares[2])
 
-      -- A later return goes to the oldest share with a unit out, and the
-      -- counters are not read again from the totals.
+      -- A later return goes to the oldest share with a unit out.
       silkCameBack(sales, "cancelled", 1)
       assert.are.same({ 2, 3, 3 }, { shares[2].sold, shares[2].expired, shares[2].cancelled })
       assert.are.same({ 10, 0, 0 }, { shares[1].sold, shares[1].expired, shares[1].cancelled })

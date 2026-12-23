@@ -58,7 +58,8 @@ describe("the player's auction record", function()
   end)
 
   -- Posts stacks of silk, { units, sold } each, one at a time, and settles
-  -- each: what sold is paid for, the rest comes back.
+  -- each before the next is posted, a minute later: what sold is paid for, the
+  -- rest comes back.
   local function settleStacks(sales, stacks)
     for _, stack in ipairs(stacks) do
       local units, sold = stack[1], stack[2]
@@ -69,6 +70,7 @@ describe("the player's auction record", function()
       if sold < units then
         cameBack(sales, "expired", SILK_ID, SILK, "Silk Cloth", units - sold)
       end
+      sales.ports.clock.set(sales.ports.clock.now() + 60)
     end
   end
 
