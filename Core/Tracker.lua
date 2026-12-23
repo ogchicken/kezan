@@ -732,6 +732,11 @@ function Tracker:resume()
   session.runStartedAt = self.ports.clock.now()
   session.state = RUNNING
   session.autoPaused, session.autoPausedAt = nil, nil
+  if self.placeKnown and not self.dungeon and not self.leftDungeon then
+    -- A dungeon's session resumed outside, as after a login there, is one
+    -- like any other from then on.
+    session.dungeonID = nil
+  end
   self.pausedIn = nil
   self:readCurrencies()
   self:runPlaceSeen("resumed")
@@ -811,7 +816,10 @@ function Tracker:swapAside(by)
   session.aside = nil
   self:setCurrentSession(session)
   if from == RUNNING then
+    -- Going back into its dungeon, where the player isn't seen yet.
+    local dungeonID = session.dungeonID
     self:resume()
+    session.dungeonID = dungeonID
   end
 end
 

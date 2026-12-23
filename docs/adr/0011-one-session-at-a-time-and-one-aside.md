@@ -33,7 +33,7 @@ The slot is `KezanDB.setAside`, an optional table with one entry per character, 
 - The swap happens a second after the loading screen, once the last loot lines have arrived.
 - Nothing swaps on the first loading screen of a login or reload.
 - A session that already farms the dungeon, because it was there within the hour, isn't set aside for it.
-- The dungeon's session goes on outside when there is none to swap it with, as when the player stopped the first while it waited. A line says so once, on leaving, and from then on it is a session like any other: nothing stops it by itself, and the next dungeon sets it aside.
+- The dungeon's session goes on outside when there is none to swap it with, as when the player stopped the first while it waited. A line says so once, on leaving, and from then on it is a session like any other: nothing stops it by itself, and the next dungeon sets it aside. The same holds for one the player resumes outside, as after a login there, and for one they go straight on from into another dungeon with nothing behind it: it comes back on leaving that one.
 
 ## When the slot is taken
 

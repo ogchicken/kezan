@@ -22,8 +22,8 @@
 -- Dungeons (KezanDB.dungeonAside, off until turned on). Entering one with
 -- a current session sets that session aside and starts one for the
 -- dungeon, which has dungeonID = <the instance ID> until the player sets
--- it aside or brings it back by hand, or it goes on outside as there is
--- none to swap it with. Leaving swaps the two: the first goes
+-- it aside, brings it back or resumes it outside by hand, or it goes on
+-- outside as there is none to swap it with. Leaving swaps the two: the first goes
 -- on, and the dungeon's waits in the slot for WAIT_SECONDS. Going back in
 -- swaps them again, so runs of one dungeon stay in one session. After
 -- that, or when the slot is needed, the dungeon's stops and is in the
@@ -112,6 +112,9 @@ function SetAside.dungeonEntered(tracker, dungeon, now)
     stopped = tracker:stop()
   else
     stopped = isWaiting and tracker:stopAside() or nil
+    -- A dungeon's the player comes straight from, with none to swap it with,
+    -- comes back on leaving like any other.
+    current.dungeonID = nil
     tracker:putAside(SetAside.DUNGEON)
   end
   tracker:start(dungeon.name)
