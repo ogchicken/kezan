@@ -266,8 +266,9 @@ local function soldLine(row)
     tooltip = function(tooltip)
       tooltip:SetText(row.name)
       tooltip:AddLine(("Sold %d of %d posted for %s. %d expired, %d cancelled, %d still listed,"
-        .. " %d awaiting mail."):format(row.sold, row.posted, GetMoneyString(row.received), row.expired,
-        row.cancelled, row.open - row.awaiting, row.awaiting), 1, 1, 1, true)
+        .. " %d awaiting mail%s."):format(row.sold, row.posted, GetMoneyString(row.received), row.expired,
+        row.cancelled, row.open - row.awaiting, row.awaiting,
+        row.lost > 0 and (", %d lost track of"):format(row.lost) or ""), 1, 1, 1, true)
       if row.itemIDs then
         tooltip:AddLine("Kept by name alone before Kezan 0.6.0, and another item has this name too: whose these"
           .. " were isn't known.", 1, 1, 1, true)
