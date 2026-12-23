@@ -1370,13 +1370,45 @@ describe("the bag plan's words", function()
       advice(nil, { price = 29000, record = record }))
     assert.are.equal("Best: auction (TSM region: 23%)", advice(nil, { price = 1000000, rate = 0.23 }))
     assert.are.equal("Best: vendor", advice({ quality = GREY }))
-    assert.are.equal("With one of these, best: vendor",
-      BagPlan.tooltipText(judged({ quality = GREY }), copper, true))
+    local function adviceOnOne(facts, options)
+      local entry = item(facts)
+      return BagPlan.tooltipText(BagPlan.judgeOne(entry.link, contextFor(entry, options)), copper)
+    end
+    assert.are.equal("With one of these, best: vendor", adviceOnOne({ quality = GREY }))
     assert.are.equal("With one of these, best: auction (TSM region: 23%)",
-      BagPlan.tooltipText(judged(nil, { price = 1000000, rate = 0.23 }), copper, true))
+      adviceOnOne(nil, { price = 1000000, rate = 0.23 }))
     assert.are.equal("Kept: on your keep list", advice(nil, { kept = true }))
     assert.is_nil(advice({ quality = GREEN }))
     assert.is_nil(advice(nil, nil, { loading = true }))
+  end)
+
+  it("advise on the character's own in the bags, for a list that names the item", function()
+    local shield, rich = item({ quality = GREEN }), { price = 1000000, rate = 1 }
+    local function held(parts, link)
+      return BagPlan.heldText(planOf(parts), link or shield.link, copper)
+    end
+    local best = "In your bags, best: auction (TSM region: 100%)"
+    assert.are.equal(best, held({ { shield, rich } }))
+    assert.are.equal(best, held({ { shield, rich }, { shield, rich }, { item({ quality = GREY }) } }))
+    local tusk = item({ quality = GREY })
+    assert.are.equal("In your bags (soulbound), best: vendor", held({ { tusk, nil, { bound = true } } }, tusk.link))
+    -- A bound one beside one that isn't has another answer.
+    assert.is_nil(held({ { shield, rich }, { shield, rich, { bound = true } } }))
+    -- None in the bags, or not known by its name.
+    assert.is_nil(held({}))
+    assert.is_nil(held({ { item({ quality = GREY }) } }))
+    assert.is_nil(held({ { shield, rich } }, "item:" .. shield.facts.itemID))
+    -- One the plan keeps or can't check, alone or beside one it doesn't.
+    for _, fields in ipairs({
+      { inSet = true }, { questItem = true }, { startsQuest = true }, { openable = true }, { conjured = true },
+      { loading = true },
+    }) do
+      assert.is_nil(held({ { shield, rich, fields } }))
+      assert.is_nil(held({ { shield, rich }, { shield, rich, fields } }))
+    end
+    -- Another item that can't be read could be one of it.
+    local plan = BagPlan.plan({ stack(shield), { loading = true, count = 1 } }, contextFor(shield, rich))
+    assert.is_nil(BagPlan.heldText(plan, shield.link, copper))
   end)
 
   it("say what share of the player's auctions sold when one sold in part", function()

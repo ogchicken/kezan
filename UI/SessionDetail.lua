@@ -318,7 +318,7 @@ local function initItemRow(row, item)
             or ("%d of the %d looted sold at the auction house."):format(shown.sold, looted), 1, 1, 1, true)
         end
         tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
-      end)
+      end, { inBags = true })
     end)
     row:SetScript("OnLeave", function()
       GameTooltip:Hide()

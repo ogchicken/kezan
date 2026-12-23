@@ -11,16 +11,22 @@
 --
 -- Under the value, a line of advice says what to do with the item, "Best:
 -- vendor" or "Best: auction, if it sells more than 9 times in 20 (you: 9
--- of 10)", in the bag plan's words (Core/BagPlan.lua, ADR 0009): for a
--- stack in the bags the bag plan's own answer, for any other item the
--- answer for one unbound unit. What isn't the player's, such as a link in
--- chat, reads "With one of these, best: vendor"; what is a merchant's or
--- another player's gets none, and neither does an equipped item. Its
--- setting, on by default, is under the first.
+-- of 10)", in the bag plan's words (Core/BagPlan.lua, ADR 0009). It shows
+-- only where Kezan knows what the plan has to know of the very stack:
+-- - a stack in the bags has the bag plan's own answer;
+-- - an item in one of Kezan's lists has the bag plan's answer for the
+--   character's own in the bags now, "In your bags, best: vendor", when
+--   there is one and the same for all of them (BagPlan.heldText). A row of
+--   what lies elsewhere or is another character's has none;
+-- - an item that is nobody's yet, such as a link in chat or loot in its
+--   window, reads "With one of these, best: vendor".
+-- Everything else has none: equipped items, the bank, mail, trades, a
+-- merchant's. Its setting, on by default, is under the first.
 --
 -- An item in the bags or equipped that is already bound to the player,
 -- such as a bind-on-equip item once worn, can't be sold on the AH: it is
--- valued as soulbound, at its vendor value.
+-- valued as soulbound, at its vendor value. So are the bound units of a
+-- row that lists what a character holds.
 
 local _, ns = ...
 
@@ -93,15 +99,17 @@ local function readableNumber(value)
 end
 
 -- The lines a Kezan list adds under an item's tooltip (ns.showItemTooltip):
--- the frame that owns the tooltip, the function that adds them, and the bag
--- plan's row the tooltip is for, if any.
-local extra = { owner = nil, addLines = nil, planRow = nil, added = false }
+-- the frame that owns the tooltip, the link the row gave, the function that
+-- adds them, and what the row knows of the item.
+local extra = { owner = nil, link = nil, addLines = nil, known = nil, added = false }
 
--- The bag plan's row whose tooltip this is, when one of Kezan's lists of
--- the bags showed it, else nil.
-local function shownPlanRow(tooltip)
-  if extra.planRow and tooltip == GameTooltip and tooltip:GetOwner() == extra.owner then
-    return extra.planRow
+local NOTHING_KNOWN = {}
+
+-- What the row knows of the item whose tooltip this is, as given to
+-- ns.showItemTooltip, when one of Kezan's lists showed it, else nil.
+local function knownByRow(tooltip)
+  if extra.owner and tooltip == GameTooltip and tooltip:GetOwner() == extra.owner then
+    return extra.known
   end
   return nil
 end
@@ -156,32 +164,22 @@ local function shownLocation(tooltip)
   return nil
 end
 
--- Whether the tooltip is of an item in the bags or worn, one there is more
--- to know of than its link says, though shownLocation may not have it.
-local function isHeldItem(tooltip)
-  local info = tooltip.processingInfo
-  return type(info) == "table" and (info.getterName == "GetBagItem" or info.getterName == "GetInventoryItem")
-end
-
--- Whose the item shown is, by the C_TooltipInfo call that gave it: "mine"
--- for the player's own and what the player is taking, "theirs" for one that
--- is for sale or another player's. Not named: nobody's, as a chat link.
-local WHOSE = {
-  GetBagItem = "mine", GetInboxItem = "mine", GetSendMailItem = "mine", GetTradePlayerItem = "mine",
-  GetLootItem = "mine", GetMerchantItem = "theirs", GetMerchantCostItem = "theirs", GetBuybackItem = "theirs",
-  GetTradeTargetItem = "theirs", GetGuildBankItem = "theirs", GetItemKey = "theirs",
-  -- The player's own is told before (shownLocation).
-  GetInventoryItem = "theirs",
+-- The C_TooltipInfo calls that give an item that is nobody's yet: a link,
+-- loot not taken, a quest's reward, what a recipe makes. Any other may be of
+-- an item someone has, of which there is more to know than its link says.
+local NOBODYS = {
+  GetHyperlink = true, GetItemByID = true, GetLootItem = true, GetLootRollItem = true, GetQuestItem = true,
+  GetQuestLogItem = true, GetRecipeResultItem = true,
 }
 
-local function whose(tooltip)
+local function isNobodys(tooltip)
   local info = tooltip.processingInfo
-  -- Kezan's lists are of what the player looted, holds or sold.
-  if extra.owner and tooltip == GameTooltip and tooltip:GetOwner() == extra.owner then
-    return "mine"
+  if type(info) ~= "table" or ns.isSecret(info.getterName) or not NOBODYS[info.getterName or ""] then
+    return false
   end
-  local getter = type(info) == "table" and info.getterName
-  return type(getter) == "string" and WHOSE[getter] or nil
+  -- What a quest asks for is the player's, or will be handed in.
+  local kind = type(info.getterArgs) == "table" and info.getterArgs[1]
+  return ns.isSecret(kind) or kind ~= "required"
 end
 
 -- Whether the item shown is one in the bags or equipped that is bound to
@@ -204,16 +202,20 @@ end
 -- hovered. The last item's value is kept for a moment, so hovering asks
 -- the price source once a second at most.
 local CACHE_SECONDS = 1
-local cached -- { key, at, copper, pricing, detail }
+local cached -- { link, at, [bound] = { copper, pricing, detail } }
 
 local function itemValue(link, bound)
-  local key = bound and link .. "|bound" or link
   local now = GetTime()
-  if not cached or cached.key ~= key or now - cached.at > CACHE_SECONDS then
-    local copper, pricing, detail = ns.tracker:itemValue(link, bound)
-    cached = { key = key, at = now, copper = copper, pricing = pricing, detail = detail }
+  if not cached or cached.link ~= link or now - cached.at > CACHE_SECONDS then
+    cached = { link = link, at = now }
   end
-  return cached.copper, cached.pricing, cached.detail
+  local value = cached[bound]
+  if not value then
+    local copper, pricing, detail = ns.tracker:itemValue(link, bound)
+    value = { copper = copper, pricing = pricing, detail = detail }
+    cached[bound] = value
+  end
+  return value.copper, value.pricing, value.detail
 end
 
 -- How the bag plan's lines say that a price's age isn't known.
@@ -224,11 +226,13 @@ local AGE_UNKNOWN = ns.BagPlan.AGE_UNKNOWN
 -- 20 (Auctionator, 2d)"); "Kezan: 5g fixed" or "Kezan: ignored" when an
 -- item rule applies; "Kezan: unpriced" when the item has no value. An AH
 -- value whose age isn't known says so, unless isAgeSaid: another line does.
+-- `label`, optional, stands for "Kezan: ".
 -- Then the price detail, for the sales line, and how the item was priced.
-local function valueLine(link, count, bound, isAgeSaid)
+local function valueLine(link, count, bound, isAgeSaid, label)
   local copper, pricing, detail = itemValue(link, bound)
+  label = label or "Kezan: "
   if pricing == "ignored" or pricing == "unpriced" then
-    return "Kezan: " .. pricing, detail, pricing
+    return label .. pricing, detail, pricing
   end
   local text = GetMoneyString(copper) .. (pricing == "fixed" and " fixed" or " each")
   if count > 1 then
@@ -238,7 +242,7 @@ local function valueLine(link, count, bound, isAgeSaid)
     local isAgeUnknown = (pricing == "ah" or pricing == "stale") and not detail.ageDays and not isAgeSaid
     text = ("%s (%s%s)"):format(text, ns.pricedText(pricing, detail), isAgeUnknown and ", " .. AGE_UNKNOWN or "")
   end
-  return "Kezan: " .. text, detail, pricing
+  return label .. text, detail, pricing
 end
 
 -- The credit lines the last valued tooltip was given, so that the session
@@ -265,31 +269,39 @@ function ns.tooltipHasCredit(tooltip, credit)
   return lastCredits.tooltip == tooltip and lastCredits.credits[credit] == true
 end
 
--- The line of advice for the item shown, or nil: none for an equipped
--- item, for one in the bags whose slot can't be read, for one that is a
--- merchant's or another player's, for a row of the bag plan, whose own
--- lines say it in full, nor while its setting is off.
+-- The line of advice for the item shown, or nil while its setting is off
+-- and for any item of which Kezan doesn't know what the plan has to know
+-- (see the top). A row of the bag plan has none here: its own lines say it
+-- in full.
 local function adviceLine(tooltip, link)
-  if not ns.isTooltipAdviceShown() or shownPlanRow(tooltip) then
+  if not ns.isTooltipAdviceShown() then
     return nil
+  end
+  local known = knownByRow(tooltip)
+  if known then
+    return known.inBags and ns.heldAdvice(extra.link) or nil
   end
   local shown = shownLocation(tooltip)
-  if shown and shown:IsEquipmentSlot() then
-    return nil
-  elseif not shown and isHeldItem(tooltip) then
-    return nil
-  end
-  local owner = whose(tooltip)
-  if owner == "theirs" then
-    return nil
-  end
   local row
-  if shown then
+  if shown and not shown:IsEquipmentSlot() then
     row = ns.itemAdvice(link, shown:GetBagAndSlot())
-  else
-    row = ns.itemAdvice(link)
+  elseif isNobodys(tooltip) then
+    row = ns.adviceOnOne(link)
   end
-  return row and ns.BagPlan.tooltipText(row, ns.shortMoneyText, owner == nil)
+  return row and ns.BagPlan.tooltipText(row, ns.shortMoneyText)
+end
+
+-- How many units the tooltip values, how many of them are bound, and
+-- whether it is a row of the bag plan.
+local function shownUnits(tooltip)
+  local known = knownByRow(tooltip)
+  if known and known.planRow then
+    return known.planRow.count, known.planRow.bound and known.planRow.count or 0, true
+  elseif known and known.holding then
+    return known.holding.count, known.holding.bound or 0, false
+  end
+  local count = stackCount(tooltip)
+  return count, isShownItemBound(tooltip) and count or 0, false
 end
 
 -- The lines on Kezan's item values, under the setting, with the credit of
@@ -297,15 +309,17 @@ end
 -- price source's under the value line, TradeSkillMaster's under its sales.
 local function addValueLines(tooltip, link)
   lastCredits.tooltip = tooltip
-  local planRow = shownPlanRow(tooltip)
-  local count = planRow and planRow.count or stackCount(tooltip)
-  local bound = planRow and planRow.bound or isShownItemBound(tooltip)
+  local count, bound, isPlanRow = shownUnits(tooltip)
   local advice = adviceLine(tooltip, link)
   -- The bag plan's rows say it in their own lines.
-  local isAgeSaid = planRow ~= nil or (advice ~= nil and advice:find(AGE_UNKNOWN, 1, true) ~= nil)
-  local line, detail, pricing = valueLine(link, count, bound, isAgeSaid)
+  local isAgeSaid = isPlanRow or (advice ~= nil and advice:find(AGE_UNKNOWN, 1, true) ~= nil)
+  local isAllBound = bound > 0 and bound >= count
+  local line, detail, pricing = valueLine(link, isAllBound and count or count - bound, isAllBound, isAgeSaid)
   tooltip:AddLine(line)
   addCredit(tooltip, ns.priceCredit(pricing, detail))
+  if bound > 0 and not isAllBound then
+    tooltip:AddLine((valueLine(link, bound, true, isAgeSaid, ("Kezan, %d soulbound: "):format(bound))))
+  end
   if advice then
     tooltip:AddLine(advice, 1, 1, 1, true)
   end
@@ -341,11 +355,18 @@ end
 -- addLines(tooltip) adds under it. The game fills an item's tooltip again
 -- when its info arrives, which drops lines added after SetHyperlink, so
 -- the post call below adds them each time it fills the tooltip; should it
--- not run, they are added here. planRow, optional, is the bag plan's row
--- the tooltip is for: its value is then that row's, and addLines gives the
--- advice.
-function ns.showItemTooltip(owner, link, addLines, planRow)
-  extra.owner, extra.addLines, extra.planRow, extra.added = owner, addLines, planRow, false
+-- not run, they are added here. Every list of Kezan's shows its items
+-- through here, so that none passes for a link in chat. known, optional, is
+-- what the row knows of the item; without it there is no line of advice:
+-- - inBags: true where the line may say what to do with the character's own
+--   in the bags. Never for a row of what lies elsewhere or is another's;
+-- - holding: { count, bound }, the units a character holds of it and how
+--   many are bound, for a row that lists them: the value is then theirs;
+-- - planRow: the bag plan's row the tooltip is for: the value is then that
+--   row's, and addLines gives the advice.
+function ns.showItemTooltip(owner, link, addLines, known)
+  extra.owner, extra.link, extra.addLines, extra.added = owner, link, addLines, false
+  extra.known = known or NOTHING_KNOWN
   clearCredits()
   GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
   GameTooltip:SetHyperlink(link)

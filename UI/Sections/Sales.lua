@@ -437,7 +437,9 @@ local function rowInitializer(entry)
           if shown.itemID then
             tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
           end
-        end)
+          -- The other tables are of units at the auction house, in the mail
+          -- or gone.
+        end, { inBags = entry.id == "items" })
       end)
       row:SetScript("OnLeave", function()
         GameTooltip:Hide()

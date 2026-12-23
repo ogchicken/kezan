@@ -540,6 +540,20 @@ function BagPlan.judge(item, context)
   return row
 end
 
+-- The answer for one unit of an item that is nobody's yet, such as one
+-- linked in chat: as nobody has it, it is unbound, in no equipment set and
+-- no quest's but by its kind. The row's `ofAny` is true, which has
+-- BagPlan.tooltipText say so. An item someone has is judge's, with what the
+-- game says of its stack.
+function BagPlan.judgeOne(link, context)
+  local row = BagPlan.judge({
+    link = link, count = 1, bound = false, inSet = false, questItem = false, startsQuest = false,
+    openable = false, conjured = false,
+  }, context)
+  row.ofAny = true
+  return row
+end
+
 -- The plan.
 
 -- The name in an item link, for sorting, or "".
@@ -1102,10 +1116,13 @@ end
 
 -- The line of advice on an item's tooltip, or nil when there is nothing
 -- worth a line: "Best: vendor", "Best: auction, if it sells more than 9
--- times in 20 (you: 9 of 10)". For an item that isn't the player's, such as
--- one linked in chat, `ofAny` is true: "With one of these, best: vendor".
-function BagPlan.tooltipText(row, money, ofAny)
-  local auction, best = row.auction, ofAny and "With one of these, best: " or "Best: "
+-- times in 20 (you: 9 of 10)". For an item that is nobody's yet
+-- (BagPlan.judgeOne): "With one of these, best: vendor". `whose`, optional,
+-- says the same of others: "In your bags".
+function BagPlan.tooltipText(row, money, whose)
+  local auction = row.auction
+  whose = row.ofAny and "With one of these" or whose
+  local best = whose and whose .. ", best: " or "Best: "
   if row.answer == KEEP then
     return row.reason == "kept" and "Kept: on your keep list" or nil
   elseif row.answer == DISENCHANT then
@@ -1121,9 +1138,32 @@ function BagPlan.tooltipText(row, money, ofAny)
     return best .. "vendor"
   elseif mayDisenchant(row)
     or (row.answer == LOOK and row.reason == "bound" and (row.disenchant or 0) > (row.vendor or 0)) then
-    return ("Disenchanting would pay about %s%s"):format(money(row.disenchant), materialsText(row))
+    return ("%s would pay about %s%s"):format(whose and whose .. ", disenchanting" or "Disenchanting",
+      money(row.disenchant), materialsText(row))
   end
   return nil
+end
+
+-- The line of advice on the character's own stacks of the item with this
+-- link in the bags, for a list that names the item and not a stack: "In your
+-- bags, best: vendor", "In your bags (soulbound), best: vendor". Nil without
+-- one, while a stack can't be read, which could be another, and when the
+-- stacks don't all have the same: of two swords, one in an equipment set,
+-- nothing is said. A random suffix makes another item of it (lookOf).
+function BagPlan.heldText(plan, link, money)
+  local look, text = lookOf({ itemID = ns.ItemLinks.itemID(link), link = link }), nil
+  for _, row in ipairs(plan.rows) do
+    if not row.itemID then
+      return nil
+    elseif lookOf(row) == look then
+      local said = BagPlan.tooltipText(row, money, row.bound and "In your bags (soulbound)" or "In your bags")
+      if not said or (text and text ~= said) then
+        return nil
+      end
+      text = said
+    end
+  end
+  return text
 end
 
 ns.BagPlan = BagPlan

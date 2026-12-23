@@ -23,8 +23,14 @@
 --   ns.freeBagSlots() gives the free slots and the slots of the ordinary
 --     bags, or nil when they can't be read.
 --   ns.itemAdvice(link, bag, slot) is what the plan says of the stack in
---     that bag slot alone (BagPlan.judge) when one is given, nil for a slot
---     of the bank, else of one unbound unit of the item, as of a link.
+--     that bag slot alone (BagPlan.judge), nil for a slot of the bank and
+--     without a slot: a link alone doesn't say whether the stack is bound,
+--     in an equipment set or a quest's.
+--   ns.heldAdvice(link) is the line of advice on the item's stacks in the
+--     bags, "In your bags, best: vendor" (BagPlan.heldText), or nil.
+--   ns.adviceOnOne(link) is what the plan would say of one unbound unit of
+--     an item that is nobody's yet, as a link in chat; its text reads "With
+--     one of these" (BagPlan.judgeOne).
 --   ns.onBagPlanChange(handler) calls handler() a moment after the bags,
 --     or anything else the plan reads, changed, once for a burst.
 --   ns.bagPlanChanged() says that something the plan reads changed.
@@ -298,23 +304,25 @@ function ns.bagPlan()
 end
 
 function ns.itemAdvice(link, bag, slot)
-  if bag and slot then
-    if not ns.bagPlan() then
-      return nil
-    end
-    local stack = stacksBySlot[bag] and stacksBySlot[bag][slot]
-    return stack and stack.itemID == ns.ItemLinks.itemID(link) and stack or nil
+  if not bag or not slot or not ns.bagPlan() then
+    return nil
   end
+  local stack = stacksBySlot[bag] and stacksBySlot[bag][slot]
+  return stack and stack.itemID == ns.ItemLinks.itemID(link) and stack or nil
+end
+
+function ns.heldAdvice(link)
+  local current = ns.bagPlan()
+  return current and BagPlan.heldText(current, link, ns.shortMoneyText)
+end
+
+function ns.adviceOnOne(link)
   if not ns.tracker then
     return nil
   end
   local now = GetTime()
   if not lastAdvice or lastAdvice.link ~= link or now - lastAdvice.at > ADVICE_SECONDS then
-    local row = BagPlan.judge({
-      link = link, count = 1, bound = false, inSet = false, questItem = false, startsQuest = false,
-      openable = false, conjured = false,
-    }, judgeContext())
-    lastAdvice = { link = link, at = now, row = row }
+    lastAdvice = { link = link, at = now, row = BagPlan.judgeOne(link, judgeContext()) }
   end
   return lastAdvice.row
 end
