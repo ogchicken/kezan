@@ -198,6 +198,57 @@ describe("estimated versus sold", function()
       assert.are.equal(0, #sales:openListings(MAIN))
     end)
 
+    -- A moment of the game's clock: what one call of the client's does has one.
+    local function warnedPost(sales, price, isTold, moment)
+      local post = support.post(MAIN, SILK_ID, "Silk Cloth", 20, price)
+      if isTold == "before" then
+        sales:postWarned(moment)
+      end
+      sales:postStarted(post, moment)
+      if isTold == "after" then
+        sales:postWarned(moment)
+      end
+      return post
+    end
+
+    for _, when in ipairs({ "before", "after" }) do
+      it("makes no posting of one warned about and dismissed, told " .. when .. " the post", function()
+        local sales = newSales()
+
+        warnedPost(sales, 999, when, 1)
+        warnedPost(sales, 60, nil, 2)
+        sales:auctionCreated(7001)
+
+        local listings = sales:openListings(MAIN)
+        assert.are.same({ 1, 60 }, { #listings, listings[1].unitPrice })
+      end)
+
+      it("keeps one warned about once the player confirms it, told " .. when .. " the post", function()
+        local sales = newSales()
+
+        warnedPost(sales, 60, nil, 1)
+        sales:postConfirmed(warnedPost(sales, 999, when, 2))
+        sales:auctionCreated(7001)
+        sales:auctionCreated(7002)
+
+        local listings = sales:openListings(MAIN)
+        assert.are.same({ 2, 999, 60 }, { #listings, listings[1].unitPrice, listings[2].unitPrice })
+      end)
+    end
+
+    it("drops the post an error is of, told before it was seen", function()
+      local sales = newSales()
+
+      sales:postStarted(support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60), 1)
+      sales:postFailed(2)
+      sales:postStarted(support.post(MAIN, SILK_ID, "Silk Cloth", 20, 61), 2)
+      sales:auctionCreated(7001)
+      sales:auctionCreated(7002)
+
+      local listings = sales:openListings(MAIN)
+      assert.are.same({ 1, 60 }, { #listings, listings[1].unitPrice })
+    end)
+
     it("keeps one posting for an item post that makes several auctions", function()
       local sales = newSales()
 

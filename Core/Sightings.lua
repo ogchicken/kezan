@@ -10,9 +10,9 @@
 -- another like it come, where Kezan wasn't loaded.
 --
 -- Its state is KezanDB.sales.inbox, optional, made on first use:
--- { [character] = { readAt = <s>, mails = { [<what a mail says>] = { <s>, ...
--- } } } }: when the inbox was last read, and when each mail was first seen,
--- the first first.
+-- { [character] = { readAt = <s>, fullAt = <s or nil>, mails = { [<what a mail
+-- says>] = { <s>, ... } } } }: when the inbox was last read, when all of it
+-- was, and when each mail was first seen, the first first.
 
 local _, ns = ...
 
@@ -32,14 +32,28 @@ function Sightings.new(saved)
   }, Sightings)
 end
 
+-- What a mail says, in the order its key has it: name last, as it can hold
+-- anything.
+local FIELDS = { "kind", "itemID", "units", "bid", "buyout" }
+
 -- What Kezan can know a mail by: mail = { kind, name, itemID, units, bid,
--- buyout }, units those it holds now.
+-- buyout }, units those it holds now, nil for a sale without an invoice.
 function Sightings.key(mail)
   local parts = {}
-  for index, field in ipairs({ "kind", "name", "itemID", "units", "bid", "buyout" }) do
+  for index, field in ipairs(FIELDS) do
     parts[index] = tostring(mail[field])
   end
+  table.insert(parts, tostring(mail.name))
   return table.concat(parts, "|")
+end
+
+-- The mail a key is of; nil for one a version made while 0.6.0 was gave.
+local function mailOf(key)
+  local kind, itemID, units, bid, buyout, name = key:match("^(%a+)|([%dnil]+)|([%dnil]+)|([%dnil]+)|([%dnil]+)|(.*)$")
+  return kind and {
+    kind = kind, itemID = tonumber(itemID), units = tonumber(units), bid = tonumber(bid), buyout = tonumber(buyout),
+    name = name,
+  }
 end
 
 local function askedOf(self, character)
@@ -67,7 +81,11 @@ function Sightings:read(character, mails, isPartial, now)
       table.insert(kept[key], now)
     end
   end
-  self.saved[character] = { readAt = now, mails = kept }
+  local fullAt = now
+  if isPartial then
+    fullAt = self:lookedAt(character)
+  end
+  self.saved[character] = { readAt = now, fullAt = fullAt, mails = kept }
   self:prune(now)
 end
 
@@ -78,9 +96,34 @@ function Sightings:at(character, key, nth)
   return times and times[(askedOf(self, character)[key] or 0) + nth]
 end
 
--- A mail is being taken. Returns when it was first seen, or nil.
+-- The mails the character's inbox held when it was last read, less those taken
+-- since; one being taken is still there: { kind, name, itemID, units, bid, buyout, at } each, `at` when
+-- it was read.
+function Sightings:mails(character)
+  local list, inbox = {}, self.saved[character]
+  for key, times in pairs(inbox and inbox.mails or {}) do
+    for _ = 1, #times do
+      local mail = mailOf(key)
+      if mail then
+        mail.at = inbox.readAt
+        table.insert(list, mail)
+      end
+    end
+  end
+  table.sort(list, function(a, b) return Sightings.key(a) < Sightings.key(b) end)
+  return list
+end
+
+-- When the whole of the character's inbox was last read, or nil.
+function Sightings:lookedAt(character)
+  return self.saved[character] and self.saved[character].fullAt
+end
+
+-- A mail is being taken. Returns when it was first seen, or nil. When more are
+-- asked for than are there, one is asked for again: the last of them.
 function Sightings:asks(character, key)
-  local at, asked = self:at(character, key, 1), askedOf(self, character)
+  local times = self.saved[character] and self.saved[character].mails[key]
+  local at, asked = self:at(character, key, 1) or times and times[#times], askedOf(self, character)
   asked[key] = (asked[key] or 0) + 1
   return at
 end
