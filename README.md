@@ -12,8 +12,7 @@ Kezan is named after the goblin homeland, seat of the trade cartels.
 
 Version 0.6.0. [CHANGELOG.md](CHANGELOG.md) lists what each milestone brought, and [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) the plan behind them.
 
-- **Milestones 1 to 5** are done: the session tracker and its frame, the main window and history, price sources and the ledger, raid nights, sales and net worth, and insights from your own play. The owner reported the in-game checks of milestones 1 to 4 done (verification passes #28, #40 and #55). Milestone 5's pass, #79, was closed on 17 December 2026, on the owner's report that the testing so far looked good.
-- **Milestone 6**, what to do with your loot (spec #82), is built, and **nothing in it has been checked in game yet**. Its checks are pending, listed in verification pass #83.
+- **Milestones 1 to 6** are done: the session tracker and its frame, the main window and history, price sources and the ledger, raid nights, sales and net worth, insights from your own play, and what to do with your loot. The owner reported the in-game checks of milestones 1 to 4 done (verification passes #28, #40 and #55). Milestone 5's pass, #79, was closed on 17 December 2026, on the owner's report that the testing so far looked good, and milestone 6's, #83, on 23 December 2026, on the owner's report that after some checks everything seems to work fine.
 
 Anything found in game later is fixed in follow-up pull requests. The research behind the name and the target platform is in [research/](research/).
 
@@ -211,7 +210,7 @@ After you update again, choose Vendor value for gear again if you had it. The se
 
 ## Start here
 
-Set up the addon for development (below); `/kezan` in game prints the version. Milestone 6's in-game checks are pending, listed in verification pass #83. Plan section 6 records the open questions and how earlier ones were settled.
+Set up the addon for development (below); `/kezan` in game prints the version. Plan section 6 records the open questions and how earlier ones were settled.
 
 ## Install for development
 
