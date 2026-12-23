@@ -18,10 +18,11 @@
 --   character's own in the bags now, "In your bags, best: vendor", when
 --   there is one and the same for all of them (BagPlan.heldText). A row of
 --   what lies elsewhere or is another character's has none;
--- - an item that is nobody's yet, such as a link in chat or loot in its
---   window, reads "With one of these, best: vendor".
+-- - an item that is nobody's yet, such as a link clicked in chat or loot in
+--   its window, reads "With one of these, best: vendor".
 -- Everything else has none: equipped items, the bank, mail, trades, a
--- merchant's. Its setting, on by default, is under the first.
+-- merchant's, and an item another window shows by its link, as the auction
+-- house does the ones for sale. Its setting, on by default, is under the first.
 --
 -- An item in the bags or equipped that is already bound to the player,
 -- such as a bind-on-equip item once worn, can't be sold on the AH: it is
@@ -164,17 +165,24 @@ local function shownLocation(tooltip)
   return nil
 end
 
--- The C_TooltipInfo calls that give an item that is nobody's yet: a link,
--- loot not taken, a quest's reward, what a recipe makes. Any other may be of
--- an item someone has, of which there is more to know than its link says.
+-- The C_TooltipInfo calls that give an item that is nobody's yet: loot not
+-- taken, a quest's reward, what a recipe makes. Any other may be of an item
+-- someone has, of which there is more to know than its link says.
 local NOBODYS = {
-  GetHyperlink = true, GetItemByID = true, GetLootItem = true, GetLootRollItem = true, GetQuestItem = true,
-  GetQuestLogItem = true, GetRecipeResultItem = true,
+  GetLootItem = true, GetLootRollItem = true, GetQuestItem = true, GetQuestLogItem = true, GetRecipeResultItem = true,
 }
 
+-- Whether the item shown is nobody's yet. A link is, where the player
+-- clicked it (ItemRefTooltip); one hovered says nothing of whose it is:
+-- the auction house shows what others sell by link, the dressing room, the
+-- guild's news, the loot history and a dialog what someone has.
 local function isNobodys(tooltip)
   local info = tooltip.processingInfo
-  if type(info) ~= "table" or ns.isSecret(info.getterName) or not NOBODYS[info.getterName or ""] then
+  if type(info) ~= "table" or ns.isSecret(info.getterName) then
+    return false
+  elseif info.getterName == "GetHyperlink" then
+    return tooltip == ItemRefTooltip
+  elseif not NOBODYS[info.getterName or ""] then
     return false
   end
   -- What a quest asks for is the player's, or will be handed in.
@@ -356,7 +364,7 @@ end
 -- when its info arrives, which drops lines added after SetHyperlink, so
 -- the post call below adds them each time it fills the tooltip; should it
 -- not run, they are added here. Every list of Kezan's shows its items
--- through here, so that none passes for a link in chat. known, optional, is
+-- through here, so that what a row knows of its item counts. known, optional, is
 -- what the row knows of the item; without it there is no line of advice:
 -- - inBags: true where the line may say what to do with the character's own
 --   in the bags. Never for a row of what lies elsewhere or is another's;
