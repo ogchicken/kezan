@@ -1,8 +1,8 @@
 -- In-game layer: the Items section of the main window. It has two views,
 -- one shown at a time:
 -- - the search: a box over a list of every item Kezan knows, from the
---   history, the current sessions, net worth, the sales, the watched items
---   and the item rules (tracker:searchItems). It finds any part of a name,
+--   history, the current sessions, net worth, the sales, the watched items,
+--   the item rules and the keep list (tracker:searchItems). It finds any part of a name,
 --   or a whole item ID, the best match first; with nothing typed it lists
 --   the items looted last. At most SHOWN_ITEMS are listed, and the line
 --   beside the box says of how many;
@@ -12,7 +12,7 @@
 --
 -- The tracker keeps its index of the history's items, built when the
 -- section is first opened. What the characters hold, the sales, the
--- watched items and the item rules are read again each time the pane is
+-- watched items, the item rules and the keep list are read again each time the pane is
 -- shown and after a change of theirs while it is on screen. An item known
 -- by its ID alone is named once the client has loaded it. The page on
 -- screen follows a session stopping, a value or a rule changing, the

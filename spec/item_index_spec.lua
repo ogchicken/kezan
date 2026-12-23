@@ -99,6 +99,30 @@ describe("the item index", function()
     assert.are.same({ "Linen Cloth" }, names(tracker:searchItems("")))
   end)
 
+  it("knows an item on the keep list, and one a session only used or opened", function()
+    local saved = tracker.saved
+    tracker:start("Westfall")
+    saved.keepItems = { [2589] = true }
+    tracker:currentSession().consumed = { [LINEN_BOLT] = { quantity = 1 } }
+    tracker:currentSession().mobs = { [1] = { opened = { [LINEN_BAG] = { quantity = 1 } } } }
+    for _, isAside in ipairs({ false, true }) do
+      if isAside then
+        tracker:aside()
+      end
+      tracker:readItems(nil, nil, function(itemID)
+        return itemID == 2589 and "Linen Cloth" or nil
+      end)
+      assert.are.same({ "Bolt of Linen Cloth", "Linen Bag", "Linen Cloth" }, names(tracker:searchItems("")))
+      for _, row in ipairs(tracker:searchItems("").rows) do
+        -- Known, but looted by none.
+        assert.are.same({ 0 }, { row.sessions, row.current or row.aside })
+      end
+    end
+    saved.keepItems[2589] = nil
+    tracker:readItems()
+    assert.are.same({}, names(tracker:searchItems("2589")))
+  end)
+
   it("says how many more there are than the limit", function()
     lootSession({ LINEN, LINEN_BOLT, LINEN_BAG })
     local result = tracker:searchItems("linen", 2)

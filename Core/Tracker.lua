@@ -1697,16 +1697,15 @@ local function itemIndex(self)
 end
 
 -- Hands the index the items the history doesn't have, read again: those
--- of the current sessions and those set aside, the watched items and the
--- item rules, and
--- `held` and `sales`, what the net worth and the sales know, as lists of
--- { itemID, link, name, count } (ItemIndex:setOthers), nil for none.
+-- of the current sessions and those set aside, the watched items, the item
+-- rules and the keep list, and `held` and `sales`, what the net worth and
+-- the sales know, as lists of { itemID, link, name, count } (ItemIndex:setOthers), nil for none.
 -- itemName(itemID): an item's name, nil while the client has not loaded
 -- it. To be called when the search is opened, not on every key.
 function Tracker:readItems(held, sales, itemName)
   self.itemName = itemName
   local index = itemIndex(self)
-  local watched, rules = {}, {}
+  local watched, rules, kept = {}, {}, {}
   local function lootOf(sessions)
     local list = {}
     for _, session in pairs(sessions or {}) do
@@ -1722,6 +1721,12 @@ function Tracker:readItems(held, sales, itemName)
           counted[itemID] = counted[itemID] or looted
         end
       end
+      ns.ItemIndex.eachOtherLink(session, function(link)
+        local itemID = ns.ItemLinks.itemID(link)
+        if itemID then
+          table.insert(list, { itemID = itemID, link = link, looted = false })
+        end
+      end)
     end
     return list
   end
@@ -1731,10 +1736,14 @@ function Tracker:readItems(held, sales, itemName)
   for itemID in pairs(self.saved.itemRules or {}) do
     table.insert(rules, { itemID = itemID })
   end
+  for itemID in pairs(self.saved.keepItems or {}) do
+    table.insert(kept, { itemID = itemID })
+  end
   index:setOthers("current", lootOf(self.saved.currentSessions))
   index:setOthers("aside", lootOf(self.saved.setAside))
   index:setOthers("watched", watched)
   index:setOthers("rules", rules)
+  index:setOthers("kept", kept)
   index:setOthers("held", held or {})
   index:setOthers("sales", sales or {})
 end
@@ -2035,8 +2044,9 @@ end
 -- whose instance type can't be read does nothing; the next one outside a
 -- raid ends a boss pull still open, since the player may have left one.
 -- With auto-start on or off, returns "uncounted" when a paused session stays
--- current in a raid entered now, so that nothing there counts: once, until
--- it is resumed.
+-- current in a raid entered now, so that nothing there counts. That, and
+-- "busy", once until the session is paused or resumed: a corpse run enters
+-- again and again.
 function Tracker:instanceEntered(instanceType, name, nextReset)
   local wasInRaid = self.inRaid
   local wasUnread = self.instanceUnread
@@ -2055,12 +2065,14 @@ function Tracker:instanceEntered(instanceType, name, nextReset)
   end
   self.inRaid = instanceType == ns.Raid.RAID_INSTANCE
   local did, stopped = ns.Raid.instanceEntered(self, instanceType, name, wasInRaid, self.ports.clock.now(), nextReset)
-  if not did and self.inRaid and wasInRaid == false and session and session.state == PAUSED then
-    local raid = "raid " .. (name or "")
-    if self.pausedIn ~= raid then
-      self.pausedIn = raid
-      return "uncounted"
+  if self.inRaid and wasInRaid == false and session and (did == "busy" or not did and session.state == PAUSED) then
+    -- What is said of a session that stays current: anew once it is paused.
+    local raid = ("raid %s %s"):format(name or "", session.state)
+    if self.pausedIn == raid then
+      return nil
     end
+    self.pausedIn = raid
+    return did or "uncounted"
   end
   return did, stopped
 end
@@ -2118,6 +2130,9 @@ function Tracker:placeSeen(instanceType, instanceID, name, difficultyID)
     end
   elseif before then
     self.leftDungeon = true
+  end
+  if not self.placeKnown and not isDungeon and not self.leftDungeon then
+    ns.SetAside.foundOutside(self)
   end
   self.placeKnown = true
   self.dungeon = isDungeon and { instanceID = instanceID, name = name, difficultyID = difficultyID } or nil

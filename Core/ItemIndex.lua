@@ -6,7 +6,8 @@
 -- the next ask, and only a deleted one has it built again. What changes
 -- more often, and is small, is handed over whole whenever it is read
 -- again (ItemIndex:setOthers): the current sessions, those set aside, what
--- the characters hold, the sales, the watched items and the item rules.
+-- the characters hold, the sales, the watched items, the item rules and the
+-- keep list.
 --
 -- An item is one item ID. Links of one ID with other names, as "of the
 -- Owl" and "of the Bear", are versions of it: any of their names finds
@@ -20,7 +21,7 @@ local ItemIndex = {}
 ItemIndex.__index = ItemIndex
 
 -- The kinds of other items an index takes.
-ItemIndex.KINDS = { "current", "aside", "held", "sales", "watched", "rules" }
+ItemIndex.KINDS = { "current", "aside", "held", "sales", "watched", "rules", "kept" }
 
 -- How well a name matches a search, best first: the whole name, its
 -- start, the start of a word in it, anywhere in it.
@@ -59,6 +60,21 @@ local function addLink(entry, link)
   end
 end
 
+-- Calls add(link) for each item a session, stopped or not, knows of without
+-- having looted it: its consumables used and the items it opened, as a clam.
+function ItemIndex.eachOtherLink(session, add)
+  for link in pairs(session.consumed or {}) do
+    add(link)
+  end
+  for _, tallies in ipairs({ session.mobs or {}, session.objects or {} }) do
+    for _, tally in pairs(tallies) do
+      for link in pairs(tally.opened or {}) do
+        add(link)
+      end
+    end
+  end
+end
+
 -- Adds a stored session's items: the looted ones count the session, its
 -- consumables used and the items it opened, as a clam, only the name.
 local function addSession(self, stored)
@@ -75,20 +91,12 @@ local function addSession(self, stored)
       end
     end
   end
-  local function addNames(links)
-    for link in pairs(links or {}) do
-      local itemID = ns.ItemLinks.itemID(link)
-      if itemID then
-        addLink(entryOf(items, itemID), link)
-      end
+  ItemIndex.eachOtherLink(stored, function(link)
+    local itemID = ns.ItemLinks.itemID(link)
+    if itemID then
+      addLink(entryOf(items, itemID), link)
     end
-  end
-  addNames(stored.consumed)
-  for _, tallies in ipairs({ stored.mobs or {}, stored.objects or {} }) do
-    for _, tally in pairs(tallies) do
-      addNames(tally.opened)
-    end
-  end
+  end)
 end
 
 -- Brings the index up to `history` (KezanDB's history). A session only
@@ -115,7 +123,8 @@ end
 -- Replaces the other items of one of ItemIndex.KINDS: a list of { itemID,
 -- link, name, count, looted, sessions } each; link and name nil when
 -- unknown, count, how many are held, only for "held". Only for "current" and
--- "aside": looted, false when the session holds none any more, and sessions,
+-- "aside": looted, false when the session holds none any more or only used
+-- or opened it, and sessions,
 -- 1 at the first of the item's versions a session looted. An item listed
 -- twice adds up.
 function ItemIndex:setOthers(kind, list)
@@ -125,8 +134,8 @@ end
 
 -- Every item of the history and the others as one list, kept until either
 -- changes: { itemID, link, names, sessions (how many looted it, those not
--- stopped yet too), lastAt, held, and current, sales, watched and rules,
--- true where it is one }.
+-- stopped yet too), lastAt, held, and current, sales, watched, rules and
+-- kept, true where it is one }.
 local function mergedItems(self)
   if self.merged then
     return self.merged

@@ -137,19 +137,29 @@ end
 -- set aside comes back, "stays" when the dungeon's runs on outside, as none
 -- comes back: the farm it was swapped with has stopped, or the setting is
 -- off by now. It is a session like any other from then on, so that is
--- returned once. Else nil.
+-- returned once. Else nil, also when that session is paused.
 function SetAside.dungeonLeft(tracker)
   if not SetAside.returnsOnLeaving(tracker) then
-    local current = tracker:runningSession()
+    local current = tracker:currentSession()
     if current and current.dungeonID then
       current.dungeonID = nil
-      return "stays"
+      return current.state == "running" and "stays" or nil
     end
     return nil
   end
   local isDungeonCurrent = tracker:currentSession() ~= nil
   tracker:swapAside(SetAside.DUNGEON)
   return isDungeonCurrent and "left" or "returned"
+end
+
+-- The player is found outside every dungeon after a login or reload, with no
+-- leaving to tell (dungeonLeft). A dungeon's session that has none to swap
+-- with is one like any other from then on.
+function SetAside.foundOutside(tracker)
+  local current = tracker:currentSession()
+  if current and current.dungeonID and not SetAside.returnsOnLeaving(tracker) then
+    current.dungeonID = nil
+  end
 end
 
 -- The one line at login, or nil when nothing needs the player. isPaused:
