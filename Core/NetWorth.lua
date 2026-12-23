@@ -14,7 +14,7 @@
 --     characters = { [character] = { bags = <group>, bank = <group>,
 --       mailGold = { copper = <copper>, seenAt = <s>, sales = { { name,
 --         units, bid, buyout }, ... } or nil, returned = { { kind, itemID,
---         name, units }, ... } or nil, partial = true or nil } } },
+--         name, units, isFull }, ... } or nil, partial = true or nil } } },
 --     accountBank = <group>, -- only where the client shows an account bank
 --   }
 --   where <group> = { items = { [itemID] = count }, bound = { [itemID] =
@@ -196,7 +196,7 @@ end
 -- name, units, bid, buyout } each as the seller's invoices say, which are
 -- sold and no longer listed; `partial` true when the inbox showed only
 -- some of its mails; `returned`, optional, the auctions that came back in
--- it, { kind, itemID, name, units } each, no longer listed either. A count
+-- it, { kind, itemID, name, units, isFull } each, no longer listed either. A count
 -- that isn't a whole amount of copper is ignored.
 function NetWorth:seenMailGold(character, copper, seenAt, sales, partial, returned)
   if not isWholeCopper(copper) then
@@ -328,7 +328,8 @@ function NetWorth:mailSeen(character)
   end
   for _, mail in ipairs(type(record.returned) == "table" and record.returned or {}) do
     table.insert(mails, {
-      kind = mail.kind, itemID = mail.itemID, name = mail.name, units = mail.units, at = record.seenAt,
+      kind = mail.kind, itemID = mail.itemID, name = mail.name, units = mail.units, isFull = mail.isFull,
+      at = record.seenAt,
     })
   end
   return mails

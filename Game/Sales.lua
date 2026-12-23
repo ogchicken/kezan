@@ -49,7 +49,8 @@
 --     none was ever given; for net worth's mail gold (Game/Inventory.lua).
 --   ns.returnedMail(index) gives the auction that came back in the inbox's
 --     mail at `index`, { kind = "expired" | "cancelled", itemID, name,
---     units }, or nil when it is none; for net worth's listings.
+--     units, isFull }, or nil when it is none; for net worth's listings.
+--     isFull: true when it holds as many stacks as a mail can.
 
 local addonName, ns = ...
 
@@ -153,7 +154,7 @@ local function postOf(location, duration, call, expectedDeposit)
     return nil
   end
   call.stackSize = stackSize
-  local units, unitPrice, auctions = ns.Sales.postedUnits(call)
+  local units, unitPrice, auctions, auctionPrice = ns.Sales.postedUnits(call)
   if not units then
     return nil
   end
@@ -166,6 +167,7 @@ local function postOf(location, duration, call, expectedDeposit)
     unitPrice = unitPrice,
     duration = readable(duration),
     auctions = auctions,
+    auctionPrice = auctionPrice,
     estimate = ns.tracker and (ns.tracker:itemValue(link)) or nil,
     baseEstimate = ns.tracker and (ns.tracker:baseItemValue(link)) or nil,
     expectedDeposit = expectedDeposit,
@@ -444,14 +446,16 @@ function ns.returnedMail(index)
   if not kind then
     return nil
   end
-  local itemID, units
+  local itemID, units, stacks = nil, 0, 0
   for slot = 1, MAX_ATTACHMENTS do
     local slotItem, count = attachmentAt(index, slot)
     if slotItem then
-      itemID, units = slotItem, (units or 0) + count
+      itemID, units, stacks = slotItem, units + count, stacks + 1
     end
   end
-  return units and { kind = kind, itemID = itemID, name = name, units = units } or nil
+  return itemID and {
+    kind = kind, itemID = itemID, name = name, units = units, isFull = stacks == MAX_ATTACHMENTS or nil,
+  } or nil
 end
 
 -- An auction that came back in the mail at `index`: one take for each
@@ -467,12 +471,12 @@ local function returnTaken(index, mail, slot)
   -- its item's, and names the loot and the item (mailTake), so that the sales record reads
   -- what is left in the mail by what it recorded, whichever stack leaves
   -- first, as when the bags fill.
-  local mailUnits = {}
+  local mailUnits, stacks = {}, 0
   local loot = ("%d|%d|%s"):format(index, inboxChanges, signature(mail))
   for each = 1, MAX_ATTACHMENTS do
     local itemID, count = attachmentAt(index, each)
     if itemID then
-      mailUnits[itemID] = (mailUnits[itemID] or 0) + count
+      mailUnits[itemID], stacks = (mailUnits[itemID] or 0) + count, stacks + 1
     end
   end
   for each = slot or 1, slot or MAX_ATTACHMENTS do
@@ -493,6 +497,7 @@ local function returnTaken(index, mail, slot)
         inInbox = countOf(sig),
         mailUnits = mailUnits[itemID],
         mailTake = loot .. "|" .. itemID,
+        isFull = stacks == MAX_ATTACHMENTS or nil,
         take = ("%d|%d|%d|%s"):format(index, inboxChanges, each, sig),
       })
     end
@@ -559,13 +564,39 @@ local function readInvoices()
   end
 end
 
+-- Tells the sales record which auctions' mails the inbox holds, for when each
+-- was first seen (Core/Sightings.lua).
+local function tellInbox()
+  local numItems, totalItems = try(GetInboxNumItems)
+  if type(numItems) ~= "number" then
+    return
+  end
+  local mails, isPartial = {}, type(totalItems) ~= "number" or totalItems > numItems
+  for index = 1, numItems do
+    local mail = header(index)
+    local sale = mail and ns.saleInvoice(index)
+    if sale then
+      table.insert(mails, {
+        kind = "sold", name = sale.name, units = sale.quantity, bid = sale.bid, buyout = sale.buyout,
+      })
+    elseif not mail or (SOLD_SUBJECT and mail.subject:match(SOLD_SUBJECT)) then
+      isPartial = true
+    else
+      table.insert(mails, ns.returnedMail(index))
+    end
+  end
+  ns.sales:inboxSeen(ns.characterKey(), mails, isPartial)
+end
+
 ns.on("MAIL_INBOX_UPDATE", function()
   inboxChanges = inboxChanges + 1
   if not ns.sales then
     return
   end
   readInvoices()
-  if #ns.sales:inboxChanged(countOf) > 0 then
+  local recorded = #ns.sales:inboxChanged(countOf)
+  tellInbox()
+  if recorded > 0 then
     changed()
   end
 end)

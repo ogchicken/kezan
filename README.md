@@ -311,6 +311,7 @@ Core/                    session core: plain Lua 5.1, no WoW globals
   Ledger.lua, MoneyContext.lua
                          the gold ledger, and the money category of a change
   NetWorth.lua           inventory snapshots, net worth and its change split
+  Sightings.lua          when each auction house mail in an inbox was first seen (ADR 0007)
   Settling.lua           which posting an auction house mail was of (ADR 0007)
   Sales.lua              postings and sales tied to sessions (ADR 0007)
   Outcomes.lua           what else became of a session's loot, in one tally with the sales (ADR 0007)

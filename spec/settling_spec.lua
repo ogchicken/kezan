@@ -29,12 +29,13 @@ local function post(quantity, auctionIDs, extra, price)
 end
 
 local mails = 0
--- Takes `units` silk of a returned mail that held `mailUnits`, or as many.
-local function back(kind, units, mailUnits)
+-- Takes `units` silk of a returned mail that held `mailUnits`, or as many;
+-- isFull: it held as many stacks as a mail can.
+local function back(kind, units, mailUnits, isFull)
   mails = mails + 1
   sales:mailTaken(MAIN, {
     kind = kind, name = NAME, itemID = SILK_ID, quantity = units, signature = "mail " .. mails, inInbox = 1,
-    mailUnits = mailUnits or units,
+    mailUnits = mailUnits or units, isFull = isFull,
   })
   sales:inboxChanged(function() return 0 end)
 end
@@ -403,5 +404,462 @@ describe("the listings less the mail seen in the inbox", function()
     mail[1].at = mail[1].at + 60
     assert.are.equal(15, sales:openListings(MAIN, mail)[1].quantity)
     assert.are.equal(kept, sales.withMail[MAIN])
+  end)
+end)
+
+-- What the post call of a commodity or a stack makes, posted with these IDs.
+local function posted(call, auctionIDs, duration)
+  local quantity, unitPrice, auctions, auctionPrice = support.postedUnits(call)
+  local extra = { auctions = auctions, auctionPrice = auctionPrice, duration = duration }
+  return post(quantity, auctionIDs, extra, unitPrice)
+end
+
+-- Runs `takes` in their order and in the opposite one, each on a fresh record
+-- made by `make`, and gives what `result` then says of both.
+local function bothOrders(make, takes, result)
+  local results, _ = {}, nil
+  for order = 1, 2 do
+    sales, _, ports = support.newSales()
+    postedAt = ports.clock.now()
+    local made = { make() }
+    for index = 1, #takes do
+      takes[order == 1 and index or #takes + 1 - index]()
+    end
+    results[order] = result(unpack(made))
+  end
+  return results[1], results[2]
+end
+
+describe("two prices a copper apart", function()
+  local function result(older, newer)
+    return { counts(older), counts(newer) }
+  end
+
+  it("are told apart for a commodity, whole or in part, in any order", function()
+    for _, count in ipairs({ 20, 7 }) do
+      local first, second = bothOrders(function()
+        local older = posted({ commodity = true, quantity = 20, unitPrice = 1500 }, { 1 }, 1)
+        local newer = posted({ commodity = true, quantity = 20, unitPrice = 1499 }, { 2 }, 3)
+        at(25 * HOUR)
+        return older, newer
+      end, {
+        function() sold(count, 1499) end,
+        function() back("expired", 20) end,
+      }, result)
+      assert.are.same({ { 0, 20, 0 }, { count, 0, 0 } }, first)
+      assert.are.same(first, second)
+    end
+  end)
+
+  it("are told apart for stacks, by the whole buyout", function()
+    -- 33.3 and 33.0 copper a unit: both 33 when rounded.
+    local first, second = bothOrders(function()
+      local older = posted({ quantity = 1, stackSize = 3, buyout = 100 }, { 1 }, 1)
+      local newer = posted({ quantity = 1, stackSize = 3, buyout = 99 }, { 2 }, 3)
+      at(25 * HOUR)
+      return older, newer
+    end, {
+      function() support.collect(sales, MAIN, support.saleMail(NAME, 3, 99)) end,
+      function() back("expired", 3) end,
+    }, result)
+    assert.are.same({ { 0, 3, 0 }, { 3, 0, 0 } }, first)
+    assert.are.same(first, second)
+  end)
+
+  it("are told apart in a save from before the whole price was kept", function()
+    local older, newer = post(20, { 1 }, nil, 1500), post(20, { 2 }, nil, 1499)
+    sold(20, 1499)
+    assert.are.same({ { 0, 0, 0 }, { 20, 0, 0 } }, { counts(older), counts(newer) })
+    -- A stack's price was rounded there: 100 for 3 is 33 a unit.
+    local rounded = post(3, { 3 }, nil, 33)
+    support.collect(sales, MAIN, support.saleMail(NAME, 3, 100))
+    assert.are.same({ 3, 0, 0 }, counts(rounded))
+  end)
+
+  it("let an exact price go before one that only fits by rounding", function()
+    local rounded = post(3, { 1 }, nil, 33)
+    local exact = posted({ quantity = 1, stackSize = 3, buyout = 100 }, { 2 })
+    support.collect(sales, MAIN, support.saleMail(NAME, 3, 100))
+    assert.are.same({ { 0, 0, 0 }, { 3, 0, 0 } }, { counts(rounded), counts(exact) })
+  end)
+end)
+
+-- The mails Kezan sees in the character's inbox now.
+local function inbox(mailsThere, isPartial)
+  for _, mail in ipairs(mailsThere) do
+    mail.name = mail.name or NAME
+    mail.itemID = mail.kind ~= "sold" and SILK_ID or nil
+    mail.buyout = mail.bid
+  end
+  sales:inboxSeen(MAIN, mailsThere, isPartial)
+end
+local function saleIn(count, price)
+  return { kind = "sold", units = count, bid = count * (price or 60) }
+end
+
+describe("a mail seen in the mailbox", function()
+  local function live(older, newer)
+    local record = sales:auctionRecord()[SILK_ID]
+    return { counts(older), counts(newer), units(), record.finished, record.cancelled }
+  end
+
+  it("is of no posting made after, whichever mail is taken first", function()
+    local first, second = bothOrders(function()
+      local older = post(20, { 1 }, { duration = 3 })
+      at(HOUR)
+      sales:auctionCancelled(1)
+      at(2 * HOUR)
+      inbox({ saleIn(5), { kind = "cancelled", units = 15 } })
+      sales = support.reload(sales)
+      at(3 * HOUR)
+      local newer = post(5, { 2 }, { duration = 3 })
+      at(3 * HOUR + 60)
+      inbox({ saleIn(5), { kind = "cancelled", units = 15 } })
+      return older, newer
+    end, {
+      function() sold(5) end,
+      function() back("cancelled", 15) end,
+    }, live)
+    assert.are.same({ { 5, 0, 15 }, { 0, 0, 0 }, { 5, 0 }, 0, 1 }, first)
+    assert.are.same(first, second)
+  end)
+
+  it("needs no sighting where another place explains both", function()
+    local first, second = bothOrders(function()
+      local older, newer = post(20, { 1 }, { duration = 3 }), post(5, { 2 }, { duration = 3 })
+      at(HOUR)
+      sales:auctionCancelled(1)
+      at(2 * HOUR)
+      return older, newer
+    end, {
+      function() sold(5) end,
+      function() back("cancelled", 15) end,
+    }, live)
+    assert.are.same({ { 5, 0, 15 }, { 0, 0, 0 }, { 5, 0 }, 0, 1 }, first)
+    assert.are.same(first, second)
+  end)
+
+  it("leaves the listings of a later posting alone while it stays there", function()
+    post(20, { 1 }, { duration = 1 })
+    at(HOUR)
+    inbox({ saleIn(5) })
+    post(5, { 2 }, { duration = 3 })
+    at(3 * HOUR)
+    local mail = { kind = "sold", name = NAME, units = 5, bid = 300, buyout = 300, at = postedAt + 3 * HOUR }
+    assert.are.equal(5, sales:openListings(MAIN, { mail })[1].quantity)
+  end)
+
+  it("is one of as many alike as were seen: one that came later can be the later posting's", function()
+    local older = post(5, { 1 })
+    at(HOUR)
+    inbox({ saleIn(5) })
+    at(2 * HOUR)
+    local newer = post(5, { 2 }, { duration = 3 })
+    at(3 * HOUR)
+    inbox({ saleIn(5), saleIn(5) })
+    sold(5)
+    assert.are.same({ { 5, 0, 0 }, { 0, 0, 0 } }, { counts(older), counts(newer) })
+    sold(5)
+    assert.are.same({ { 5, 0, 0 }, { 5, 0, 0 } }, { counts(older), counts(newer) })
+  end)
+
+  -- A sale of a cancelled auction, by its sighting alone: a later posting of
+  -- the same is likelier else.
+  local function seenOnce()
+    local older = post(5, { 1 }, { duration = 3 })
+    at(HOUR / 2)
+    sales:auctionCancelled(1)
+    at(HOUR)
+    inbox({ saleIn(5) })
+    at(2 * HOUR)
+    return older
+  end
+
+  it("is forgotten once it is gone", function()
+    seenOnce()
+    -- Deleted, or taken where Kezan wasn't.
+    inbox({})
+    assert.are.same({}, ports.savedState.sales.inbox[MAIN].mails)
+    local newer = post(5, { 2 }, { duration = 3 })
+    at(3 * HOUR)
+    inbox({ saleIn(5) })
+    sold(5)
+    assert.are.same({ 5, 0, 0 }, counts(newer))
+  end)
+
+  it("isn't forgotten while the inbox shows only some of its mails", function()
+    local older = seenOnce()
+    inbox({}, true)
+    post(5, { 2 }, { duration = 3 })
+    at(3 * HOUR)
+    inbox({ saleIn(5) })
+    sold(5)
+    assert.are.same({ 5, 0, 0 }, counts(older))
+  end)
+
+  it("is kept no longer than mail lasts", function()
+    seenOnce()
+    inbox({}, true)
+    at(33 * 24 * HOUR)
+    sales:prune()
+    assert.are.same({}, ports.savedState.sales.inbox)
+  end)
+
+  it("is forgotten where an older version took mail since", function()
+    local older = post(5, { 1 })
+    at(HOUR)
+    inbox({ saleIn(5) })
+    at(2 * HOUR)
+    older.sold, older.settledAt = 5, postedAt + 2 * HOUR
+    table.insert(ports.savedState.sales.events, {
+      kind = "sold", character = MAIN, name = NAME, quantity = 5, received = 285, at = postedAt + 2 * HOUR, matched = 5,
+    })
+    at(3 * HOUR)
+    local newer = post(5, { 2 })
+    sales = support.reload(sales)
+    at(4 * HOUR)
+    inbox({ saleIn(5) })
+    sold(5)
+    assert.are.same({ 5, 0, 0 }, counts(newer))
+  end)
+end)
+
+describe("two items of one ID", function()
+  it("come back to the posting of their own name", function()
+    for order = 1, 2 do
+      local _
+      sales, _, ports = support.newSales()
+      local names, postings = { "Cloak of the Bear", "Cloak of the Owl" }, {}
+      for index, name in ipairs(names) do
+        sales:postStarted(support.post(MAIN, SILK_ID, name, 1, 60 * index))
+        postings[index] = sales:auctionCreated(index)
+      end
+      ports.clock.set(ports.clock.now() + 9 * HOUR)
+      sales:mailTaken(MAIN, { kind = "expired", name = names[order], itemID = SILK_ID, quantity = 1, signature = "x",
+        inInbox = 1, mailUnits = 1 })
+      sales:inboxChanged(function() return 0 end)
+      assert.are.equal(1, postings[order].expired)
+      assert.are.equal(0, postings[3 - order].expired)
+    end
+  end)
+end)
+
+-- The units listed and awaiting mail, and the counts of each posting.
+local function views(...)
+  local list = { units() }
+  for _, posting in ipairs({ ... }) do
+    table.insert(list, counts(posting))
+  end
+  return list
+end
+
+describe("an auction of more stacks than a mail holds", function()
+  it("can come back in several mails, each full but the last", function()
+    for _, kind in ipairs({ "expired", "cancelled" }) do
+      local first, second = bothOrders(function()
+        local big, other = post(400, { 1 }, { duration = 2 }), post(200, { 2 }, { duration = 3 }, 55)
+        at(HOUR)
+        if kind == "cancelled" then
+          sales:auctionCancelled(1)
+        end
+        at(9 * HOUR)
+        return big, other
+      end, {
+        function() back(kind, 320, nil, true) end,
+        function() back(kind, 80) end,
+      }, views)
+      local all = kind == "expired" and { 0, 400, 0 } or { 0, 0, 400 }
+      assert.are.same({ { 200, 0 }, all, { 0, 0, 0 } }, first)
+      assert.are.same(first, second)
+    end
+  end)
+
+  it("moves the sales that were taken for its own", function()
+    local first, second = bothOrders(function()
+      local big, other = post(400, { 1 }, { duration = 3 }), post(100, { 2 }, { duration = 3 })
+      at(HOUR)
+      sales:auctionCancelled(1)
+      at(2 * HOUR)
+      sold(60)
+      sold(20)
+      return big, other
+    end, {
+      function() back("cancelled", 80) end,
+      function() back("cancelled", 320, nil, true) end,
+    }, views)
+    assert.are.same({ { 20, 0 }, { 0, 0, 400 }, { 80, 0, 0 } }, first)
+    assert.are.same(first, second)
+  end)
+
+  it("needn't have: an equal posting comes first, and the money still to come has its place", function()
+    local first, second = bothOrders(function()
+      local big, other = post(400, { 1 }, { duration = 2 }), post(80, { 2 }, { duration = 2 }, 55)
+      at(9 * HOUR)
+      return big, other
+    end, {
+      function() back("expired", 320, nil, true) end,
+      function() back("expired", 80) end,
+    }, views)
+    assert.are.same({ { 0, 80 }, { 0, 320, 0 }, { 0, 80, 0 } }, first)
+    assert.are.same(first, second)
+    -- It had come in two, and the other's comes too.
+    back("expired", 80)
+    assert.are.same({ 0, 0 }, units())
+  end)
+
+  it("comes back once when the mail wasn't full", function()
+    local big, other = post(400, { 1 }, { duration = 2 }), post(200, { 2 }, { duration = 2 }, 55)
+    at(9 * HOUR)
+    back("expired", 320)
+    back("expired", 80)
+    assert.are.same({ { 0, 320, 0 }, { 0, 80, 0 } }, { counts(big), counts(other) })
+  end)
+end)
+
+describe("two stacks a few copper apart in all", function()
+  it("are told apart by the whole buyout", function()
+    for _, gap in ipairs({ 1, 5, 20, 60 }) do
+      local first, second = bothOrders(function()
+        local older = posted({ quantity = 1, stackSize = 20, buyout = 30000 }, { 1 }, 1)
+        local newer = posted({ quantity = 1, stackSize = 20, buyout = 30000 - gap }, { 2 }, 3)
+        at(27 * HOUR)
+        return older, newer
+      end, {
+        function() support.collect(sales, MAIN, support.saleMail(NAME, 20, 30000 - gap)) end,
+        function() back("expired", 20) end,
+      }, views)
+      assert.are.same({ { 0, 0 }, { 0, 20, 0 }, { 20, 0, 0 } }, first)
+      assert.are.same(first, second)
+    end
+  end)
+end)
+
+describe("what was seen before a mail", function()
+  -- Two stacks of five, and one posting of ten the mail can be of as well.
+  local function twoStacks(extra)
+    return post(10, { 1, 2 }, extra), post(10, { 3 }, { duration = 3 })
+  end
+
+  it("counts for a cancelled mail: it is of no cancel asked for after", function()
+    local stacks, other = twoStacks({ auctions = 2, duration = 3 })
+    at(HOUR)
+    sales:auctionCancelled(3)
+    at(HOUR + 60)
+    inbox({ { kind = "cancelled", units = 5 } })
+    at(2 * HOUR)
+    sales:auctionCancelled(1)
+    at(3 * HOUR)
+    -- Five of the other sold before its cancel.
+    back("cancelled", 5)
+    assert.are.same({ { 0, 0, 0 }, { 0, 0, 5 } }, { counts(stacks), counts(other) })
+  end)
+
+  it("counts for each number of auctions that were up, not only the last look", function()
+    local stacks, other = twoStacks({ auctions = 2, duration = 3 })
+    at(HOUR)
+    inbox({ saleIn(5) })
+    at(2 * HOUR)
+    look({ 1, 2, 3 })
+    at(3 * HOUR)
+    look({ 1, 3 })
+    assert.are.same({ { at = postedAt + 2 * HOUR, auctions = 2 } }, stacks.seenBefore)
+    look({ 1, 3 })
+    assert.are.equal(1, #stacks.seenBefore)
+    -- Both stacks were up after this was in the mail.
+    sold(5)
+    assert.are.same({ { 0, 0, 0 }, { 5, 0, 0 } }, { counts(stacks), counts(other) })
+  end)
+end)
+
+describe("mails that can be of either of two postings", function()
+  it("go the same way whichever is taken first", function()
+    local function cancelled(count)
+      return function() back("cancelled", count) end
+    end
+    local first, second = bothOrders(function()
+      local older, newer = post(20, { 1 }, { duration = 3 }), post(20, { 2 }, { duration = 3 })
+      at(HOUR)
+      sales:auctionCancelled(1)
+      sales:auctionCancelled(2)
+      return older, newer
+    end, { cancelled(20), cancelled(18) }, views)
+    assert.are.same({ { 0, 2 }, { 0, 0, 20 }, { 0, 0, 18 } }, first)
+    assert.are.same(first, second)
+  end)
+
+  it("fill the older one first, though that moves two for one", function()
+    local first, second = bothOrders(function()
+      local older, newer = post(10, { 1 }, { duration = 3 }), post(15, { 2 }, { duration = 3 })
+      at(HOUR)
+      return older, newer
+    end, {
+      function() sold(5) end,
+      function() sold(3) end,
+      function() sold(2) end,
+      function() sold(6) end,
+    }, views)
+    assert.are.same({ { 9, 0 }, { 10, 0, 0 }, { 6, 0, 0 } }, first)
+    assert.are.same(first, second)
+  end)
+
+  it("stay where they are when the other has room for none", function()
+    local older, newer = post(5, { 1 }), post(5, { 2 })
+    at(HOUR)
+    sold(5)
+    sold(5)
+    assert.are.same({ { 5, 0, 0 }, { 5, 0, 0 } }, { counts(older), counts(newer) })
+  end)
+
+  it("make way for one with no other place", function()
+    local older = post(20, { 1 }, { duration = 1 })
+    at(3 * HOUR)
+    -- Of an auction Kezan never saw posted.
+    back("cancelled", 1)
+    back("expired", 10, nil, true)
+    back("expired", 10, nil, true)
+    assert.are.same({ 0, 20, 0 }, counts(older))
+  end)
+end)
+
+describe("a returned mail taken in part", function()
+  it("is itself when seen again, each of two with as many units left", function()
+    post(20, { 1 }, { duration = 1 })
+    post(20, { 2 }, { duration = 1 })
+    post(20, { 3 }, { duration = 3 })
+    at(3 * HOUR)
+    back("expired", 15, 20)
+    back("expired", 15, 20)
+    local rest = { kind = "expired", units = 5 }
+    assert.are.equal(20, listedWith({ rest, { kind = "expired", units = 5 } }))
+  end)
+
+  it("is gone on with before one begun earlier that has as many units left", function()
+    local first, second = post(20, { 1 }, { duration = 1 }), post(10, { 2 }, { duration = 1 }, 55)
+    at(3 * HOUR)
+    back("expired", 15, 20)
+    at(4 * HOUR)
+    back("expired", 5, 10)
+    back("expired", 5, 5)
+    assert.are.same({ { 0, 15, 0 }, { 0, 10, 0 } }, { counts(first), counts(second) })
+  end)
+
+  it("doesn't use up the sighting of another with as many units as it had left", function()
+    local older = post(20, { 1 }, { duration = 1 })
+    local other = post(5, { 2 }, { duration = 1 })
+    at(3 * HOUR)
+    inbox({ { kind = "expired", units = 20 }, { kind = "expired", units = 5 } })
+    at(4 * HOUR)
+    local newer = post(5, { 3 }, { duration = 3 })
+    -- The last to end first, but for the sighting.
+    back("expired", 15, 20)
+    inbox({ { kind = "expired", units = 5 }, { kind = "expired", units = 5 } })
+    at(5 * HOUR)
+    back("expired", 5, 5)
+    inbox({ { kind = "expired", units = 5 } })
+    local _, seen = next(ports.savedState.sales.inbox[MAIN].mails)
+    assert.are.same({ postedAt + 3 * HOUR }, seen)
+    at(30 * HOUR)
+    back("expired", 5, 5)
+    assert.are.same({ { 0, 20, 0 }, { 0, 5, 0 }, { 0, 0, 0 } }, { counts(older), counts(other), counts(newer) })
   end)
 end)

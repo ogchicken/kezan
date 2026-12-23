@@ -2,8 +2,9 @@
 -- two characters post commodities and items, some of them sell, whole or in
 -- part, are cancelled or run out, the owned auctions and the mailbox are
 -- looked at at any time, and mail is taken in any order and in parts, over
--- logins. Every posting has a price of its own, so that what each view should
--- say after every step is known.
+-- logins. Every posting has a price of its own, one copper a unit from the
+-- next, and a stack's buyout needn't divide by its units, so that what each
+-- view should say after every step is known.
 
 local support = require("spec.support.sales")
 local trackerSupport = require("spec.support.tracker")
@@ -26,6 +27,9 @@ local function history(seed)
   local sales, _, ports = support.newSales()
   local now = ports.clock.now()
   local auctions, mails, lookedAt, price, nextID = {}, {}, {}, 50, 0
+  local function copperOf(mail)
+    return mail.units * mail.auction.whole / mail.auction.units
+  end
   local netWorth = NetWorth.new({ savedState = ports.savedState })
 
   local function send(auction, kind, units)
@@ -55,17 +59,21 @@ local function history(seed)
     return not auction.isOver
   end
   local function lookAtMail(character)
-    local seen = {}
+    local seen, told = {}, {}
     for _, mail in ipairs(mails) do
       if mail.left > 0 and mail.auction.character == character then
         mail.isSeen = true
-        local copper = mail.units * mail.auction.price
+        local copper = copperOf(mail)
+        table.insert(told, mail.kind == "sold"
+          and { kind = "sold", name = NAME, units = mail.units, bid = copper, buyout = copper }
+          or { kind = mail.kind, itemID = SILK_ID, name = NAME, units = mail.left })
         table.insert(seen, mail.kind == "sold"
           and { copper = copper, sale = { name = NAME, units = mail.units, bid = copper } }
           or { returned = { kind = mail.kind, itemID = SILK_ID, name = NAME, units = mail.left } })
       end
     end
     netWorth:seenInbox(character, seen, #seen, now)
+    sales:inboxSeen(character, told, false)
     Reminders.lookedAt(ports.savedState, character, {}, now, now)
     lookedAt[character] = now
   end
@@ -74,7 +82,7 @@ local function history(seed)
     if mail.kind == "sold" then
       mail.left = 0
       auction.paid = auction.paid + mail.units
-      support.collect(sales, auction.character, support.saleMail(NAME, mail.units, mail.units * auction.price))
+      support.collect(sales, auction.character, support.saleMail(NAME, mail.units, copperOf(mail)))
     else
       local units = roll(3) == 1 and roll(mail.left) or mail.left
       sales:mailTaken(auction.character, {
@@ -89,16 +97,21 @@ local function history(seed)
 
   local steps = {}
   function steps.post(character)
-    price = price + 10
+    price = price + 1
     local isItem = roll(3) == 1
     local count, units, duration = isItem and roll(3) or 1, 5 * roll(isItem and 1 or 6), roll(3)
-    sales:postStarted(support.post(character, SILK_ID, NAME, count * units, price,
-      { auctions = count, duration = duration }))
+    local whole = price * units + (isItem and roll(units) - 1 or 0)
+    local quantity, unitPrice, _, auctionPrice = ns.Sales.postedUnits(isItem
+      and { quantity = count, stackSize = units, buyout = whole }
+      or { commodity = true, quantity = units, unitPrice = price })
+    sales:postStarted(support.post(character, SILK_ID, NAME, quantity, unitPrice,
+      { auctions = count, duration = duration, auctionPrice = auctionPrice }))
     for _ = 1, count do
       nextID = nextID + 1
-      sales:auctionCreated(nextID)
+      local posting = sales:auctionCreated(nextID)
       table.insert(auctions, {
-        id = nextID, character = character, price = price, units = units, left = units, paid = 0, isItem = isItem,
+        posting = posting.id,
+        id = nextID, character = character, whole = whole, units = units, left = units, paid = 0, isItem = isItem,
         ends = now + HOURS[duration] * HOUR,
       })
     end
@@ -218,14 +231,14 @@ local function history(seed)
     end
   until not mail
   -- Every posting as it went.
-  local byPrice = {}
+  local byPosting = {}
   for _, mail in ipairs(mails) do
-    local own = byPrice[mail.auction.price] or { sold = 0, expired = 0, cancelled = 0 }
-    byPrice[mail.auction.price] = own
+    local own = byPosting[mail.auction.posting] or { sold = 0, expired = 0, cancelled = 0 }
+    byPosting[mail.auction.posting] = own
     own[mail.kind] = own[mail.kind] + mail.units
   end
   for _, posting in ipairs(ports.savedState.sales.postings) do
-    assert.are.equal(byPrice[posting.unitPrice].sold, posting.sold, ("history %d"):format(seed))
+    assert.are.equal(byPosting[posting.id].sold, posting.sold, ("history %d"):format(seed))
     assert.are.equal(posting.quantity, posting.sold + posting.expired + posting.cancelled)
   end
 end
