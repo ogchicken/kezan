@@ -186,6 +186,35 @@ describe("the addon's files", function()
     assertListed(setters, orderList(readFile("Game/Changes.lua"), "VALUE_SETTERS"), "VALUE_SETTERS")
   end)
 
+  -- What the running session counts: a call left out would leave a page
+  -- showing the figures from before it.
+  it("hear of every call of the tracker's that counts something", function()
+    local tracker, listed = readFile("Core/Tracker.lua"), {}
+    for _, name in ipairs(orderList(readFile("Game/Changes.lua"), "FARM_CALLS")) do
+      assert.is_truthy(tracker:find("\nfunction Tracker:" .. name .. "(", 1, true), name)
+      listed[name] = true
+    end
+    -- Told where they are called, or changing nothing the pages show.
+    local excepted = {
+      chatLine = "Game/Chat.lua tells the player's own lines",
+      otherMoney = "in no figure: the Session section redraws by itself",
+      bought = "the purchase's spending is told",
+      unreadableLine = "the Session section and the frame alone show it",
+      encounterStarted = "a pull is counted when it ends",
+      readCurrencies = "it tells the Reals it finds through realsCounted",
+      moneyOwner = "it only reads",
+      gameLoaded = "the clock of a session found at login, before any page is open",
+    }
+    -- A call that asks for the session running, or the one spending goes to,
+    -- counts something of it.
+    for name, body in tracker:gmatch("\nfunction Tracker:(%w+)(.-)\nend\n") do
+      if (body:find("self:runningSession()", 1, true) or body:find("self:spendingSession()", 1, true))
+        and not excepted[name] then
+        assert.is_true(listed[name], name)
+      end
+    end
+  end)
+
   -- And which session is where: one swapped past these calls would leave
   -- the pages naming another.
   it("hear of every session that starts, stops or is set aside", function()

@@ -17,7 +17,10 @@
 --
 -- The table is rebuilt whenever the pane is shown and, through
 -- ns.refreshZones, whenever anything becomes of a session or its runs, as
--- the player going in or out; never on a timer, as it values every run.
+-- the player going in or out. While the current session has a run, it
+-- follows what that session counts too, as loot and a repair go to the last
+-- run for a while after the player left (Game/Changes.lua). It values every
+-- run, so nothing else rebuilds it.
 
 local _, ns = ...
 
@@ -404,9 +407,17 @@ local function build()
   buildDrillDown()
 end
 
-hooksecurefunc(ns, "refreshZones", function()
+local function refreshDungeons()
   if pane and pane:IsVisible() then
     rebuild(true)
+  end
+end
+
+hooksecurefunc(ns, "refreshZones", refreshDungeons)
+ns.onChange(function(changes)
+  local session = changes.farm and ns.tracker:currentSession()
+  if session and #(session.runs or {}) > 0 then
+    refreshDungeons()
   end
 end)
 

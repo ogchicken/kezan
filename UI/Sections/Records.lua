@@ -18,8 +18,8 @@
 --
 -- The table is rebuilt whenever the pane is shown (the section selected
 -- or the window opened) and, while it is on screen, when a session stops
--- or is deleted or anything else becomes of one, and when a gold goal is
--- reached (Game/Changes.lua). It reads nothing but the tracker's calls.
+-- or is deleted or anything else becomes of one, when a gold goal is
+-- reached and when a mob's name is learned (Game/Changes.lua). It reads nothing but the tracker's calls.
 --
 -- For other modules:
 --   ns.printRecordsBeaten(key) prints a line for each record the stopped
@@ -287,7 +287,7 @@ function ns.printRecordsBeaten(key)
 end
 
 ns.onChange(function(changes)
-  if (changes.sessions or changes.goals) and pane and pane:IsVisible() then
+  if (changes.sessions or changes.goals or changes.names) and pane and pane:IsVisible() then
     rebuild(true)
   end
 end)

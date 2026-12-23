@@ -75,6 +75,7 @@ stds.wow = {
     "GetTradePlayerItemInfo",
     "GetZoneText",
     "GetTime",
+    "GetTimePreciseSec",
     "GOLD_AMOUNT",
     "hooksecurefunc",
     "InCombatLockdown",

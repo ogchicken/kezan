@@ -40,8 +40,9 @@
 -- the window opened) and, while it is, whenever a session stops or
 -- anything else becomes of one, whichever view is shown. The detail is read
 -- again then too, and when what it tells of the session changes though the
--- session doesn't: today's values, what of its loot sold, left the bags or
--- is still held (Game/Changes.lua). With its session gone, the list shows.
+-- session doesn't: today's values, which item info arriving can change,
+-- what of its loot sold, left the bags or is still held, or the name of one
+-- of its mobs (Game/Changes.lua). With its session gone, the list shows.
 --
 -- List rows are buttons that keep their history row in `row.entry`;
 -- clicking one asks the tracker for that session's detail and shows it,
@@ -442,7 +443,8 @@ ns.onChange(function(changes)
   if changes.sessions then
     rebuildList()
   end
-  if changes.sessions or changes.values or changes.sales or changes.outcomes or changes.holdings then
+  if changes.sessions or changes.values or changes.sales or changes.outcomes or changes.holdings
+    or changes.info or changes.names then
     rereadDetail()
   end
 end)

@@ -16,10 +16,10 @@
 -- shown and after a change of theirs while it is on screen. An item known
 -- by its ID alone is named once the client has loaded it. The page on
 -- screen follows a session stopping, a value or a rule changing, the
--- sales, what is held, and the running session's loot of its own item.
--- Kills that didn't drop it show with the next one that does, or when it is
--- opened again, since reading a long history at every loot window would
--- cost more than it says.
+-- sales, what is held, item info arriving, the name of a mob and what the
+-- running session counts, as a kill that didn't drop the item changes its
+-- chance: every few seconds at most, since it reads the whole history
+-- (Game/Changes.lua).
 --
 -- For other modules:
 --   ns.openItemPage(itemID, link) opens an item's page, whatever view is on
@@ -44,7 +44,8 @@ local SEARCH_HEIGHT = 20
 local SECTION_GAP = 8
 local SHOWN_ITEMS = 100
 local SHOWN_SESSIONS = 10
--- Changes and item info arriving are gathered for this long, in seconds.
+-- Changes not told by Game/Changes.lua are gathered for this long, in
+-- seconds.
 local REBUILD_DELAY = 0.5
 
 local pane -- the section's pane, built with the main window
@@ -58,25 +59,13 @@ local shownPage
 -- Whether the view about to show is another than the last one shown, and
 -- so starts at its top.
 local startsAtTop = true
--- The item IDs shown without a name or a value until the client loads them.
-local waitingFor = {}
 local rebuildPending = false
 
 local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition
 
--- The item's name and link from the client, nil while it loads them (which
--- C_Item.GetItemInfo asks for).
-local function itemInfo(itemID)
-  local name, link = C_Item.GetItemInfo(itemID)
-  if ns.isSecret(name) or ns.isSecret(link) then
-    return nil
-  end
-  return name, link
-end
-
 -- A search row's link: the one it was looted under, or the client's.
 local function linkOf(row)
-  return row.link or select(2, itemInfo(row.itemID))
+  return row.link or select(2, ns.itemInfo(row.itemID))
 end
 
 -- A search row's item: its link, by the name of the row when its versions
@@ -94,7 +83,6 @@ local function valueText(row)
   local link = linkOf(row)
   local known = link and select(2, ns.tracker:itemValueKnown(link, nil, true))
   if not known then
-    waitingFor[row.itemID] = true
     return "—"
   end
   local copper, pricing = ns.tracker:itemValue(link, nil, true)
@@ -156,17 +144,13 @@ local function soldItems()
 end
 
 local function readItems()
-  ns.tracker:readItems(heldItems(), soldItems(), itemInfo)
+  ns.tracker:readItems(heldItems(), soldItems(), ns.itemInfo)
 end
 
 -- Fills the list from the search box; startAtTop drops the scroll
 -- position, for a new search.
 local function fillList(startAtTop)
   local result = ns.tracker:searchItems(searchBox:GetText(), SHOWN_ITEMS)
-  waitingFor = {}
-  for _, itemID in ipairs(result.unnamed) do
-    waitingFor[itemID] = true
-  end
   scrollBox:SetDataProvider(CreateDataProvider(result.rows), not startAtTop and RETAIN_SCROLL or nil)
   local status = ns.countText(#result.rows, "item")
   if result.more > 0 then
@@ -192,25 +176,16 @@ local function fillPage(retainScroll, heldOnly)
   local item = shownItem
   local limit = item.expanded.sessions and math.huge or SHOWN_SESSIONS
   if not heldOnly or not shownPage then
-    local _, link = itemInfo(item.itemID)
+    local _, link = ns.itemInfo(item.itemID)
     item.link = item.link or link
     shownPage = ns.tracker:itemPage(item.itemID, item.link, limit)
   end
   local page = shownPage
-  waitingFor = {}
-  for _, version in ipairs(page.versions) do
-    if not version.known then
-      waitingFor[item.itemID] = true
-    end
-  end
-  if #page.versions == 0 then
-    waitingFor[item.itemID] = true
-  end
   local _, report, accountBank = heldItems()
   local held = report and ns.ItemPage.held(report, accountBank, item.itemID, ns.heldItemValue) or nil
   local sold = ns.ItemPage.sold(ns.sales and ns.sales:itemTotals() or {}, item.itemID)
   -- With several versions the title is the client's name for them all.
-  local clientName = itemInfo(item.itemID)
+  local clientName = ns.itemInfo(item.itemID)
   local only = page.versions[1]
   local name = #page.versions == 1 and only.name or clientName or only and only.name
     or ("Item %d"):format(item.itemID)
@@ -289,7 +264,7 @@ ns.ITEM_MENU_HINT = "Right-click for its page, to keep it, value it or watch it.
 function ns.openItemMenu(row, itemID, link, options)
   options = options or {}
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
-    rootDescription:CreateTitle(link and ns.ItemIndex.linkName(link) or itemInfo(itemID)
+    rootDescription:CreateTitle(link and ns.ItemIndex.linkName(link) or ns.itemInfo(itemID)
       or ("Item %d"):format(itemID))
     if not options.onPage then
       rootDescription:CreateButton("Open its page", function()
@@ -381,21 +356,14 @@ end)
 -- or a value changed.
 hooksecurefunc(ns, "refreshZones", ns.refreshItems)
 ns.onChange(function(changes)
-  local loot = changes.loot
-  local isLootShown = loot and (loot == true or not shownItem or loot[shownItem.itemID])
-  if changes.sales or changes.kept or isLootShown then
-    rebuildSoon(false)
-  elseif changes.holdings then
-    rebuildSoon(true)
-  end
-end)
-
-ns.on("GET_ITEM_INFO_RECEIVED", function(itemID, success)
-  if ns.isSecret(itemID) or ns.isSecret(success) or success == false then
+  local more = changes.sales or changes.kept or changes.farm or changes.info or changes.names
+  if not more and not changes.holdings then
     return
   end
-  if waitingFor[itemID] or ns.netWorthWaitsFor(itemID) then
-    rebuildSoon(not waitingFor[itemID])
+  if rebuildPending then
+    rebuildSoon(not more)
+  elseif pane and pane:IsVisible() then
+    rebuild(true, not more)
   end
 end)
 

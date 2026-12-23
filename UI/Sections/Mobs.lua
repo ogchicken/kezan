@@ -30,8 +30,9 @@
 -- Mobs are named by ns.mobName (Game/LootSources.lua); a node by the item it
 -- gave most of. The Mobs table, and the drill-down when it is open, is
 -- rebuilt when its pane is shown, whenever the Zones table is
--- (ns.refreshZones: anything became of a session), a second
--- after a loot window closes (UI/Sections/Nodes.lua), and through ns.refreshMobs.
+-- (ns.refreshZones: anything became of a session), as the current session
+-- counts kills, loot and costs, when a mob's name is learned
+-- (Game/Changes.lua), and through ns.refreshMobs.
 --
 -- For other modules:
 --   ns.areMobTooltipsShown() and ns.setMobTooltipsShown(shown), for the
@@ -528,6 +529,12 @@ end
 -- been deleted, so is this one if it is on screen.
 hooksecurefunc(ns, "refreshZones", function()
   ns.refreshMobs()
+end)
+
+ns.onChange(function(changes)
+  if changes.farm or changes.names then
+    ns.refreshMobs()
+  end
 end)
 
 ns.addMainWindowSection("mobs", "Mobs", function(builtPane)

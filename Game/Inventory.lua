@@ -54,9 +54,6 @@
 --     today's snapshots; nil before the saved variables load.
 --   ns.heldItemValue(itemID, link, bound) is the value a report gives a
 --     unit of an item, nil while the client has not loaded it.
---   ns.netWorthWaitsFor(itemID) is true when the last report could not
---     value that item yet, its info not loaded, and for every item while
---     it waits for a disenchant material.
 --   ns.inventoryChanged() tells the pages on screen that Kezan or
 --     Syndicator saw an inventory change (Game/Changes.lua).
 
@@ -70,8 +67,6 @@ local SNAPSHOT_RETRY = 60 -- seconds to the one more try while items load
 
 local bankOpen = false
 local readPending = false
--- The items the last report could not value yet, by item ID.
-local waitingFor = {}
 
 function ns.inventoryChanged()
   ns.changed("holdings")
@@ -314,42 +309,29 @@ local function listingsOf(character)
 end
 
 -- The value port: the item value the tracker gives, by the item's link,
--- or nil while the client has not loaded the item (C_Item.GetItemInfo asks
--- the server for it, and GET_ITEM_INFO_RECEIVED follows), or a disenchant
--- material its value reads (Tracker:itemValueKnown). Which material is
--- not said, so while one is loading any item's info that arrives is
--- waited for.
+-- or nil while the client has not loaded the item, or a disenchant
+-- material its value reads (Tracker:itemValueKnown). Asking for either
+-- has its arrival told (Game/ItemFacts.lua).
 local function itemValue(itemID, link, bound)
   if not link then
-    link = select(2, C_Item.GetItemInfo(itemID))
-    if isSecret(link) or not link then
-      waitingFor[itemID] = true
+    link = select(2, ns.itemInfo(itemID))
+    if not link then
       return nil
     end
   end
   if not ns.itemFacts.lookup(link) then
-    waitingFor[itemID] = true
     return nil
   end
   local copper, known = ns.tracker:itemValueKnown(link, bound, true)
-  if not known then
-    waitingFor.material = true
-    return nil
-  end
-  return copper
+  return known and copper or nil
 end
 
 ns.heldItemValue = itemValue
-
-function ns.netWorthWaitsFor(itemID)
-  return waitingFor[itemID] == true or waitingFor.material == true
-end
 
 function ns.netWorthReport()
   if not ns.netWorth or not ns.ledger or not ns.tracker then
     return nil
   end
-  waitingFor = {}
   local day = today()
   local report = ns.netWorth:report({
     known = ns.ledger:characters().characters,

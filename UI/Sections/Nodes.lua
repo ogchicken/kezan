@@ -15,10 +15,8 @@
 --
 -- The table, and the drill-down when it is open, is rebuilt when its pane
 -- is shown and whenever the Zones table is (ns.refreshZones: anything
--- became of a session). Since it counts the current session,
--- it is also rebuilt, with the Mobs section, a second after a loot window
--- closes, once for a burst of windows. It reads nothing but the tracker's
--- calls.
+-- became of a session), and as the current session, which it counts too,
+-- goes on (Game/Changes.lua). It reads nothing but the tracker's calls.
 --
 -- For other modules:
 --   ns.openNodeDropTable(objectID, view) opens a node's drill-down from a
@@ -248,20 +246,10 @@ end
 -- been deleted, so is this one if it is on screen.
 hooksecurefunc(ns, "refreshZones", refreshNodes)
 
--- The current session's kills and drops arrive with its loot windows: a
--- second after one closes, the Mobs and Nodes sections on screen follow,
--- once however many windows close meanwhile.
-local refreshPending = false
-ns.on("LOOT_CLOSED", function()
-  if refreshPending then
-    return
-  end
-  refreshPending = true
-  C_Timer.After(1, function()
-    refreshPending = false
-    ns.refreshMobs()
+ns.onChange(function(changes)
+  if changes.farm then
     refreshNodes()
-  end)
+  end
 end)
 
 ns.addMainWindowSection("nodes", "Nodes", function(builtPane)
