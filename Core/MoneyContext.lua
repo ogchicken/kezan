@@ -8,7 +8,9 @@
 -- - notes: something the player just did that moves money once: a
 --   repair, a mail taken, a quest turned in, a coin loot line. A note
 --   explains one change, the oldest note first, and lapses after a
---   moment if no change comes. A quest turned in or a coin loot line can
+--   moment if no change comes. But several mails taken in quick
+--   succession can have their money come as one change, which their notes
+--   then explain together, each for its own mail's money. A quest turned in or a coin loot line can
 --   come just after the change it reports; when a window has already
 --   explained that change, the late note is dropped, so it does not claim
 --   the next one;
@@ -42,7 +44,8 @@ function MoneyContext.new(ports)
   -- By category: { openedAt = <sequence> } while open, plus closedAt
   -- (seconds) and closedOrder (sequence) once closed.
   context.windows = {}
-  -- { category, at, sign, within } each, oldest first.
+  -- { category, at, sign, within, copper } each, oldest first; copper is what
+  -- a mail holds, or nil.
   context.notes = {}
   -- By category: when, in seconds, a window last explained a change, for
   -- the note of that change that may still come late.
@@ -95,9 +98,11 @@ function MoneyContext:repairing()
 end
 
 -- The player took money or a cash-on-delivery item from a mail; `category`
--- is "auction" for an auction house sale and "mail" for any other.
-function MoneyContext:mailTaken(category)
+-- is "auction" for an auction house sale and "mail" for any other. `copper`,
+-- optional, is the money it held.
+function MoneyContext:mailTaken(category, copper)
   self:note(category, nil, GRACE)
+  self.notes[#self.notes].copper = type(copper) == "number" and copper > 0 and copper or nil
 end
 
 -- The player turned in a quest that pays or costs money.
@@ -114,20 +119,69 @@ local function explains(note, delta)
   return note.sign == nil or (note.sign == GAINED and delta > 0) or (note.sign == SPENT and delta < 0)
 end
 
--- The category of the oldest note that still counts and explains `delta`,
--- which it uses up; nil when none does. Lapsed notes are dropped.
-function MoneyContext:takeNote(delta)
+-- Uses the notes from `first` to `last` up. A mail's money having come, the
+-- server is answering: the other mails taken are waited for from now.
+function MoneyContext:useNotes(first, last)
   local now = self.clock.now()
-  local index = 1
-  while index <= #self.notes do
-    local note = self.notes[index]
-    if now - note.at > note.within then
+  local isMail = self.notes[first].copper ~= nil
+  for _ = first, last do
+    table.remove(self.notes, first)
+  end
+  for _, note in ipairs(isMail and self.notes or {}) do
+    note.at = note.copper and now or note.at
+  end
+end
+
+-- The mails taken one after the other whose money adds up to `delta`: from
+-- which note to which, or nil. One alone comes first.
+function MoneyContext:mailsOf(delta)
+  local notes = self.notes
+  for index, note in ipairs(notes) do
+    if note.copper == delta then
+      return index, index
+    end
+  end
+  for first = 1, #notes do
+    local sum, last = notes[first].copper or 0, first
+    while sum > 0 and sum < delta and notes[last + 1] and notes[last + 1].copper do
+      last = last + 1
+      sum = sum + notes[last].copper
+    end
+    if last > first and sum == delta then
+      return first, last
+    end
+  end
+  return nil
+end
+
+-- What the notes that still count say of `delta`, using them up: a list of {
+-- category, delta }, one for each category, or nil when none explains it.
+-- Lapsed notes are dropped.
+function MoneyContext:takeNotes(delta)
+  local now = self.clock.now()
+  for index = #self.notes, 1, -1 do
+    if now - self.notes[index].at > self.notes[index].within then
       table.remove(self.notes, index)
-    elseif explains(note, delta) then
-      table.remove(self.notes, index)
-      return note.category
-    else
-      index = index + 1
+    end
+  end
+  local first, last = self:mailsOf(delta)
+  if first then
+    local parts, byCategory = {}, {}
+    for index = first, last do
+      local note = self.notes[index]
+      if not byCategory[note.category] then
+        byCategory[note.category] = { category = note.category, delta = 0 }
+        table.insert(parts, byCategory[note.category])
+      end
+      byCategory[note.category].delta = byCategory[note.category].delta + note.copper
+    end
+    self:useNotes(first, last)
+    return parts
+  end
+  for index, note in ipairs(self.notes) do
+    if explains(note, delta) then
+      self:useNotes(index, index)
+      return { { category = note.category, delta = delta } }
     end
   end
   return nil
@@ -150,27 +204,28 @@ function MoneyContext:windowCategory()
   return open or closed
 end
 
--- The money category of a change of `delta` copper that the game reports
--- now, or nil when nothing open or just done explains it: the caller may
--- then ask lateCategory a moment later.
-function MoneyContext:category(delta)
-  local category = self:takeNote(delta)
-  if category then
-    return category
+-- The money categories of a change of `delta` copper that the game reports
+-- now, as a list of { category, delta } that adds up to it: one, but for the
+-- money of several mails. Nil when nothing open or just done explains it: the
+-- caller may then ask lateCategories a moment later.
+function MoneyContext:categories(delta)
+  local parts = self:takeNotes(delta)
+  if parts then
+    return parts
   end
-  category = self:windowCategory()
+  local category = self:windowCategory()
   if category then
     self.explainedAt[category] = self.clock.now()
   end
-  return category
+  return category and { { category = category, delta = delta } } or nil
 end
 
--- The category of a change nothing explained when it came, asked a moment
+-- The categories of a change nothing explained when it came, asked a moment
 -- later: a note made since, such as a coin loot line or a quest turned in
 -- that the game reported after the change, else "other". A window opened
 -- since does not count.
-function MoneyContext:lateCategory(delta)
-  return self:takeNote(delta) or OTHER
+function MoneyContext:lateCategories(delta)
+  return self:takeNotes(delta) or { { category = OTHER, delta = delta } }
 end
 
 ns.MoneyContext = MoneyContext
