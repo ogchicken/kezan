@@ -30,7 +30,7 @@ ignore:
   - CLAUDE.md
   - CODING_STANDARDS.md
   - GLOSSARY.md
-  # The development README: players read the project page.
+  # The README: players read it, and the guide in docs, on GitHub.
   - README.md
   # The icon's source drawings: the game reads the textures beside them.
   - Media/source
