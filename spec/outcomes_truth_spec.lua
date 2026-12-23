@@ -125,7 +125,8 @@ function steps.post(world, truth, mode)
     truth.price = truth.price + 10
     salesSupport.postNow(world.sales, salesSupport.post(MAIN, CLAM_ID, NAME, units, truth.price))
     truth.bags = truth.bags - units
-    table.insert(truth.auctions, { units = units, price = truth.price, endsAt = world.clock.now() + DAY })
+    local endsAt = world.clock.now() + DAY
+    table.insert(truth.auctions, { units = units, price = truth.price, endsAt = endsAt })
   end
 end
 
@@ -149,7 +150,8 @@ function steps.comeBack(world, truth)
     local auction = table.remove(truth.auctions, math.random(#truth.auctions))
     truth.mails = (truth.mails or 0) + 1
     world.sales:mailTaken(MAIN, {
-      kind = world.clock.now() > auction.endsAt and "expired" or "cancelled", name = NAME, itemID = CLAM_ID, link = CLAM,
+      kind = world.clock.now() > auction.endsAt and "expired" or "cancelled",
+      name = NAME, itemID = CLAM_ID, link = CLAM,
       quantity = auction.units, signature = "mail " .. truth.mails, inInbox = 1, mailUnits = auction.units,
     })
     world.sales:inboxChanged(function() return 0 end)
