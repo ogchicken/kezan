@@ -10,8 +10,9 @@
 -- keep list.
 --
 -- An item is one item ID. Links of one ID with other names, as "of the
--- Owl" and "of the Bear", are versions of it: any of their names finds
--- the item. An item known by its ID alone, as from a bag's snapshot or an
+-- Owl" and "of the Bear", are versions of it, each with a price of its own.
+-- Any of their names finds the item, and a search that only one of them
+-- matches gives that one. An item known by its ID alone, as from a bag's snapshot or an
 -- item rule, takes its name from the client, and can be found by its ID
 -- until the client has loaded it.
 
@@ -132,10 +133,22 @@ function ItemIndex:setOthers(kind, list)
   self.merged = nil
 end
 
+-- Adds the name of `other`, one of setOthers' entries, to `names`, {
+-- [name] = link or false }: its link's own name, or the name it is known by
+-- alone.
+local function addName(names, other)
+  local linkName = other.link and ItemIndex.linkName(other.link)
+  local name = linkName or other.name
+  if name and not names[name] then
+    names[name] = linkName and other.link or false
+  end
+end
+
 -- Every item of the history and the others as one list, kept until either
 -- changes: { itemID, link, names, sessions (how many looted it, those not
 -- stopped yet too), lastAt, held, and current, sales, watched, rules and
--- kept, true where it is one }.
+-- kept, true where it is one }. names is { [name] = a link of that name, or
+-- false while none is known }.
 local function mergedItems(self)
   if self.merged then
     return self.merged
@@ -156,8 +169,8 @@ local function mergedItems(self)
     for _, stored in ipairs(entry.sessions) do
       item.lastAt = math.max(item.lastAt or 0, stored.stoppedAt or stored.startedAt)
     end
-    for name in pairs(entry.names) do
-      item.names[name] = true
+    for name, link in pairs(entry.names) do
+      item.names[name] = link
     end
   end
   for _, kind in ipairs(ItemIndex.KINDS) do
@@ -170,10 +183,7 @@ local function mergedItems(self)
         item.sessions = item.sessions + (other.sessions or 0)
         item[kind] = true
       end
-      local name = other.name or (other.link and ItemIndex.linkName(other.link))
-      if name then
-        item.names[name] = true
-      end
+      addName(item.names, other)
     end
   end
   self.merged = list
@@ -195,7 +205,7 @@ local function nameToShow(self, item)
   local loaded = self.nameOf and self.nameOf(item.itemID)
   if loaded then
     item.name = loaded
-    item.names[loaded] = true
+    item.names[loaded] = item.names[loaded] or false
     return loaded
   end
   for name in pairs(item.names) do
@@ -228,22 +238,62 @@ local function nameMatch(name, query)
 end
 
 -- How an item matches `query`: its best name's match, or its item ID typed
--- in full.
+-- in full. Then the names that match, { [name] = its match }, or nil when
+-- it is no name that does.
 local function itemMatch(item, query)
   if tostring(item.itemID) == query then
     return EXACT
   end
-  local best
+  local best, matches = nil, {}
   item.lowerNames = item.lowerNames or {}
   for name in pairs(item.names) do
     local lower = item.lowerNames[name] or name:lower()
     item.lowerNames[name] = lower
     local match = nameMatch(lower, query)
+    matches[name] = match
     if match and (not best or match < best) then
       best = match
     end
   end
-  return best
+  return best, matches
+end
+
+-- The versions among `names`, { [name] = link or false }, as a list of {
+-- name, link } by name: those with a link, and where one of the links names
+-- a version, not the client's own for the item ID, which is none.
+local function versionList(names)
+  local list, named = {}, {}
+  for name, link in pairs(names) do
+    if link then
+      local version = { name = name, link = link }
+      table.insert(list, version)
+      if ns.ItemLinks.namesVersion(link) then
+        table.insert(named, version)
+      end
+    end
+  end
+  list = #named > 0 and named or list
+  table.sort(list, function(a, b)
+    return a.name < b.name
+  end)
+  return list
+end
+
+-- The versions of an item a search found, as versionList's: of `matches`,
+-- itemMatch's, the only one typed in full, else each that matches; every one
+-- when the search was for none by name.
+local function versionsFound(item, matches)
+  local versions = versionList(item.names)
+  local found = {}
+  for _, version in ipairs(versions) do
+    local match = matches and matches[version.name]
+    if match == EXACT then
+      return { version }, versions
+    elseif match then
+      table.insert(found, version)
+    end
+  end
+  return #found > 0 and found or versions, versions
 end
 
 -- By name, an item without one last, then by item ID.
@@ -288,8 +338,12 @@ end
 -- space around it, or whose item ID it is; every item when it is empty.
 -- At most `limit`. Returns { rows, more, items, unnamed }: rows the best
 -- first (byMatch, byLatest), { itemID, name (nil while unknown), link (nil
--- when only the ID is known), sessions, held, lastAt, current, aside,
--- sales, watched, rules } each; more how many matches were left out; items how
+-- when only the ID is known), versions, isVersion, sessions, held, lastAt,
+-- current, aside, sales, watched, rules } each: one for an item, whatever
+-- versions it has. versions lists those found, { name, link } each, by name;
+-- when only one of several is, isVersion is true and name and link are its
+-- own. The counts are of every version. more is how many matches were left
+-- out; items how
 -- many the index knows; unnamed the item IDs whose name is still unknown,
 -- which only their ID finds.
 function ItemIndex:search(text, limit)
@@ -301,10 +355,16 @@ function ItemIndex:search(text, limit)
     if not name then
       table.insert(unnamed, item.itemID)
     end
-    local match = query == "" and WITHIN or itemMatch(item, query)
+    local match, matches = WITHIN, nil
+    if query ~= "" then
+      match, matches = itemMatch(item, query)
+    end
     if match then
+      local versions, all = versionsFound(item, matches)
+      local only = #versions == 1 and #all > 1 and versions[1] or nil
       table.insert(found, {
-        itemID = item.itemID, name = name, link = item.link, sessions = item.sessions, held = item.held,
+        itemID = item.itemID, name = only and only.name or name, link = only and only.link or item.link,
+        versions = versions, isVersion = only and true or nil, sessions = item.sessions, held = item.held,
         lastAt = item.lastAt, current = item.current, aside = item.aside, sales = item.sales,
         watched = item.watched, rules = item.rules, match = match,
       })
@@ -327,11 +387,26 @@ function ItemIndex:sessionsOf(itemID)
   return entry and entry.sessions or {}
 end
 
--- The item's versions the history holds, { [name] = link }, the link seen
--- last under each name.
-function ItemIndex:versionsOf(itemID)
+-- Every version of the item the history and the others know, and that
+-- `more`, a list of { link } each, adds, as a list of { name, link } by
+-- name: the link the history saw last under a name before any other.
+function ItemIndex:versionsOf(itemID, more)
+  local names = {}
   local entry = self.items[itemID]
-  return entry and entry.names or {}
+  for name, link in pairs(entry and entry.names or {}) do
+    names[name] = link
+  end
+  for _, kind in ipairs(ItemIndex.KINDS) do
+    for _, other in ipairs(self.others[kind] or {}) do
+      if other.itemID == itemID then
+        addName(names, other)
+      end
+    end
+  end
+  for _, other in ipairs(more or {}) do
+    addName(names, other)
+  end
+  return versionList(names)
 end
 
 ns.ItemIndex = ItemIndex

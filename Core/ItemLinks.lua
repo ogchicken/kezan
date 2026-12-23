@@ -25,4 +25,18 @@ function ItemLinks.sameItemKey(link)
   return key
 end
 
+-- Whether the link says which version of its item it is, as "of the Owl": it
+-- has a suffix, its seventh field, or bonus IDs, counted in its thirteenth. The
+-- link the client makes from an item ID alone has neither.
+function ItemLinks.namesVersion(link)
+  local fields, number = link:match("|Hitem:([^|]*)") or "", 0
+  for field in (fields .. ":"):gmatch("([^:]*):") do
+    number = number + 1
+    if (number == 7 or number == 13) and field ~= "" and field ~= "0" then
+      return true
+    end
+  end
+  return false
+end
+
 ns.ItemLinks = ItemLinks

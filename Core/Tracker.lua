@@ -295,11 +295,11 @@ end
 -- (Valuation.knownNow): not while the client has not loaded the item, or
 -- a disenchant material it reads. For the valuable-drop alert, which
 -- waits for a drop's value to be known, and net worth, which waits to
--- keep a day's snapshot.
+-- keep a day's snapshot. Then how it was priced.
 function Tracker:itemValueKnown(link, bound, valueOnly)
   local context = itemValueContext(self, bound, valueOnly)
   local copper, pricing, detail = ns.Valuation.itemValue(link, context)
-  return copper, ns.Valuation.knownNow(link, context, pricing, detail)
+  return copper, ns.Valuation.knownNow(link, context, pricing, detail), pricing
 end
 
 -- The item value per unit of the item with this link as it would be with
@@ -1761,12 +1761,53 @@ function Tracker:searchItems(text, limit)
   return itemIndex(self):search(text, limit)
 end
 
+-- The item under each name Kezan knows it by, whether looted, held, sold or
+-- watched (Tracker:readItems), as { name, link, itemValue, pricing, detail,
+-- known } each, by name, valued now (Tracker:itemValue), known false while
+-- the client has not loaded it. `link`, one more link of the item, or nil, is
+-- a version too.
+function Tracker:itemVersions(itemID, link)
+  local more = {}
+  for _, session in ipairs(unstoppedSessions(self)) do
+    for looted in pairs(session.items or {}) do
+      if ns.ItemLinks.itemID(looted) == itemID then
+        table.insert(more, { link = looted })
+      end
+    end
+  end
+  table.insert(more, { link = link })
+  local versions = itemIndex(self):versionsOf(itemID, more)
+  for _, version in ipairs(versions) do
+    version.itemValue, version.pricing, version.detail = self:itemValue(version.link)
+    version.known = select(2, self:itemValueKnown(version.link))
+  end
+  return versions
+end
+
+-- What a unit of the item a search row shows is worth now: the lowest of
+-- its versions' item values and the highest, in copper, both nil when none
+-- has a price. Nil and "loading" while one of them can't be known. link: the
+-- client's own link of the item, for a row with none.
+function Tracker:searchValue(row, link)
+  local lowest, highest
+  local versions = #row.versions > 0 and row.versions or { { link = row.link or link } }
+  for _, version in ipairs(versions) do
+    local copper, known, pricing
+    if version.link then
+      copper, known, pricing = self:itemValueKnown(version.link, nil, true)
+    end
+    if not known then
+      return nil, "loading"
+    elseif pricing ~= ns.Valuation.UNPRICED then
+      lowest, highest = math.min(lowest or copper, copper), math.max(highest or copper, copper)
+    end
+  end
+  return lowest, highest
+end
+
 -- What the tracker knows of the item with this item ID: { itemID,
 -- versions, drops, elsewhere, values, sessions, watch, rule }:
--- - versions: the item under each name it was looted under, { name, link,
---   itemValue, pricing, detail, known } each, by name, valued now
---   (Tracker:itemValue), known false while the client has not loaded it;
---   `link`, one more link of the item, or nil, is a version too;
+-- - versions: as Tracker:itemVersions gives them;
 -- - drops: what gave it (DropTables.ofItem), each node with its topLink
 --   (DropTables.node); elsewhere: the units nothing there gave
 --   (ItemPage.elsewhere);
@@ -1777,44 +1818,14 @@ end
 -- Every character's sessions are in it.
 function Tracker:itemPage(itemID, link, limit)
   local index = itemIndex(self)
-  local links = {}
-  for name, version in pairs(index:versionsOf(itemID)) do
-    links[name] = version
-  end
-  local function addLink(version)
-    local name = ns.ItemIndex.linkName(version)
-    if name and links[name] == nil then
-      links[name] = version
-    end
-  end
-  for _, session in ipairs(unstoppedSessions(self)) do
-    for looted in pairs(session.items or {}) do
-      if ns.ItemLinks.itemID(looted) == itemID then
-        addLink(looted)
-      end
-    end
-  end
-  if link then
-    addLink(link)
-  end
-  local versions = {}
-  for name, version in pairs(links) do
-    local itemValue, pricing, detail = self:itemValue(version)
-    local _, known = self:itemValueKnown(version)
-    table.insert(versions, {
-      name = name, link = version, itemValue = itemValue, pricing = pricing, detail = detail, known = known,
-    })
-  end
-  table.sort(versions, function(a, b)
-    return a.name < b.name
-  end)
   local sessions = self:sessionsWithCurrent()
   local drops = ns.DropTables.ofItem(sessions, itemID)
   for _, node in ipairs(drops.nodes) do
     node.topLink = ns.DropTables.node(sessions, node.objectID).topLink
   end
   return {
-    itemID = itemID, versions = versions, drops = drops, elsewhere = ns.ItemPage.elsewhere(sessions, itemID),
+    itemID = itemID, versions = self:itemVersions(itemID, link), drops = drops,
+    elsewhere = ns.ItemPage.elsewhere(sessions, itemID),
     values = self:priceHistory(itemID),
     sessions = ns.ItemPage.sessions(index:sessionsOf(itemID), self.saved.currentSessions, itemID, limit,
       self.saved.setAside),

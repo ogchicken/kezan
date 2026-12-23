@@ -135,6 +135,25 @@ describe("the item page", function()
     assert.is_true(versions[1].known)
   end)
 
+  it("lists the versions the sales alone know, before their postings are pruned and after", function()
+    tracker = support.newTracker({ clock = clock, savedState = {}, priceSource = prices })
+    local sales, _, ports = salesSupport.newSales()
+    for _, link in ipairs({ OWL, BEAR }) do
+      salesSupport.postNow(sales, salesSupport.post(MAIN, 9794, link:match("%[(.-)%]"), 1, 100, { link = link }))
+    end
+    for _, days in ipairs({ 0, 91 }) do
+      ports.clock.set(ports.clock.now() + days * 86400)
+      sales:prune()
+      tracker:readItems(nil, sales:itemTotalsByID(), function()
+        return "Bandit Cloak"
+      end)
+      local versions = tracker:itemPage(9794, nil, 10).versions
+      assert.are.same({ BEAR, OWL }, { versions[1].link, versions[2].link })
+      assert.are.equal(OWL, tracker:searchItems("owl").rows[1].link)
+      assert.are.equal(1, #tracker:searchItems("cloak").rows)
+    end
+  end)
+
   it("has the item's rule and its watch", function()
     local page = tracker:itemPage(2589, nil, 10)
     assert.is_nil(page.rule)
