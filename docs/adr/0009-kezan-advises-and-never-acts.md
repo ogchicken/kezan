@@ -36,7 +36,7 @@ The sales record (ADR 0007) counts units. A chance to sell needs auctions: one p
 - an item's post counts each of its auctions; a commodity's post is one auction, and when it sold in part it counts by share, 150 of 200 as 0.75 sold and 0.25 expired;
 - a cancelled auction is not a finished one: the player ended it, so it says nothing of whether it would have sold. That holds whatever sold of it before: of 200 posted, 5 sold and the rest cancelled after an undercut, neither "1 of 1" nor "2% of 1" would be true. Its 5 units still count as sold everywhere units are counted. An auction whose cancelled mail isn't taken is still open, and counts for nothing yet. Where Kezan didn't see the cancel, the mail alone tells it, and which of several open postings it was can be a guess (ADR 0007): the record goes by the same guess, and changes with it.
 
-Postings folded into the archive keep these counts from now on. Those folded away before have none and count for nothing.
+Postings folded into the archive keep these counts from now on, by item ID, as two items can share a name. Those folded away before have none and count for nothing.
 
 ## Considered options
 
