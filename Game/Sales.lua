@@ -41,7 +41,8 @@
 --     quantity, unitPrice, ... } each (Sales:openListings); empty before
 --     load.
 --   ns.onSalesChange(handler) calls handler() after a posting, sale or
---     return is recorded.
+--     return is recorded, and within a minute of an auction's time being
+--     up, when it is no listing any more and its mail is awaited.
 --   ns.saleInvoice(index) gives the seller's invoice of the inbox's mail
 --     at `index`, { name, quantity, bid, buyout, ... }, read now or kept
 --     from an earlier read of the same mail, or nil when it is no sale or
@@ -51,13 +52,19 @@ local addonName, ns = ...
 
 local isSecret = ns.isSecret
 
+-- How often the time of the auctions up is looked at, in seconds.
+local END_CHECK_SECONDS = 60
+
 local listeners = {}
+-- How many postings could still be up when last looked at.
+local listed = 0
 
 function ns.onSalesChange(handler)
   table.insert(listeners, handler)
 end
 
 local function changed()
+  listed = #ns.sales:openListings()
   ns.callEach(listeners)
   ns.changed("sales")
 end
@@ -88,6 +95,14 @@ ns.on("ADDON_LOADED", function(loadedName)
     end,
   })
   ns.sales:prune()
+  listed = #ns.sales:openListings()
+  -- Every change of the record is told as it is made (changed); between
+  -- two, only the clock takes a posting off the listings.
+  C_Timer.NewTicker(END_CHECK_SECONDS, function()
+    if #ns.sales:openListings() ~= listed then
+      changed()
+    end
+  end)
 end)
 
 -- A value from the game, or nil when it arrived secret.
