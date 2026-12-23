@@ -236,6 +236,15 @@ local function mailGoldAt(index)
   return money
 end
 
+-- The auction that came back in the mail at `index`, { returned }, or nil
+-- (Game/Sales.lua).
+local function returnedAt(index)
+  local read, returned = pcall(function()
+    return ns.returnedMail and ns.returnedMail(index)
+  end)
+  return read and returned and { returned = returned } or nil
+end
+
 local function readMailGold()
   if not mailOpen or not ns.netWorth or type(GetInboxNumItems) ~= "function"
     or type(GetInboxHeaderInfo) ~= "function" then
@@ -251,7 +260,7 @@ local function readMailGold()
     if money == false then
       return
     end
-    mails[index] = money and { copper = money, sale = sale } or nil
+    mails[index] = money and { copper = money, sale = sale } or returnedAt(index)
   end
   local partial = type(totalItems) == "number" and totalItems > numItems
   if ns.netWorth:seenInbox(ns.characterKey(), mails, numItems, time(), partial) then
@@ -294,17 +303,11 @@ local function today()
 end
 
 -- The open listings of a character as a holding, from the sales store,
--- or nil when it has none. Called only when ns.openListings exists.
+-- or nil when it has none. Called only when ns.openListings exists. Units
+-- in a mail of its inbox are listed no more: they sold or came back.
 local function listingsOf(character)
-  local ok, listings = pcall(ns.openListings, character)
-  if not ok or type(listings) ~= "table" then
-    return nil
-  end
-  -- Units whose sale money waits in the mail are sold: not listed.
-  local fetched, ended = pcall(function()
-    return ns.sales and ns.sales:awaitingMail(character) or {}
-  end)
-  return ns.NetWorth.listingsHolding(listings, fetched and ended or {}, ns.netWorth:mailSales(character))
+  local ok, listings = pcall(ns.openListings, character, ns.netWorth:mailSeen(character))
+  return ok and type(listings) == "table" and ns.NetWorth.listingsHolding(listings) or nil
 end
 
 -- The value port: the item value the tracker gives, by the item's link,

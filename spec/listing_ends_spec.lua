@@ -51,7 +51,7 @@ local function unitsAt(at)
     awaiting, auctions = awaiting + row.quantity, auctions + row.auctions
     assert.is_true(row.endsAt <= at)
   end
-  local holding = NetWorth.listingsHolding(sales:openListings(MAIN), sales:awaitingMail(MAIN), {})
+  local holding = NetWorth.listingsHolding(sales:openListings(MAIN))
   assert.are.equal(listed, holding and holding.items[SILK_ID] or 0)
   local waiting = Reminders.waiting({}, sales:awaitingMail(), {}, at).ended[1]
   assert.are.equal(auctions, waiting and waiting.count or 0)
@@ -188,6 +188,7 @@ describe("a cancelled auction", function()
   it("saved with only the time of the cancel is told the same", function()
     local posting = post(20, { 7001 })
     posting.cancelAskedAt = postedAt + HOUR
+    sales = support.reload(sales)
     assert.are.same({ 0, 20 }, unitsAt(postedAt + 2 * HOUR))
     assert.are.equal(postedAt + HOUR, sales:awaitingMail(MAIN)[1].endsAt)
   end)
@@ -216,8 +217,8 @@ describe("a cancelled auction", function()
     post(20, { 7002 })
     sales:auctionCancelled(7001)
     local function listed(units, bid)
-      local holding = NetWorth.listingsHolding(sales:openListings(MAIN), sales:awaitingMail(MAIN),
-        { { name = "Silk Cloth", units = units, bid = bid } })
+      local holding = NetWorth.listingsHolding(sales:openListings(MAIN,
+        { { kind = "sold", name = "Silk Cloth", units = units, bid = bid, at = postedAt } }))
       return holding and holding.items[SILK_ID] or 0
     end
     assert.are.same({ 0, 15 }, { listed(20, 1200), listed(5, 300) })
@@ -270,7 +271,7 @@ describe("listings over many evenings", function()
           end
         end
         if next(auctions) then
-          local holding = NetWorth.listingsHolding(sales:openListings(MAIN), sales:awaitingMail(MAIN), {})
+          local holding = NetWorth.listingsHolding(sales:openListings(MAIN))
           local waits = 0
           for _, row in ipairs(sales:awaitingMail(MAIN)) do
             waits = waits + row.quantity

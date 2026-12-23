@@ -44,19 +44,22 @@
 --   endsAt = <s or nil>,            when they said its auction ends
 --   auctions = <n or nil>,          how many auctions the post made; nil on
 --                                    postings kept before it was
---   cancelledAt = <s or nil>,       when the player last asked to cancel one
---   cancelUnits = <units or nil>,   units of the auctions the player asked to
---                                    cancel that have not come back
---                                    (Sales:auctionCancelled); a posting
---                                    saved with only cancelAskedAt, the time
---                                    of a cancel, counts one auction's units
---                                    while none of it has come back
---   guessedReturns = { { kind, units, shares = { <units>, ... }, at }, ... }
---                                   or nil: returns given to it by a guess,
---                                    with what each share took and when
---                                    their mail was taken (nil on guesses
---                                    kept before it was), which a later
---                                    sale may move (see returnTargets)
+--   seenUp = { at, auctions } or nil, how many of its auctions they showed
+--                                    up then, by ID, without those the
+--                                    player had just asked to cancel
+--   cancels = { { id, at }, ... } or nil, its auctions the player asked to
+--                                    cancel, oldest first; id nil on those
+--                                    kept by a version before 0.6.0
+--   mails = { { kind, units, of, at, bid, buyout, received, shares = {
+--             <units>, ... } }, ... } or nil: the mails counted on it, with
+--                                    what each share took. Which posting a
+--                                    mail is of can change with later mail
+--                                    (Core/Settling.lua, which keeps these
+--                                    three); units counted with no mail kept
+--                                    are from a version before 0.6.0, which
+--                                    kept cancelUnits, cancelAskedAt and
+--                                    guessedReturns instead: they are read
+--                                    once (Settling.readOld)
 -- }
 -- `shares` ties the posting to the sessions that looted its units, oldest
 -- session first; units in no share are unattributed (bought, crafted, or
@@ -66,7 +69,8 @@
 -- its own counters, which a sale, expiry or cancellation adds to as it is
 -- recorded, the oldest share with units still open first and the
 -- unattributed units last; so a partial sale settles the oldest session's
--- units first, and what is recorded never moves from one share to another.
+-- units first, and what is recorded stays with its share as long as its mail
+-- stays with the posting.
 -- Postings saved before shares kept counters are given them once, as
 -- their totals were read then: sold first, then expired, then cancelled,
 -- in share order.
@@ -95,6 +99,7 @@
 -- 0.6.0 was made can have the four counts in `items`, which are still read.
 
 local _, ns = ...
+local Settling = ns.Settling
 
 local Sales = {}
 Sales.__index = Sales
@@ -111,22 +116,6 @@ local DEPOSIT_ROUNDING = 100
 -- Settled postings, and events, are kept this many days.
 local KEEP_DAYS = 90
 local SECONDS_PER_DAY = 86400
-local SECONDS_PER_HOUR = 3600
--- How long an auction lasts, by the duration index the auction house was
--- asked for (the three the auction house offers on Forever), and at most
--- when the index is unknown.
-local DURATION_HOURS = { 2, 8, 24 }
-local LONGEST_HOURS = 24
--- A posting the owned auctions showed up after its end is taken as up for
--- this many seconds more, as its end isn't known then.
-local SEEN_RECENTLY = SECONDS_PER_HOUR
--- How long after its end, in seconds, that look must be: closer to it, the
--- clocks or the list can be a few seconds off.
-local AFTER_END = 60
--- How long, in seconds, the owned auctions may still show an auction that
--- was cancelled. One they show later was not cancelled.
-local CANCEL_WINDOW = 30
-
 local SOLD, EXPIRED, CANCELLED = "sold", "expired", "cancelled"
 
 -- ports:
@@ -148,8 +137,8 @@ function Sales.new(ports)
   sales.ports = ports
   sales.posts = {} -- posts waiting for, or just given, the auction house's confirmation
   sales.takes = {} -- takes of mails waiting for their money or their mail to go
-  -- Units of a returned mail already recorded, by the loot that took them
-  -- (mail.mailTake): { units, at }.
+  -- What was recorded of a returned mail, by the loot that took it
+  -- (mail.mailTake): { units, at, mail }, mail as on a posting (mails).
   sales.mailLoots = {}
   return sales
 end
@@ -170,10 +159,7 @@ local function isCopper(value)
   return type(value) == "number" and value >= 0 and value == math.floor(value)
 end
 
--- Units of a posting still neither sold nor back.
-local function openUnits(posting)
-  return posting.quantity - posting.sold - posting.expired - posting.cancelled
-end
+local openUnits, auctionUnits, endOf = Settling.openUnits, Settling.auctionUnits, Settling.endOf
 
 -- Units of a share still neither sold nor back.
 local function shareOpen(share)
@@ -232,6 +218,12 @@ function Sales:saved()
       countShares(posting)
     end
     saved.shareCounters = true
+  end
+  if not self.isRead then
+    self.isRead = true
+    for _, posting in ipairs(saved.postings) do
+      Settling.readOld(posting, self.ports.clock.now())
+    end
   end
   return saved
 end
@@ -529,43 +521,104 @@ function Sales:auctionCreated(auctionID)
   return nil
 end
 
--- Units in each of a posting's auctions: a commodity's post makes one
--- auction of every unit, an item's post one auction for each stack.
-local function auctionUnits(posting)
-  local auctions = posting.auctions or math.max(#(posting.auctionIDs or {}), 1)
-  return math.ceil(posting.quantity / auctions)
+-- How many units of the item the session (by key) looted, or nil when the
+-- character's sessions no longer hold it.
+local function looted(self, character, itemID, key)
+  for _, session in ipairs(self.ports.sessions(character, itemID) or {}) do
+    if Sales.sessionKey(character, ns.StoredSession.id(session)) == key then
+      return session.quantity or 0
+    end
+  end
+  return nil
 end
 
--- Units of a posting's cancelled auctions that have not come back. A
--- posting saved when only the time of a cancel was kept counts that
--- cancel's auction while none of the posting has come back cancelled.
-local function cancelsPending(posting)
-  if posting.cancelUnits then
-    return math.min(posting.cancelUnits, openUnits(posting))
+-- A mail taken off a posting gives a session its units again, which a
+-- posting made since may already hold: what the session's postings now hold
+-- beyond what it looted, less what left it another way, comes off the open
+-- units of its newest postings, other than `keep`, then of `keep`, and
+-- goes to their unattributed units. So a session is never tied to more
+-- units than it looted.
+local function trimShares(self, keep, key)
+  local quantity = looted(self, keep.character, keep.itemID, key)
+  if not quantity then
+    return
   end
-  if posting.cancelAskedAt and posting.cancelled == 0 then
-    return math.min(auctionUnits(posting), openUnits(posting))
+  local saved = self:saved()
+  local taken = self:unitsTaken(keep.itemID)[keep.itemID] or {}
+  local excess = (taken[key] or 0) + (goneOf(self, keep.itemID)[key] or 0) - quantity
+  local order = {}
+  for index = #saved.postings, 1, -1 do
+    if saved.postings[index] ~= keep then
+      table.insert(order, saved.postings[index])
+    end
   end
-  return 0
+  table.insert(order, keep)
+  for _, posting in ipairs(order) do
+    if excess <= 0 then
+      return
+    end
+    if posting.itemID == keep.itemID and posting.character == keep.character then
+      for _, share in ipairs(posting.shares or {}) do
+        if share.session == key then
+          local cut = math.min(excess, shareOpen(share))
+          share.units = share.units - cut
+          excess = excess - cut
+        end
+      end
+    end
+  end
+end
+
+-- Makes the changes the seating of a mail asks for (Settling.seat): each
+-- mail counts on its posting and on the posting's shares.
+local function reseat(self, changes)
+  local reopened = {}
+  for _, change in ipairs(changes.off) do
+    local posting, mail = change.posting, change.mail
+    local given = 0
+    for index, units in ipairs(mail.shares or {}) do
+      local share = posting.shares[index]
+      share[mail.kind] = share[mail.kind] - units
+      if mail.received then
+        share.received = share.received - part(mail.received, mail.units, given, units)
+        given = given + units
+      elseif units > 0 then
+        table.insert(reopened, { posting = posting, key = share.session })
+      end
+    end
+    Settling.takeOff(posting, mail)
+  end
+  -- Returns first: they free units of a session, which a sale then takes.
+  local function putOn(areSales)
+    for _, change in ipairs(changes.on) do
+      local posting, mail = change.posting, change.mail
+      if (mail.kind == SOLD) == areSales then
+        mail.shares = addToShares(posting, mail.kind, mail.units, mail.received)
+        Settling.putOn(posting, mail)
+      end
+    end
+  end
+  putOn(false)
+  for _, each in ipairs(reopened) do
+    trimShares(self, each.posting, each.key)
+  end
+  putOn(true)
 end
 
 -- The player asked the auction house to cancel the auction with this ID
--- (C_AuctionHouse.CancelAuction): the open posting that holds it counts
--- the auction's units, so that cancelled mail of its item goes back to it
--- first, and for sure (see returnTargets), until that many units have
--- come back (creditReturn). Returns that posting, or nil.
+-- (C_AuctionHouse.CancelAuction): the open posting that holds it awaits that
+-- auction's cancelled mail from now on. Returns that posting, or nil.
 function Sales:auctionCancelled(auctionID)
   if auctionID == nil then
     return nil
   end
-  for _, posting in ipairs(self:saved().postings) do
-    if openUnits(posting) > 0 then
-      for _, id in ipairs(posting.auctionIDs or {}) do
-        if id == auctionID then
-          posting.cancelUnits = math.min(cancelsPending(posting) + auctionUnits(posting), openUnits(posting))
-          posting.cancelAskedAt, posting.cancelledAt = nil, self.ports.clock.now()
-          return posting
-        end
+  local postings = self:saved().postings
+  for _, posting in ipairs(postings) do
+    for _, id in ipairs(posting.auctionIDs or {}) do
+      if id == auctionID then
+        Settling.cancelAsked(posting, auctionID, self.ports.clock.now())
+        reseat(self, Settling.seatAgain(postings, posting))
+        return posting
       end
     end
   end
@@ -635,352 +688,66 @@ local function addEvent(self, event)
   return event
 end
 
--- Whether a sale's money fits the posting's unit price: the sale price or
--- the buyout, for the units sold, within a copper a unit for rounding.
-local function priceFits(posting, mail)
-  -- Each of the two may be missing: an ipairs over them would stop at a
-  -- missing bid and never try the buyout.
-  local function fits(total)
-    return type(total) == "number" and math.abs(total - posting.unitPrice * mail.quantity) <= mail.quantity
-  end
-  return fits(mail.bid) or fits(mail.buyout)
-end
-
-local function markSettled(posting, now)
-  if openUnits(posting) == 0 then
-    posting.settledAt = now
-    posting.cancelUnits, posting.cancelAskedAt, posting.cancelledAt = nil, nil, nil
-  end
-end
-
--- When a posting's auction ends by its duration, the longest one when
--- unknown.
-local function endByDuration(posting)
-  local hours = DURATION_HOURS[posting.duration] or LONGEST_HOURS
-  return posting.postedAt + hours * SECONDS_PER_HOUR
-end
-
--- When a posting's auction ends: when the owned auctions last said, else by
--- its duration. A look at them before that end says nothing against it. One
--- after it that shows the auction still up does: its end isn't known then,
--- the second result, and it is taken as up for an hour from that look.
--- Whatever asks whether an auction has ended goes by this, so that no unit is
--- both listed and in the mail.
-local function endOf(posting)
-  local ends, seen = posting.endsAt or endByDuration(posting), posting.seenListedAt
-  if seen and seen - ends >= AFTER_END then
-    return seen + SEEN_RECENTLY, true
-  end
-  return ends, false
-end
-
--- Units of a posting whose auctions are over and whose mail the player has
--- not taken: all its open ones once its auction has ended, until then those
--- of the auctions the player cancelled.
-local function awaitingUnits(posting, now)
-  if now < endOf(posting) then
-    return cancelsPending(posting)
-  end
-  return openUnits(posting)
-end
-
--- The character's open postings an expired or cancelled (`kind`) mail of
--- an item can have come from, in the order its units go back to them,
--- each as { posting, named, sure }. sameItem(posting) says whether a
--- posting is of the mail's item.
--- - An expiry goes first to the postings whose auction has ended, the one
---   that ended last first, each `ended` and taking none of its units
---   pending a cancel, then to the other open postings, oldest first.
--- - A cancellation goes first to the postings with cancelled units
---   pending (Sales:auctionCancelled), each `named` and taking no more
---   than its pending units: those with as many units pending as are
---   still in the mail as this take is recorded (`mailUnits`, stillInMail,
---   when known) first, then oldest first;
---   then to every open posting, oldest first, those included.
--- Only a cancellation given to the one posting with units pending is
--- sure: any other return is a guess, which a later sale may move (see
--- moveGuessed). With two postings pending, the mail may be either's.
-local function returnTargets(postings, character, sameItem, kind, now, mailUnits)
-  local first, rest = {}, {}
-  for _, posting in ipairs(postings) do
-    if posting.character == character and sameItem(posting) and openUnits(posting) > 0 then
-      if kind == EXPIRED and endOf(posting) <= now and openUnits(posting) > cancelsPending(posting) then
-        table.insert(first, posting)
-      elseif kind == CANCELLED and cancelsPending(posting) > 0 then
-        table.insert(first, posting)
-        table.insert(rest, posting)
-      else
-        table.insert(rest, posting)
-      end
-    end
-  end
-  if kind == EXPIRED then
-    table.sort(first, function(a, b)
-      if endOf(a) ~= endOf(b) then
-        return endOf(a) > endOf(b)
-      end
-      return a.id < b.id
-    end)
-  elseif mailUnits then
-    table.sort(first, function(a, b)
-      local aFits, bFits = cancelsPending(a) == mailUnits, cancelsPending(b) == mailUnits
-      if aFits ~= bFits then
-        return aFits
-      end
-      return a.id < b.id
-    end)
-  end
-  local targets = {}
-  for _, posting in ipairs(first) do
-    local named = kind == CANCELLED
-    table.insert(targets, { posting = posting, named = named, ended = not named, sure = named and #first == 1 })
-  end
-  for _, posting in ipairs(rest) do
-    table.insert(targets, { posting = posting, named = false, ended = false, sure = false })
-  end
-  return targets
-end
-
--- How many units of a return a target of returnTargets can take: its
--- open units; a named posting no more than its units pending a cancel,
--- and an ended one none of those.
-local function room(target)
-  local posting = target.posting
-  local open = openUnits(posting)
-  if target.named then
-    return math.min(open, cancelsPending(posting))
-  elseif target.ended then
-    return open - cancelsPending(posting)
-  end
-  return open
-end
-
--- Gives `units` of a posting back, expired or cancelled (`kind`), as
--- returnTargets gave it (`target`; nil for a guess moved by a sale). A
--- cancellation given to a posting as `named` uses up as many of its
--- cancelled units; when it is also sure, for a posting of one auction,
--- whose cancel comes back in one mail, no more stay pending than the
--- units still in that mail after the take (`mailUnits` less `units`,
--- `mailUnits` being the units still in the mail as this take is recorded,
--- stillInMail, when known): units sold before the cancel
--- never come back. A guess (not sure) is kept in posting.guessedReturns,
--- with what each share took and when its mail was taken (`takenAt`, else
--- now), so that a later sale can move it.
-local function creditReturn(posting, kind, units, now, target, mailUnits, takenAt)
-  local sure = target ~= nil and target.sure
-  if target and target.named then
-    local left = cancelsPending(posting) - units
-    if sure and mailUnits and auctionUnits(posting) >= posting.quantity then
-      left = math.min(left, mailUnits - units)
-    end
-    posting.cancelUnits = left > 0 and left or nil
-    posting.cancelAskedAt = nil
-  end
-  local byShare = addToShares(posting, kind, units, nil)
-  posting[kind] = posting[kind] + units
-  markSettled(posting, now)
-  if not sure then
-    posting.guessedReturns = posting.guessedReturns or {}
-    table.insert(posting.guessedReturns, { kind = kind, units = units, shares = byShare, at = takenAt or now })
-  end
-end
-
--- Takes `units` of a guessed return off the posting, undoing it the
--- other way round from creditReturn: the unattributed units first, then
--- the newest share's. Returns the set of sessions given units back.
-local function takeBack(posting, guess, units)
-  local reopened = {}
-  local attributed = 0
-  for _, taken in ipairs(guess.shares) do
-    attributed = attributed + taken
-  end
-  local left = units - math.min(units, guess.units - attributed)
-  for index = #guess.shares, 1, -1 do
-    local taken = math.min(left, guess.shares[index])
-    if taken > 0 then
-      posting.shares[index][guess.kind] = posting.shares[index][guess.kind] - taken
-      guess.shares[index] = guess.shares[index] - taken
-      left = left - taken
-      reopened[posting.shares[index].session] = true
-    end
-  end
-  guess.units = guess.units - units
-  posting[guess.kind] = posting[guess.kind] - units
-  posting.settledAt = nil
-  return reopened
-end
-
--- How many units of the item the session (by key) looted, or nil when the
--- character's sessions no longer hold it.
-local function looted(self, character, itemID, key)
-  for _, session in ipairs(self.ports.sessions(character, itemID) or {}) do
-    if Sales.sessionKey(character, ns.StoredSession.id(session)) == key then
-      return session.quantity or 0
-    end
-  end
-  return nil
-end
-
--- A guess taken back gives a session its units again, which a posting
--- made since may already hold: what the session's postings now hold
--- beyond what it looted, less what left it another way, comes off the open
--- units of its newest postings, other than `keep`, then of `keep`, and
--- goes to their unattributed units. So a session is never tied to more
--- units than it looted.
-local function trimShares(self, keep, key)
-  local quantity = looted(self, keep.character, keep.itemID, key)
-  if not quantity then
-    return
-  end
-  local saved = self:saved()
-  local taken = self:unitsTaken(keep.itemID)[keep.itemID] or {}
-  local excess = (taken[key] or 0) + (goneOf(self, keep.itemID)[key] or 0) - quantity
-  local order = {}
-  for index = #saved.postings, 1, -1 do
-    if saved.postings[index] ~= keep then
-      table.insert(order, saved.postings[index])
-    end
-  end
-  table.insert(order, keep)
-  for _, posting in ipairs(order) do
-    if excess <= 0 then
-      return
-    end
-    if posting.itemID == keep.itemID and posting.character == keep.character then
-      for _, share in ipairs(posting.shares or {}) do
-        if share.session == key then
-          local cut = math.min(excess, shareOpen(share))
-          share.units = share.units - cut
-          excess = excess - cut
-        end
-      end
-    end
-  end
-end
-
--- A sale found no open posting at its price, but this posting fits it
--- and holds guessed returns: up to `wanted` of their units move to the
--- character's other open postings of the item made before the return was
--- taken, as returnTargets ordered them then, so that the sale can settle
--- this one. A moved return stays a guess. Returns how many moved.
-local function moveGuessed(self, posting, wanted, now)
-  local moved = 0
-  local guesses = posting.guessedReturns
-  for index = #guesses, 1, -1 do
-    local guess = guesses[index]
-    local takenAt = guess.at or now
-    local targets = returnTargets(self:saved().postings, posting.character, function(other)
-      return other ~= posting and other.itemID == posting.itemID and other.postedAt <= takenAt
-    end, guess.kind, takenAt)
-    for _, target in ipairs(targets) do
-      local units = math.min(wanted - moved, guess.units, room(target))
-      if units > 0 then
-        local reopened = takeBack(posting, guess, units)
-        creditReturn(target.posting, guess.kind, units, now, nil, nil, guess.at)
-        for key in pairs(reopened) do
-          trimShares(self, posting, key)
-        end
-        moved = moved + units
-      end
-    end
-    if guess.units == 0 then
-      table.remove(guesses, index)
-    end
-  end
-  if #guesses == 0 then
-    posting.guessedReturns = nil
-  end
-  return moved
-end
-
--- Records a sale whose money arrived: it settles the character's oldest
--- postings of that item name and unit price, splitting one when only part
--- of it sold. When they have too few units open, a guessed return on one
--- of them moves to another open posting of the item (moveGuessed): the
--- return was the other's, since this one sold. An item's auction sells
--- whole or not at all, so while a posting of several auctions holds a
--- guessed return, the sale leaves its units pending a cancel for last.
+-- Records a sale whose money arrived: its units are those of the posting it
+-- is seated on (Settling.seat).
 local function recordSale(self, take, now)
-  local mail = take.mail
-  local net = math.max(0, (mail.bid or 0) - (mail.consignment or 0))
+  local taken = take.mail
+  local net = math.max(0, (taken.bid or 0) - (taken.consignment or 0))
   local event = {
-    kind = SOLD, character = take.character, name = mail.name, quantity = mail.quantity,
+    kind = SOLD, character = take.character, name = taken.name, quantity = taken.quantity,
     received = net, at = now, matched = 0,
   }
-  local left = mail.quantity
-  local function settle(posting, spareCancelled)
-    local free = openUnits(posting)
-    if spareCancelled and posting.guessedReturns and auctionUnits(posting) < posting.quantity then
-      free = free - cancelsPending(posting)
+  local mail = {
+    kind = SOLD, units = taken.quantity, at = now, bid = taken.bid, buyout = taken.buyout, received = net,
+  }
+  local changes = Settling.seat(self:saved().postings, event, mail)
+  reseat(self, changes)
+  for _, change in ipairs(changes.on) do
+    if change.mail == mail then
+      event.matched, event.itemID, event.link = mail.units, change.posting.itemID, change.posting.link
     end
-    local units = math.min(left, free)
-    if units > 0 then
-      local received = part(net, mail.quantity, event.matched, units)
-      addToShares(posting, SOLD, units, received)
-      posting.received = posting.received + received
-      posting.sold = posting.sold + units
-      markSettled(posting, now)
-      event.matched = event.matched + units
-      event.itemID, event.link = event.itemID or posting.itemID, event.link or posting.link
-      left = left - units
-    end
-  end
-  local fitting = {}
-  for _, posting in ipairs(self:saved().postings) do
-    if posting.character == take.character and posting.name == mail.name and priceFits(posting, mail) then
-      table.insert(fitting, posting)
-      settle(posting, true)
-    end
-  end
-  for _, posting in ipairs(fitting) do
-    if left > 0 and posting.guessedReturns then
-      moveGuessed(self, posting, left, now)
-      settle(posting, true)
-    end
-  end
-  for _, posting in ipairs(fitting) do
-    settle(posting, false)
   end
   return addEvent(self, event)
 end
 
--- Records an expired or cancelled auction that came back: its units go
--- back to the character's open postings of the item, in the order
--- returnTargets gives, each taking no more than it has room for. A
--- posting of one auction comes back in one mail, so a cancelled mail
--- holding more of the item than such a posting has pending (stillInMail)
--- is not its cancel.
+-- Records an expired or cancelled auction that came back, or one stack of
+-- it: the first is seated on a posting (Settling.seat), and the others
+-- follow it. They are known by their loot, or else, as when the bags were
+-- full, by the units its mail had left, as many as it holds now.
 local function recordReturn(self, take, now)
-  local mail = take.mail
-  local inMail = stillInMail(self, mail)
-  if mail.mailTake ~= nil then
-    local recorded = self.mailLoots[mail.mailTake] or { units = 0 }
-    recorded.units, recorded.at = recorded.units + mail.quantity, now
-    self.mailLoots[mail.mailTake] = recorded
-  end
+  local taken, postings = take.mail, self:saved().postings
+  local inMail = stillInMail(self, taken)
+  local loot = taken.mailTake ~= nil and self.mailLoots[taken.mailTake] or { units = 0 }
   local event = {
-    kind = mail.kind, character = take.character, name = mail.name, itemID = mail.itemID,
-    link = mail.link, quantity = mail.quantity, at = now, matched = 0,
+    kind = taken.kind, character = take.character, name = taken.name, itemID = taken.itemID,
+    link = taken.link, quantity = taken.quantity, at = now, matched = 0,
   }
-  local left = mail.quantity
-  local targets = returnTargets(self:saved().postings, take.character, function(posting)
-    return (mail.itemID ~= nil and posting.itemID == mail.itemID)
-      or (mail.itemID == nil and posting.name == mail.name)
-  end, mail.kind, now, inMail)
-  for _, target in ipairs(targets) do
-    local posting = target.posting
-    local units = math.min(left, room(target))
-    if target.named and inMail and auctionUnits(posting) >= posting.quantity
-      and inMail > cancelsPending(posting) then
-      units = 0
+  local posting, mail = Settling.find(postings, event, function(each)
+    return each == loot.mail
+  end)
+  if not posting and inMail then
+    posting, mail = Settling.find(postings, event, function(each)
+      return each.kind == taken.kind and each.of ~= nil and each.of - each.units == inMail
+    end)
+  end
+  if posting then
+    for index, units in ipairs(addToShares(posting, mail.kind, taken.quantity, nil)) do
+      mail.shares[index] = mail.shares[index] + units
     end
-    if units > 0 then
-      creditReturn(posting, mail.kind, units, now, target, inMail)
-      event.matched = event.matched + units
-      event.link = event.link or posting.link
-      event.name = event.name or posting.name
-      left = left - units
+    Settling.takeMore(posting, mail, taken.quantity, now)
+  else
+    mail = { kind = taken.kind, units = taken.quantity, of = inMail, at = now }
+    local changes = Settling.seat(postings, event, mail)
+    reseat(self, changes)
+    for _, change in ipairs(changes.on) do
+      posting = change.mail == mail and change.posting or posting
     end
+  end
+  if taken.mailTake ~= nil then
+    self.mailLoots[taken.mailTake] = { units = loot.units + taken.quantity, at = now, mail = mail }
+  end
+  if posting then
+    event.matched, event.link, event.name = taken.quantity, event.link or posting.link, event.name or posting.name
   end
   return addEvent(self, event)
 end
@@ -1121,14 +888,37 @@ local function later(a, b)
   return a
 end
 
+-- The auctions shown up that are of a posting with no auction ID, taken out of
+-- `others`, those that are no other posting's: as many as it can have up, of
+-- its item. Those ending when it does by its duration go first, then those
+-- whose end isn't said, which are none of its once it has ended.
+local function rowsWithNoID(posting, others, now)
+  local ends, rows = Settling.endByDuration(posting), {}
+  local function take(isOne)
+    for index = #others, 1, -1 do
+      local row = others[index]
+      if row.itemID == posting.itemID and isOne(row)
+        and #rows < math.ceil(openUnits(posting) / auctionUnits(posting)) then
+        table.insert(rows, table.remove(others, index))
+      end
+    end
+  end
+  take(function(row)
+    return row.ends ~= nil and math.abs(row.ends - ends) <= Settling.AROUND_END
+  end)
+  take(function(row)
+    return row.ends == nil and now <= ends + Settling.AROUND_END
+  end)
+  return rows
+end
+
 -- The owned auctions, as the client listed them when the player, or
 -- another addon, opened them: rows = { { auctionID, itemID, active,
 -- timeLeftSeconds }, ... }, timeLeftSeconds nil when the client doesn't
 -- say. Each open posting of the character still listed is marked as seen
--- now, by its auction IDs, or, for a posting with none, by its item: by the
--- auctions of it that are no other posting's and don't end after it can. It
--- keeps when its auction ends, when the rows say; and an auction shown well
--- after the player asked to cancel it was not cancelled.
+-- now, by its auction IDs, or, for a posting with none, by its item
+-- (rowsWithNoID). It keeps when its auction ends, when the rows say; and an
+-- auction shown well after the player asked to cancel it was not cancelled.
 function Sales:ownedAuctions(character, rows)
   local now, postings = self.ports.clock.now(), self:saved().postings
   local ofPosting, activeIDs, others = {}, {}, {}
@@ -1148,32 +938,40 @@ function Sales:ownedAuctions(character, rows)
       end
     end
   end
+  local own = {}
   for _, posting in ipairs(postings) do
-    if posting.character == character and openUnits(posting) > 0 then
-      local shown, ends = 0, nil
-      if posting.auctionIDs then
-        for _, auctionID in ipairs(posting.auctionIDs) do
-          local active = activeIDs[auctionID]
-          if active then
-            shown, ends = shown + 1, later(ends, active.ends)
-          end
-        end
-        local cancelledAt = posting.cancelledAt or posting.cancelAskedAt or 0
-        if shown > 0 and cancelsPending(posting) > 0 and now - cancelledAt > CANCEL_WINDOW then
-          local left = math.min(cancelsPending(posting), openUnits(posting) - shown * auctionUnits(posting))
-          posting.cancelUnits, posting.cancelAskedAt = left > 0 and left or nil, nil
-        end
-      else
-        local last = endByDuration(posting) + AFTER_END
-        for _, active in ipairs(others) do
-          if active.itemID == posting.itemID and (active.ends == nil or active.ends <= last) then
-            shown, ends = shown + 1, later(ends, active.ends)
-          end
-        end
+    if posting.character == character then
+      table.insert(own, posting)
+    end
+  end
+  -- The last to end first, as one with no auction ID is more likely up.
+  table.sort(own, function(a, b)
+    local aEnds, bEnds = endOf(a), endOf(b)
+    if aEnds ~= bEnds then
+      return aEnds > bEnds
+    end
+    return a.id < b.id
+  end)
+  for _, posting in ipairs(own) do
+    local shown = {}
+    for _, auctionID in ipairs(posting.auctionIDs or {}) do
+      table.insert(shown, activeIDs[auctionID])
+    end
+    if not posting.auctionIDs then
+      shown = rowsWithNoID(posting, others, now)
+    end
+    if shown[1] then
+      local ends
+      for _, active in ipairs(shown) do
+        ends = later(ends, active.ends)
       end
-      if shown > 0 then
-        posting.seenListedAt = now
-        posting.endsAt = ends or posting.endsAt
+      posting.seenListedAt = now
+      posting.endsAt = ends or posting.endsAt
+      if posting.auctionIDs then
+        Settling.seenUp(posting, #shown, function(auctionID)
+          return activeIDs[auctionID] ~= nil
+        end, now)
+        reseat(self, Settling.seatAgain(postings, posting))
       end
     end
   end
@@ -1185,44 +983,72 @@ local function ofCharacter(record, character)
   return character == nil or record.character == character
 end
 
--- The open postings, of the character or of every character when it is
--- nil, with the units of each that are up (`up` true) or whose auctions are
--- over (`up` false), newest first. Copies.
-local function openPostings(self, character, up)
-  local now = self.ports.clock.now()
-  local list = {}
-  local postings = self:saved().postings
+-- One row of the listings or of what awaits mail: `units` units of a
+-- posting in `auctions` auctions, which end, or were over, `at`. A copy.
+local function rowOf(posting, units, auctions, at)
+  return {
+    id = posting.id,
+    character = posting.character,
+    itemID = posting.itemID,
+    link = posting.link,
+    name = posting.name,
+    quantity = units,
+    unitPrice = posting.unitPrice,
+    postedAt = posting.postedAt,
+    endsAt = at,
+    auctions = auctions,
+    seenListedAt = posting.seenListedAt,
+    estimate = posting.estimate,
+  }
+end
+
+-- Calls visit(posting) for each open posting, of the character or of every
+-- character when it is nil, newest first.
+local function eachOpen(postings, character, visit)
   for index = #postings, 1, -1 do
-    local posting = postings[index]
-    local over = awaitingUnits(posting, now)
-    local units = up and openUnits(posting) - over or over
-    if ofCharacter(posting, character) and units > 0 then
-      local ends, isUnknown = endOf(posting)
-      -- Over before the posting's end.
-      local isCancelled = not up and now < ends
-      if isCancelled then
-        ends, isUnknown = posting.cancelledAt or posting.cancelAskedAt or posting.postedAt, false
-      end
-      table.insert(list, {
-        id = posting.id,
-        character = posting.character,
-        itemID = posting.itemID,
-        link = posting.link,
-        name = posting.name,
-        quantity = units,
-        unitPrice = posting.unitPrice,
-        postedAt = posting.postedAt,
-        endsAt = ends,
-        endIsRead = posting.endsAt ~= nil and not isUnknown,
-        endIsUnknown = isUnknown or nil,
-        cancelled = isCancelled or nil,
-        auctions = math.ceil(units / auctionUnits(posting)),
-        seenListedAt = posting.seenListedAt,
-        estimate = posting.estimate,
-      })
+    if ofCharacter(postings[index], character) and openUnits(postings[index]) > 0 then
+      visit(postings[index])
     end
   end
-  return list
+end
+
+-- Copies of the postings with the mails seen in the character's inbox
+-- counted on them (NetWorth:mailSeen): those not taken yet, as what was
+-- taken since is counted already.
+local function withMailSeen(postings, character, mailSeen)
+  local copies, taken = {}, {}
+  for index, posting in ipairs(postings) do
+    local copy = {}
+    for field, value in pairs(posting) do
+      copy[field] = value
+    end
+    copy.mails = { unpack(posting.mails or {}) }
+    copies[index] = copy
+  end
+  for _, seen in ipairs(mailSeen) do
+    local from = { character = character, itemID = seen.itemID, name = seen.name }
+    local isTaken = seen.kind ~= SOLD and Settling.find(copies, from, function(mail)
+      local isIt = mail.kind == seen.kind and mail.of ~= nil and not taken[mail]
+        and (mail.of - mail.units == seen.units or (mail.at > seen.at and mail.of == seen.units))
+      taken[mail] = taken[mail] or isIt
+      return isIt
+    end)
+    if not isTaken then
+      local mail = {
+        kind = seen.kind, units = seen.kind == SOLD and seen.units or 0, of = seen.units, at = seen.at,
+        bid = seen.bid, buyout = seen.buyout,
+      }
+      local changes = Settling.seat(copies, from, mail, true)
+      for _, change in ipairs(changes.off) do
+        Settling.takeOff(change.posting, change.mail)
+      end
+      for _, change in ipairs(changes.on) do
+        Settling.putOn(change.posting, change.mail)
+      end
+      taken[mail] = true
+    end
+  end
+  return copies
 end
 
 -- Every open posting whose auction can still be up, of the character or
@@ -1232,20 +1058,46 @@ end
 -- worked out from the duration), endIsUnknown (true when they showed it still
 -- up after its end; else nil), auctions (how many auctions those units are),
 -- seenListedAt, estimate } each. Copies. For the Sales section and the net
--- worth of listings. A posting is up until its auction ends (see endOf), less
--- the units of its auctions that the player cancelled.
-function Sales:openListings(character)
-  return openPostings(self, character, true)
+-- worth of listings. A posting is up until its auction ends, less the units
+-- known to be over before (Settling.over). mailSeen, optional: the mails
+-- Kezan last saw in the character's inbox, whose units are up no more either.
+function Sales:openListings(character, mailSeen)
+  local now, postings = self.ports.clock.now(), self:saved().postings
+  if mailSeen and mailSeen[1] then
+    postings = withMailSeen(postings, character, mailSeen)
+  end
+  local list = {}
+  eachOpen(postings, character, function(posting)
+    local units = openUnits(posting) - Settling.overUnits(posting, now)
+    if units > 0 then
+      local ends, isUnknown = endOf(posting)
+      local row = rowOf(posting, units, math.ceil(units / auctionUnits(posting)), ends)
+      row.endIsRead, row.endIsUnknown = posting.endsAt ~= nil and not isUnknown, isUnknown or nil
+      table.insert(list, row)
+    end
+  end)
+  return list
 end
 
--- Every open posting whose auction has ended, sold, expired or cancelled,
--- and whose mail the player has not taken yet, shaped as openListings'. One
--- with auctions still up is here with the units of those cancelled alone:
--- `cancelled` is true then, and endsAt when the player cancelled the last.
+-- Every open posting whose auction is over, sold, expired or cancelled,
+-- and whose mail the player has not taken yet, shaped as openListings'. A
+-- posting has a row for each time some of it was over: endsAt says when, and
+-- `cancelled` is true for auctions the player cancelled.
 -- Not in net worth as a listing: what it became is in the mail, as money,
 -- which net worth counts once Kezan sees the inbox, or items.
 function Sales:awaitingMail(character)
-  return openPostings(self, character, false)
+  local now, list = self.ports.clock.now(), {}
+  eachOpen(self:saved().postings, character, function(posting)
+    local ends, isUnknown = endOf(posting)
+    for _, over in ipairs(Settling.over(posting, now)) do
+      local row = rowOf(posting, over.units, over.auctions, over.at)
+      row.endIsRead = over.at == ends and posting.endsAt ~= nil and not isUnknown
+      row.endIsUnknown = over.at == ends and isUnknown or nil
+      row.cancelled = over.kind == CANCELLED or nil
+      table.insert(list, row)
+    end
+  end)
+  return list
 end
 
 -- Every sale, expiry and cancellation kept, of the character or of every
@@ -1358,7 +1210,7 @@ end
 -- Adds one posting kept to an item's totals, with its units awaiting mail.
 local function addPosting(totals, posting, now)
   addPostingTotals(totals, posting)
-  totals.awaiting = (totals.awaiting or 0) + awaitingUnits(posting, now)
+  totals.awaiting = (totals.awaiting or 0) + Settling.overUnits(posting, now)
 end
 
 -- An archived item's totals with what its units with a base estimate
@@ -1723,7 +1575,7 @@ function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
     byItem[itemID].lost = (byItem[itemID].lost or 0) + lostOf(archived, archived.listed)
   end
   for _, posting in ipairs(saved.postings) do
-    local over = awaitingUnits(posting, now)
+    local over = Settling.overUnits(posting, now)
     eachShare(posting, function(share, outcome)
       local awaiting = math.min(over, shareOpen(share))
       over = over - awaiting

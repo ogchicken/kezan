@@ -13,7 +13,8 @@
 --   {
 --     characters = { [character] = { bags = <group>, bank = <group>,
 --       mailGold = { copper = <copper>, seenAt = <s>, sales = { { name,
---         units, bid, buyout }, ... } or nil, partial = true or nil } } },
+--         units, bid, buyout }, ... } or nil, returned = { { kind, itemID,
+--         name, units }, ... } or nil, partial = true or nil } } },
 --     accountBank = <group>, -- only where the client shows an account bank
 --   }
 --   where <group> = { items = { [itemID] = count }, bound = { [itemID] =
@@ -22,7 +23,8 @@
 --   when, in seconds since the epoch; mailGold the gold the character's
 --   inbox held the last time Kezan saw it open, sales' money included,
 --   less what was taken since: `sales` the sales whose money it holds, as
---   their invoices say, `partial` true when the inbox showed only some
+--   their invoices say, `returned` the auctions that came back that it
+--   holds, `kind` "expired" or "cancelled", `partial` true when the inbox showed only some
 --   of its mails (a key of its own, which 0.4.0 doesn't read);
 -- - KezanDB.netWorth = { [character] = { [day] = <copper> } }: each
 --   character's net worth, once a day, the day as "YYYY-MM-DD", kept for
@@ -193,9 +195,10 @@ end
 -- mailbox open: `sales`, optional, the sales whose money it holds, {
 -- name, units, bid, buyout } each as the seller's invoices say, which are
 -- sold and no longer listed; `partial` true when the inbox showed only
--- some of its mails. A count that isn't a whole amount of copper is
--- ignored.
-function NetWorth:seenMailGold(character, copper, seenAt, sales, partial)
+-- some of its mails; `returned`, optional, the auctions that came back in
+-- it, { kind, itemID, name, units } each, no longer listed either. A count
+-- that isn't a whole amount of copper is ignored.
+function NetWorth:seenMailGold(character, copper, seenAt, sales, partial, returned)
   if not isWholeCopper(copper) then
     return
   end
@@ -209,13 +212,17 @@ function NetWorth:seenMailGold(character, copper, seenAt, sales, partial)
   local characters = self:inventory(true).characters
   local groups = characters[character] or {}
   characters[character] = groups
-  groups.mailGold = { copper = copper, seenAt = seenAt, sales = kept[1] and kept or nil, partial = partial or nil }
+  groups.mailGold = {
+    copper = copper, seenAt = seenAt, sales = kept[1] and kept or nil, partial = partial or nil,
+    returned = returned and returned[1] and returned or nil,
+  }
 end
 
 -- Notes the inbox as the in-game layer read it with the mailbox open:
 -- `mails[index]`, for index 1 to `count`, is { copper, sale } for a mail
--- holding gold (`sale` as seenMailGold takes it, optional), nil for one
--- holding none, or false for one whose gold came back unreadable, in
+-- holding gold (`sale` as seenMailGold takes it, optional), { returned }
+-- for an auction that came back (as seenMailGold takes each), nil for one
+-- holding neither, or false for one whose gold came back unreadable, in
 -- which case the whole read is dropped and the mail gold seen before
 -- stays. Returns true when the read was kept. A kept read starts the
 -- takes over: every index can come off once again.
@@ -223,7 +230,7 @@ function NetWorth:seenInbox(character, mails, count, seenAt, partial)
   if type(mails) ~= "table" or type(count) ~= "number" then
     return false
   end
-  local copper, sales = 0, {}
+  local copper, sales, returned = 0, {}, {}
   for index = 1, count do
     local mail = mails[index]
     if mail == false then
@@ -231,10 +238,12 @@ function NetWorth:seenInbox(character, mails, count, seenAt, partial)
     elseif type(mail) == "table" and isWholeCopper(mail.copper) and mail.copper > 0 then
       copper = copper + mail.copper
       table.insert(sales, mail.sale)
+    elseif type(mail) == "table" then
+      table.insert(returned, mail.returned)
     end
   end
   self.takenSinceRead[character] = {}
-  self:seenMailGold(character, copper, seenAt, sales, partial)
+  self:seenMailGold(character, copper, seenAt, sales, partial, returned)
   return true
 end
 
@@ -292,93 +301,37 @@ function NetWorth:inboxTaken(character, index, copper, sale)
   return true
 end
 
--- Whether a sale's money fits a posting's unit price: its sale price or
--- buyout for its units, within a copper a unit, as the sales store
--- matches a sale's mail (Core/Sales.lua). A posting with no unit price
--- fits none.
-local function priceFits(posting, sale)
-  if type(posting.unitPrice) ~= "number" then
-    return false
-  end
-  -- Each of the two may be missing: an ipairs over them would stop at a
-  -- missing bid and never try the buyout.
-  local function fits(total)
-    return type(total) == "number" and math.abs(total - posting.unitPrice * sale.units) <= sale.units
-  end
-  return fits(sale.bid) or fits(sale.buyout)
-end
-
--- Takes a sale's units off the postings in `queue`, { posting, open } each,
--- in order: those of its item whose price fits it, or with `anyPrice`,
--- any of its item. Returns the units it couldn't place.
-local function placeSale(queue, sale, units, anyPrice)
-  for _, entry in ipairs(queue) do
-    if units == 0 then
-      break
-    end
-    local posting = entry.posting
-    if entry.open > 0 and posting.name == sale.name and (anyPrice or priceFits(posting, sale)) then
-      local off = math.min(units, entry.open)
-      entry.open, units = entry.open - off, units - off
-    end
-  end
-  return units
-end
-
--- A character's AH listings still up as a holding, less the units whose
--- sale money its mail holds: those are sold, though their postings stay
--- open until the mail is taken. `listings` and `ended` are the sales
--- store's postings up and ended (Sales:openListings, Sales:awaitingMail),
--- { itemID, name, quantity, unitPrice, link } each; `sales` the sales in
--- the mail (NetWorth:mailSales). Each sale's units come off the postings
--- of its item whose price fits it, the ended ones first, which it most
--- likely came from, then the listings, the newest first, as listed, and last
--- those the player cancelled (`cancelled` true), which hardly sold; only
--- units no posting's price fits come off any of its item, in that order.
--- Nil when nothing is left listed.
-function NetWorth.listingsHolding(listings, ended, sales)
-  local queue, listed, cancelled = {}, {}, {}
-  for _, postings in ipairs({ ended or {}, listings or {} }) do
-    for _, posting in ipairs(postings) do
-      if type(posting) == "table" and type(posting.quantity) == "number" then
-        local entry = { posting = posting, open = posting.quantity }
-        table.insert(posting.cancelled and cancelled or queue, entry)
-        if postings == listings then
-          table.insert(listed, entry)
-        end
-      end
-    end
-  end
-  for _, entry in ipairs(cancelled) do
-    table.insert(queue, entry)
-  end
-  for _, sale in ipairs(sales or {}) do
-    local left = placeSale(queue, sale, sale.units, false)
-    placeSale(queue, sale, left, true)
-  end
+-- A character's AH listings still up (Sales:openListings), { itemID,
+-- quantity, link } each, as a holding, or nil when there are none.
+function NetWorth.listingsHolding(listings)
   local holding = NetWorth.newHolding()
-  for _, entry in ipairs(listed) do
-    local link = entry.posting.link
-    NetWorth.addStack(holding, entry.posting.itemID, entry.open, false, type(link) == "string" and link or nil)
+  for _, listing in ipairs(listings) do
+    local link = listing.link
+    NetWorth.addStack(holding, listing.itemID, listing.quantity, false, type(link) == "string" and link or nil)
   end
-  if next(holding.items) == nil then
-    return nil
-  end
-  return holding
+  return next(holding.items) ~= nil and holding or nil
 end
 
--- The sales whose money the character's mail held when Kezan last saw
--- it, less those taken since: sold, so out of its listings. Copies.
-function NetWorth:mailSales(character)
-  local record = mailGoldOf(self, character)
-  local sales = {}
-  for _, sale in ipairs(record and type(record.sales) == "table" and record.sales or {}) do
+-- The auctions' mails the character's inbox held when Kezan last saw it,
+-- less the sales taken since, whose units are listed no more
+-- (Sales:openListings): { kind = "sold", name, units, bid, buyout, at } and
+-- { kind = "expired" | "cancelled", itemID, name, units, at } each, `at`
+-- when it was seen. Copies.
+function NetWorth:mailSeen(character)
+  local record, mails = mailGoldOf(self, character) or {}, {}
+  for _, sale in ipairs(type(record.sales) == "table" and record.sales or {}) do
     local one = keptSale(sale)
     if one then
-      table.insert(sales, one)
+      one.kind, one.at = "sold", record.seenAt
+      table.insert(mails, one)
     end
   end
-  return sales
+  for _, mail in ipairs(type(record.returned) == "table" and record.returned or {}) do
+    table.insert(mails, {
+      kind = mail.kind, itemID = mail.itemID, name = mail.name, units = mail.units, at = record.seenAt,
+    })
+  end
+  return mails
 end
 
 -- Notes what the account bank holds now, for a client that shows one.

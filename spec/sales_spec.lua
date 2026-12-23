@@ -578,7 +578,7 @@ describe("estimated versus sold", function()
       })
       sales:inboxChanged(function() return 0 end)
       assert.are.equal(10, a.cancelled)
-      assert.is_nil(a.cancelUnits)
+      assert.are.same({}, sales:awaitingMail(MAIN))
 
       sales:auctionCancelled(7003)
       returnedSilk(sales, "cancelled")
@@ -594,13 +594,13 @@ describe("estimated versus sold", function()
     it("counts a cancel saved with only its time once", function()
       local sales, _, ports, a, b, postedAt = twoPostings()
       b.cancelAskedAt = postedAt + 2 * HOUR
+      sales = support.reload(sales)
       ports.clock.set(postedAt + 3 * HOUR)
 
       returnedSilk(sales, "cancelled")
 
       assert.are.same({ 0, 20 }, { a.cancelled, b.cancelled })
-      assert.is_nil(b.cancelAskedAt)
-      assert.is_nil(b.cancelUnits)
+      assert.are.same({}, sales:awaitingMail(MAIN))
     end)
 
     it("names a cancel saved with only its time no more once some of the posting came back", function()
@@ -608,6 +608,7 @@ describe("estimated versus sold", function()
       -- A's cancel was saved as a time, and 5 of A came back cancelled
       -- since; then the player cancels B.
       a.cancelled, a.cancelAskedAt = 5, postedAt + HOUR
+      sales = support.reload(sales)
       b.auctionIDs = { 7002 }
       ports.clock.set(postedAt + 3 * HOUR)
       sales:auctionCancelled(7002)
@@ -638,7 +639,7 @@ describe("estimated versus sold", function()
       assert.are.same({ 5, 15 }, { a.sold, a.cancelled })
       assert.are.equal(20, b.cancelled)
       assert.are.equal(5, sale.matched)
-      assert.is_nil(a.cancelUnits)
+      assert.are.same({}, sales:awaitingMail(MAIN))
     end)
 
     it("gives every take of a cancelled auction's units to its posting", function()
@@ -657,8 +658,7 @@ describe("estimated versus sold", function()
       end
 
       assert.are.same({ 0, 20 }, { a.cancelled, b.cancelled })
-      assert.is_nil(b.cancelUnits)
-      assert.is_nil(b.guessedReturns)
+      assert.are.equal(1, #b.mails)
     end)
 
     it("never ties a session to more units than it looted when a guess moves after a repost", function()
