@@ -214,7 +214,10 @@ describe("the player's auction record", function()
 
   -- Any auctions, of a commodity or an item, sold in any part and then
   -- expired or cancelled, the cancel seen or not and the mails taken in
-  -- either order.
+  -- either order. Time passes between an auction and the next, as nothing
+  -- else tells two like returns apart, and no cancel comes too late for a
+  -- buyer: with another cancel not seen, that is one of the orders that can't
+  -- be known (ADR 0007).
   it("never has a cancelled auction among the finished or the sold, folded away or not", function()
     math.randomseed(11)
     local function finish(sales, link, name, itemID, left, kind)
@@ -226,15 +229,20 @@ describe("the player's auction record", function()
       local sales, _, ports = support.newSales()
       local silk = { sold = 0, finished = 0, cancelled = 0, units = 0, inPart = false }
       local helms = { sold = 0, finished = 0, cancelled = 0 }
+      local function pass(hours)
+        ports.clock.set(ports.clock.now() + hours * 3600)
+      end
       for index = 1, math.random(1, 10) do
         local units = math.random(1, 200)
         local sold = math.random(3) == 1 and 0 or math.random(0, units)
         local kind = math.random(2) == 1 and "cancelled" or "expired"
         local posting = post(sales, SILK_ID, "Silk Cloth", units)
         posting.auctionIDs = { index }
-        if kind == "cancelled" and math.random(2) == 1 then
+        pass(1)
+        if kind == "cancelled" and sold < units and math.random(2) == 1 then
           sales:auctionCancelled(index)
         end
+        pass(8)
         local mail = sold > 0 and support.saleMail("Silk Cloth", sold, 60 * sold)
         local isSaleFirst = math.random(2) == 1
         if mail and isSaleFirst then
@@ -257,6 +265,7 @@ describe("the player's auction record", function()
         for _ = 2, auctions do
           sales:auctionCreated(nil)
         end
+        pass(9)
         for _ = 1, auctions do
           local fate = ({ "sold", "expired", "cancelled" })[math.random(3)]
           if fate == "sold" then

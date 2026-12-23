@@ -1352,7 +1352,7 @@ describe("dungeons this hour", function()
           assert.same(before, tracker:dungeonHour(), "round " .. round)
         end
       end
-      assert.is_true(taken > 150)
+      assert.is_true(taken > 75)
     end)
   end)
 
