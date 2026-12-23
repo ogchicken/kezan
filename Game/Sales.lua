@@ -616,6 +616,8 @@ local function readInvoices()
   end
 end
 
+local isMailOpen = false
+
 -- Tells the sales record which auctions' mails the inbox holds, for when each
 -- was first seen (Core/Sightings.lua).
 local function tellInbox()
@@ -650,14 +652,18 @@ ns.on("MAIL_INBOX_UPDATE", function()
   end
   readInvoices()
   local recorded = #ns.sales:inboxChanged(countOf, ns.characterKey())
-  tellInbox()
+  -- Only the open mailbox shows what is in the mail.
+  if isMailOpen then
+    tellInbox()
+  end
   if recorded > 0 then
     changed()
   end
 end)
 
 ns.onWindow(function(window, isOpen)
-  if window == "mail" and not isOpen then
-    invoices = {}
+  if window == "mail" then
+    isMailOpen = isOpen
+    invoices = isOpen and invoices or {}
   end
 end)

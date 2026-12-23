@@ -60,6 +60,9 @@
 --                                    player had just asked to cancel
 --   seenBefore = { { at, auctions }, ... } or nil, the last look that showed
 --                                    each higher number of them, oldest first
+--   unseenAt = <s or nil>,          the first look at the whole inbox well after
+--                                    its end: a mail first seen later was
+--                                    not there then
 --   cancels = { { id, at }, ... } or nil, its auctions the player asked to
 --                                    cancel, oldest first; id nil on those
 --                                    kept by a version before 0.6.0
@@ -1205,6 +1208,13 @@ local function restsSeen(postings, character, mails)
   end
 end
 
+-- Whether a look at the whole inbox, at `lookedAt` or an earlier one
+-- (posting.unseenAt), was well after the posting's auctions were over, so that
+-- their mail had come.
+local function isLookedOver(posting, lookedAt)
+  return math.max(lookedAt or 0, posting.unseenAt or 0) - endOf(posting) >= MAIL_COMES
+end
+
 -- The mails of the character's inbox that are of an auction, as the in-game
 -- layer reads them when the client shows it, after Sales:inboxChanged: { kind =
 -- "sold", name, units, bid, buyout } and { kind = "expired" | "cancelled",
@@ -1216,6 +1226,12 @@ function Sales:inboxSeen(character, mails, isPartial)
   self.sightings:read(character, mails, isPartial, self.ports.clock.now())
   if not isPartial then
     restsSeen(postings, character, mails)
+    local now = self.ports.clock.now()
+    for _, posting in ipairs(postings) do
+      if posting.character == character and not posting.unseenAt and isLookedOver(posting, now) then
+        posting.unseenAt = now
+      end
+    end
   end
 end
 
@@ -1452,12 +1468,6 @@ local function withMailSeen(self, character, mailSeen)
   return kept.postings
 end
 
--- Whether a look at the whole inbox at `lookedAt` was well after the posting's
--- auctions were over, so that their mail had come.
-local function isLookedOver(posting, lookedAt)
-  return lookedAt ~= nil and lookedAt - endOf(posting) >= MAIL_COMES
-end
-
 -- What the last look at the character's inbox says, worked out once: {
 -- lookedAt = <when Kezan last saw all of it, or nil>, units = { [posting] = <its
 -- units over by then that aren't lost track of> } }. They can be in a mail
@@ -1513,7 +1523,8 @@ local function inboxOf(self, character)
       for _, mail in ipairs(posting.mails or {}) do
         local canBe = false
         for _, over in ipairs(overs) do
-          canBe = canBe or over.itemID == posting.itemID and Settling.canBeOf(over, mail, posting)
+          canBe = canBe or over.itemID == posting.itemID and mail.at <= (over.unseenAt or mail.at)
+            and Settling.canBeOf(over, mail, posting)
         end
         give(canBe and mail.units or 0, function(each)
           return each.itemID == posting.itemID
@@ -2077,7 +2088,9 @@ end
 -- received is what its units sold brought, net of the AH cut; estimate
 -- what the session valued those units at, nil when its values at stop are
 -- unknown, as for a session re-priced before stopValues were kept
--- (StoredSession.stopValuesKnown); items the same counts per item ID.
+-- (StoredSession.stopValuesKnown); items the same counts per item ID, and
+-- lostKept, those of lost that unitsTaken counts as taken: of a posting not
+-- folded yet.
 -- Deposits are not in it: the ledger counts them as auction house
 -- spending.
 function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
@@ -2102,6 +2115,7 @@ function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
         addOutcome(total, outcome)
         total.awaiting = (total.awaiting or 0) + awaiting
         total.lost = (total.lost or 0) + lost
+        total.lostKept = (total.lostKept or 0) + lost
       end
     end)
   end
@@ -2128,6 +2142,7 @@ function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
       figures.estimate = figures.estimate + estimate
     end
     total.lost, total.awaiting = total.lost or 0, total.awaiting or 0
+    total.lostKept = total.lostKept or 0
     total.open = total.listed - total.sold - total.expired - total.cancelled - total.lost
     figures.items[itemID] = total
     for _, field in ipairs({ "listed", "sold", "expired", "cancelled", "lost", "awaiting", "received" }) do

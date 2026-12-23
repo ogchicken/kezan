@@ -77,7 +77,8 @@ local function heldExplanation(figures)
 end
 
 local function unaccountedExplanation(figures, detail)
-  local text = "Gone in a way Kezan can't see: worn, crafted with, handed in, or still in the mail."
+  local text = "Gone in a way Kezan can't see: worn, crafted with, handed in, still in the mail, or posted at auction with its"
+    .. " mail taken unseen."
   if figures.inAccountBank > 0 then
     text = ("%s Up to %d may be in the account bank, which all your characters share."):format(text,
       figures.inAccountBank)

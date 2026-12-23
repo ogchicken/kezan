@@ -5,7 +5,8 @@
 -- months. After every step each session's parts must add up to what it
 -- looted, none below 0, and all sessions together must never say more of a
 -- part than really happened; with no items owned before and one posting
--- up at a time, they must say exactly that.
+-- up at a time, they must say exactly that, until units come back where Kezan
+-- didn't see it: those stay lost track of, whatever becomes of them.
 local support = require("spec.support.outcomes")
 local salesSupport = require("spec.support.sales")
 local trackerSupport = require("spec.support.tracker")
@@ -124,7 +125,7 @@ function steps.post(world, truth, mode)
     truth.price = truth.price + 10
     salesSupport.postNow(world.sales, salesSupport.post(MAIN, CLAM_ID, NAME, units, truth.price))
     truth.bags = truth.bags - units
-    table.insert(truth.auctions, { units = units, price = truth.price })
+    table.insert(truth.auctions, { units = units, price = truth.price, endsAt = world.clock.now() + DAY })
   end
 end
 
@@ -148,11 +149,26 @@ function steps.comeBack(world, truth)
     local auction = table.remove(truth.auctions, math.random(#truth.auctions))
     truth.mails = (truth.mails or 0) + 1
     world.sales:mailTaken(MAIN, {
-      kind = math.random() < 0.5 and "expired" or "cancelled", name = NAME, itemID = CLAM_ID, link = CLAM,
+      kind = world.clock.now() > auction.endsAt and "expired" or "cancelled", name = NAME, itemID = CLAM_ID, link = CLAM,
       quantity = auction.units, signature = "mail " .. truth.mails, inInbox = 1, mailUnits = auction.units,
     })
     world.sales:inboxChanged(function() return 0 end)
     truth.bags = truth.bags + auction.units
+  end
+end
+
+-- Every auction is over, their mail, money or units, was taken where Kezan
+-- didn't see it, and then the whole inbox shows none.
+function steps.unseen(world, truth)
+  if #truth.auctions > 0 and math.random() < 0.5 then
+    for _, auction in ipairs(truth.auctions) do
+      local into = math.random() < 0.5 and "gone" or "bags"
+      truth[into] = truth[into] + auction.units
+      truth.cameBackUnseen = truth.cameBackUnseen or into == "bags"
+    end
+    truth.auctions = {}
+    world.clock.set(world.clock.now() + 2 * DAY)
+    world.sales:inboxSeen(MAIN, {}, false)
   end
 end
 
@@ -251,12 +267,13 @@ local function check(world, truth, mode)
     if totals[name] > units then
       return ("%s says %d of %d"):format(name, totals[name], units)
     end
-    if mode == "looted only" and name ~= "mailed" and name ~= "held" and totals[name] ~= units then
+    if mode == "looted only" and not truth.cameBackUnseen and name ~= "mailed" and name ~= "held"
+      and totals[name] ~= units then
       return ("%s says %d, not %d"):format(name, totals[name], units)
     end
   end
   -- Units mailed back count as mailed until they are posted, sold or used.
-  if mode == "looted only" then
+  if mode == "looted only" and not truth.cameBackUnseen then
     local rest = truth.alt + truth.bags + truth.bank + truth.gone
     if totals.mailed + totals.held + totals.unaccounted ~= rest then
       return ("%d held, mailed or unaccounted, not %d"):format(

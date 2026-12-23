@@ -391,4 +391,4 @@ What became of units of a session's loot other than by auction: vendored, traded
 Units of a session's loot in the character's bags or its own bank as last seen, given to the newest sessions first.
 
 **unaccounted**:
-Units of a session's loot neither held nor known to have left: worn, crafted with, handed in, still in the mail, in the account bank, which belongs to no one character, or gone before Kezan followed loot.
+Units of a session's loot neither held nor known to have left: worn, crafted with, handed in, still in the mail, posted at auction and lost track of, in the account bank, which belongs to no one character, or gone before Kezan followed loot.

@@ -529,7 +529,9 @@ function Outcomes:sessionFigures(input)
       give(kind, entry[kind])
     end
     figures.known = figures.known or left < item.looted or nil
-    give("held", heldOf(self, input, item.itemID, left, taken))
+    -- Units lost track of whose posting is still kept count as taken for the
+    -- other sessions (Sales:unitsTaken), so this one doesn't hold them either.
+    give("held", heldOf(self, input, item.itemID, math.max(0, left - (sales.lostKept or 0)), taken))
     give("unaccounted", left)
     local shared = input.held and input.held.accountBank and input.held.accountBank[item.itemID] or 0
     figures.inAccountBank = figures.inAccountBank + math.min(parts.unaccounted, shared)

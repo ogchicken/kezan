@@ -35,6 +35,8 @@
 -- - a return that has the name of another posting's item, as two items can share
 --   an ID (OTHER_NAME);
 -- - an expiry before the end (TOO_EARLY);
+-- - a mail not there yet when the whole inbox was seen well after the auction
+--   had ended (NOT_THERE);
 -- - a cancelled mail with no cancel seen before it (UNSEEN_CANCEL), less where the
 --   posting has no auction IDs to know one by;
 -- - an expiry (KEPT_ON), or a sale (SOLD_FIRST), of an auction the player
@@ -81,7 +83,7 @@ local LONGEST_KEPT = 32 * 24 * SECONDS_PER_HOUR
 local GONE_WHILE_UP = 2000
 local UNSEATED = 1000
 local ODD_UNITS = 50
-local TOO_EARLY = 30
+local TOO_EARLY, NOT_THERE = 30, 25
 local CANCEL_CROSSED = 1500
 local UNSEEN_CANCEL, UNSEEN_CANCEL_NO_IDS = 20, 8
 local KEPT_ON, SOLD_FIRST = 15, 6
@@ -462,6 +464,7 @@ local function measure(seat)
   local expired, strain, full = fixed.expired, 0, 0
   for _, mail in ipairs(seat.mails) do
     local count = unitsOf(mail)
+    strain = strain + (posting.unseenAt and mail.at > posting.unseenAt and NOT_THERE or 0)
     if mail.kind == SOLD then
       sold = sold + count
       strain = strain + (priceStrain(posting, mail) or 0)

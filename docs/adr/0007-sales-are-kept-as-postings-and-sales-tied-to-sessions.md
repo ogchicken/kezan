@@ -138,6 +138,7 @@ A mail is seated on a posting it can be of: of its character and item, at its pr
 - A sale's price fits to the copper: for a commodity the unit price times the units sold, for a stack its whole buyout. For a posting kept before 0.6.0, whose stack price was only kept per unit and rounded, a price that rounds to it fits too, but an exact one comes first.
 - A sale of units of several commodity postings is split over them, the oldest first, its money by units. It moves as a whole, and a single posting with room for all of it comes first. A return is of one auction, so it is never split.
 - An invoice's buyout, when above 0, says which auction it was of. A sale price below it was a winning bid. An auction posted for bids alone (`pricedBy`) is known by an invoice with no buyout and a price of its opening bid or more. Postings kept before 0.6.0 don't say whether their price was a bid.
+- A mail that was not there yet when the whole inbox was seen, 2 hours or more after a posting's end, was not of that posting (`unseenAt`, the first such look).
 - A return goes to a posting of the name it gives, as two items can share an ID.
 - Between equals a sale and a cancelled mail go to the oldest posting, and an expiry to the one that ended last. Kezan then compares the postings two by two and lets up to three mails change places, so that it doesn't matter which was taken first.
 
@@ -171,7 +172,7 @@ Not used as evidence, as nothing shows yet that Forever's client can be relied o
 - a mail's days left, which would say when it arrived if every auction mail is given the same time;
 - the deposit an invoice gives back, against the posting's;
 - the mail that tells of a sale whose money is still to come;
-- the order of the inbox, and a look at it that did not show a mail yet.
+- the order of the inbox.
 
 Considered and rejected:
 
@@ -190,11 +191,12 @@ The first rule for sales, one rise in money equal to one mail's, lost most sales
 
 The ledger's categories go the same way (ADR 0006): one change that is the money of several mails taken is split between them.
 
-**Mail taken unseen.** A posting whose mail was taken where Kezan wasn't loaded, or missed, would await it for 90 days. Now its units are lost track of from the first look at the character's whole inbox, 2 hours or more after the auction's end, that shows no mail for them: a sale's money comes an hour after it sold. With no such look, they are from 31 days after the end, as a mail lasts 30. This is worked out when asked, from the last whole look (`KezanDB.sales.inbox`), and nothing is saved of it. So:
+**Mail taken unseen.** A posting whose mail was taken where Kezan wasn't loaded, or missed, would await it for 90 days. Now its units are lost track of from the first look at the character's whole inbox, 2 hours or more after the auction's end, that shows no mail for them: a sale's money comes an hour after it sold. With no such look, they are from 31 days after the end, as a mail lasts 30. This is worked out when asked, from the last whole look (`KezanDB.sales.inbox`) and the first one well after the posting's end, kept with it (`unseenAt`), and no units are moved for it. So:
 
 - the login line, the Sales section's awaiting mail and a session's figures leave them out, the last two saying how many are lost track of;
 - net worth never counted them, as they are no listing;
 - the bag plan's record of finished auctions leaves them out, as nothing says how they ended;
+- what became of a session's loot has them unaccounted, never still held, so that no unit in the bags is two sessions';
 - they stay tied to their session until the posting is pruned, as their mail can still turn up, and then settles the posting as ever.
 
 A mail in the inbox that could be of several postings keeps as many units awaited as it holds, on the postings it can be of. A mail counted on a posting still up at the look could have been of one that was over, so as many of that one's units stay awaited.
