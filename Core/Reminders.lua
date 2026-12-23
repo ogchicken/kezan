@@ -6,9 +6,12 @@
 -- mailbox shows and prints the line.
 --
 -- Its state is KezanDB.mailboxes, an optional table made on first use:
--- { [character] = { seenAt = <s>, expiresAt = <s or nil> } }: when the
--- character's mailbox was last looked at, and when the first of its mails
--- that hold items or gold runs out, nil when none does.
+-- { [character] = { seenAt = <s>, expiresAt = <s or nil>, expiries = { <s>,
+-- ... } or nil } }: when the character's mailbox was last looked at, when
+-- the first of its mails that hold items or gold runs out, nil when none
+-- does, and when each of the first MAX_EXPIRIES of them does, soonest first:
+-- once the first has run out, the next is what matters. One kept before
+-- 23 December 2026 has no expiries.
 
 local _, ns = ...
 
@@ -23,6 +26,9 @@ local RUNS_OUT_SOON = 5 * SECONDS_PER_DAY
 -- How long a mail stays, so that an auction that ended longer ago has no
 -- mail left to take.
 local MAIL_SECONDS = 30 * SECONDS_PER_DAY
+-- How many of a mailbox's expiry times are kept: twice the mails an inbox
+-- shows.
+local MAX_EXPIRIES = 100
 -- How many characters the line names for each kind; the rest are counted.
 local MOST_NAMED = 3
 
@@ -56,20 +62,36 @@ end
 -- when it was opened; `now` is the time of this look. False when a mail
 -- can't be read, and nothing is kept then.
 function Reminders.lookedAt(savedState, character, mails, openedAt, now)
-  local expiresAt
+  local expiries = {}
   for _, mail in ipairs(mails) do
     if mail.holds == nil or (mail.holds and type(mail.daysLeft) ~= "number") then
       return false
     end
     if mail.holds then
-      local ends = openedAt + math.floor(mail.daysLeft * SECONDS_PER_DAY)
-      expiresAt = expiresAt and math.min(expiresAt, ends) or ends
+      table.insert(expiries, openedAt + math.floor(mail.daysLeft * SECONDS_PER_DAY))
     end
+  end
+  table.sort(expiries)
+  for index = #expiries, MAX_EXPIRIES + 1, -1 do
+    expiries[index] = nil
   end
   local mailboxes = savedState.mailboxes or {}
   savedState.mailboxes = mailboxes
-  mailboxes[character] = { seenAt = now, expiresAt = expiresAt }
+  mailboxes[character] = {
+    seenAt = now, expiresAt = expiries[1], expiries = #expiries > 0 and expiries or nil,
+  }
   return true
+end
+
+-- When the first of a mailbox's mails that has not run out by `now` does,
+-- or nil.
+local function nextExpiry(mailbox, now)
+  for _, expiresAt in ipairs(mailbox.expiries or { mailbox.expiresAt }) do
+    if expiresAt > now then
+      return expiresAt
+    end
+  end
+  return nil
 end
 
 -- When a character's mailbox was last looked at, or nil. Before
@@ -110,8 +132,8 @@ function Reminders.waiting(savedState, awaiting, leftOut, now)
     return a.character < b.character
   end)
   for character, mailbox in pairs(savedState.mailboxes or {}) do
-    local expiresAt = mailbox.expiresAt
-    if expiresAt and expiresAt > now and expiresAt - now <= RUNS_OUT_SOON and not leftOut[character] then
+    local expiresAt = nextExpiry(mailbox, now)
+    if expiresAt and expiresAt - now <= RUNS_OUT_SOON and not leftOut[character] then
       table.insert(waiting.runsOut, { character = character, expiresAt = expiresAt })
     end
   end

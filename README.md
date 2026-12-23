@@ -90,7 +90,7 @@ It opens from the minimap button, the addon compartment, the icon in the frame's
 - **Dungeons**: your dungeon runs by dungeon, for this character or all characters: how many are complete, the median net gold and time of a run, the time with resets, the net GPH that gives, and your best run. Click a heading to sort by it. Click a dungeon for its runs and its bosses, each with about what a kill gave: what came in the two minutes after it.
 - **Mobs**: the history and the current session by mob, for this character or all characters: kills, sessions, value per kill, net per kill (each session's costs shared over its kills) and the start zone where a kill was worth most. Click a heading to sort by it. Click a mob for its drop table: each item it gave, its units per kill, its chance per kill such as "1 in 38", how far to trust that chance (Rough when under 5 corpses gave it, Fair under 20, Solid from 20), its value per kill and, for an item you watch, the kills since it last dropped. A chance with "~" comes from sessions kept before Kezan counted corpses. An item you opened since, such as a clam, keeps its units and chance, and its value counts only the units you kept. Under the table, Over session time (see [Sessions](#sessions)). Back returns to the list.
 - **Nodes**: the same by kind of gathering node, each named by the item it gives most of: how many you opened, in how many sessions, value per node, time per node and nodes per hour of active time. Click a node for its drop table.
-- **Items**: one search box over every item Kezan knows: looted, used, held, sold, watched, kept or given a rule. Type any part of a name. Click an item for its page: its value now and how it is priced, its item rule and dry streak, who holds it, what drops it with its units and chance per kill, what it sold for against Kezan's estimate, your values at stop, and the latest sessions that looted it.
+- **Items**: one search box over every item Kezan knows: looted, used, held, sold, watched, kept or given a rule. Type any part of a name. An item has one row whatever its versions, such as "of the Owl" and "of the Bear", and its price then reads "from" the lowest; a search that fits only one version shows that one and its price. Click an item for its page: its value now, each version's by itself, and how it is priced, its item rule and dry streak, who holds it, what drops it with its units and chance per kill, what it sold for against Kezan's estimate, your values at stop, and the latest sessions that looted it.
 - **Raids**: your stopped raid nights by raid week, newest first, each week and night with its pulls, kills, wipes, deaths, consumables used, repairs and cost. Click a night for its detail; Back returns here. The current raid night is in the Session section until it stops.
 - **Sales**: your auction house postings and what became of them, for this character or all, in four views. Listings are still up, with when each ends ("in 2h" once you opened the Auctions tab, "about 2h" while Kezan works it out from when you posted). Awaiting mail are those that ended, their mail not yet taken. Activity lists sales, expiries and cancellations. Items has, per item, its units posted, sold and expired, its sell-through, what a unit sold for against Kezan's estimate, and the deposits lost on auctions that expired or were cancelled.
 - **Ledger**: income, spending and net by money category, such as loot, vendor, auction house and repairs, for today, the last 7 days, the last 30 days or all time, for this character, this faction or all characters.
@@ -196,7 +196,17 @@ Options > AddOns > Kezan, in six sections:
 
 ### Going back to an older version
 
-Before you go back to a version older than 0.6.0, stop your current session, and bring back and stop the one you set aside, if any, on every character that has one: a session that the older version stops loses its dungeon runs and its gold from quests and trades for good, and one set aside isn't shown until you update again. The older version also knows less, so two things you do on it can end up in the wrong place once you update again: posting an item at the auction house can count as the loot you had already vendored, traded or destroyed, and playing two characters with the same first name mixes up whose sessions and gold are whose.
+A version older than 0.6.0 doesn't know everything that 0.6.0 saves. Before you go back to one:
+
+- **On every character, stop your current session**, and bring back and stop the one you set aside, if any. A session that the older version stops loses its dungeon runs and its gold from quests and trades for good, and one set aside isn't shown until you update again.
+- **If the Item values settings value uncommon and rare gear at its vendor value, choose another value.** The older version doesn't know that choice and takes the higher of the AH value and the disenchant value.
+
+While you play on the older version, two things can end up in the wrong place once you update again:
+
+- Posting an item at the auction house can count as the loot you had already vendored, traded or destroyed.
+- Playing two characters with the same first name mixes up whose sessions and gold are whose.
+
+After you update again, choose Vendor value for gear again if you had it. The sessions you recorded meanwhile keep the values they were stopped with; Re-price in the History section gives them today's.
 
 ## Start here
 

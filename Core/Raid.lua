@@ -247,13 +247,19 @@ local function consumedList(pullConsumed, sessionConsumed)
   return list
 end
 
--- What an encounter is grouped by: its ID, else its name, else one group
--- for every encounter the game didn't name.
-local function encounterKey(pull)
-  if pull.encounterID then
-    return "id:" .. pull.encounterID
+-- The entry of `encounters` a pull is of, or nil: by the encounter's ID, else
+-- its name (Runs.findBoss), else the one of every encounter the game told
+-- nothing of.
+local function encounterOf(encounters, pull)
+  if pull.encounterID or pull.name then
+    return ns.Runs.findBoss(encounters, pull.encounterID, pull.name)
   end
-  return "name:" .. (pull.name or "")
+  for _, encounter in ipairs(encounters) do
+    if not encounter.encounterID and not encounter.name then
+      return encounter
+    end
+  end
+  return nil
 end
 
 -- A raid night's figures and pulls, for its session detail, from `stored`
@@ -289,7 +295,6 @@ function Raid.summary(stored)
     encounters = {},
   }
   local inPulls = { deaths = 0, spent = 0, repairs = 0, consumedValue = 0 }
-  local encounterByKey = {}
   for number, pull in ipairs(stored.pulls or {}) do
     local spent = sum(pull.spending)
     local repairs = pull.spending.repair or 0
@@ -315,17 +320,16 @@ function Raid.summary(stored)
     inPulls.repairs = inPulls.repairs + repairs
     inPulls.consumedValue = inPulls.consumedValue + consumed
 
-    local key = encounterKey(pull)
-    local encounter = encounterByKey[key]
+    local encounter = encounterOf(summary.encounters, pull)
     if not encounter then
       encounter = {
         encounterID = pull.encounterID, name = pull.name,
         pulls = 0, kills = 0, wipes = 0, deaths = 0, duration = 0,
         spent = 0, repairs = 0, consumedValue = 0, cost = 0,
       }
-      encounterByKey[key] = encounter
       table.insert(summary.encounters, encounter)
     end
+    encounter.encounterID = encounter.encounterID or pull.encounterID
     encounter.name = encounter.name or pull.name
     encounter.pulls = encounter.pulls + 1
     encounter.kills = encounter.kills + (pull.result == Raid.KILL and 1 or 0)

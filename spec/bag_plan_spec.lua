@@ -918,7 +918,18 @@ end
 
 describe("the bag plan", function()
   it("is empty for empty bags", function()
-    assert.are.same({ groups = {}, rows = {}, loading = 0, worth = 0 }, planOf({}))
+    assert.are.same({ groups = {}, rows = {}, loading = 0, waitsForInfo = false, worth = 0 }, planOf({}))
+  end)
+
+  it("waits for item info while a stack loads, or while a material behind a figure it shows does", function()
+    local gown = item({ quality = GREEN, itemLevel = 20 })
+    assert.is_true(planOf({ { gown, nil, { loading = true } } }).waitsForInfo)
+    -- An enchanter's figure is shown to a character that isn't one.
+    local slots = { stack(gown) }
+    local plan = BagPlan.plan(slots, contextFor(gown, { materials = 100, materialsLoading = true }))
+    assert.are.equal(0, plan.loading)
+    assert.is_true(plan.waitsForInfo)
+    assert.is_false(BagPlan.plan(slots, contextFor(gown, { materials = 100 })).waitsForInfo)
   end)
 
   it("groups the bags by answer, the most valuable first, with each group's total", function()
@@ -1056,6 +1067,38 @@ describe("the least valuable stack that may go", function()
     -- Two alike that may both go: either will do.
     local least = BagPlan.leastValuable(planOf({ { shield, worth }, { shield, worth }, { tusk } }))
     assert.are.same({ shield.facts.itemID, false }, { least.row.itemID, least.others })
+  end)
+
+  it("goes by the name and not the item ID, as two items can have one name", function()
+    local function twin(id, vendorValue)
+      local link = support.itemLink(id, "Twin", "ff9d9d9d")
+      return { link = link, facts = {
+        itemID = id, quality = GREY, classID = 15, subclassID = 0, bindType = 0, soulbound = false,
+        vendorValue = vendorValue,
+      } }
+    end
+    local one, other = twin(70001, 10), twin(70002, 10)
+    local kept = { kept = { [70002] = true } }
+    -- Whichever is dropped may be the one to keep.
+    assert.is_nil(BagPlan.leastValuable(planOf({ { one }, { other } }, kept)))
+    assert.is_nil(BagPlan.leastValuable(planOf({ { other }, { one } }, kept)))
+    assert.is_nil(BagPlan.leastValuable(planOf({ { one }, { twin(70002, 90) } })))
+    assert.are.equal(10, BagPlan.leastValuable(planOf({ { one }, { other } })).value)
+    -- Another count tells it from the one to keep.
+    local least = BagPlan.leastValuable(planOf({ { one }, { other, nil, { count = 5 } } }, kept))
+    assert.are.same({ 10, true }, { least.value, least.others })
+
+    -- The line on the item itself, and on one that isn't in the bags.
+    local plan = planOf({ { one }, { other } }, kept)
+    assert.is_nil(BagPlan.heldText(plan, one.link, copper))
+    assert.are.equal("In your bags, best: vendor", BagPlan.heldText(planOf({ { one }, { other } }), one.link, copper))
+    assert.is_nil(BagPlan.heldText(planOf({ { other } }), one.link, copper))
+
+    -- The merchant's panel says that not every one that looks so is meant.
+    local rich = { price = 100000, rate = 1 }
+    local list = BagPlan.warnings(planOf({ { one, rich }, { other, rich } }, kept), 5000, 6)
+    assert.are.equal(1, #list)
+    assert.are.equal(2, list[1].units)
   end)
 
   it("tells a stack from the item's others by its count, and from a namesake by its suffix", function()

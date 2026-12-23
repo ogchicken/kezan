@@ -57,16 +57,15 @@ end
 -- first, then by name: { encounterID, name, kills, value, valuePerKill,
 -- reals }, value being what came in the two minutes after each kill.
 local function bossesOf(list)
-  local bosses, byKey = {}, {}
+  local bosses = {}
   for _, run in ipairs(list) do
     for _, kill in ipairs(run.bosses) do
-      local key = kill.encounterID or kill.name
-      local boss = byKey[key]
+      local boss = ns.Runs.findBoss(bosses, kill.encounterID, kill.name)
       if not boss then
-        boss = { encounterID = kill.encounterID, kills = 0, value = 0, reals = 0 }
-        byKey[key] = boss
+        boss = { kills = 0, value = 0, reals = 0 }
         table.insert(bosses, boss)
       end
+      boss.encounterID = boss.encounterID or kill.encounterID
       boss.name = kill.name or boss.name
       boss.kills = boss.kills + 1
       boss.value = boss.value + kill.value

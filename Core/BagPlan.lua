@@ -477,11 +477,13 @@ end
 -- Returns a row: { link, itemID, count, bound (nil when unknown), quality, bindOnEquip,
 -- answer, reason (a code, see BagPlan.reasonText), value, nameable (whether
 -- the full-bags line may name it), vendor, disenchant, canDisenchant,
--- materials, auction, ruleKind }. materials says how well the prices behind
+-- materials, materialsUnknown, auction, ruleKind }. materials says how well the prices behind
 -- disenchant are known, nil for what is no uncommon or better gear:
 -- { pricing, ageDays, stale, unpriced }, as auction's, unpriced true when a
 -- material has no price; or { untold = true } when what it disenchants into
--- isn't known. Every amount is whole
+-- isn't known. materialsUnknown is true while the client has not loaded one
+-- of the materials, so that disenchant is not known in full yet. Every
+-- amount is whole
 -- copper for the whole stack, nil when that way pays nothing, as
 -- disenchanting does for a Self-Found character. auction is
 -- nil when it can't be auctioned or has no AH value, else { net, worth,
@@ -507,6 +509,7 @@ function BagPlan.judge(item, context)
   end
 
   local facts = routes.facts
+  row.materialsUnknown = routes.disenchant and routes.disenchant.materialsUnknown or nil
   row.quality, row.ruleKind = facts.quality, routes.rule
   row.bound = facts.soulbound or item.bound
   row.bindOnEquip = row.bound == false and facts.bindType == BIND_ON_EQUIP
@@ -561,11 +564,12 @@ local function nameOf(link)
   return link and link:match("|h%[(.-)%]|h") or ""
 end
 
--- What the player tells a row's item by when Kezan names it: the item and
--- its name, which a random suffix is part of. Nil for a stack that can't be
--- read.
+-- What the player tells a row's item by when Kezan names it: its name, which
+-- a random suffix is part of, whatever its item ID, as two items can have one
+-- name. Its ID while its link has no name. Nil for a stack that can't be read.
 local function lookOf(row)
-  return row.itemID and row.itemID .. "\031" .. nameOf(row.link)
+  local name = nameOf(row.link)
+  return row.itemID and (name ~= "" and name or row.itemID)
 end
 
 -- What tells one stack from another but its units: the item, and all else
@@ -621,7 +625,7 @@ end
 -- slots: one entry per filled bag slot, as judge's item, with bag, slot
 -- and ordinary: true when its bag takes any item, false for a reagent bag,
 -- a quiver or another bag for one kind of item only. context: as judge's.
--- Returns { groups, rows, loading, worth }:
+-- Returns { groups, rows, loading, waitsForInfo, worth }:
 -- - groups: { answer, rows, value } for each answer given, Auction first
 --   and Loading last, its rows the most valuable first, value their sum;
 -- - rows: every row, as judge returns it, its amounts the sums of its
@@ -629,9 +633,10 @@ end
 --   judge says of each of them alone, and largest, the units of its largest
 --   stack. The row of stacks that can't be read counts stacks, not units;
 -- - loading: how many stacks are still loading;
+-- - waitsForInfo: true while anything a row says waits for item info;
 -- - worth: the sum of what isn't kept.
 function BagPlan.plan(slots, context)
-  local plan = { groups = {}, rows = {}, loading = 0, worth = 0 }
+  local plan = { groups = {}, rows = {}, loading = 0, waitsForInfo = false, worth = 0 }
   local judged, rowsByKey, byAnswer = {}, {}, {}
   for _, slot in ipairs(slots) do
     local key = stackKey(slot)
@@ -657,6 +662,7 @@ function BagPlan.plan(slots, context)
     table.insert(row.slots, slot)
     table.insert(row.stacks, stack)
     row.largest = math.max(row.largest, stack.count)
+    plan.waitsForInfo = plan.waitsForInfo or stack.answer == LOADING or stack.materialsUnknown == true
     if stack.answer == LOADING then
       plan.loading = plan.loading + 1
     elseif stack.answer ~= KEEP then
@@ -1152,9 +1158,11 @@ end
 -- bags, best: vendor", "In your bags (soulbound), best: vendor". Nil without
 -- one, while a stack can't be read, which could be another, and when the
 -- stacks don't all have the same: of two swords, one in an equipment set,
--- nothing is said. A random suffix makes another item of it (lookOf).
+-- nothing is said, nor of an item whose namesake with another item ID has
+-- another line. A random suffix makes another item of it (lookOf).
 function BagPlan.heldText(plan, link, money)
-  local look, text = lookOf({ itemID = ns.ItemLinks.itemID(link), link = link }), nil
+  local itemID, text, isHeld = ns.ItemLinks.itemID(link), nil, false
+  local look = lookOf({ itemID = itemID, link = link })
   for _, row in ipairs(plan.rows) do
     if not row.itemID then
       return nil
@@ -1163,10 +1171,10 @@ function BagPlan.heldText(plan, link, money)
       if not said or (text and text ~= said) then
         return nil
       end
-      text = said
+      text, isHeld = said, isHeld or row.itemID == itemID
     end
   end
-  return text
+  return isHeld and text or nil
 end
 
 ns.BagPlan = BagPlan

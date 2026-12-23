@@ -4,7 +4,9 @@
 --   history, the current sessions, net worth, the sales, the watched items,
 --   the item rules and the keep list (tracker:searchItems). It finds any part of a name,
 --   or a whole item ID, the best match first; with nothing typed it lists
---   the items looted last. At most SHOWN_ITEMS are listed, and the line
+--   the items looted last. An item has one row whatever its versions, as "of
+--   the Owl" and "of the Bear": one that only one of them matches is named
+--   and valued as it, and one of several says from what they are worth. At most SHOWN_ITEMS are listed, and the line
 --   beside the box says of how many;
 -- - an item's page (UI/ItemPage.lua), opened by clicking a row, or from the
 --   right-click menu of an item in a session detail, the Bag plan, Net
@@ -53,8 +55,8 @@ local listView, pageView, searchBox, scrollBox, statusText, emptyText
 -- The item whose page is open, nil while the search is shown: { itemID,
 -- link, expanded }.
 local shownItem
--- What the page on screen was filled from, but for what is held: kept so
--- that a change of what is held doesn't read the history again.
+-- What the page on screen was filled from, but for what is held and the
+-- item's versions: kept so that a change of what is held doesn't read the history again.
 local shownPage
 -- Whether the view about to show is another than the last one shown, and
 -- so starts at its top.
@@ -78,22 +80,21 @@ local function itemText(row)
   return row.name or ("Item %d"):format(row.itemID)
 end
 
--- A search row's item value now, "—" while unknown or with no price.
+-- A search row's item value now, "from" the lowest where its versions'
+-- differ, "—" while unknown or with no price.
 local function valueText(row)
-  local link = linkOf(row)
-  local known = link and select(2, ns.tracker:itemValueKnown(link, nil, true))
-  if not known then
+  local lowest, highest = ns.tracker:searchValue(row, linkOf(row))
+  if not lowest then
     return "—"
   end
-  local copper, pricing = ns.tracker:itemValue(link, nil, true)
-  return pricing == "unpriced" and "—" or ns.shortMoneyText(copper)
+  return (lowest < highest and "from " or "") .. ns.shortMoneyText(lowest)
 end
 
--- The search's columns, as UI/ListView.lua's. They take 496 of the 536
+-- The search's columns, as UI/ListView.lua's. They take 520 of the 536
 -- pixels beside the scroll bar.
 local COLUMNS = {
   { heading = "Item", width = 220, justify = "LEFT", text = itemText },
-  { heading = "Value now", width = 76, justify = "RIGHT", text = valueText },
+  { heading = "Value now", width = 100, justify = "RIGHT", text = valueText },
   {
     heading = "Sessions", width = 56, justify = "RIGHT",
     text = function(row) return row.sessions > 0 and tostring(row.sessions) or "—" end,
@@ -116,13 +117,25 @@ local COLUMNS = {
 }
 
 -- What the characters hold, as tracker:readItems takes it, with the net
--- worth report it is from; empty before net worth is ready.
+-- worth report it is from; empty before net worth is ready. Kezan keeps
+-- what is in the bags by item ID alone, so the links of this character's,
+-- which tell an item's versions apart, are the bag plan's.
 local function heldItems()
   local report = ns.netWorthReport()
-  local list = {}
+  local list, isHeld = {}, {}
   for _, character in ipairs(report and report.characters or {}) do
     for _, item in ipairs(character.items) do
       table.insert(list, { itemID = item.itemID, link = item.link, count = item.count })
+      for _, version in ipairs(item.versions or {}) do
+        table.insert(list, { itemID = item.itemID, link = version.link })
+      end
+      isHeld[item.itemID] = true
+    end
+  end
+  local plan = ns.bagPlan()
+  for _, row in ipairs(plan and plan.rows or {}) do
+    if row.link and isHeld[row.itemID] then
+      table.insert(list, { itemID = row.itemID, link = row.link })
     end
   end
   local inventory = report and ns.netWorth:inventory()
@@ -179,11 +192,15 @@ local rebuild -- defined below
 -- Fills the page of the item shown. heldOnly: only what is held changed.
 local function fillPage(retainScroll, heldOnly)
   local item = shownItem
+  -- Its versions are from the sales and what is held too.
+  readItems()
   local limit = item.expanded.sessions and math.huge or SHOWN_SESSIONS
   if not heldOnly or not shownPage then
     local _, link = ns.itemInfo(item.itemID)
     item.link = item.link or link
     shownPage = ns.tracker:itemPage(item.itemID, item.link, limit)
+  else
+    shownPage.versions = ns.tracker:itemVersions(item.itemID, item.link)
   end
   local page = shownPage
   local _, report, accountBank = heldItems()
@@ -302,6 +319,13 @@ local function initRow(row, entry)
     row:SetScript("OnEnter", function(self)
       ns.showItemTooltip(self, linkOf(self.entry) or ("item:%d"):format(self.entry.itemID), function(tooltip)
         tooltip:AddLine(" ")
+        if self.entry.isVersion then
+          tooltip:AddLine("The sessions, what is held and when it was last looted count every version of it.",
+            1, 1, 1, true)
+        elseif #self.entry.versions > 1 then
+          tooltip:AddLine(("It has %d versions, each with a price of its own: its page lists them."):format(
+            #self.entry.versions), 1, 1, 1, true)
+        end
         tooltip:AddLine("Click for its page. Right-click to keep it, value it or watch it.", 0.6, 0.6, 0.6, true)
       end, { inBags = true })
     end)

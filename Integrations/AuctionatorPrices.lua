@@ -121,3 +121,15 @@ ns.auctionatorPrices = {
 }
 
 ns.registerPriceSource("auctionator", ns.auctionatorPrices)
+
+-- Auctionator says when a scan or a search gave it new prices; the bag plan
+-- on screen then follows them. An addon that stands in for it may not have
+-- the call. Every addon has loaded by PLAYER_LOGIN.
+ns.on("PLAYER_LOGIN", function()
+  local v1 = api()
+  if v1 and type(v1.RegisterForDBUpdate) == "function" then
+    pcall(v1.RegisterForDBUpdate, CALLER_ID, function()
+      ns.bagPlanChanged()
+    end)
+  end
+end)

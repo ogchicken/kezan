@@ -10,6 +10,7 @@ local PLAIN = support.itemLink(9000, "Slinen")
 local OWL = "|cff1eff00|Hitem:9794::::::771::60:::::::::|h[Bandit Cloak of the Owl]|h|r"
 local BEAR = "|cff1eff00|Hitem:9794::::::1179::60:::::::::|h[Bandit Cloak of the Bear]|h|r"
 
+local ns = support.loadCore()
 local clock, tracker, savedState
 
 -- Stops a session that looted each of the links, `quantity` of each.
@@ -138,11 +139,106 @@ describe("the item index", function()
     assert.are.equal(1, #result.rows)
     assert.are.equal(9794, result.rows[1].itemID)
     assert.are.equal(2, result.rows[1].sessions)
-    assert.are.equal("Bandit Cloak of the Bear", result.rows[1].name)
     tracker:readItems(nil, nil, function()
       return "Bandit Cloak"
     end)
-    assert.are.equal("Bandit Cloak", tracker:searchItems("bear").rows[1].name)
+    for _, text in ipairs({ "", "cloak", "Bandit Cloak", "of the", "9794" }) do
+      result = tracker:searchItems(text)
+      assert.are.equal(1, #result.rows)
+      assert.are.equal("Bandit Cloak", result.rows[1].name)
+      assert.is_nil(result.rows[1].isVersion)
+      assert.are.same({ { name = "Bandit Cloak of the Bear", link = BEAR },
+        { name = "Bandit Cloak of the Owl", link = OWL } }, result.rows[1].versions)
+    end
+  end)
+
+  it("gives a search only one version matches that version's name and link", function()
+    lootSession({ OWL, BEAR })
+    for text, link in pairs({ owl = OWL, ["of the bear"] = BEAR, ["bandit cloak of the owl"] = OWL }) do
+      local rows = tracker:searchItems(text).rows
+      assert.are.equal(1, #rows)
+      assert.are.equal(link, rows[1].link)
+      assert.are.equal(ns.ItemIndex.linkName(link), rows[1].name)
+      assert.is_true(rows[1].isVersion)
+      assert.are.same({ { name = rows[1].name, link = link } }, rows[1].versions)
+    end
+  end)
+
+  it("keeps every version of what isn't in the history, whoever knows it", function()
+    local generic = support.itemLink(9794, "Bandit Cloak")
+    local function clientName()
+      return "Bandit Cloak"
+    end
+    local owl, bear = { itemID = 9794, link = OWL, count = 1 }, { itemID = 9794, link = BEAR, count = 1 }
+    local own = { itemID = 9794, link = generic, count = 1 }
+    for _, known in ipairs({
+      { sales = { owl, bear } }, { sales = { bear, owl } }, { held = { own, owl, bear } },
+      { held = { own, bear }, sales = { owl } }, { held = { owl }, watched = BEAR },
+      { sales = { owl }, current = BEAR }, { sales = { bear }, aside = OWL },
+    }) do
+      tracker = support.newTracker({ clock = clock, savedState = {} })
+      if known.watched then
+        tracker:watch(known.watched)
+      end
+      if known.current or known.aside then
+        tracker:start("Westfall")
+        tracker:chatLine("loot", "You receive loot: " .. (known.current or known.aside))
+      end
+      if known.aside then
+        tracker:aside()
+      end
+      tracker:readItems(known.held, known.sales, clientName)
+      assert.are.equal(OWL, tracker:searchItems("owl").rows[1].link)
+      assert.are.equal(BEAR, tracker:searchItems("bear").rows[1].link)
+      local rows = tracker:searchItems("bandit").rows
+      assert.are.equal(1, #rows)
+      assert.are.equal("Bandit Cloak", rows[1].name)
+      -- The client's own link of the ID is no version of it.
+      assert.are.equal(2, #rows[1].versions)
+      for _, link in pairs({ generic, OWL, BEAR, false }) do
+        local versions = tracker:itemPage(9794, link or nil, 10).versions
+        assert.are.same({ BEAR, OWL }, { versions[1].link, versions[2].link })
+        assert.are.equal(2, #versions)
+      end
+    end
+  end)
+
+  it("knows a version by its name alone where no link of it is known", function()
+    tracker:readItems(nil, { { itemID = 9794, link = BEAR }, { itemID = 9794, name = "Bandit Cloak of the Owl" } },
+      function()
+        return "Bandit Cloak"
+      end)
+    local rows = tracker:searchItems("owl").rows
+    assert.are.equal(1, #rows)
+    assert.are.equal("Bandit Cloak", rows[1].name)
+    assert.is_nil(rows[1].isVersion)
+    assert.are.equal(1, #tracker:itemPage(9794, nil, 10).versions)
+  end)
+
+  it("values a row by the versions found, from the lowest to the highest", function()
+    local prices = support.fakePriceSource({
+      [OWL] = { copper = 200000, ageDays = 0 }, [BEAR] = { copper = 100000, ageDays = 0 },
+    })
+    local facts = { itemID = 9794, quality = 2, soulbound = false, vendorValue = 0 }
+    tracker = support.newTracker({
+      clock = clock, savedState = savedState, priceSource = prices,
+      itemFacts = support.fakeItemFacts({ [OWL] = facts, [BEAR] = facts }),
+    })
+    tracker:readItems(nil, { { itemID = 9794, link = BEAR }, { itemID = 9794, link = OWL } })
+    local function value(text)
+      return { tracker:searchValue(tracker:searchItems(text).rows[1]) }
+    end
+    assert.are.same({ 200000, 200000 }, value("owl"))
+    assert.are.same({ 100000, 100000 }, value("bear"))
+    assert.are.same({ 100000, 200000 }, value("bandit"))
+    prices.set(BEAR, nil)
+    -- One with no price says nothing of the other's.
+    assert.are.same({ 200000, 200000 }, value("bandit"))
+    assert.are.same({}, value("bear"))
+    tracker:readItems(nil, { { itemID = 9794, link = OWL }, { itemID = 2589, link = LINEN }, { itemID = 5 } })
+    assert.are.same({ nil, "loading" }, value("linen"))
+    assert.are.same({ nil, "loading" }, value("5"))
+    assert.are.same({ 200000, 200000 }, { tracker:searchValue(tracker:searchItems("5").rows[1], OWL) })
   end)
 
   it("counts the sessions still going and set aside as the item's page does", function()
