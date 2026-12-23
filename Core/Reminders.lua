@@ -26,7 +26,8 @@ local RUNS_OUT_SOON = 5 * SECONDS_PER_DAY
 -- How long a mail stays, so that an auction that ended longer ago has no
 -- mail left to take.
 local MAIL_SECONDS = 30 * SECONDS_PER_DAY
--- How many of a mailbox's mails are kept: as many as an inbox shows.
+-- How many of a mailbox's expiry times are kept: twice the mails an inbox
+-- shows.
 local MAX_EXPIRIES = 100
 -- How many characters the line names for each kind; the rest are counted.
 local MOST_NAMED = 3
