@@ -52,12 +52,14 @@ local AT_ONCE = { values = true, kept = true, sessions = true, goals = true }
 -- oftener than every `every` seconds: the pages that follow them read the
 -- whole history. For a history so long that it takes a while, the wait is
 -- REST times as long as the last telling of the kind took, so that
--- following a farm takes a hundredth of the game's time at most.
+-- following a farm takes about a hundredth of the game's time, but
+-- MAX_REST_SECONDS at most.
 local PACE = {
   farm = { first = 1, every = 5 },
   info = { first = GATHER_SECONDS, every = 2 },
 }
 local REST = 100
+local MAX_REST_SECONDS = 30
 
 -- The tracker's calls that change what an item is worth, or a Real.
 local VALUE_SETTERS = {
@@ -125,7 +127,7 @@ function tell()
   local took = GetTimePreciseSec() - began
   for kind in pairs(changes) do
     if PACE[kind] then
-      restsUntil[kind] = now + math.max(PACE[kind].every, REST * took)
+      restsUntil[kind] = now + math.max(PACE[kind].every, math.min(MAX_REST_SECONDS, REST * took))
     end
   end
 end

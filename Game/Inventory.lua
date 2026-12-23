@@ -37,9 +37,8 @@
 -- its sales unless the slow-seller rule needs them (Tracker:itemValue).
 -- An item the client has not loaded is asked for and counts as pending,
 -- as does gear valued at its disenchant value while one of its materials
--- has not loaded; ns.netWorthWaitsFor(itemID) says whether the last
--- report waited for that item, or for any while it waits for a material,
--- so that the Net worth section rebuilds only for item info it needs.
+-- has not loaded; the pages hear when what was asked for arrives
+-- (Game/ItemFacts.lua).
 --
 -- Once a day per character the report's net worth is kept as a snapshot,
 -- with its gold and items for the change split, a little after login and

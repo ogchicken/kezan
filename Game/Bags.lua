@@ -237,6 +237,10 @@ local function readSlot(bag, slot, ordinary)
   if isSecret(info.hyperlink) or isSecret(info.stackCount)
     or type(info.hyperlink) ~= "string" or type(info.stackCount) ~= "number" then
     entry.loading = true
+    -- Asking for it has its arrival told (Game/ItemFacts.lua).
+    if not isSecret(info.itemID) and info.itemID then
+      ns.itemInfo(info.itemID)
+    end
     return entry
   end
   entry.link, entry.count = info.hyperlink, math.max(1, info.stackCount)
