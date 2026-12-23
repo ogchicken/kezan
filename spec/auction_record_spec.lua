@@ -92,7 +92,7 @@ describe("the player's auction record", function()
     settleStacks(sales, { { 20, 20 } })
     ports.clock.set(ports.clock.now() + 91 * DAY)
     sales:prune()
-    local archived = ports.savedState.sales.archive.items[MAIN]["Silk Cloth"]
+    local archived = ports.savedState.sales.archive.terms[SILK_ID]
     archived.auctionsSold, archived.auctionsExpired = 0.05 + 0.05 + 0.05, 0.95 + 0.95 + 0.95
     archived.auctionsInPart = nil
     assert.are_not.equal(3, archived.auctionsSold + archived.auctionsExpired)
@@ -402,9 +402,48 @@ describe("the player's auction record", function()
     support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
     ports.clock.set(ports.clock.now() + 91 * DAY)
     sales:prune()
-    local archived = ports.savedState.sales.archive.items[MAIN]["Silk Cloth"]
-    archived.auctionsSold, archived.auctionsExpired, archived.auctionsCancelled = nil, nil, nil
+    ports.savedState.sales.archive.terms = nil
 
     assert.are.same({ 0, 0, 0, 0 }, countsOf(sales, SILK_ID))
+  end)
+
+  it("keeps two items of one name apart, folded away or not", function()
+    local sales, _, ports = support.newSales()
+    for _ = 1, 3 do
+      post(sales, SILK_ID, "Twin", 1)
+      support.collect(sales, MAIN, support.saleMail("Twin", 1, 60))
+    end
+    for _ = 1, 2 do
+      post(sales, HELM_ID, "Twin", 1)
+      cameBack(sales, "expired", HELM_ID, HELM, "Twin", 1)
+    end
+    for days = 0, 91, 91 do
+      ports.clock.set(ports.clock.now() + days * DAY)
+      sales:prune()
+      assert.are.same({ 3, 0, 0, 3 }, countsOf(sales, SILK_ID))
+      assert.are.same({ 0, 2, 0, 2 }, countsOf(sales, HELM_ID))
+    end
+    assert.are.equal(0, #ports.savedState.sales.postings)
+  end)
+
+  -- As the branch 0.6.0 was made on kept them for a while.
+  it("still reads counts folded away by name, once, beside those by ID", function()
+    local sales, _, ports = support.newSales()
+    local function foldAwaySale()
+      post(sales, SILK_ID, "Silk Cloth", 20)
+      support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
+      ports.clock.set(ports.clock.now() + 91 * DAY)
+      sales:prune()
+    end
+    foldAwaySale()
+    local archive = ports.savedState.sales.archive
+    local byName, byID = archive.items[MAIN]["Silk Cloth"], archive.terms[SILK_ID]
+    for _, field in ipairs({ "auctionsSold", "auctionsExpired", "auctionsCancelled", "auctionsInPart" }) do
+      assert.is_nil(byName[field])
+      byName[field], byID[field] = byID[field], nil
+    end
+    assert.are.same({ 1, 0, 0, 1 }, countsOf(sales, SILK_ID))
+    foldAwaySale()
+    assert.are.same({ 2, 0, 0, 2 }, countsOf(sales, SILK_ID))
   end)
 end)

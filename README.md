@@ -56,9 +56,9 @@ Going back in continues the same run, as after a death. A new one starts when yo
 Two settings, both off unless you turn them on, set your session aside for you:
 
 - **Start a raid night when I enter a raid**: entering a raid sets your session aside and starts the raid night. Leaving only pauses the night, as you may go back in, so your session doesn't return by itself: `/kz back` returns to it when you are done raiding.
-- **Give each dungeon a session of its own**: entering a five-player dungeon sets your session aside and starts one for the dungeon. When you leave alive, yours goes on. The dungeon's waits an hour for your next run there, then stops and is kept. With no session running or paused, it does nothing. The time with resets counts the time between two runs by the clock, up to 10 minutes; after a longer break the run has none.
+- **Give each dungeon a session of its own**: entering a five-player dungeon sets your session aside and starts one for the dungeon. When you leave alive, yours goes on. The dungeon's waits an hour for your next run there, then stops and is kept. If you stopped yours meanwhile, there is none to go back to: the dungeon's session goes on outside, and Kezan says so once. With no session running or paused, it does nothing. The time with resets counts the time between two runs by the clock, up to 10 minutes; after a longer break the run has none.
 
-If you already have a session set aside and enter a raid or a dungeon while in another you started, Kezan leaves both alone and says so: no raid night starts, and the dungeon counts in the session you are in. The one exception is a raid night you left for a break and set aside. It comes back when you enter the same raid within the 12 hours; once it is too old for that, it stops and makes room for the next.
+If you already have a session set aside and enter a raid or a dungeon while in another you started, Kezan leaves both alone and says so: no raid night starts, and the dungeon counts in the session you are in while that one runs. While it is paused, by you, by a login, or as a raid night is when you leave the raid, nothing counts in the dungeon. Kezan says that too, with or without the dungeon setting, and what to type: `/kz resume` counts the dungeon in the paused session, and `/kz stop`, then `/kz start`, gives it one of its own. The one exception is a raid night you left for a break and set aside. It comes back when you enter the same raid within the 12 hours; once it is too old for that, it stops and makes room for the next.
 
 **Reals.** Tarnished Undermine Reals, which dungeon bosses drop, count in a session's total and GPH: those you gain while it runs, less those you spend, times the value of a Real. That value is your crate rate: what the Damaged Undermine Supply Crates you open in sessions gave, divided by the 5 Reals each costs. `/kz real 1g28s` sets a value of your own, and `/kz real auto` goes back to the crate rate. Until there is either, Reals are counted but worth 0. A crate bought and opened in the same session counts its contents as loot and the Reals it cost as spent. The session detail shows "Reals 13 (about 17g) · 9 an hour", and under it the Reals of each boss: those you gained within two minutes of its kill.
 
@@ -193,6 +193,10 @@ Options > AddOns > Kezan, in six sections:
 - **Alerts**: whether valuable drops alert you, and from what value; and whether the line at login says what waits in the mail (on).
 - **Bags**: whether Kezan warns at a merchant, and from what gain a stack; whether it names the stack worth least when your bags are full; and whether your free slots and bags' worth show (all on).
 - **Display**: whether item tooltips show Kezan's lines (value, sales speed, your values at stop, this session's count) and what to do with the item, whether mob tooltips show value per kill and the items worth most per kill, and whether the minimap button is shown.
+
+### Going back to an older version
+
+Before you go back to a version older than 0.6.0, stop your current session, and bring back and stop the one you set aside, if any: a session that the older version stops loses its dungeon runs and its gold from quests and trades for good, and one set aside isn't shown until you update again.
 
 ## Start here
 

@@ -1052,18 +1052,244 @@ describe("dungeons this hour", function()
     assert.equal(3, tracker:dungeonHour().count)
   end)
 
-  it("reads a copy kept without the bosses of its last entry", function()
+  it("reads a copy kept before each entry had a record of its own", function()
+    game.wait(HOUR)
+    game.saved.dungeonHour = { ["Farmer-Realm"] = { copies = { {
+      instanceID = 209, name = "Zul'Farrak", difficultyID = 1, enteredAt = game.at - 900, lastEnteredAt = game.at - 300,
+      leftAt = game.at - 60, bosses = { [ANTUSUL] = true }, entryBosses = {},
+    } } } }
+    assert.equal(1, tracker:dungeonHour().count)
     game.enter(ZF)
-    game.kill(ANTUSUL, "Antu'sul")
-    game.saved.dungeonHour["Farmer-Realm"].copies[1].entryBosses = nil
-    game.leave()
-    game.wait(30)
-    game.saved.dungeonHour["Farmer-Realm"].copies[1].entryBosses = nil
-    game.enter(ZF)
-    game.saved.dungeonHour["Farmer-Realm"].copies[1].entryBosses = nil
-    game.kill(GAHZRILLA, "Gahz'rilla")
+    assert.equal(1, tracker:dungeonHour().count)
     game.kill(ANTUSUL, "Antu'sul")
     assert.equal(2, tracker:dungeonHour().count)
+  end)
+
+  -- A missed reset put right with /kz run new or in the Runs tab.
+  describe("after a correction", function()
+    -- The current session's records that start a run or, with `continuing`,
+    -- those that go on with one, by their index.
+    local function entries(continuing)
+      local list = {}
+      for _, run in ipairs(runs(tracker)) do
+        for part = continuing and 2 or 1, continuing and #run.parts or 1 do
+          table.insert(list, run.parts[part].index)
+        end
+      end
+      return list
+    end
+
+    local function enterFiveTimes(correct)
+      tracker:start("Tanaris")
+      for time = 1, 5 do
+        game.enter(ZF)
+        if time > 1 and correct then
+          correct()
+        end
+        game.wait(5 * MINUTE)
+        game.leave()
+        game.wait(30)
+      end
+    end
+
+    it("is the same count whether the player typed it or clicked it, at once or later", function()
+      enterFiveTimes(function() assert.equal("split", (tracker:startNewRun())) end)
+      local typed = tracker:dungeonHour()
+      assert.equal(5, typed.count)
+
+      tracker, game = newTracker()
+      enterFiveTimes(function() assert.is_true(tracker:splitRun(nil, #tracker:currentSession().runs)) end)
+      assert.same(typed, tracker:dungeonHour())
+
+      tracker, game = newTracker()
+      enterFiveTimes()
+      assert.equal(1, tracker:dungeonHour().count)
+      for _, index in ipairs({ 4, 2, 5, 3 }) do
+        assert.is_true(tracker:splitRun(nil, index))
+      end
+      assert.same(typed, tracker:dungeonHour())
+      for _, index in ipairs({ 3, 5, 4, 2 }) do
+        assert.is_true(tracker:joinRun(nil, index))
+      end
+      assert.equal(1, tracker:dungeonHour().count)
+    end)
+
+    it("counts it from a session that has stopped, and for its own character alone", function()
+      enterFiveTimes()
+      local key = tracker:stop().key
+      local other = newTracker({ savedState = game.saved, at = game.at, character = "Alt-Realm" })
+      other:placeSeen("party", 209, "Zul'Farrak", 1)
+      assert.is_true(other:splitRun(key, 3))
+      assert.equal(2, tracker:dungeonHour().count)
+      assert.equal(1, other:dungeonHour().count)
+    end)
+
+    it("leaves this hour's copies alone when the run is an older one", function()
+      enterFiveTimes()
+      local key = tracker:stop().key
+      game.wait(3 * HOUR)
+      enterFiveTimes()
+      -- Every entry as text, as the saved table itself is what may change.
+      local function copies()
+        local list = {}
+        for _, entry in ipairs(game.saved.dungeonHour["Farmer-Realm"].copies) do
+          table.insert(list, table.concat({ entry.enteredAt, tostring(entry.continues), tostring(entry.byHand),
+            tostring(entry.agreed) }, " "))
+        end
+        return list
+      end
+      local before = copies()
+      assert.is_true(tracker:splitRun(key, 3))
+      assert.is_true(tracker:joinRun(key, 3))
+      assert.same(before, copies())
+    end)
+
+    it("doesn't split a copy the player joined when its boss dies again", function()
+      tracker:start("Tanaris")
+      fullRun(game, ZF, 0)
+      game.enter(ZF)
+      assert.is_true(tracker:joinRun(nil, 2))
+      game.kill(ANTUSUL, "Antu'sul")
+      game.wait(60)
+      game.leave()
+      game.wait(30)
+      game.enter(ZF)
+      assert.is_true(tracker:splitRun(nil, 3))
+      assert.is_true(tracker:joinRun(nil, 3))
+      game.kill(ANTUSUL, "Antu'sul")
+      assert.same({ 1, 1 }, { #runs(tracker), tracker:dungeonHour().count })
+    end)
+
+    it("says nothing about copies when both records are of one entry", function()
+      tracker:start("Tanaris")
+      fullRun(game, ZF, 0)
+      game.enter(ZF)
+      game.wait(60)
+      tracker:aside()
+      game.wait(60)
+      tracker:back()
+      local count = tracker:dungeonHour().count
+      assert.equal(3, #runs(tracker))
+      assert.is_true(tracker:joinRun(nil, 3))
+      assert.equal(count, tracker:dungeonHour().count)
+      assert.is_true(tracker:splitRun(nil, 3))
+      assert.equal(count, tracker:dungeonHour().count)
+    end)
+
+    -- One evening, played twice: each reset the game didn't tell is
+    -- corrected by typing in one and by a click in the other. A session
+    -- that ran throughout has a run for each copy, whatever is joined and
+    -- split since.
+    it("has a copy for each run, over random play, however it was corrected", function()
+      math.randomseed(11)
+      local DUNGEONS = { ZF, SM, { 209, "Zul'Farrak", 2 }, { 209, "Zul'Farrak" } }
+      local function check(note)
+        local status = tracker:dungeonHour()
+        local count, oldest = 0, nil
+        for _, run in ipairs(runs(tracker)) do
+          if status and run.instanceID == status.instanceID and run.enteredAt > game.at - HOUR then
+            count, oldest = count + 1, math.min(oldest or run.enteredAt, run.enteredAt)
+          end
+        end
+        assert.same({ count, oldest }, { status and status.count or 0, status and status.oldestAt }, note)
+      end
+      for round = 1, 60 do
+        local steps = {}
+        for index = 1, math.random(3, 25) do
+          steps[index] = {
+            dungeon = DUNGEONS[math.random(#DUNGEONS)], inside = math.random(1, 900), outside = math.random(1, 300),
+            boss = math.random(3) == 1 and math.random(600, 602), reset = math.random(3) == 1,
+            missed = math.random(2) == 1,
+          }
+        end
+        local ends = {}
+        for way = 1, 2 do
+          tracker, game = newTracker()
+          tracker:start("Tanaris")
+          for index, step in ipairs(steps) do
+            game.enter(step.dungeon)
+            if step.missed and way == 1 then
+              tracker:startNewRun()
+            elseif step.missed then
+              tracker:splitRun(nil, index)
+            end
+            game.wait(step.inside)
+            if step.boss then
+              game.kill(step.boss, "Boss " .. step.boss)
+            end
+            check(("round %d, way %d, inside %d"):format(round, way, index))
+            game.leave()
+            game.wait(step.outside)
+            if step.reset then
+              game.reset(step.dungeon)
+            end
+            check(("round %d, way %d, outside %d"):format(round, way, index))
+          end
+          ends[way] = tracker:dungeonHour()
+        end
+        assert.same(ends[1], ends[2], "round " .. round)
+        for _ = 1, 20 do
+          local isJoin = math.random(2) == 1
+          local list = entries(not isJoin)
+          if #list > 0 then
+            local index = list[math.random(#list)]
+            if isJoin then
+              tracker:joinRun(nil, index)
+            else
+              assert.is_true(tracker:splitRun(nil, index))
+            end
+          end
+          check("round " .. round .. ", corrected")
+        end
+      end
+    end)
+
+    -- The session may have missed copies: paused, set aside or stopped.
+    it("is what it was once a correction is taken back, whatever the session saw", function()
+      math.randomseed(12)
+      local taken = 0
+      for round = 1, 80 do
+        tracker, game = newTracker()
+        tracker:start("Tanaris")
+        for _ = 1, math.random(4, 15) do
+          local what = math.random(8)
+          if what == 1 then
+            tracker:pause()
+          elseif what == 2 then
+            tracker:resume()
+          elseif what == 3 then
+            tracker:aside()
+          elseif what == 4 then
+            tracker:back()
+          end
+          game.enter(math.random(3) == 1 and SM or ZF)
+          game.wait(math.random(1, 300))
+          if math.random(3) == 1 then
+            game.kill(600, "Boss")
+          end
+          if math.random(4) == 1 then
+            tracker:resume()
+          end
+          game.leave()
+          game.wait(math.random(1, 100))
+          if math.random(4) == 1 then
+            game.reset(ZF)
+          end
+        end
+        for index in ipairs((tracker:currentSession() or {}).runs or {}) do
+          local before = tracker:dungeonHour()
+          if tracker:splitRun(nil, index) then
+            assert.is_true(tracker:joinRun(nil, index))
+            taken = taken + 1
+          elseif tracker:joinRun(nil, index) then
+            assert.is_true(tracker:splitRun(nil, index))
+            taken = taken + 1
+          end
+          assert.same(before, tracker:dungeonHour(), "round " .. round)
+        end
+      end
+      assert.is_true(taken > 150)
+    end)
   end)
 
   it("counts as many copies as the session has runs, over random entries and bosses", function()

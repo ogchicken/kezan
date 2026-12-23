@@ -81,14 +81,21 @@ end)
 -- of prices. Call it after ADDON_LOADED.
 local REFRESH_SECONDS = 10
 local lastRefreshAt
--- Whether the last refresh left items waiting for item info.
-local waitingForInfo = false
+-- How many items the last refresh left waiting for item info, and drops
+-- counted since that wait for it.
+local waitingForInfo = 0
 
 function ns.refreshTracker(force)
   local now = GetTime()
   if force or not lastRefreshAt or now - lastRefreshAt >= REFRESH_SECONDS then
     lastRefreshAt = now
-    waitingForInfo = (ns.tracker:refresh() or 0) > 0
+    local waited = waitingForInfo
+    waitingForInfo = ns.tracker:refresh() or 0
+    if waitingForInfo < waited then
+      -- What waited has a value now, in the session's figures too, whoever
+      -- asked for the refresh that gave it.
+      ns.changed("farm")
+    end
   end
 end
 
@@ -96,7 +103,7 @@ end
 -- `pending`, Tracker:chatLine): the next item info to arrive refreshes
 -- the tracker at once.
 function ns.dropWaitsForInfo()
-  waitingForInfo = true
+  waitingForInfo = waitingForInfo + 1
 end
 
 -- Item info has arrived: the tracker is refreshed at once when its last
@@ -105,11 +112,7 @@ end
 -- info in bursts that matter nothing to the session; an item that loaded
 -- with no value, such as a quest item, waits for nothing.
 function ns.itemInfoArrived()
-  if waitingForInfo then
-    -- What waited has a value now, in the session's figures too.
-    ns.changed("farm")
-  end
-  ns.refreshTracker(waitingForInfo)
+  ns.refreshTracker(waitingForInfo > 0)
 end
 
 -- Ports for the session core (ADR 0003).

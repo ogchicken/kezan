@@ -83,6 +83,8 @@ function Tracker:currentSession()
 end
 
 function Tracker:setCurrentSession(session)
+  -- What was said of the one before (Tracker:placeSeen).
+  self.pausedIn = nil
   self.saved.currentSessions[self.character] = session
   ns.StoredSession.keepCurrentId(self.saved, self.character, session)
 end
@@ -730,6 +732,7 @@ function Tracker:resume()
   session.runStartedAt = self.ports.clock.now()
   session.state = RUNNING
   session.autoPaused, session.autoPausedAt = nil, nil
+  self.pausedIn = nil
   self:readCurrencies()
   self:runPlaceSeen("resumed")
   return true
@@ -2079,7 +2082,9 @@ end
 --
 -- With the dungeon setting on, entering one can set the current session
 -- aside first: returns what SetAside.dungeonEntered did, and the detail of
--- a session it stopped.
+-- a session it stopped. With the setting on or off, returns "uncounted" when
+-- the session that is current then is paused, so that nothing in the dungeon
+-- counts: once for each copy, until it is resumed.
 function Tracker:placeSeen(instanceType, instanceID, name, difficultyID)
   local isDungeon = instanceType == ns.Runs.DUNGEON_INSTANCE
   if instanceType == nil or (isDungeon and type(instanceID) ~= "number") then
@@ -2091,11 +2096,12 @@ function Tracker:placeSeen(instanceType, instanceID, name, difficultyID)
   -- holds no run of, was entered before.
   local partial = not self.placeKnown and "started" or nil
   local before = self.dungeon
+  local isEntered = isDungeon and self.placeKnown and (not before or before.instanceID ~= instanceID)
   local did, stopped
   self.dungeon = nil
   if isDungeon then
     self.leftDungeon = nil
-    if self.placeKnown and (not before or before.instanceID ~= instanceID) then
+    if isEntered then
       did, stopped = ns.SetAside.dungeonEntered(self, { instanceID = instanceID, name = name },
         self.ports.clock.now())
     end
@@ -2109,7 +2115,11 @@ function Tracker:placeSeen(instanceType, instanceID, name, difficultyID)
     self.dungeon.enteredBefore = enteredBefore
   end
   self:runPlaceSeen(partial)
-  local aside = self:sessionAside()
+  local current, aside = self:currentSession(), self:sessionAside()
+  if isEntered and did ~= "continued" and current and current.state == PAUSED then
+    local isSaid = enteredBefore and self.pausedIn == instanceID
+    did, self.pausedIn = not isSaid and "uncounted" or nil, instanceID
+  end
   if aside then
     -- It counts nothing in this copy, so a run it holds of it is partial.
     ns.Runs.placeSeen(aside, self.dungeon, activeTime(aside), self.ports.clock.now(), false)
@@ -2170,18 +2180,20 @@ function Tracker:startNewRun()
   if not session then
     return nil, withAside(self, "There is no session to split a run of.")
   end
-  local did, reason = ns.Runs.startNew(session)
-  if did == "split" then
-    ns.DungeonHour.split(self.saved, self.character)
-  elseif did == "ended" then
+  local did, record, before = ns.Runs.startNew(session)
+  if not did then
+    return nil, record
+  elseif did == "split" then
+    ns.DungeonHour.corrected(self.saved, self.character, record, before, false)
+  else
     ns.DungeonHour.reset(self.saved, self.character)
   end
-  return did, reason
+  return did
 end
 
 -- The records of the session with this key, or of the current one when it
--- is nil, or nil and a reason. `id`, optional: the current session's when
--- the player was asked.
+-- is nil, and the session's character; or nil and a reason. `id`, optional:
+-- the current session's when the player was asked.
 local function recordsOf(tracker, key, id)
   local session
   if key == nil then
@@ -2196,28 +2208,39 @@ local function recordsOf(tracker, key, id)
   if not session then
     return nil, "That session is not there any more."
   end
-  return session.runs or {}
+  return session.runs or {}, session.character or tracker.character
 end
 
 -- Joins a run to the one before it, or splits one at an entry, in the
 -- stopped session with this key or, when it is nil, the current one.
 -- index: a run's index, or one of its parts' (see Runs.summary). id,
 -- optional: the current session's, as Tracker:stop's. No figure of the
--- session changes. True, or nil and a reason.
+-- session changes; the copies counted this hour do, where the entry is one
+-- of them. True, or nil and a reason.
 function Tracker:joinRun(key, index, id)
-  local runs, reason = recordsOf(self, key, id)
+  local runs, character = recordsOf(self, key, id)
   if not runs then
-    return nil, reason
+    return nil, character
   end
-  return ns.Runs.join(runs, index)
+  local joined, record, before = ns.Runs.join(runs, index)
+  if not joined then
+    return nil, record
+  end
+  ns.DungeonHour.corrected(self.saved, character, record, before, true)
+  return true
 end
 
 function Tracker:splitRun(key, index, id)
-  local runs, reason = recordsOf(self, key, id)
+  local runs, character = recordsOf(self, key, id)
   if not runs then
-    return nil, reason
+    return nil, character
   end
-  return ns.Runs.split(runs, index)
+  local split, record, before = ns.Runs.split(runs, index)
+  if not split then
+    return nil, record
+  end
+  ns.DungeonHour.corrected(self.saved, character, record, before, false)
+  return true
 end
 
 -- The history, the current sessions and those set aside as DungeonStats

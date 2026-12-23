@@ -17,7 +17,8 @@
 --   archive = {
 --     sessions = { [sessionKey] = { [itemID] = <outcome> } },
 --     items = { [character] = { [name] = <item totals> } },
---     terms = { [itemID] = <the terms last posted for> }, optional
+--     terms = { [itemID] = <what its auctions say, for the bag plan> },
+--                                    optional
 --   },
 -- }
 --
@@ -76,11 +77,16 @@
 -- session's figures and an item's totals outlive the postings behind them.
 -- A posting still open when it is pruned has its open units lost track
 -- of: the archive reads them as `lost`, never as still listed (lostOf).
--- An item's terms are those of its last posting, every character's
--- together, for the bag plan (Sales:auctionRecord):
+-- An item's terms are those of its last posting and how its auctions ended,
+-- every character's together, for the bag plan (Sales:auctionRecord):
 -- { duration = <index>, at = <s, when posted>,
---   deposits = { [duration] = { copper, quantity, at } } }, the last deposit
--- seen for each duration. An archive from before they were kept has none.
+--   deposits = { [duration] = { copper, quantity, at } }, the last deposit
+--     seen for each duration,
+--   auctionsSold, auctionsExpired, auctionsCancelled, auctionsInPart = <n>
+--     (addAuctionsEnded) }.
+-- They are kept by item ID, as two items can have one name, and `items` goes
+-- by name. An archive from before they were kept has none; one kept while
+-- 0.6.0 was made can have the four counts in `items`, which are still read.
 
 local _, ns = ...
 
@@ -1255,7 +1261,7 @@ local function wholeSum(sum)
   return math.floor(sum * SUM_STEPS + 0.5) / SUM_STEPS
 end
 
--- Adds a posting's ended auctions to an item's: auctionsSold,
+-- Adds a posting's ended auctions to an item's terms: auctionsSold,
 -- auctionsExpired, auctionsCancelled and auctionsInPart, how many of them
 -- sold in part.
 local function addAuctionsEnded(totals, posting)
@@ -1452,6 +1458,7 @@ function Sales:auctionRecord()
       copy.deposits[duration] = deposit
     end
     terms[itemID] = copy
+    count(recordOf(itemID), archived)
   end
   for _, items in pairs(saved.archive.items) do
     for _, archived in pairs(items) do
@@ -1578,11 +1585,11 @@ local function archive(saved, posting)
   saved.archive.items[posting.character] = items
   items[posting.name] = settleArchived(items[posting.name] or {})
   addPostingTotals(items[posting.name], posting)
-  addAuctionsEnded(items[posting.name], posting)
   local terms = saved.archive.terms or {}
   saved.archive.terms = terms
   terms[posting.itemID] = terms[posting.itemID] or {}
   addTerms(terms[posting.itemID], posting)
+  addAuctionsEnded(terms[posting.itemID], posting)
 end
 
 -- Prunes what is older than 90 days: postings settled that long ago, and

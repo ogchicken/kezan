@@ -109,6 +109,9 @@ local function lootRecord(session, now)
   return last
 end
 
+-- The next three are for Core/DungeonHour.lua too, whose entries have the
+-- same instanceID, difficultyID and continues as a record.
+
 -- The position of the newest record of the dungeon with this instance ID
 -- before position `before`, or nil.
 local function newestOf(runs, instanceID, before)
@@ -144,6 +147,8 @@ local function difficultyOf(runs, index)
   end
   return nil
 end
+
+Runs.newestOf, Runs.differs, Runs.difficultyOf = newestOf, differs, difficultyOf
 
 -- Whether going into `dungeon` at `now` goes back into the copy that the
 -- record at position `index`, the newest of its dungeon, was played in:
@@ -464,7 +469,8 @@ end
 -- `/kz run new`: the player says a run is a new one. Inside, the run is
 -- split at its last entry and "split" returned; outside, the runs still
 -- open end, so that the next entry starts a new one, and "ended" is
--- returned. Nil and a reason when there is nothing to split.
+-- returned. After "split" come the record that starts the new run and the
+-- one before it. Nil and a reason when there is nothing to split.
 function Runs.startNew(session)
   local runs = session.runs or {}
   local record = insideRecord(session)
@@ -472,9 +478,10 @@ function Runs.startNew(session)
     if not record.continues then
       return nil, "This run already starts at your last entry."
     end
+    local before = runs[newestOf(runs, record.instanceID, #runs)]
     record.continues, record.byHand = nil, true
-    runs[newestOf(runs, record.instanceID, #runs)].ended = "split"
-    return "split"
+    before.ended = "split"
+    return "split", record, before
   end
   local any = false
   for _, each in ipairs(runs) do
@@ -491,7 +498,7 @@ end
 -- Joins the run that starts at position `index` of `runs` to the run of
 -- the same dungeon before it, unless the two are known to be of different
 -- difficulties: that is never one copy, and a median is of one difficulty.
--- True, or nil and a reason.
+-- True and the two records, that one first, or nil and a reason.
 function Runs.join(runs, index)
   local record = runs and runs[index]
   if not record or record.continues then
@@ -504,18 +511,19 @@ function Runs.join(runs, index)
     return nil, "The run before it was at another difficulty, so it can't be the same run."
   end
   record.continues, record.byHand = true, true
-  return true
+  return true, record, runs[before]
 end
 
 -- Makes the entry at position `index` of `runs`, which continues a run,
--- the start of one of its own. True, or nil and a reason.
+-- the start of one of its own. True, its record and the one before it, or
+-- nil and a reason.
 function Runs.split(runs, index)
   local record = runs and runs[index]
   if not record or not record.continues then
     return nil, "That entry already starts a run of its own."
   end
   record.continues, record.byHand = nil, true
-  return true
+  return true, record, runs[newestOf(runs, record.instanceID, index)]
 end
 
 local function copyTable(source)

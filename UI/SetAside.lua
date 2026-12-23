@@ -202,8 +202,31 @@ local function sayTaken(current, aside)
     return
   end
   saidTaken = ns.tracker:asideId()
-  ns.print(("This dungeon counts in your %s, as your %s is set aside already and only one can be."):format(
-    SetAside.name(current), SetAside.otherName(aside, current)))
+  ns.print(("This dungeon counts in your %s, as your %s is set aside already and only one can be. /kz stop, then"
+    .. " /kz start, gives it a session of its own."):format(SetAside.name(current), SetAside.otherName(aside, current)))
+end
+
+-- The current session is paused and stays current, so the dungeon counts
+-- nowhere until the player does something.
+local function sayPaused(current, aside)
+  local reason = ""
+  if ns.isDungeonAsideOn() and not ns.canSetAside() then
+    reason = (", and your %s is set aside already"):format(SetAside.otherName(aside, current))
+  end
+  ns.print(("Nothing counts in this dungeon: your %s is paused%s. /kz resume counts it in that one; %s, then"
+    .. " /kz start, gives it a session of its own."):format(SetAside.name(current), reason,
+    ns.canSetAside() and "/kz aside" or "/kz stop"))
+end
+
+-- The dungeon's session runs on outside, with none to go back to by itself.
+local function sayStays(current, aside)
+  local text = ("Your %s goes on outside the dungeon. "):format(SetAside.name(current))
+  if aside then
+    text = text .. ("/kz back stops it and returns to your %s."):format(SetAside.otherName(aside, current))
+  else
+    text = text .. "/kz stop stops it and keeps it in the history."
+  end
+  ns.print(text)
 end
 
 function ns.sayDungeonSession(did, stopped)
@@ -216,12 +239,16 @@ function ns.sayDungeonSession(did, stopped)
   local current, aside = ns.tracker:currentSession(), ns.tracker:sessionAside()
   if did == "taken" then
     sayTaken(current, aside)
+  elseif did == "uncounted" then
+    sayPaused(current, aside)
+  elseif did == "stays" then
+    sayStays(current, aside)
   elseif did == "aside" or did == "continued" then
     local text = "Your %s goes on."
     if did == "aside" then
       text = "Your %s started."
     elseif current.state == "paused" then
-      text = "Back to your %s, paused as it was; /kz resume continues it."
+      text = "Back to your %s, paused as it was, so nothing counts until /kz resume."
     end
     text = text:format(SetAside.name(current))
     if aside then

@@ -86,8 +86,8 @@ local handlers = {}
 local due = {}
 -- When each kind of PACE may be told again.
 local restsUntil = {}
--- When the earliest timer to come runs, nil when none does.
-local wakesAt
+-- The one timer to come, and when it runs; nil when none does.
+local timer, wakesAt
 
 function ns.onChange(handler)
   table.insert(handlers, handler)
@@ -97,8 +97,11 @@ local tell -- defined below
 
 local function wakeAt(at)
   if not wakesAt or at < wakesAt then
+    if timer then
+      timer:Cancel()
+    end
     wakesAt = at
-    C_Timer.After(math.max(0, at - GetTime()), tell)
+    timer = C_Timer.NewTimer(math.max(0, at - GetTime()), tell)
   end
 end
 
@@ -106,7 +109,7 @@ end
 -- timer was for, so that a page is filled once for all of it.
 function tell()
   local now = GetTime()
-  wakesAt = nil
+  timer, wakesAt = nil, nil
   local changes = {}
   for kind, at in pairs(due) do
     if not PACE[kind] or at <= now then

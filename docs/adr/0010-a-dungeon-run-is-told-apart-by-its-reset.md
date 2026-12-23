@@ -45,7 +45,7 @@ A median takes the last 10 complete runs of one dungeon at one difficulty, and i
 
 ## Entries this hour
 
-Blizzard says each dungeon can be reset and entered at most 5 times an hour. It has not said whether that counts per character or account, or when the hour starts. So the frame says only what Kezan saw, how many copies of this dungeon this character entered in the last 60 minutes, and never how many are left. It is counted whether or not a session runs, by the same rules, and kept for two hours in `KezanDB.dungeonHour`. When the game itself refuses an entry, the row says when.
+Blizzard says each dungeon can be reset and entered at most 5 times an hour. It has not said whether that counts per character or account, or when the hour starts. So the frame says only what Kezan saw, how many copies of this dungeon this character entered in the last 60 minutes, and never how many are left. It is counted whether or not a session runs, by the same rules, one record per entry too, and kept for two hours in `KezanDB.dungeonHour`. A run split or joined by hand, whether typed or clicked, in the current session or a stopped one, corrects the copies as well: the entry is found by the character, the dungeon and the time it was made, so an older run's correction finds none. When the game itself refuses an entry, the row says when.
 
 ## Considered options
 
