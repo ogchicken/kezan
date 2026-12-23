@@ -161,6 +161,12 @@ local function askedStrain(posting, mail, total)
   return math.floor(total / mail.units + 0.5) == posting.unitPrice and ROUNDED or nil
 end
 
+-- Whether a mail came after a look at the inbox that should have shown it, were
+-- it of the posting (unseenAt). The inbox can take a moment to load.
+function Settling.isLater(posting, mail)
+  return posting.unseenAt ~= nil and mail.at - posting.unseenAt > Settling.AROUND_END
+end
+
 -- How well a sale's money fits the posting; nil when it doesn't. A sale says
 -- what was paid (bid) and, of an item's auction, the buyout it had, 0 for none,
 -- which says which auction it was even when someone won it on a bid. One posted
@@ -464,7 +470,7 @@ local function measure(seat)
   local expired, strain, full = fixed.expired, 0, 0
   for _, mail in ipairs(seat.mails) do
     local count = unitsOf(mail)
-    strain = strain + (posting.unseenAt and mail.at > posting.unseenAt and NOT_THERE or 0)
+    strain = strain + (Settling.isLater(posting, mail) and NOT_THERE or 0)
     if mail.kind == SOLD then
       sold = sold + count
       strain = strain + (priceStrain(posting, mail) or 0)

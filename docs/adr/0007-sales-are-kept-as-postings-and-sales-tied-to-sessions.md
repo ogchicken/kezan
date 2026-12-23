@@ -138,7 +138,7 @@ A mail is seated on a posting it can be of: of its character and item, at its pr
 - A sale's price fits to the copper: for a commodity the unit price times the units sold, for a stack its whole buyout. For a posting kept before 0.6.0, whose stack price was only kept per unit and rounded, a price that rounds to it fits too, but an exact one comes first.
 - A sale of units of several commodity postings is split over them, the oldest first, its money by units. It moves as a whole, and a single posting with room for all of it comes first. A return is of one auction, so it is never split.
 - An invoice's buyout, when above 0, says which auction it was of. A sale price below it was a winning bid. An auction posted for bids alone (`pricedBy`) is known by an invoice with no buyout and a price of its opening bid or more. Postings kept before 0.6.0 don't say whether their price was a bid.
-- A mail that was not there yet when the whole inbox was seen, 2 hours or more after a posting's end, was not of that posting (`unseenAt`, the first such look).
+- When the whole inbox, seen 2 hours or more after a posting's end, shows no mail of its item, a mail that comes later is not of that posting (`unseenAt`, the first such look). A mail within a minute of that look says nothing, as the inbox may still have been loading, nor does a look that shows a mail of the item, whose invoice may come later.
 - A return goes to a posting of the name it gives, as two items can share an ID.
 - Between equals a sale and a cancelled mail go to the oldest posting, and an expiry to the one that ended last. Kezan then compares the postings two by two and lets up to three mails change places, so that it doesn't matter which was taken first.
 

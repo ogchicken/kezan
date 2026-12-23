@@ -937,6 +937,38 @@ describe("an auction whose mail was taken where Kezan didn't see it", function()
     assert.are.same({ 20, 0, 0, 20, 0 }, totals())
   end)
 
+  it("still has a sale whose invoice, or the list it is in, comes after the first look", function()
+    for _, early in ipairs({ { { kind = "sold" } }, {} }) do
+      local _
+      sales, _, ports = support.newSales()
+      postedAt = ports.clock.now()
+      local first = post(20, { 1 }, { duration = 1 })
+      at(5 * HOUR)
+      local second = post(20, { 2 })
+      at(6 * HOUR)
+      inbox(early)
+      at(6 * HOUR + 2)
+      inbox({ saleIn(20) })
+      assert.are.same({ 20, 20 }, units())
+      sold(20)
+      assert.are.same({ { 20, 0, 0 }, { 0, 0, 0 } }, { counts(first), counts(second) })
+    end
+  end)
+
+  it("still has a sale that waited when an older version forgot when it was first seen", function()
+    local first = post(20, { 1 }, { duration = 1 })
+    at(5 * HOUR)
+    local second = post(20, { 2 })
+    at(6 * HOUR)
+    inbox({ saleIn(20) })
+    ports.savedState.sales.inbox = nil
+    sales = support.reload(sales)
+    at(7 * HOUR)
+    inbox({ saleIn(20) })
+    sold(20)
+    assert.are.same({ { 20, 0, 0 }, { 0, 0, 0 } }, { counts(first), counts(second) })
+  end)
+
   it("stays lost track of whatever mail another posting has since", function()
     post(5, { 1 }, { duration = 1 })
     at(4 * HOUR)
@@ -947,7 +979,7 @@ describe("an auction whose mail was taken where Kezan didn't see it", function()
     assert.are.same({ 4, 0 }, units())
     -- Nor does it depend on what the inbox showed last.
     ports.savedState.sales.inbox = nil
-    sales = ns.Sales.new(ports)
+    sales = support.reload(sales)
     assert.are.same({ 4, 0 }, units())
   end)
 end)

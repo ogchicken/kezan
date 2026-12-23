@@ -61,8 +61,8 @@
 --   seenBefore = { { at, auctions }, ... } or nil, the last look that showed
 --                                    each higher number of them, oldest first
 --   unseenAt = <s or nil>,          the first look at the whole inbox well after
---                                    its end: a mail first seen later was
---                                    not there then
+--                                    its end that showed no mail of its item: a
+--                                    mail first seen later is not of it
 --   cancels = { { id, at }, ... } or nil, its auctions the player asked to
 --                                    cancel, oldest first; id nil on those
 --                                    kept by a version before 0.6.0
@@ -1215,6 +1215,22 @@ local function isLookedOver(posting, lookedAt)
   return math.max(lookedAt or 0, posting.unseenAt or 0) - endOf(posting) >= MAIL_COMES
 end
 
+-- Notes on the character's postings looked over (isLookedOver) that a look at the
+-- whole inbox at `now` shows none of their item's `mails`. One that shows any
+-- says nothing: it can be theirs, whatever else is known of it yet.
+local function noteUnseen(postings, character, mails, now)
+  local isShown = {}
+  for _, mail in ipairs(mails) do
+    isShown[mail.name or 0], isShown[mail.itemID or 0] = true, true
+  end
+  for _, posting in ipairs(postings) do
+    if posting.character == character and not posting.unseenAt and isLookedOver(posting, now)
+      and not (isShown[posting.name or 0] or isShown[posting.itemID or 0]) then
+      posting.unseenAt = now
+    end
+  end
+end
+
 -- The mails of the character's inbox that are of an auction, as the in-game
 -- layer reads them when the client shows it, after Sales:inboxChanged: { kind =
 -- "sold", name, units, bid, buyout } and { kind = "expired" | "cancelled",
@@ -1226,12 +1242,7 @@ function Sales:inboxSeen(character, mails, isPartial)
   self.sightings:read(character, mails, isPartial, self.ports.clock.now())
   if not isPartial then
     restsSeen(postings, character, mails)
-    local now = self.ports.clock.now()
-    for _, posting in ipairs(postings) do
-      if posting.character == character and not posting.unseenAt and isLookedOver(posting, now) then
-        posting.unseenAt = now
-      end
-    end
+    noteUnseen(postings, character, mails, self.ports.clock.now())
   end
 end
 
@@ -1523,7 +1534,7 @@ local function inboxOf(self, character)
       for _, mail in ipairs(posting.mails or {}) do
         local canBe = false
         for _, over in ipairs(overs) do
-          canBe = canBe or over.itemID == posting.itemID and mail.at <= (over.unseenAt or mail.at)
+          canBe = canBe or over.itemID == posting.itemID and not Settling.isLater(over, mail)
             and Settling.canBeOf(over, mail, posting)
         end
         give(canBe and mail.units or 0, function(each)
