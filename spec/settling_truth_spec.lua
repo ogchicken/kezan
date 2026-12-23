@@ -1,10 +1,11 @@
 -- Random evenings at the auction house against what really happened: one or
 -- two characters post commodities and items, some of them sell, whole or in
 -- part, are cancelled or run out, the owned auctions and the mailbox are
--- looked at at any time, and mail is taken in any order and in parts, over
--- logins. Every posting has a price of its own, one copper a unit from the
--- next, and a stack's buyout needn't divide by its units, so that what each
--- view should say after every step is known.
+-- looked at at any time, and mail is taken in any order and in parts, one by one
+-- or several before the first is answered, over logins. A bid can win an item, and
+-- one buyer take two postings, in one mail. But for those two, every posting has a
+-- price of its own, one copper a unit from the next, and a stack's buyout needn't
+-- divide by its units, so that what each view should say after every step is known.
 
 local support = require("spec.support.sales")
 local trackerSupport = require("spec.support.tracker")
@@ -27,15 +28,26 @@ local function history(seed)
   local sales, _, ports = support.newSales()
   local now = ports.clock.now()
   local auctions, mails, lookedAt, price, nextID = {}, {}, {}, 50, 0
+  -- What a sale's mail was sold for, and the buyout its invoice says.
   local function copperOf(mail)
-    return mail.units * mail.auction.whole / mail.auction.units
+    local auction = mail.auction
+    return mail.bid or mail.units * auction.whole / auction.units,
+      auction.isItem and auction.whole or mail.units * auction.whole / auction.units
   end
   local netWorth = NetWorth.new({ savedState = ports.savedState })
 
-  local function send(auction, kind, units)
+  -- `with`, optional: another auction, all of which the mail is of too.
+  local function send(auction, kind, units, with)
     auction.left = auction.left - units
     auction.isOver = auction.left == 0
-    table.insert(mails, { auction = auction, kind = kind, units = units, left = units })
+    local mail = { auction = auction, kind = kind, units = units, left = units, with = with, own = units }
+    if with then
+      mail.units, mail.left = units + with.left, units + with.left
+      with.left, with.isOver = 0, true
+    end
+    mail.number = #mails + 1
+    table.insert(mails, mail)
+    return mail
   end
   local function pass(seconds)
     now = now + seconds
@@ -63,26 +75,52 @@ local function history(seed)
     for _, mail in ipairs(mails) do
       if mail.left > 0 and mail.auction.character == character then
         mail.isSeen = true
-        local copper = copperOf(mail)
+        local copper, buyout = copperOf(mail)
         table.insert(told, mail.kind == "sold"
-          and { kind = "sold", name = NAME, units = mail.units, bid = copper, buyout = copper }
+          and { kind = "sold", name = NAME, units = mail.units, bid = copper, buyout = buyout }
           or { kind = mail.kind, itemID = SILK_ID, name = NAME, units = mail.left })
         table.insert(seen, mail.kind == "sold"
-          and { copper = copper, sale = { name = NAME, units = mail.units, bid = copper } }
+          and { copper = copper, sale = { name = NAME, units = mail.units, bid = copper, buyout = buyout } }
           or { returned = { kind = mail.kind, itemID = SILK_ID, name = NAME, units = mail.left } })
       end
     end
     netWorth:seenInbox(character, seen, #seen, now)
+    -- As the in-game layer tells it: first what left.
+    sales:inboxChanged(function() return 0 end, character)
     sales:inboxSeen(character, told, false)
     Reminders.lookedAt(ports.savedState, character, {}, now, now)
     lookedAt[character] = now
   end
+  -- Takes these sales before the first is answered: their money comes as one, and
+  -- before their mails leave or after.
+  local function takeSales(several)
+    local character, copper, signatures = several[1].auction.character, 0, {}
+    for index, mail in ipairs(several) do
+      local bid, buyout = copperOf(mail)
+      local sale = support.saleMail(NAME, mail.units, bid,
+        { buyout = buyout, signature = ("sale %d"):format(mail.number), inInbox = 1 })
+      sales:mailTaken(character, sale)
+      copper, signatures[index] = copper + sale.money, sale.signature
+      mail.left, mail.auction.paid = 0, mail.auction.paid + mail.own
+      if mail.with then
+        mail.with.paid = mail.with.paid + mail.with.units
+      end
+    end
+    local isMoneyFirst = roll(2) == 1
+    if isMoneyFirst then
+      sales:moneyChanged(character, copper, "auction")
+    end
+    if roll(4) > 1 or not isMoneyFirst then
+      sales:inboxChanged(function() return 0 end, character)
+    end
+    if not isMoneyFirst then
+      sales:moneyChanged(character, copper, "auction")
+    end
+  end
   local function take(mail)
     local auction = mail.auction
     if mail.kind == "sold" then
-      mail.left = 0
-      auction.paid = auction.paid + mail.units
-      support.collect(sales, auction.character, support.saleMail(NAME, mail.units, copperOf(mail)))
+      takeSales({ mail })
     else
       local units = roll(3) == 1 and roll(mail.left) or mail.left
       sales:mailTaken(auction.character, {
@@ -90,40 +128,58 @@ local function history(seed)
         signature = ("%d %d"):format(auction.id, mail.left),
       })
       mail.left = mail.left - units
-      sales:inboxChanged(function() return 0 end)
+      sales:inboxChanged(function() return 0 end, auction.character)
     end
     lookAtMail(auction.character)
   end
 
   local steps = {}
-  function steps.post(character)
-    price = price + 1
-    local isItem = roll(3) == 1
+  -- pair, optional: one of a pair is made, the second at the first's price.
+  function steps.post(character, pair)
+    price = price + (pair and pair.duration and 0 or 1)
+    local isItem = not pair and roll(3) == 1
     local count, units, duration = isItem and roll(3) or 1, 5 * roll(isItem and 1 or 6), roll(3)
+    if pair then
+      duration = pair.duration or duration
+      pair.duration = duration
+    end
     local whole = price * units + (isItem and roll(units) - 1 or 0)
-    local quantity, unitPrice, _, auctionPrice = ns.Sales.postedUnits(isItem
-      and { quantity = count, stackSize = units, buyout = whole }
+    local bid = isItem and roll(2) == 1 and whole - 10 * roll(20) or nil
+    local quantity, unitPrice, _, auctionPrice, pricedBy, openingBid = ns.Sales.postedUnits(isItem
+      and { quantity = count, stackSize = units, buyout = whole, bid = bid }
       or { commodity = true, quantity = units, unitPrice = price })
     sales:postStarted(support.post(character, SILK_ID, NAME, quantity, unitPrice,
-      { auctions = count, duration = duration, auctionPrice = auctionPrice }))
+      { auctions = count, duration = duration, auctionPrice = auctionPrice, pricedBy = pricedBy,
+        openingBid = openingBid }))
     for _ = 1, count do
       nextID = nextID + 1
       local posting = sales:auctionCreated(nextID)
       table.insert(auctions, {
         posting = posting.id,
         id = nextID, character = character, whole = whole, units = units, left = units, paid = 0, isItem = isItem,
-        ends = now + HOURS[duration] * HOUR,
+        ends = now + HOURS[duration] * HOUR, openingBid = openingBid, pair = pair,
       })
     end
+    return auctions[#auctions]
+  end
+  -- Two at one price, which end together.
+  function steps.pair(character)
+    local first = steps.post(character, {})
+    first.pair.first, first.pair.with = first, steps.post(character, first.pair)
   end
   function steps.sell()
     local auction = pick(auctions, isUp)
-    if auction then
-      send(auction, "sold", auction.isItem and auction.left or roll(auction.left))
+    if auction and auction.pair then
+      send(auction.pair.first, "sold", auction.pair.first.left, auction.pair.with)
+    elseif auction then
+      local mail = send(auction, "sold", auction.isItem and auction.left or roll(auction.left))
+      mail.bid = auction.openingBid and roll(2) == 1 and auction.openingBid + roll(9) or nil
     end
   end
   function steps.cancel()
-    local auction = pick(auctions, isUp)
+    local auction = pick(auctions, function(each)
+      return isUp(each) and not each.pair
+    end)
     if auction then
       for _ = 1, roll(2) do
         sales:auctionCancelled(auction.id)
@@ -150,6 +206,19 @@ local function history(seed)
     if mail then
       lookAtMail(character)
       take(mail)
+    end
+  end
+  function steps.takeAll(character)
+    local several = {}
+    for _, mail in ipairs(mails) do
+      if mail.left > 0 and mail.kind == "sold" and mail.auction.character == character then
+        table.insert(several, mail)
+      end
+    end
+    if several[1] then
+      lookAtMail(character)
+      takeSales(several)
+      lookAtMail(character)
     end
   end
   function steps.login()
@@ -187,7 +256,12 @@ local function history(seed)
         local open = auction.units - auction.paid
         units = units + auction.left
         for _, mail in ipairs(mails) do
-          if mail.auction == auction then
+          if mail.with == auction then
+            taken.sold = taken.sold + (mail.left == 0 and auction.units or 0)
+          elseif mail.auction == auction and mail.with then
+            taken.sold = taken.sold + (mail.left == 0 and mail.own or 0)
+            units = units + (mail.isSeen and 0 or mail.left)
+          elseif mail.auction == auction then
             local out = mail.units - mail.left
             taken[mail.kind] = taken[mail.kind] + out
             open = open - (mail.kind ~= "sold" and out or 0)
@@ -213,7 +287,8 @@ local function history(seed)
     end
   end
 
-  local WAYS = { "post", "post", "sell", "sell", "cancel", "owned", "mail", "take", "take", "login" }
+  local WAYS = { "post", "post", "pair", "sell", "sell", "sell", "cancel", "owned", "mail", "take", "take", "takeAll",
+    "login" }
   for _ = 1, 25 do
     local way = WAYS[roll(#WAYS)]
     steps[way](roll(4) == 1 and ALT or MAIN)
@@ -233,9 +308,11 @@ local function history(seed)
   -- Every posting as it went.
   local byPosting = {}
   for _, mail in ipairs(mails) do
-    local own = byPosting[mail.auction.posting] or { sold = 0, expired = 0, cancelled = 0 }
-    byPosting[mail.auction.posting] = own
-    own[mail.kind] = own[mail.kind] + mail.units
+    for _, auction in ipairs({ mail.auction, mail.with }) do
+      local own = byPosting[auction.posting] or { sold = 0, expired = 0, cancelled = 0 }
+      byPosting[auction.posting] = own
+      own[mail.kind] = own[mail.kind] + (auction == mail.with and auction.units or mail.own)
+    end
   end
   for _, posting in ipairs(ports.savedState.sales.postings) do
     assert.are.equal(byPosting[posting.id].sold, posting.sold, ("history %d"):format(seed))
