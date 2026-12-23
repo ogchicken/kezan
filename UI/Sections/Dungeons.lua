@@ -123,6 +123,9 @@ local RUN_COLUMNS = {
 }
 local ENTERED_COLUMN = 1
 
+-- How often the time of a run going on is read again.
+local RUN_TIME_SECONDS = 5
+
 -- Its bosses. They take 436 of the 536 pixels.
 local BOSS_COLUMNS = {
   {
@@ -182,6 +185,7 @@ local scope = "all"
 local drillDown = { tables = {}, buttons = {} }
 local shownTable = "runs"
 local shownDungeon -- { key, name, character, scopeLabel } while it is open
+local sinceRefresh = 0 -- seconds since the drill-down was last filled
 
 local function chosenScope()
   for _, entry in ipairs(SCOPES) do
@@ -208,6 +212,7 @@ end
 -- Fills the drill-down from the tracker, or goes back to the list when
 -- the dungeon has no run left, as after its sessions were deleted.
 local function fillDrillDown(retainScroll)
+  sinceRefresh = 0
   local entry = ns.tracker:dungeonDetail(shownDungeon.key, shownDungeon.character)
   if not entry then
     showList()
@@ -430,5 +435,16 @@ ns.addMainWindowSection("dungeons", "Dungeons", function(builtPane)
   build()
   pane:SetScript("OnShow", function()
     rebuild()
+  end)
+  -- The time of a run going on moves with no change to follow. OnUpdate runs
+  -- only while the pane is shown.
+  pane:SetScript("OnUpdate", function(_, elapsed)
+    sinceRefresh = sinceRefresh + elapsed
+    if sinceRefresh >= RUN_TIME_SECONDS then
+      sinceRefresh = 0
+      if shownDungeon and shownTable == "runs" and hasRun(ns.tracker:runningSession()) then
+        fillDrillDown(true)
+      end
+    end
   end)
 end)

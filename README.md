@@ -196,7 +196,7 @@ Options > AddOns > Kezan, in six sections:
 
 ### Going back to an older version
 
-Before you go back to a version older than 0.6.0, stop your current session, and bring back and stop the one you set aside, if any, on every character that has one: a session that the older version stops loses its dungeon runs and its gold from quests and trades for good, and one set aside isn't shown until you update again.
+Before you go back to a version older than 0.6.0, stop your current session, and bring back and stop the one you set aside, if any, on every character that has one: a session that the older version stops loses its dungeon runs and its gold from quests and trades for good, and one set aside isn't shown until you update again. The older version also knows less, so two things you do on it can end up in the wrong place once you update again: posting an item at the auction house can count as the loot you had already vendored, traded or destroyed, and playing two characters with the same first name mixes up whose sessions and gold are whose.
 
 ## Start here
 
