@@ -334,16 +334,28 @@ end
 -- values, and for the logged-in character's bags the bag plan's advice. Of
 -- what is in a bank, in the mail or another character's, Kezan knows
 -- neither whether it is in an equipment set nor whether it is a quest's.
+-- Units of several versions, as "of the Owl" and "of the Bear", are each
+-- valued by themselves: the tooltip is of one unit then, and lists the
+-- versions (addVersions).
 local function itemElement(item, character)
   local link = item.link or select(2, ns.itemInfo(item.itemID))
+  local isOfSeveral = item.versions ~= nil and #item.versions > 1
   return {
+    versions = isOfSeveral and item.versions or nil,
     itemID = item.itemID, link = link, count = item.count, value = item.value, group = item.group,
     text = link or ("Item %d"):format(item.itemID),
     known = {
-      holding = { count = item.count, bound = item.bound },
+      holding = not isOfSeveral and { count = item.count, bound = item.bound } or nil,
       inBags = item.group == "bags" and character == ns.characterKey(),
     },
   }
+end
+
+local function addVersions(tooltip, versions)
+  tooltip:AddLine("Held of each, valued by itself:", 1, 1, 1)
+  for _, version in ipairs(versions) do
+    tooltip:AddLine(("%s x%d"):format(version.link, version.count))
+  end
 end
 
 local function initItemRow(row, item)
@@ -352,6 +364,9 @@ local function initItemRow(row, item)
     ns.addRowHighlight(row)
     row:SetScript("OnEnter", function(self)
       ns.showItemTooltip(self, self.item.link or ("item:%d"):format(self.item.itemID), function(tooltip)
+        if self.item.versions then
+          addVersions(tooltip, self.item.versions)
+        end
         tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
       end, self.item.known)
     end)

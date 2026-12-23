@@ -96,6 +96,28 @@ describe("net worth", function()
       assert.are.equal(0 + 50000 + 400, valued.value)
     end)
 
+    it("values each version of an item by its own link, bound or not", function()
+      local _, _, _, NetWorth = newNetWorth()
+      local owl = "|cff1eff00|Hitem:9794::::::771::60:::::::::|h[Bandit Cloak of the Owl]|h|r"
+      local otherOwl = "|cff1eff00|Hitem:9794::::::771:55:60:::::::::|h[Bandit Cloak of the Owl]|h|r"
+      local bear = "|cff1eff00|Hitem:9794::::::1179::60:::::::::|h[Bandit Cloak of the Bear]|h|r"
+      local worth = { [owl] = 200, [bear] = 100 }
+      local built = holding(NetWorth, {
+        { 9794, 1, false, owl }, { 9794, 1, false, bear }, { 9794, 2, false, otherOwl }, { 9794, 1, true, bear },
+        { 9794, 1 },
+      })
+
+      local valued = NetWorth.valueHolding(built, function(_, link, bound)
+        return bound and 7 or worth[link]
+      end)
+
+      -- The one of no known link goes by the first.
+      assert.are.equal(3 * 200 + 100 + 7 + 200, valued.value)
+      assert.are.equal(1, #valued.items)
+      assert.are.same({ 6, 1, 7 }, { valued.items[1].count, valued.items[1].bound, valued.items[1].boundValue })
+      assert.are.same({ owl, bear }, { valued.items[1].versions[1].link, valued.items[1].versions[2].link })
+    end)
+
     it("counts an item whose info has not arrived as pending, at 0", function()
       local _, itemValue, _, NetWorth = newNetWorth()
 

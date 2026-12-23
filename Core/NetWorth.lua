@@ -86,10 +86,29 @@ end
 
 -- An empty holding: what one group holds, as the report takes it.
 -- { items = { [itemID] = count }, bound = { [itemID] = count }, links =
--- { [itemID] = itemLink } }; links are optional and only ever used to
--- value the item, never stored.
+-- { [itemID] = itemLink }, versions = { [itemID] = list } }; links are
+-- optional and only ever used to value the item, never stored. versions
+-- lists { name, link, count, bound } for each name an item's links have, as
+-- "of the Owl" and "of the Bear": each has a price of its own.
 function NetWorth.newHolding()
-  return { items = {}, bound = {}, links = {} }
+  return { items = {}, bound = {}, links = {}, versions = {} }
+end
+
+-- Adds a stack to its version of the item.
+local function addToVersion(holding, itemID, count, isBound, link)
+  local list = holding.versions[itemID] or {}
+  holding.versions[itemID] = list
+  local name = ns.ItemIndex.linkName(link) or link
+  local version
+  for _, each in ipairs(list) do
+    version = each.name == name and each or version
+  end
+  if not version then
+    version = { name = name, link = link, count = 0, bound = 0 }
+    table.insert(list, version)
+  end
+  version.count = version.count + count
+  version.bound = version.bound + (isBound and count or 0)
 end
 
 -- Adds one stack to a holding: `count` units of the item, bound to the
@@ -103,8 +122,9 @@ function NetWorth.addStack(holding, itemID, count, isBound, link)
   if isBound then
     holding.bound[itemID] = (holding.bound[itemID] or 0) + count
   end
-  if link and not holding.links[itemID] then
-    holding.links[itemID] = link
+  if link then
+    holding.links[itemID] = holding.links[itemID] or link
+    addToVersion(holding, itemID, count, isBound, link)
   end
 end
 
@@ -344,29 +364,48 @@ local function storedHolding(group)
   return { items = group.items or {}, bound = group.bound or {}, links = {} }
 end
 
+-- The parts of an item in a holding that are valued apart, { units, bound,
+-- link } each: every version of it, and the units of no known link, by the
+-- first link known; of each the bound units and the others.
+local function partsOf(holding, itemID, count)
+  local link = holding.links and holding.links[itemID]
+  local bound = math.min(holding.bound and holding.bound[itemID] or 0, count)
+  local parts, restUnits, restBound = {}, count, bound
+  local function add(units, boundUnits, partLink)
+    table.insert(parts, { units = units - boundUnits, bound = false, link = partLink })
+    table.insert(parts, { units = boundUnits, bound = true, link = partLink })
+  end
+  for _, version in ipairs(holding.versions and holding.versions[itemID] or {}) do
+    add(version.count, version.bound, version.link)
+    restUnits, restBound = restUnits - version.count, restBound - version.bound
+  end
+  add(restUnits, restBound, link)
+  return parts, link, bound
+end
+
 -- Values a holding. itemValue(itemID, link, bound) is the value port: the
 -- per-unit item value in whole copper, or nil while the item's info has
 -- not reached the client; `link` may be nil, and `bound` is true for the
 -- units bound to the character, which can't be sold on the AH. Returns {
 -- value, pending, items }: pending counts the items not valued yet (at 0
--- meanwhile), and items lists { itemID, link, count, value, bound,
+-- meanwhile), and items lists { itemID, link, versions, count, value, bound,
 -- boundValue } each, bound being how many of its units are bound and
--- boundValue their part of its value.
+-- boundValue their part of its value; versions as the holding's, nil
+-- when no link is known.
 function NetWorth.valueHolding(holding, itemValue)
   local valued = { value = 0, pending = 0, items = {} }
   for itemID, count in pairs(holding.items) do
-    local link = holding.links and holding.links[itemID]
-    local bound = math.min(holding.bound and holding.bound[itemID] or 0, count)
+    local parts, link, bound = partsOf(holding, itemID, count)
     local value, boundValue, pending = 0, 0, false
-    for _, part in ipairs({ { units = count - bound, bound = false }, { units = bound, bound = true } }) do
+    for _, part in ipairs(parts) do
       if part.units > 0 then
-        local unitValue = itemValue(itemID, link, part.bound)
+        local unitValue = itemValue(itemID, part.link, part.bound)
         if unitValue == nil then
           pending = true
         else
           value = value + unitValue * part.units
           if part.bound then
-            boundValue = unitValue * part.units
+            boundValue = boundValue + unitValue * part.units
           end
         end
       end
@@ -376,7 +415,8 @@ function NetWorth.valueHolding(holding, itemValue)
     end
     valued.value = valued.value + value
     table.insert(valued.items, {
-      itemID = itemID, link = link, count = count, value = value, bound = bound, boundValue = boundValue,
+      itemID = itemID, link = link, versions = holding.versions and holding.versions[itemID], count = count,
+      value = value, bound = bound, boundValue = boundValue,
     })
   end
   return valued
