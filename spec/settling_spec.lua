@@ -937,6 +937,22 @@ describe("an auction whose mail was taken where Kezan didn't see it", function()
     assert.are.same({ 20, 0, 0, 20, 0 }, totals())
   end)
 
+  it("keeps its sale, its cancel too late, when another's cancelled mail comes after", function()
+    local first = post(20, { 1 }, { duration = 1 })
+    at(HOUR)
+    sales:auctionCancelled(1)
+    at(2 * HOUR)
+    sold(20)
+    at(5 * HOUR)
+    inbox({})
+    local second = post(30, { 2 })
+    at(7 * HOUR)
+    back("cancelled", 15)
+    assert.are.same({ { 20, 0, 0 }, { 0, 0, 15 } }, { counts(first), counts(second) })
+    sold(15)
+    assert.are.same({ { 20, 0, 0 }, { 15, 0, 15 } }, { counts(first), counts(second) })
+  end)
+
   it("still has a sale whose invoice, or the list it is in, comes after the first look", function()
     for _, early in ipairs({ { { kind = "sold" } }, {} }) do
       local _

@@ -158,6 +158,7 @@ What the evidence can't tell, and what Kezan says then:
 - Which of two mails that say the same was seen first. As many as were there before keep their time, and the first is taken first.
 - Which of several postings for bids alone a higher bid won. It fits each that asked for less.
 - A cancel that failed. Its units await mail until the owned auctions show it again or its mail comes.
+- Whose a cancelled mail is when Kezan didn't see its cancel, and another auction of the item sold whole although the player had asked to cancel it. The mail is taken for that auction's, whose sale then settles nothing: its units and coin leave the figures, and only Activity still lists it. A look at the whole inbox between the two, well after that auction's end and with no mail of the item, tells them apart.
 - A cancel Kezan didn't see, or of a posting with no auction ID. Its units are listed until its mail is seen or its time is up.
 - Whether a returned mail is a new one or the rest of one taken in part, when it holds as many units as that one has left. It is read as the rest, of the one last taken from when there are several; when the other is taken, both are right.
 - Which posting with no auction ID an owned auction is. It goes by the item and the end, each auction to one posting.

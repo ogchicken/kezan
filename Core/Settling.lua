@@ -635,7 +635,8 @@ local function crossedStrain(seats)
   end
   for _, posting in ipairs(unmet) do
     for _, mail in ipairs(strangers) do
-      if unitsOf(mail) <= auctionUnits(posting) and mail.at >= posting.cancels[#posting.cancels].at then
+      if unitsOf(mail) <= auctionUnits(posting) and mail.at >= posting.cancels[#posting.cancels].at
+        and not Settling.isLater(posting, mail) then
         return CANCEL_CROSSED
       end
     end
