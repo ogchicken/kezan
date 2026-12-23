@@ -94,13 +94,13 @@ local function history(seed)
   -- Takes these sales before the first is answered: their money comes as one, and
   -- before their mails leave or after.
   local function takeSales(several)
-    local character, copper, signatures = several[1].auction.character, 0, {}
-    for index, mail in ipairs(several) do
+    local character, copper = several[1].auction.character, 0
+    for _, mail in ipairs(several) do
       local bid, buyout = copperOf(mail)
       local sale = support.saleMail(NAME, mail.units, bid,
         { buyout = buyout, signature = ("sale %d"):format(mail.number), inInbox = 1 })
       sales:mailTaken(character, sale)
-      copper, signatures[index] = copper + sale.money, sale.signature
+      copper = copper + sale.money
       mail.left, mail.auction.paid = 0, mail.auction.paid + mail.own
       if mail.with then
         mail.with.paid = mail.with.paid + mail.with.units

@@ -974,6 +974,21 @@ local function begun(self, character, taken, inMail)
   end)
 end
 
+-- Whether a new mail finds no posting, or takes the place of one that finds none.
+local function leavesOneOut(changes, mail)
+  local isOn = {}
+  for _, change in ipairs(changes.on) do
+    isOn[change.mail] = true
+    isOn[change.mail.whole or change.mail] = true
+  end
+  for _, change in ipairs(changes.off) do
+    if not isOn[change.mail.whole or change.mail] then
+      return true
+    end
+  end
+  return not isOn[mail]
+end
+
 -- Records an expired or cancelled auction that came back, or one stack of
 -- it: the first is seated on a posting (Settling.seat), and the others
 -- follow it. They are known by their loot, or else, as when the bags were
@@ -1004,6 +1019,19 @@ local function recordReturn(self, take, now, group)
       name = taken.name, isFull = taken.isFull or nil,
     }
     local changes = Settling.seat(postings, event, mail, group)
+    if inMail and leavesOneOut(changes, mail) then
+      -- There can't be one more such mail: it is of one begun that held as much,
+      -- whose loot was asked for again under another name.
+      local own, begunMail = Settling.find(postings, event, function(each)
+        return each.kind == mail.kind and each.of == inMail and each.of - each.units >= mail.units
+          and (each.name or mail.name) == mail.name
+      end)
+      if own then
+        Settling.takeMore(own, begunMail, mail.units, now)
+        countShares(own)
+        posting, mail, changes = own, begunMail, { off = {}, on = {} }
+      end
+    end
     reseat(self, changes)
     for _, change in ipairs(changes.on) do
       posting = change.mail == mail and change.posting or posting
@@ -1363,8 +1391,19 @@ local function countMailSeen(postings, sightings, character, mailSeen)
     copy.mails = { unpack(posting.mails or {}) }
     copies[index] = copy
   end
-  local alike = {}
-  for _, seen in ipairs(mailSeen) do
+  -- The largest first: a small one finds room among them, not the other way.
+  local order, alike = {}, {}
+  for index, seen in ipairs(mailSeen) do
+    order[index] = { seen = seen, index = index }
+  end
+  table.sort(order, function(a, b)
+    if a.seen.units ~= b.seen.units then
+      return a.seen.units > b.seen.units
+    end
+    return a.index < b.index
+  end)
+  for _, each in ipairs(order) do
+    local seen = each.seen
     local from, key = { character = character, itemID = seen.itemID, name = seen.name }, Sightings.key(seen)
     alike[key] = (alike[key] or 0) + 1
     local _, begunMail

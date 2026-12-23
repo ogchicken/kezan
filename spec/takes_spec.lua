@@ -299,6 +299,18 @@ describe("a take that fails", function()
   end)
 end)
 
+describe("a mail of two stacks whose loot is asked for again", function()
+  it("is one mail, not a second of as much that has no room", function()
+    local posting = post({ 10 })[1]
+    for loot = 1, 2 do
+      sales:mailTaken(MAIN, { kind = "cancelled", name = NAME, itemID = SILK_ID, quantity = 5, signature = "stack",
+        inInbox = 2, mailUnits = 10, mailTake = "loot " .. loot })
+    end
+    sales:inboxChanged(function() return 0 end, MAIN)
+    assert.are.same({ 10, 1 }, { posting.cancelled, #posting.mails })
+  end)
+end)
+
 describe("a reload between a take and its proof", function()
   it("counts what was proven before it, and once", function()
     post({ 5, 2 })
