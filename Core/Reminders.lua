@@ -37,21 +37,14 @@ local function spanText(seconds)
   return ("%d days"):format(math.floor(seconds / SECONDS_PER_DAY))
 end
 
--- Whether a listing's end (Sales:openListings) isn't known: the owned
--- auctions showed it still up after the end worked out for it.
-function Reminders.isEndUnknown(listing, now)
-  return now >= listing.endsAt and not listing.endIsRead and listing.seenListedAt ~= nil
-    and listing.seenListedAt >= listing.endsAt
-end
-
--- When a listing's auction ends: "in 2h" as the owned auctions said,
--- "about 2h" when worked out from when it was posted, "ended", or "—"
--- when it isn't known.
+-- When a listing's auction ends (Sales:openListings): "in 2h" as the owned
+-- auctions said, "about 2h" when worked out from when it was posted, "ended",
+-- or "—" when it isn't known, as they showed it still up after its end.
 function Reminders.endsText(listing, now)
-  if now < listing.endsAt then
-    return (listing.endIsRead and "in " or "about ") .. spanText(listing.endsAt - now)
-  elseif Reminders.isEndUnknown(listing, now) then
+  if listing.endIsUnknown then
     return "—"
+  elseif now < listing.endsAt then
+    return (listing.endIsRead and "in " or "about ") .. spanText(listing.endsAt - now)
   end
   return "ended"
 end

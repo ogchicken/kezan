@@ -125,7 +125,7 @@ local PARTS = {
     explanation = "Mailed to another of your characters, so not lost. What it does with them isn't followed.",
   },
   {
-    id = "listed", label = "Listed now",
+    id = "listed", label = "Listed or ended",
     explanation = "Up at the auction house, or ended with its mail not taken yet.",
   },
   { id = "disenchanted", label = "Disenchanted", explanation = "Disenchanted after the session stopped." },

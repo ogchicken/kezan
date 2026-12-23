@@ -14,7 +14,7 @@
 --   opened. The tracker's calls are hooked, but for its chat lines
 --   (Game/Chat.lua), as most of those are other players'. Counted loot
 --   valued once its item info arrived is this too (Kezan.lua);
--- - sales: a posting, a sale or a return, or an auction whose time is up
+-- - sales: a posting, a cancel, a sale or a return, or an auction whose time is up
 --   (Game/Sales.lua);
 -- - outcomes: loot left the bags another way, or the player turned
 --   following it on or off (Game/Outcomes.lua);

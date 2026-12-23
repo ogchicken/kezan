@@ -9,7 +9,7 @@
 -- An item is one item ID. Only its value now is given for each version,
 -- as "of the Owl" and "of the Bear" have prices of their own; the rest
 -- adds its versions up, as the drop tables, the values at stop and net
--- worth do. The sales are kept by name, so they have a row for each.
+-- worth do. The sales have a row for each name it was posted under.
 
 local _, ns = ...
 
@@ -149,12 +149,13 @@ function ItemPage.held(report, accountBank, itemID, itemValue)
   return held
 end
 
--- The item's rows of the Sales section's totals (Sales:itemTotals), one
--- for each name it was posted under, most received first.
+-- The item's rows of the sales' totals by item ID (Sales:itemTotalsByID),
+-- most received first: one for each name it was posted under, and one, with
+-- itemIDs, for what is known by a name alone that another item has too.
 function ItemPage.sold(totals, itemID)
   local rows = {}
   for _, row in ipairs(totals) do
-    if row.itemID == itemID then
+    if row.itemID == itemID or (row.itemIDs and row.itemIDs[itemID]) then
       table.insert(rows, row)
     end
   end

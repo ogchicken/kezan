@@ -40,8 +40,8 @@
 --     up, or every character's when it is nil: { itemID, link, name,
 --     quantity, unitPrice, ... } each (Sales:openListings); empty before
 --     load.
---   ns.onSalesChange(handler) calls handler() after a posting, sale or
---     return is recorded, and within a minute of an auction's time being
+--   ns.onSalesChange(handler) calls handler() after a posting, cancel, sale
+--     or return is recorded, and within a minute of an auction's time being
 --     up, when it is no listing any more and its mail is awaited.
 --   ns.saleInvoice(index) gives the seller's invoice of the inbox's mail
 --     at `index`, { name, quantity, bid, buyout, ... }, read now or kept
@@ -204,7 +204,11 @@ hookAuctionHouse("ConfirmPostItem", itemPost, function(post) ns.sales:postConfir
 -- A cancel names its auction, so that the cancelled mail that follows
 -- goes back to the posting that held it (Sales:auctionCancelled).
 hookAuctionHouse("CancelAuction", function(auctionID) return readable(auctionID) end,
-  function(auctionID) ns.sales:auctionCancelled(auctionID) end)
+  function(auctionID)
+    if ns.sales:auctionCancelled(auctionID) then
+      changed()
+    end
+  end)
 
 ns.on("AUCTION_HOUSE_AUCTION_CREATED", function(auctionID)
   if ns.sales and ns.sales:auctionCreated(readable(auctionID)) then

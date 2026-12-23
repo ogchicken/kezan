@@ -121,7 +121,8 @@ function ns.soldLineText(detail)
   for _, part in ipairs({
     { count = sales.expired, label = "expired" },
     { count = sales.cancelled, label = "cancelled" },
-    { count = sales.open, label = "still listed" },
+    { count = sales.open - sales.awaiting, label = "still listed" },
+    { count = sales.awaiting, label = "awaiting mail" },
     -- Units still awaiting mail when their posting was archived.
     { count = sales.lost or 0, label = "lost track of" },
   }) do
@@ -246,7 +247,7 @@ local VIEWS = {
       },
       {
         heading = "Ended", width = 66, justify = "LEFT",
-        text = function(row) return ns.shortTimestampText(row.endsAt) end,
+        text = function(row) return row.endIsUnknown and "—" or ns.shortTimestampText(row.endsAt) end,
       },
       {
         heading = "Character", width = 80, justify = "LEFT",
@@ -308,10 +309,10 @@ local VIEWS = {
 local function endsLine(row)
   local now = time()
   local verb = now < row.endsAt and "Ends" or "Ended"
-  if row.endIsRead then
+  if row.endIsUnknown then
+    return "It was still up after its end, so when it ends isn't known."
+  elseif row.endIsRead then
     return ("%s %s, as the auction house said."):format(verb, ns.timestampText(row.endsAt))
-  elseif ns.Reminders.isEndUnknown(row, now) then
-    return "It was still up after the end Kezan worked out, so its end isn't known."
   end
   return ("%s about %s, worked out from when it was posted."):format(verb, ns.timestampText(row.endsAt))
 end

@@ -17,6 +17,8 @@
 --   archive = {
 --     sessions = { [sessionKey] = { [itemID] = <outcome> } },
 --     items = { [character] = { [name] = <item totals> } },
+--     itemsByID = { [character] = { [name] = { [itemID] = <item totals> } } },
+--                                    optional
 --     terms = { [itemID] = <what its auctions say, for the bag plan> },
 --                                    optional
 --   },
@@ -42,6 +44,7 @@
 --   endsAt = <s or nil>,            when they said its auction ends
 --   auctions = <n or nil>,          how many auctions the post made; nil on
 --                                    postings kept before it was
+--   cancelledAt = <s or nil>,       when the player last asked to cancel one
 --   cancelUnits = <units or nil>,   units of the auctions the player asked to
 --                                    cancel that have not come back
 --                                    (Sales:auctionCancelled); a posting
@@ -85,7 +88,10 @@
 --   auctionsSold, auctionsExpired, auctionsCancelled, auctionsInPart = <n>
 --     (addAuctionsEnded) }.
 -- They are kept by item ID, as two items can have one name, and `items` goes
--- by name. An archive from before they were kept has none; one kept while
+-- by name, as versions before 0.6.0 read and write it: every unit folded away
+-- is in it. `itemsByID` has the part of them that this version folded, by
+-- item ID too; the rest is known by its name alone (Sales:itemTotalsByID).
+-- An archive from before they were kept has none; one kept while
 -- 0.6.0 was made can have the four counts in `items`, which are still read.
 
 local _, ns = ...
@@ -111,9 +117,15 @@ local SECONDS_PER_HOUR = 3600
 -- when the index is unknown.
 local DURATION_HOURS = { 2, 8, 24 }
 local LONGEST_HOURS = 24
--- A posting the owned auctions showed this many seconds ago may still be
--- up, whatever its duration says.
+-- A posting the owned auctions showed up after its end is taken as up for
+-- this many seconds more, as its end isn't known then.
 local SEEN_RECENTLY = SECONDS_PER_HOUR
+-- How long after its end, in seconds, that look must be: closer to it, the
+-- clocks or the list can be a few seconds off.
+local AFTER_END = 60
+-- How long, in seconds, the owned auctions may still show an auction that
+-- was cancelled. One they show later was not cancelled.
+local CANCEL_WINDOW = 30
 
 local SOLD, EXPIRED, CANCELLED = "sold", "expired", "cancelled"
 
@@ -551,7 +563,7 @@ function Sales:auctionCancelled(auctionID)
       for _, id in ipairs(posting.auctionIDs or {}) do
         if id == auctionID then
           posting.cancelUnits = math.min(cancelsPending(posting) + auctionUnits(posting), openUnits(posting))
-          posting.cancelAskedAt = nil
+          posting.cancelAskedAt, posting.cancelledAt = nil, self.ports.clock.now()
           return posting
         end
       end
@@ -637,18 +649,39 @@ end
 local function markSettled(posting, now)
   if openUnits(posting) == 0 then
     posting.settledAt = now
-    posting.cancelUnits, posting.cancelAskedAt = nil, nil
+    posting.cancelUnits, posting.cancelAskedAt, posting.cancelledAt = nil, nil, nil
   end
 end
 
--- When a posting's auction ends: when the owned auctions last said, else
--- its posting time plus its duration, the longest one when unknown.
-local function endOf(posting)
-  if posting.endsAt then
-    return posting.endsAt
-  end
+-- When a posting's auction ends by its duration, the longest one when
+-- unknown.
+local function endByDuration(posting)
   local hours = DURATION_HOURS[posting.duration] or LONGEST_HOURS
   return posting.postedAt + hours * SECONDS_PER_HOUR
+end
+
+-- When a posting's auction ends: when the owned auctions last said, else by
+-- its duration. A look at them before that end says nothing against it. One
+-- after it that shows the auction still up does: its end isn't known then,
+-- the second result, and it is taken as up for an hour from that look.
+-- Whatever asks whether an auction has ended goes by this, so that no unit is
+-- both listed and in the mail.
+local function endOf(posting)
+  local ends, seen = posting.endsAt or endByDuration(posting), posting.seenListedAt
+  if seen and seen - ends >= AFTER_END then
+    return seen + SEEN_RECENTLY, true
+  end
+  return ends, false
+end
+
+-- Units of a posting whose auctions are over and whose mail the player has
+-- not taken: all its open ones once its auction has ended, until then those
+-- of the auctions the player cancelled.
+local function awaitingUnits(posting, now)
+  if now < endOf(posting) then
+    return cancelsPending(posting)
+  end
+  return openUnits(posting)
 end
 
 -- The character's open postings an expired or cancelled (`kind`) mail of
@@ -1092,50 +1125,58 @@ end
 -- another addon, opened them: rows = { { auctionID, itemID, active,
 -- timeLeftSeconds }, ... }, timeLeftSeconds nil when the client doesn't
 -- say. Each open posting of the character still listed is marked as seen
--- now, by its auction IDs, or, for a posting with none, by its item; and
--- keeps when its auction ends, when the rows say.
+-- now, by its auction IDs, or, for a posting with none, by its item: by the
+-- auctions of it that are no other posting's and don't end after it can. It
+-- keeps when its auction ends, when the rows say; and an auction shown well
+-- after the player asked to cancel it was not cancelled.
 function Sales:ownedAuctions(character, rows)
-  local now = self.ports.clock.now()
-  local activeIDs, activeItems = {}, {}
+  local now, postings = self.ports.clock.now(), self:saved().postings
+  local ofPosting, activeIDs, others = {}, {}, {}
+  for _, posting in ipairs(postings) do
+    for _, auctionID in ipairs(posting.character == character and posting.auctionIDs or {}) do
+      ofPosting[auctionID] = true
+    end
+  end
   for _, row in ipairs(rows or {}) do
     if row.active then
-      local ends = rowEnd(row, now)
+      local active = { itemID = row.itemID, ends = rowEnd(row, now) }
       if row.auctionID ~= nil then
-        activeIDs[row.auctionID] = { ends = ends }
+        activeIDs[row.auctionID] = active
       end
-      if row.itemID ~= nil then
-        local item = activeItems[row.itemID] or {}
-        activeItems[row.itemID] = item
-        item.ends = later(item.ends, ends)
+      if row.auctionID == nil or not ofPosting[row.auctionID] then
+        table.insert(others, active)
       end
     end
   end
-  for _, posting in ipairs(self:saved().postings) do
+  for _, posting in ipairs(postings) do
     if posting.character == character and openUnits(posting) > 0 then
-      local seen, ends = false, nil
+      local shown, ends = 0, nil
       if posting.auctionIDs then
         for _, auctionID in ipairs(posting.auctionIDs) do
           local active = activeIDs[auctionID]
           if active then
-            seen, ends = true, later(ends, active.ends)
+            shown, ends = shown + 1, later(ends, active.ends)
           end
         end
-      elseif activeItems[posting.itemID] then
-        seen, ends = true, activeItems[posting.itemID].ends
+        local cancelledAt = posting.cancelledAt or posting.cancelAskedAt or 0
+        if shown > 0 and cancelsPending(posting) > 0 and now - cancelledAt > CANCEL_WINDOW then
+          local left = math.min(cancelsPending(posting), openUnits(posting) - shown * auctionUnits(posting))
+          posting.cancelUnits, posting.cancelAskedAt = left > 0 and left or nil, nil
+        end
+      else
+        local last = endByDuration(posting) + AFTER_END
+        for _, active in ipairs(others) do
+          if active.itemID == posting.itemID and (active.ends == nil or active.ends <= last) then
+            shown, ends = shown + 1, later(ends, active.ends)
+          end
+        end
       end
-      if seen then
+      if shown > 0 then
         posting.seenListedAt = now
         posting.endsAt = ends or posting.endsAt
       end
     end
   end
-end
-
--- Whether a posting's auction can still be up at `now`: before it ends,
--- or seen listed a moment ago.
-local function canBeUp(posting, now)
-  return now < endOf(posting)
-    or (posting.seenListedAt ~= nil and now - posting.seenListedAt < SEEN_RECENTLY)
 end
 
 -- Whether a posting or an event is of the character, or of any when
@@ -1145,27 +1186,37 @@ local function ofCharacter(record, character)
 end
 
 -- The open postings, of the character or of every character when it is
--- nil, that are up (`up` true) or whose auctions have ended (`up` false),
--- newest first. Copies.
+-- nil, with the units of each that are up (`up` true) or whose auctions are
+-- over (`up` false), newest first. Copies.
 local function openPostings(self, character, up)
   local now = self.ports.clock.now()
   local list = {}
   local postings = self:saved().postings
   for index = #postings, 1, -1 do
     local posting = postings[index]
-    if ofCharacter(posting, character) and openUnits(posting) > 0 and canBeUp(posting, now) == up then
+    local over = awaitingUnits(posting, now)
+    local units = up and openUnits(posting) - over or over
+    if ofCharacter(posting, character) and units > 0 then
+      local ends, isUnknown = endOf(posting)
+      -- Over before the posting's end.
+      local isCancelled = not up and now < ends
+      if isCancelled then
+        ends, isUnknown = posting.cancelledAt or posting.cancelAskedAt or posting.postedAt, false
+      end
       table.insert(list, {
         id = posting.id,
         character = posting.character,
         itemID = posting.itemID,
         link = posting.link,
         name = posting.name,
-        quantity = openUnits(posting),
+        quantity = units,
         unitPrice = posting.unitPrice,
         postedAt = posting.postedAt,
-        endsAt = endOf(posting),
-        endIsRead = posting.endsAt ~= nil,
-        auctions = math.ceil(openUnits(posting) / auctionUnits(posting)),
+        endsAt = ends,
+        endIsRead = posting.endsAt ~= nil and not isUnknown,
+        endIsUnknown = isUnknown or nil,
+        cancelled = isCancelled or nil,
+        auctions = math.ceil(units / auctionUnits(posting)),
         seenListedAt = posting.seenListedAt,
         estimate = posting.estimate,
       })
@@ -1178,16 +1229,19 @@ end
 -- of every character when it is nil, newest first: { id, character,
 -- itemID, link, name, quantity (units still listed), unitPrice, postedAt,
 -- endsAt, endIsRead (whether the owned auctions gave that end; else it is
--- worked out from the duration), auctions (how many auctions those units
--- are), seenListedAt, estimate } each. Copies. For the Sales section and
--- the net worth of listings. A posting is up until its auction ends (see
--- endOf), or while the owned auctions showed it a moment ago.
+-- worked out from the duration), endIsUnknown (true when they showed it still
+-- up after its end; else nil), auctions (how many auctions those units are),
+-- seenListedAt, estimate } each. Copies. For the Sales section and the net
+-- worth of listings. A posting is up until its auction ends (see endOf), less
+-- the units of its auctions that the player cancelled.
 function Sales:openListings(character)
   return openPostings(self, character, true)
 end
 
 -- Every open posting whose auction has ended, sold, expired or cancelled,
--- and whose mail the player has not taken yet, shaped as openListings'.
+-- and whose mail the player has not taken yet, shaped as openListings'. One
+-- with auctions still up is here with the units of those cancelled alone:
+-- `cancelled` is true then, and endsAt when the player cancelled the last.
 -- Not in net worth as a listing: what it became is in the mail, as money,
 -- which net worth counts once Kezan sees the inbox, or items.
 function Sales:awaitingMail(character)
@@ -1301,6 +1355,12 @@ local function addPostingTotals(totals, posting)
   end
 end
 
+-- Adds one posting kept to an item's totals, with its units awaiting mail.
+local function addPosting(totals, posting, now)
+  addPostingTotals(totals, posting)
+  totals.awaiting = (totals.awaiting or 0) + awaitingUnits(posting, now)
+end
+
 -- An archived item's totals with what its units with a base estimate
 -- brought settled. One archived before baseReceived was kept can't tell
 -- that unless all its units sold had a base estimate; otherwise its base
@@ -1318,12 +1378,159 @@ local function settleArchived(archived)
   return archived
 end
 
+-- Adds one item's totals to another's.
+local function addTotals(totals, others)
+  for field, value in pairs(others) do
+    if type(value) == "number" and field ~= "itemID" then
+      totals[field] = (totals[field] or 0) + value
+    elseif totals[field] == nil then
+      totals[field] = value
+    end
+  end
+end
+
+-- Adds archived item totals to an item's.
+local function addArchived(totals, archived)
+  addTotals(totals, archived)
+  totals.lost = (totals.lost or 0) + lostOf(archived, archived.posted)
+end
+
+-- Item totals, added up from the archive and the postings, as the Sales
+-- section and the item page read them (Sales:itemTotals).
+local function totalsRow(totals)
+  local sold, expired = totals.sold or 0, totals.expired or 0
+  local returned = expired + (totals.cancelled or 0)
+  local baseSold = totals.baseEstimatedUnits or 0
+  return {
+    name = totals.name,
+    itemID = totals.itemID,
+    link = totals.link,
+    posted = totals.posted or 0,
+    sold = sold,
+    expired = expired,
+    cancelled = totals.cancelled or 0,
+    lost = totals.lost or 0,
+    open = (totals.posted or 0) - sold - returned - (totals.lost or 0),
+    awaiting = totals.awaiting or 0,
+    received = totals.received or 0,
+    lostDeposit = totals.lostDeposit or 0,
+    lostDepositUnits = totals.lostDepositUnits or 0,
+    sellThrough = (sold + expired > 0) and sold / (sold + expired) or nil,
+    realisedUnit = sold > 0 and math.floor((totals.received or 0) / sold) or nil,
+    estimateUnit = (totals.estimatedUnits or 0) > 0 and math.floor(totals.estimated / totals.estimatedUnits)
+      or nil,
+    baseEstimateUnit = baseSold > 0 and math.floor(totals.baseEstimated / baseSold) or nil,
+    baseSold = baseSold,
+    baseRealisedUnit = baseSold > 0 and math.floor((totals.baseReceived or 0) / baseSold) or nil,
+  }
+end
+
+local function byReceived(a, b)
+  if a.received ~= b.received then
+    return a.received > b.received
+  elseif a.name ~= b.name then
+    return a.name < b.name
+  elseif a.itemID ~= b.itemID then
+    return (a.itemID or 0) < (b.itemID or 0)
+  end
+  return a.itemIDs == nil and b.itemIDs ~= nil
+end
+
+-- Archived totals of a name, of the character or of every character when it
+-- is nil: calls visit(name, archived, told) for each, `archived` every unit
+-- folded away under that name and `told` those told apart by item ID, {
+-- [itemID] = <item totals> }.
+local function eachArchived(saved, character, visit)
+  local byID = saved.archive.itemsByID or {}
+  for archivedCharacter, items in pairs(saved.archive.items) do
+    if character == nil or archivedCharacter == character then
+      for name, archived in pairs(items) do
+        visit(name, settleArchived(archived), (byID[archivedCharacter] or {})[name] or {})
+      end
+    end
+  end
+end
+
+-- What is left of the archived totals of a name without those told apart by
+-- item ID: what a version before 0.6.0 folded away. Nil when nothing is.
+local function untold(archived, told)
+  local rest = {}
+  for field, value in pairs(archived) do
+    rest[field] = value
+    for _, totals in pairs(type(value) == "number" and field ~= "itemID" and told or {}) do
+      rest[field] = math.max(0, rest[field] - (totals[field] or 0))
+    end
+  end
+  return (rest.posted or 0) > 0 and rest or nil
+end
+
+-- Item totals as Sales:itemTotals gives them, but a row for each item ID and
+-- name, as two items can have one name: for the item page and its search.
+-- What an older version folded away is known by its name alone. It is that
+-- item's while Kezan knows no other of the name; otherwise it can be either's,
+-- and is a row of its own with no unit in another: itemIDs, { [itemID] = true
+-- }, is the items of the name then, and nil in every other row.
+function Sales:itemTotalsByID(character)
+  local saved, now = self:saved(), self.ports.clock.now()
+  local byName, rests, known = {}, {}, {}
+  local function totalsOf(name, itemID)
+    byName[name] = byName[name] or {}
+    byName[name][itemID] = byName[name][itemID] or { name = name, itemID = itemID }
+    return byName[name][itemID]
+  end
+  local function know(name, itemID)
+    known[name] = known[name] or {}
+    if itemID ~= nil then
+      known[name][itemID] = true
+    end
+  end
+  eachArchived(saved, character, function(name, archived, told)
+    for itemID, totals in pairs(told) do
+      know(name, itemID)
+      addArchived(totalsOf(name, itemID), totals)
+    end
+    local rest = untold(archived, told)
+    if rest then
+      know(name, rest.itemID)
+      rests[name] = rests[name] or { name = name }
+      addArchived(rests[name], rest)
+    end
+  end)
+  for _, posting in ipairs(saved.postings) do
+    if ofCharacter(posting, character) then
+      know(posting.name, posting.itemID)
+      addPosting(totalsOf(posting.name, posting.itemID), posting, now)
+    end
+  end
+
+  local list = {}
+  for name, rest in pairs(rests) do
+    local itemID = next(known[name])
+    if itemID ~= nil and next(known[name], itemID) == nil then
+      -- `lost` was worked out when it was archived: added as it is.
+      addTotals(totalsOf(name, itemID), rest)
+    else
+      local row = totalsRow(rest)
+      row.itemIDs = known[name]
+      table.insert(list, row)
+    end
+  end
+  for _, items in pairs(byName) do
+    for _, totals in pairs(items) do
+      table.insert(list, totalsRow(totals))
+    end
+  end
+  table.sort(list, byReceived)
+  return list
+end
+
 -- Per item, by name, of the character or of every character when it is
 -- nil: { name, itemID, link, posted, sold, expired, cancelled, lost, open,
--- received, lostDeposit, lostDepositUnits, sellThrough, realisedUnit,
+-- awaiting, received, lostDeposit, lostDepositUnits, sellThrough, realisedUnit,
 -- estimateUnit, baseEstimateUnit, baseSold, baseRealisedUnit } each. lost
 -- is the units archived open (lostOf), open the units still open in the
--- postings kept. lostDeposit is what the deposits of the units expired and
+-- postings kept, and awaiting how many of those are up no more
+-- (Sales:awaitingMail). lostDeposit is what the deposits of the units expired and
 -- cancelled cost, and lostDepositUnits how many of those units it is
 -- known for: fewer than expired and cancelled together when a deposit
 -- wasn't seen, or was archived before it was counted. sellThrough
@@ -1334,69 +1541,48 @@ end
 -- with a base estimate and baseRealisedUnit what each of those brought,
 -- which a realised rule is measured on (ItemRules.realisedPercent). Each
 -- unit figure is whole copper, nil with none sold. Most received first,
--- then by name.
+-- then by name. Two items can have one name: their units are in one row, whose
+-- itemID and link are the first's, and as a rule is of an item ID, the three
+-- base figures are then of that item alone (Sales:itemTotalsByID).
 function Sales:itemTotals(character)
-  local saved = self:saved()
-  local byName = {}
-  local function totalsOf(name)
-    byName[name] = byName[name] or { name = name }
+  local saved, now = self:saved(), self.ports.clock.now()
+  local byName, shared = {}, {}
+  local function totalsOf(name, itemID)
+    byName[name] = byName[name] or { name = name, itemID = itemID }
+    if itemID ~= byName[name].itemID then
+      shared[name] = true
+    end
     return byName[name]
   end
-  for archivedCharacter, items in pairs(saved.archive.items) do
-    if character == nil or archivedCharacter == character then
-      for name, archived in pairs(items) do
-        local totals = totalsOf(name)
-        for field, value in pairs(settleArchived(archived)) do
-          if type(value) == "number" and field ~= "itemID" then
-            totals[field] = (totals[field] or 0) + value
-          elseif totals[field] == nil then
-            totals[field] = value
-          end
-        end
-        totals.lost = (totals.lost or 0) + lostOf(archived, archived.posted)
-      end
+  eachArchived(saved, character, function(name, archived, told)
+    addArchived(totalsOf(name, archived.itemID), archived)
+    for itemID in pairs(told) do
+      totalsOf(name, itemID)
     end
-  end
+  end)
   for _, posting in ipairs(saved.postings) do
     if ofCharacter(posting, character) then
-      addPostingTotals(totalsOf(posting.name), posting)
+      addPosting(totalsOf(posting.name, posting.itemID), posting, now)
     end
   end
 
-  local list = {}
-  for _, totals in pairs(byName) do
-    local sold, expired = totals.sold or 0, totals.expired or 0
-    local returned = expired + (totals.cancelled or 0)
-    table.insert(list, {
-      name = totals.name,
-      itemID = totals.itemID,
-      link = totals.link,
-      posted = totals.posted or 0,
-      sold = sold,
-      expired = expired,
-      cancelled = totals.cancelled or 0,
-      lost = totals.lost or 0,
-      open = (totals.posted or 0) - sold - returned - (totals.lost or 0),
-      received = totals.received or 0,
-      lostDeposit = totals.lostDeposit or 0,
-      lostDepositUnits = totals.lostDepositUnits or 0,
-      sellThrough = (sold + expired > 0) and sold / (sold + expired) or nil,
-      realisedUnit = sold > 0 and math.floor((totals.received or 0) / sold) or nil,
-      estimateUnit = (totals.estimatedUnits or 0) > 0 and math.floor(totals.estimated / totals.estimatedUnits)
-        or nil,
-      baseEstimateUnit = (totals.baseEstimatedUnits or 0) > 0
-        and math.floor(totals.baseEstimated / totals.baseEstimatedUnits) or nil,
-      baseSold = totals.baseEstimatedUnits or 0,
-      baseRealisedUnit = (totals.baseEstimatedUnits or 0) > 0
-        and math.floor((totals.baseReceived or 0) / totals.baseEstimatedUnits) or nil,
-    })
-  end
-  table.sort(list, function(a, b)
-    if a.received ~= b.received then
-      return a.received > b.received
+  local own = {}
+  for _, row in ipairs(next(shared) and self:itemTotalsByID(character) or {}) do
+    if not row.itemIDs and shared[row.name] and row.itemID == byName[row.name].itemID then
+      own[row.name] = row
     end
-    return a.name < b.name
-  end)
+  end
+  local list = {}
+  for name, totals in pairs(byName) do
+    local row = totalsRow(totals)
+    if shared[name] then
+      local base = own[name] or { baseSold = 0 }
+      row.baseSold, row.baseEstimateUnit, row.baseRealisedUnit = base.baseSold, base.baseEstimateUnit,
+        base.baseRealisedUnit
+    end
+    table.insert(list, row)
+  end
+  table.sort(list, byReceived)
   return list
 end
 
@@ -1517,8 +1703,10 @@ end
 -- unless it was re-priced, the values it had at stop (Sales.lootValues),
 -- which then stand instead of its items' values; repricedAt, its detail's,
 -- nil unless it was re-priced. Returns { listed, sold, expired, cancelled,
--- lost, open, received, estimate, items } or nil when no posting is tied
--- to it: lost is the units archived open (lostOf), never still open;
+-- lost, open, awaiting, received, estimate, items } or nil when no posting is
+-- tied to it: lost is the units archived open (lostOf), never still open;
+-- awaiting how many of those open are up no more (Sales:awaitingMail), of
+-- a posting with some still up the oldest share's first, as they come back;
 -- received is what its units sold brought, net of the AH cut; estimate
 -- what the session valued those units at, nil when its values at stop are
 -- unknown, as for a session re-priced before stopValues were kept
@@ -1527,7 +1715,7 @@ end
 -- spending.
 function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
   local saved = self:saved()
-  local key = Sales.sessionKey(character, id)
+  local key, now = Sales.sessionKey(character, id), self.ports.clock.now()
   local byItem = {}
   for itemID, archived in pairs(saved.archive.sessions[key] or {}) do
     byItem[itemID] = byItem[itemID] or {}
@@ -1535,10 +1723,15 @@ function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
     byItem[itemID].lost = (byItem[itemID].lost or 0) + lostOf(archived, archived.listed)
   end
   for _, posting in ipairs(saved.postings) do
+    local over = awaitingUnits(posting, now)
     eachShare(posting, function(share, outcome)
+      local awaiting = math.min(over, shareOpen(share))
+      over = over - awaiting
       if share.session == key then
-        byItem[posting.itemID] = byItem[posting.itemID] or {}
-        addOutcome(byItem[posting.itemID], outcome)
+        local total = byItem[posting.itemID] or {}
+        byItem[posting.itemID] = total
+        addOutcome(total, outcome)
+        total.awaiting = (total.awaiting or 0) + awaiting
       end
     end)
   end
@@ -1550,7 +1743,9 @@ function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
   if ns.StoredSession.stopValuesKnown({ repricedAt = repricedAt, stopValues = stopValues }) then
     values = stopValues or Sales.lootValues(items)
   end
-  local figures = { listed = 0, sold = 0, expired = 0, cancelled = 0, lost = 0, received = 0, items = {} }
+  local figures = {
+    listed = 0, sold = 0, expired = 0, cancelled = 0, lost = 0, awaiting = 0, received = 0, items = {},
+  }
   figures.estimate = values and 0 or nil
   for itemID, total in pairs(byItem) do
     if values then
@@ -1562,10 +1757,10 @@ function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
       total.estimate = estimate
       figures.estimate = figures.estimate + estimate
     end
-    total.lost = total.lost or 0
+    total.lost, total.awaiting = total.lost or 0, total.awaiting or 0
     total.open = total.listed - total.sold - total.expired - total.cancelled - total.lost
     figures.items[itemID] = total
-    for _, field in ipairs({ "listed", "sold", "expired", "cancelled", "lost", "received" }) do
+    for _, field in ipairs({ "listed", "sold", "expired", "cancelled", "lost", "awaiting", "received" }) do
       figures[field] = figures[field] + total[field]
     end
   end
@@ -1585,6 +1780,14 @@ local function archive(saved, posting)
   saved.archive.items[posting.character] = items
   items[posting.name] = settleArchived(items[posting.name] or {})
   addPostingTotals(items[posting.name], posting)
+  local byID = saved.archive.itemsByID or {}
+  saved.archive.itemsByID = byID
+  local names = byID[posting.character] or {}
+  byID[posting.character] = names
+  local told = names[posting.name] or {}
+  names[posting.name] = told
+  told[posting.itemID] = told[posting.itemID] or {}
+  addPostingTotals(told[posting.itemID], posting)
   local terms = saved.archive.terms or {}
   saved.archive.terms = terms
   terms[posting.itemID] = terms[posting.itemID] or {}

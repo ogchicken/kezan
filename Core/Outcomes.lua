@@ -561,7 +561,7 @@ end
 
 -- How each part reads in the copied text.
 local LINE_LABELS = {
-  sold = "sold at auction", listed = "listed", vendored = "vendored", traded = "traded", sent = "sent away",
+  sold = "sold at auction", listed = "listed or ended", vendored = "vendored", traded = "traded", sent = "sent away",
   destroyed = "destroyed", disenchanted = "disenchanted", used = "used", mailed = "mailed to own characters",
   held = "still held", unaccounted = "unaccounted",
 }

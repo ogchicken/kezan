@@ -135,9 +135,14 @@ end
 
 local function soldItems()
   local list = {}
-  for _, row in ipairs(ns.sales and ns.sales:itemTotals() or {}) do
+  for _, row in ipairs(ns.sales and ns.sales:itemTotalsByID() or {}) do
     if row.itemID then
       table.insert(list, { itemID = row.itemID, link = row.link, name = row.name })
+    end
+    for itemID in pairs(row.itemIDs or {}) do
+      if itemID ~= row.itemID then
+        table.insert(list, { itemID = itemID, name = row.name })
+      end
     end
   end
   return list
@@ -183,7 +188,7 @@ local function fillPage(retainScroll, heldOnly)
   local page = shownPage
   local _, report, accountBank = heldItems()
   local held = report and ns.ItemPage.held(report, accountBank, item.itemID, ns.heldItemValue) or nil
-  local sold = ns.ItemPage.sold(ns.sales and ns.sales:itemTotals() or {}, item.itemID)
+  local sold = ns.ItemPage.sold(ns.sales and ns.sales:itemTotalsByID() or {}, item.itemID)
   -- With several versions the title is the client's name for them all.
   local clientName = ns.itemInfo(item.itemID)
   local only = page.versions[1]
