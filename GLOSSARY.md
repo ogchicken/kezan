@@ -359,7 +359,7 @@ One post of an item at the auction house by the player, kept from the moment the
 _Avoid_: listing (said of what is still up), auction (said of the auction house's own)
 
 **listing**:
-A posting with units neither sold nor back whose auction can still be up: until its duration has run from when it was posted (2, 8 or 24 hours; 24 when the duration is unknown), or the end the owned auctions gave, or while they showed it within the last hour. Counted in net worth.
+A posting with units neither sold nor back whose auction can still be up: until the end the owned auctions gave, else until its duration has run from when it was posted (2, 8 or 24 hours; 24 when the duration is unknown), and for an hour after a look that showed it still up past that end. Units of an auction the player cancelled are no listing. Counted in net worth.
 
 **awaiting mail**:
 A posting with units neither sold nor back whose auction has ended: sold, expired or cancelled, its mail not taken yet. Shown in the Sales section apart from the listings, and left out of net worth. A posting still awaiting mail 90 days after it was posted is folded into the archive with those units lost track of: no longer awaiting mail nor listed, and free to be posted again from their session.
@@ -379,7 +379,7 @@ The part of a posting's deposit paid for units that expired or were cancelled, w
 Of an item's units that left the auction house, the share that sold: units sold over units sold plus units expired. Cancelled units and units still listed are left out.
 
 **estimated versus sold**:
-A session's loot as its item values estimated it, beside what the units posted from it actually sold for: units posted, sold, expired, cancelled, still listed and lost track of, the realised value of those sold and their estimate, worked out whenever it is read. The estimate is at the item values from stop, kept when the session is re-priced; for the running session, at its values now.
+A session's loot as its item values estimated it, beside what the units posted from it actually sold for: units posted, sold, expired, cancelled, still listed, awaiting mail and lost track of, the realised value of those sold and their estimate, worked out whenever it is read. The estimate is at the item values from stop, kept when the session is re-priced; for the running session, at its values now.
 
 **outcome**:
 What became of units of a session's loot other than by auction: vendored, traded, mailed to one of the player's own characters, sent away to anyone else, destroyed, used or disenchanted. It shares one tally with the postings, so no unit counts twice, and changes none of the session's figures (ADR 0007). Kept 90 days, then folded into the session's totals.
