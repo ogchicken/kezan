@@ -57,6 +57,89 @@ describe("the player's auction record", function()
     assert.are.same({ 0.75, 0.25, 0, 1 }, countsOf(sales, SILK_ID))
   end)
 
+  -- Posts stacks of silk, { units, sold } each, one at a time, and settles
+  -- each: what sold is paid for, the rest comes back.
+  local function settleStacks(sales, stacks)
+    for _, stack in ipairs(stacks) do
+      local units, sold = stack[1], stack[2]
+      post(sales, SILK_ID, "Silk Cloth", units)
+      if sold > 0 then
+        support.collect(sales, MAIN, support.saleMail("Silk Cloth", sold, 60 * sold))
+      end
+      if sold < units then
+        cameBack(sales, "expired", SILK_ID, SILK, "Silk Cloth", units - sold)
+      end
+    end
+  end
+
+  it("counts auctions sold in part as whole ones, folded away or not", function()
+    for _, stacks in ipairs({ { { 20, 1 }, { 20, 1 }, { 20, 1 } }, { { 20, 0 }, { 20, 0 }, { 20, 3 } } }) do
+      local sales, _, ports = support.newSales()
+      settleStacks(sales, stacks)
+      assert.are.same({ 0.15, 2.85, 0, 3 }, countsOf(sales, SILK_ID))
+      assert.is_true(sales:auctionRecord()[SILK_ID].inPart)
+
+      ports.clock.set(ports.clock.now() + 91 * DAY)
+      sales:prune()
+      assert.are.equal(0, #ports.savedState.sales.postings)
+      assert.are.same({ 0.15, 2.85, 0, 3 }, countsOf(sales, SILK_ID))
+      assert.is_true(sales:auctionRecord()[SILK_ID].inPart)
+    end
+  end)
+
+  it("mends the counts folded away by a version that added them up inexactly", function()
+    local sales, _, ports = support.newSales()
+    settleStacks(sales, { { 20, 20 } })
+    ports.clock.set(ports.clock.now() + 91 * DAY)
+    sales:prune()
+    local archived = ports.savedState.sales.archive.items[MAIN]["Silk Cloth"]
+    archived.auctionsSold, archived.auctionsExpired = 0.05 + 0.05 + 0.05, 0.95 + 0.95 + 0.95
+    archived.auctionsInPart = nil
+    assert.are_not.equal(3, archived.auctionsSold + archived.auctionsExpired)
+
+    assert.are.same({ 0.15, 2.85, 0, 3 }, countsOf(sales, SILK_ID))
+    assert.is_true(sales:auctionRecord()[SILK_ID].inPart)
+  end)
+
+  -- For any stacks, sold in any part and folded away or not: as many
+  -- finished auctions as were posted, the share of them that sold, and the
+  -- same whatever the order they finished in.
+  it("adds up any auctions sold in part exactly", function()
+    math.randomseed(7)
+    for case = 1, 60 do
+      local stacks, reversed, share = {}, {}, 0
+      for index = 1, math.random(1, 12) do
+        local units = math.random(1, 200)
+        local sold = math.random(0, units)
+        stacks[index] = { units, sold }
+        table.insert(reversed, 1, stacks[index])
+        share = share + sold / units
+      end
+      local sales, _, ports = support.newSales()
+      local other = support.newSales()
+      settleStacks(sales, stacks)
+      settleStacks(other, reversed)
+      local record = sales:auctionRecord()[SILK_ID]
+
+      assert.are.equal(#stacks, record.finished, "case " .. case)
+      assert.is_true(math.abs(record.sold - share) < 1e-8)
+      assert.are.same(countsOf(sales, SILK_ID), countsOf(other, SILK_ID))
+      ports.clock.set(ports.clock.now() + 91 * DAY)
+      sales:prune()
+      assert.are.same(countsOf(other, SILK_ID), countsOf(sales, SILK_ID))
+      assert.are.equal(record.inPart, sales:auctionRecord()[SILK_ID].inPart)
+    end
+  end)
+
+  it("tells auctions that sold in part from as many that sold", function()
+    local sales = support.newSales()
+    settleStacks(sales, { { 20, 20 }, { 20, 0 } })
+    assert.is_false(sales:auctionRecord()[SILK_ID].inPart)
+    settleStacks(sales, { { 20, 10 }, { 20, 10 } })
+    assert.are.same({ 2, 2, 0, 4 }, countsOf(sales, SILK_ID))
+    assert.is_true(sales:auctionRecord()[SILK_ID].inPart)
+  end)
+
   it("leaves cancelled auctions out of the finished ones", function()
     local sales = support.newSales()
     post(sales, SILK_ID, "Silk Cloth", 20)

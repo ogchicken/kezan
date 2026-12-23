@@ -270,7 +270,7 @@ function DropDetail:showRowTooltip(row)
         .. " stand in.", 0.6, 0.6, 0.6, true)
     end
     tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
-  end)
+  end, { inBags = true })
 end
 
 function DropDetail:initRow(row, element)

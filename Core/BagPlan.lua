@@ -233,6 +233,7 @@ local function auctionOf(routes, count, record, other, vendor)
     hours = DURATIONS[duration].hours,
     sold = record and record.sold or 0,
     finished = record and record.finished or 0,
+    inPart = record ~= nil and (record.inPart == true or record.sold % 1 ~= 0),
     saleRate = routes.saleRate,
   }
   auction.deposit, auction.depositAbout = depositOf(record, duration, count, vendor)
@@ -485,7 +486,8 @@ end
 -- disenchanting does for a Self-Found character. auction is
 -- nil when it can't be auctioned or has no AH value, else { net, worth,
 -- deposit, depositAbout, duration, hours, chance, needed, sold, finished,
--- saleRate, pricing, source, ageDays, stale, cut }: net after the cut; stale
+-- inPart, saleRate, pricing, source, ageDays, stale, cut }: sold, finished
+-- and inPart as Sales:auctionRecord's; net after the cut; stale
 -- true for a price of unknown age too; worth net less the deposits expected
 -- to be lost, or net while no chance is known; needed nil when it never
 -- pays more than the other ways.
@@ -535,6 +537,20 @@ function BagPlan.judge(item, context)
   end
   row.value = worthOf(row)
   row.nameable = isNameable(row, context)
+  return row
+end
+
+-- The answer for one unit of an item that is nobody's yet, such as one
+-- linked in chat: as nobody has it, it is unbound, in no equipment set and
+-- no quest's but by its kind. The row's `ofAny` is true, which has
+-- BagPlan.tooltipText say so. An item someone has is judge's, with what the
+-- game says of its stack.
+function BagPlan.judgeOne(link, context)
+  local row = BagPlan.judge({
+    link = link, count = 1, bound = false, inSet = false, questItem = false, startsQuest = false,
+    openable = false, conjured = false,
+  }, context)
+  row.ofAny = true
   return row
 end
 
@@ -838,11 +854,29 @@ local function rateText(auction)
   return ("TSM region: %d%%"):format(math.floor(auction.saleRate * 100 + 0.5))
 end
 
--- How often it does sell: "you: 9 of 10", else "TSM region: 23%", else nil.
--- A part-sold commodity makes a part of an auction, so counts are rounded.
+-- The share of the player's own auctions that sold, in whole percent: never
+-- rounded up, as it stands beside how often it has to sell. The 1e-9 is for
+-- 0.29 x 100, which comes to just under 29.
+local function shareSold(auction)
+  return math.floor(auction.sold / auction.finished * 100 + 1e-9)
+end
+
+-- How many of the player's own finished auctions sold: "9 of 10". Where one
+-- of them sold in part, as a stack of a commodity can, no count of auctions
+-- says it: "30% of 1".
+local function soldText(auction)
+  if not auction.inPart then
+    return ("%d of %d"):format(auction.sold, auction.finished)
+  end
+  local share = shareSold(auction)
+  return ("%s of %d"):format(share < 1 and "under 1%" or share .. "%", auction.finished)
+end
+
+-- How often it does sell: "you: 9 of 10", "you: 30% of 1", else "TSM
+-- region: 23%", else nil.
 local function evidenceText(auction)
   if auction.finished > 0 then
-    return ("you: %d of %d"):format(math.floor(auction.sold + 0.5), math.floor(auction.finished + 0.5))
+    return "you: " .. soldText(auction)
   end
   return auction.saleRate and rateText(auction) or nil
 end
@@ -857,14 +891,15 @@ local function isTipped(auction)
     and (auction.sold / auction.finished > needed) ~= (not auction.chance or auction.chance > needed)
 end
 
--- Whether the player's own auctions sold more often than it takes, but no
--- more than the figure conditionText shows, which is rounded up.
+-- Whether the player's own auctions sold more often than it takes, but as
+-- shown no more than the figure conditionText shows, which is rounded up.
 local function isJustEnough(auction)
   if not conditionText(auction) or auction.finished == 0 then
     return false
   end
   local share, times, of = auction.sold / auction.finished, roundedUp(auction.needed)
-  return share > auction.needed and share <= times / of
+  local shown = auction.inPart and shareSold(auction) / 100 or share
+  return share > auction.needed and shown <= times / of
 end
 
 -- evidenceText beside how often it has to sell, " (you: 9 of 10)", with
@@ -981,7 +1016,7 @@ function BagPlan.reasonText(row, money)
     if auction.pricing == ns.Valuation.FIXED then
       text = "Your fixed price"
     elseif auction.finished > 0 then
-      text = ("You sold %d of %d"):format(math.floor(auction.sold + 0.5), math.floor(auction.finished + 0.5))
+      text = "You sold " .. soldText(auction)
     else
       -- A stale price's age takes the room of the condition, which the
       -- row's tooltip gives.
@@ -1024,8 +1059,9 @@ function BagPlan.detailLines(row, money)
       add("Posting pays %s.", condition)
     end
     if auction.finished > 0 then
-      add("You sold %d of %d finished auctions of it.", math.floor(auction.sold + 0.5),
-        math.floor(auction.finished + 0.5))
+      add("You sold %s finished auction%s of it%s.", soldText(auction),
+        auction.inPart and auction.finished == 1 and "" or "s",
+        auction.inPart and ", counting what sold of each" or "")
     end
     if auction.saleRate then
       add("Region sale rate: %d%% (TradeSkillMaster).", math.floor(auction.saleRate * 100 + 0.5))
@@ -1080,10 +1116,13 @@ end
 
 -- The line of advice on an item's tooltip, or nil when there is nothing
 -- worth a line: "Best: vendor", "Best: auction, if it sells more than 9
--- times in 20 (you: 9 of 10)". For an item that isn't the player's, such as
--- one linked in chat, `ofAny` is true: "With one of these, best: vendor".
-function BagPlan.tooltipText(row, money, ofAny)
-  local auction, best = row.auction, ofAny and "With one of these, best: " or "Best: "
+-- times in 20 (you: 9 of 10)". For an item that is nobody's yet
+-- (BagPlan.judgeOne): "With one of these, best: vendor". `whose`, optional,
+-- says the same of others: "In your bags".
+function BagPlan.tooltipText(row, money, whose)
+  local auction = row.auction
+  whose = row.ofAny and "With one of these" or whose
+  local best = whose and whose .. ", best: " or "Best: "
   if row.answer == KEEP then
     return row.reason == "kept" and "Kept: on your keep list" or nil
   elseif row.answer == DISENCHANT then
@@ -1099,9 +1138,32 @@ function BagPlan.tooltipText(row, money, ofAny)
     return best .. "vendor"
   elseif mayDisenchant(row)
     or (row.answer == LOOK and row.reason == "bound" and (row.disenchant or 0) > (row.vendor or 0)) then
-    return ("Disenchanting would pay about %s%s"):format(money(row.disenchant), materialsText(row))
+    return ("%s would pay about %s%s"):format(whose and whose .. ", disenchanting" or "Disenchanting",
+      money(row.disenchant), materialsText(row))
   end
   return nil
+end
+
+-- The line of advice on the character's own stacks of the item with this
+-- link in the bags, for a list that names the item and not a stack: "In your
+-- bags, best: vendor", "In your bags (soulbound), best: vendor". Nil without
+-- one, while a stack can't be read, which could be another, and when the
+-- stacks don't all have the same: of two swords, one in an equipment set,
+-- nothing is said. A random suffix makes another item of it (lookOf).
+function BagPlan.heldText(plan, link, money)
+  local look, text = lookOf({ itemID = ns.ItemLinks.itemID(link), link = link }), nil
+  for _, row in ipairs(plan.rows) do
+    if not row.itemID then
+      return nil
+    elseif lookOf(row) == look then
+      local said = BagPlan.tooltipText(row, money, row.bound and "In your bags (soulbound)" or "In your bags")
+      if not said or (text and text ~= said) then
+        return nil
+      end
+      text = said
+    end
+  end
+  return text
 end
 
 ns.BagPlan = BagPlan

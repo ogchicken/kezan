@@ -1226,6 +1226,10 @@ end
 -- auction, which can sell in part: it counts as the share that sold of
 -- what sold or expired, so 150 of 200 is 0.75 sold and 0.25 expired. Only
 -- one cancelled with nothing sold or expired counts as cancelled.
+--
+-- The shares are fractions a number can't hold exactly, and neither is
+-- their sum: 0.05 and 0.95 of three auctions come to just under 3. So what
+-- is added up of them, the archive's too, is read through wholeSum alone.
 local function auctionsEnded(posting)
   if openUnits(posting) > 0 then
     return nil
@@ -1241,14 +1245,25 @@ local function auctionsEnded(posting)
   return posting.sold / ended, posting.expired / ended, 0
 end
 
+-- A sum of auctionsEnded's shares without what adding them up was off by:
+-- whole where the auctions are whole, and the same in whatever order they
+-- were added, or folded away.
+local SUM_STEPS = 1e9
+
+local function wholeSum(sum)
+  return math.floor(sum * SUM_STEPS + 0.5) / SUM_STEPS
+end
+
 -- Adds a posting's ended auctions to an item's: auctionsSold,
--- auctionsExpired and auctionsCancelled.
+-- auctionsExpired, auctionsCancelled and auctionsInPart, how many of them
+-- sold in part.
 local function addAuctionsEnded(totals, posting)
   local sold, expired, cancelled = auctionsEnded(posting)
   if sold then
     totals.auctionsSold = (totals.auctionsSold or 0) + sold
     totals.auctionsExpired = (totals.auctionsExpired or 0) + expired
     totals.auctionsCancelled = (totals.auctionsCancelled or 0) + cancelled
+    totals.auctionsInPart = (totals.auctionsInPart or 0) + (sold % 1 ~= 0 and 1 or 0)
   end
 end
 
@@ -1399,11 +1414,13 @@ end
 -- What the player's own auctions say of each item, by item ID, for the
 -- bag plan's chance to sell and deposit (Core/BagPlan.lua), every
 -- character's together: { [itemID] = { sold, expired, cancelled, finished,
--- duration, deposits } }.
+-- inPart, duration, deposits } }.
 -- - sold, expired, cancelled: auctions, not units (auctionsEnded). Items
 --   archived before auctions were counted have none.
--- - finished: sold plus expired. A cancel is left out: it says nothing
---   about whether the item would have sold.
+-- - finished: sold plus expired, a whole number. A cancel is left out: it
+--   says nothing about whether the item would have sold.
+-- - inPart: true when any of them sold in part, so that `sold` counts
+--   shares of auctions and not auctions that sold.
 -- - duration: the duration index of the last posting of it, folded away or
 --   not, or nil when unknown;
 -- - deposits[duration] = { copper, quantity }: the deposit of its last
@@ -1415,7 +1432,7 @@ function Sales:auctionRecord()
   local function recordOf(itemID)
     local record = records[itemID]
     if not record then
-      record = { sold = 0, expired = 0, cancelled = 0, finished = 0, deposits = {} }
+      record = { sold = 0, expired = 0, cancelled = 0, finished = 0, inPart = false, deposits = {} }
       records[itemID] = record
     end
     return record
@@ -1424,7 +1441,7 @@ function Sales:auctionRecord()
     record.sold = record.sold + (totals.auctionsSold or 0)
     record.expired = record.expired + (totals.auctionsExpired or 0)
     record.cancelled = record.cancelled + (totals.auctionsCancelled or 0)
-    record.finished = record.sold + record.expired
+    record.inPart = record.inPart or (totals.auctionsInPart or 0) > 0
   end
   local terms = {}
   for itemID, archived in pairs(saved.archive.terms or {}) do
@@ -1448,6 +1465,13 @@ function Sales:auctionRecord()
     count(record, ended)
     terms[posting.itemID] = terms[posting.itemID] or {}
     addTerms(terms[posting.itemID], posting)
+  end
+  for _, record in pairs(records) do
+    record.finished = wholeSum(record.sold + record.expired)
+    record.sold, record.expired = wholeSum(record.sold), wholeSum(record.expired)
+    record.cancelled = wholeSum(record.cancelled)
+    -- One archived before inPart was counted says so by its share alone.
+    record.inPart = record.inPart or record.sold % 1 ~= 0
   end
   for itemID, last in pairs(terms) do
     local record = recordOf(itemID)

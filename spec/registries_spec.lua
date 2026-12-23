@@ -111,6 +111,19 @@ local function assertListed(ids, list, listName)
 end
 
 describe("the addon's files", function()
+  -- A tooltip filled by another file would pass for a link in chat, and be
+  -- given advice as if nobody had the item (UI/Tooltip.lua).
+  it("show an item's tooltip through ns.showItemTooltip alone", function()
+    for _, path in ipairs(luaFiles(".")) do
+      if path ~= "UI/Tooltip.lua" then
+        local text = readFile(path)
+        for _, call in ipairs({ "SetHyperlink", "SetItemByID", "SetBagItem", "SetInventoryItem", "SetItemKey" }) do
+          assert.is_nil(text:find("[:.]" .. call .. "%("), path .. " calls " .. call)
+        end
+      end
+    end
+  end)
+
   local addonFiles = luaFiles(".")
   -- The in-game layer: every addon file outside the session core.
   local inGameFiles = {}

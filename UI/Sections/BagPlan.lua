@@ -98,7 +98,7 @@ function ns.showBagRowTooltip(owner, row, hint)
     if hint then
       tooltip:AddLine(hint, 0.6, 0.6, 0.6, true)
     end
-  end, row)
+  end, { planRow = row })
 end
 
 -- The right-click menu of an item's row (UI/Sections/Items.lua).

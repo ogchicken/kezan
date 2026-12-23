@@ -71,7 +71,7 @@ local function showTooltip(row)
         tooltip:AddLine(" ")
         addLines(tooltip)
       end
-    end)
+    end, { inBags = true })
     return
   end
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")

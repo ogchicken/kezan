@@ -350,7 +350,7 @@ The items the player always keeps, by item ID, shared by the player's characters
 How often an auction of an item has to sell for posting it to beat the best other way, given the deposit an unsold one loses. Beside it stands the chance to sell: the player's own finished auctions of the item, blended with its sale rate.
 
 **finished auction**:
-An auction of the player's that sold or expired, counted as one whatever its units; a commodity that sold in part counts by share. A cancelled one is not finished.
+An auction of the player's that sold or expired, counted as one whatever its units. One of a commodity can sell in part: it is still one finished auction, of which the share of its units that sold counts as sold. A cancelled one is not finished.
 
 ### Selling
 

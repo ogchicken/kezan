@@ -327,6 +327,22 @@ describe("a mob over session time", function()
       SessionTime.test({ kills = 500, corpses = 495 }, { kills = 500, corpses = 400 }))
   end)
 
+  it("compares its limits in whole numbers, so that corpses with a drop and without count alike", function()
+    -- Exactly 5 expected and |z| exactly 2, in both.
+    assert.are.equal(SessionTime.FEWER_LATE,
+      SessionTime.test({ kills = 50, corpses = 8 }, { kills = 50, corpses = 2 }))
+    assert.are.equal(SessionTime.MORE_LATE,
+      SessionTime.test({ kills = 50, corpses = 42 }, { kills = 50, corpses = 48 }))
+    for first = 0, 60 do
+      for last = 0, 90 do
+        local verdict = SessionTime.test({ kills = 60, corpses = first }, { kills = 90, corpses = last })
+        local mirrored = SessionTime.test({ kills = 60, corpses = 60 - first }, { kills = 90, corpses = 90 - last })
+        assert.are.equal(verdict == SessionTime.NO_CHANGE, mirrored == SessionTime.NO_CHANGE,
+          ("%d of 60 and %d of 90"):format(first, last))
+      end
+    end
+  end)
+
   it("says fewer or more drops late in sessions when |z| is 2 or more", function()
     local verdict, z = SessionTime.test({ kills = 100, corpses = 50 }, { kills = 100, corpses = 20 })
     assert.are.equal(SessionTime.FEWER_LATE, verdict)

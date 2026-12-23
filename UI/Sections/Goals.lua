@@ -19,8 +19,9 @@
 --
 -- A goal reached for the first time prints a message and plays a sound,
 -- once: checked after every change of money, at login and when a goal is
--- added. Those found reached at login, as by gold made on another
--- character, are a sentence of the one line then (Game/Lifecycle.lua).
+-- added. It counts as reached at once; one found so at login, as by gold
+-- made on another character, is told in a sentence of the one line then
+-- (Game/Lifecycle.lua), or of the next login's after a logout before it.
 --
 -- For other modules:
 --   ns.goals, the goals, nil until the saved variables load.
@@ -150,32 +151,40 @@ function ns.pinnedGoal()
   return ns.goals and ns.goals:pinned()
 end
 
--- The goals reached since the last check, once each, with a sound and the
--- list rebuilt if one was. The caller says which.
-local function newlyReached()
-  local reached = ns.goals and ns.goals:checkReached() or {}
-  if #reached > 0 then
-    if REACHED_SOUND and C_Sound and C_Sound.PlaySound then
-      C_Sound.PlaySound(REACHED_SOUND)
-    end
+-- Marks the goals reached since the last check, for the pages on screen
+-- too.
+local function checkReached()
+  if ns.goals and #ns.goals:checkReached() > 0 then
     ns.refreshGoals()
+    ns.changed("goals")
+  end
+end
+
+-- The goals reached that the player is to be told of now, once each, with a
+-- sound if there is one. The caller says which.
+local function takeUntold()
+  local reached = ns.goals and ns.goals:takeUntold() or {}
+  if #reached > 0 and REACHED_SOUND and C_Sound and C_Sound.PlaySound then
+    C_Sound.PlaySound(REACHED_SOUND)
   end
   return reached
 end
 
--- Prints a message for every goal reached since the last check; until the
--- line at login is said, they wait for that.
+-- Marks the goals reached and prints a message for each; until the line at
+-- login is said, the messages wait for that.
 local function announceReached()
+  checkReached()
   if ns.isLoginLineToCome() then
     return
   end
-  for _, entry in ipairs(newlyReached()) do
+  for _, entry in ipairs(takeUntold()) do
     ns.print(("Goal reached: %s, %s (%s)."):format(entry.name, GetMoneyString(entry.target), scopeText(entry)))
   end
 end
 
 ns.addLoginText(function()
-  return Goals.loginText(newlyReached())
+  checkReached()
+  return Goals.loginText(takeUntold())
 end)
 
 -- A goal's plan as two lines, "Farms: 6h in Felwood or 9h in

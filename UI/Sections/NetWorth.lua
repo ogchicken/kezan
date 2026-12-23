@@ -328,9 +328,13 @@ local function initRow(row, entry)
   end
 end
 
--- An item of the detail as its row shows it: the item's link, from the
--- report or the client, or "Item <ID>" while the client loads it.
-local function itemElement(item)
+-- An item of `character`'s detail as its row shows it: the item's link,
+-- from the report or the client, or "Item <ID>" while the client loads it,
+-- and what its tooltip knows (ns.showItemTooltip): the units the row
+-- values, and for the logged-in character's bags the bag plan's advice. Of
+-- what is in a bank, in the mail or another character's, Kezan knows
+-- neither whether it is in an equipment set nor whether it is a quest's.
+local function itemElement(item, character)
   local link = item.link or select(2, C_Item.GetItemInfo(item.itemID))
   if ns.isSecret(link) then
     link = nil
@@ -338,6 +342,10 @@ local function itemElement(item)
   return {
     itemID = item.itemID, link = link, count = item.count, value = item.value, group = item.group,
     text = link or ("Item %d"):format(item.itemID),
+    known = {
+      holding = { count = item.count, bound = item.bound },
+      inBags = item.group == "bags" and character == ns.characterKey(),
+    },
   }
 end
 
@@ -348,7 +356,7 @@ local function initItemRow(row, item)
     row:SetScript("OnEnter", function(self)
       ns.showItemTooltip(self, self.item.link or ("item:%d"):format(self.item.itemID), function(tooltip)
         tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
-      end)
+      end, self.item.known)
     end)
     row:RegisterForClicks("RightButtonUp")
     row:SetScript("OnClick", function(self)
@@ -593,7 +601,7 @@ local function fillDetail(startAtTop)
   end
   local elements = {}
   for _, item in ipairs(entry.items) do
-    table.insert(elements, itemElement(item))
+    table.insert(elements, itemElement(item, entry.character))
   end
   itemScrollBox:SetDataProvider(CreateDataProvider(elements), not startAtTop and RETAIN_SCROLL or nil)
   noItems:SetShown(#elements == 0)
