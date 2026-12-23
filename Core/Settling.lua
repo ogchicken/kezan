@@ -13,10 +13,11 @@
 -- What moves it is evidence, each kept with the posting and never undone by
 -- time passing: a mail taken (posting.mails), a cancel the player asked for
 -- (posting.cancels), a look at the owned auctions (seenListedAt, seenUp,
--- endsAt), and the posting's end. No mail says which auction it was of. So
--- the mails of an item are seated on the postings as the evidence allows,
--- at the least strain, and seated again when later evidence speaks against
--- it, however long ago they were taken, until the posting is folded away.
+-- seenBefore, endsAt), and the posting's end. No mail says which auction it was
+-- of. So the mails of an item are seated on the postings as the evidence
+-- allows, at the least strain, and seated again when later evidence speaks
+-- against it, however long ago they were taken, until the posting is folded
+-- away.
 -- The order mail is taken in decides nothing but between equals.
 --
 -- Never: more units of a posting than it has; a sale at another price; a
@@ -32,7 +33,7 @@
 --   whole, or a second return of one auction (ODD_UNITS);
 -- - a return that names another item, as two can share an ID (OTHER_NAME);
 -- - an expiry before the end (TOO_EARLY);
--- - a cancelled mail with no cancel seen (UNSEEN_CANCEL), less where the
+-- - a cancelled mail with no cancel seen before it (UNSEEN_CANCEL), less where the
 --   posting has no auction IDs to know one by;
 -- - an expiry (KEPT_ON), or a sale (SOLD_FIRST), of an auction the player
 --   cancelled: a cancel can fail;
@@ -262,7 +263,14 @@ function Settling.seenUp(posting, shown, isUp, now)
     end
   end
   posting.cancels = kept[1] and kept or nil
-  posting.seenUp = { at = now, auctions = shown - cancelled }
+  local up, before = shown - cancelled, {}
+  for _, look in ipairs(posting.seenBefore or {}) do
+    table.insert(before, look.auctions > up and look or nil)
+  end
+  if posting.seenUp and posting.seenUp.auctions > up then
+    table.insert(before, posting.seenUp)
+  end
+  posting.seenUp, posting.seenBefore = { at = now, auctions = up }, before[1] and before or nil
 end
 
 -- Notes when a posting's last unit was sold or came back: with the last of
@@ -356,6 +364,25 @@ local function seatOf(posting, isEmpty)
   return seat
 end
 
+-- How many of these mails are cancelled ones known of before that many of the
+-- cancels were asked for.
+local function earlyCancelled(mails, cancels, isOne)
+  local early = 0
+  for _, mail in ipairs(cancels[1] and mails or {}) do
+    if mail.kind == CANCELLED and mail.at < cancels[#cancels].at then
+      local known, asked = 0, 0
+      for _, other in ipairs(mails) do
+        known = known + (other.kind == CANCELLED and other.at <= mail.at and 1 or 0)
+      end
+      for _, cancel in ipairs(cancels) do
+        asked = asked + (cancel.at <= mail.at and 1 or 0)
+      end
+      early = math.max(early, (isOne and 1 or known) - asked)
+    end
+  end
+  return early
+end
+
 -- The strain of the mails on a posting (see the head of this file), which
 -- has room for them all; then, for one with auction IDs, how many of them are
 -- cancelled mails with no cancel seen, and how many of its cancels seen can
@@ -388,7 +415,7 @@ local function measure(seat)
   -- One auction can come back in several mails, all but the last full.
   local further = isOne and (cancelled == 0 or cancelled == returns) and math.max(0, math.min(returns - 1, full)) or 0
   cancelled = isOne and math.min(cancelled, 1) or cancelled
-  local unseen = math.max(0, cancelled - #cancels)
+  local unseen = math.max(0, cancelled - #cancels, earlyCancelled(seat.mails, cancels, isOne))
   strain = strain + unseen * (posting.auctionIDs and UNSEEN_CANCEL or UNSEEN_CANCEL_NO_IDS)
   local unmet
   if isOne then
@@ -416,16 +443,22 @@ local function measure(seat)
     end
     return math.max(0, math.ceil((gone - posting.quantity) / units + auctions)) * GONE_WHILE_UP
   end
-  local look, up = posting.seenUp, 0
-  if look then
-    strain = strain + seenUp(look.at, look.auctions)
+  -- The looks, the last first.
+  local looks, up = { posting.seenUp }, 0
+  for index = #(posting.seenBefore or {}), 1, -1 do
+    table.insert(looks, posting.seenBefore[index])
   end
+  local most = 0
+  for _, look in ipairs(looks) do
+    most = math.max(most, seenUp(look.at, look.auctions))
+  end
+  strain = strain + most
   -- When one was cancelled, it was up with those cancelled after it and those
   -- a later look showed, which has those cancelled after the look in it.
   for index = #cancels, 1, -1 do
     local cancel = cancels[index]
-    if look and cancel.at <= look.at then
-      up, look = math.max(up, look.auctions), nil
+    while looks[1] and cancel.at <= looks[1].at do
+      up = math.max(up, table.remove(looks, 1).auctions)
     end
     up = up + 1
     if cancel.id ~= nil then
@@ -992,16 +1025,17 @@ function Settling.seatAgain(postings, posting)
 end
 
 -- The posting that has the mail `isIt` picks among those of the item `from`,
--- and the mail; nil when none has.
+-- and the mail, the one last taken when it picks several; nil when none has.
 function Settling.find(postings, from, isIt)
+  local found, itsMail
   for _, posting in ipairs(postings) do
     for _, mail in ipairs(isSameItem({}, from, posting) and posting.mails or {}) do
-      if isIt(mail) then
-        return posting, mail
+      if isIt(mail) and (not itsMail or (mail.last or mail.at) > (itsMail.last or itsMail.at)) then
+        found, itsMail = posting, mail
       end
     end
   end
-  return nil
+  return found, itsMail
 end
 
 ns.Settling = Settling

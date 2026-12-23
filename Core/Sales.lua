@@ -52,6 +52,8 @@
 --   seenUp = { at, auctions } or nil, how many of its auctions they showed
 --                                    up then, by ID, without those the
 --                                    player had just asked to cancel
+--   seenBefore = { { at, auctions }, ... } or nil, the last look that showed
+--                                    each higher number of them, oldest first
 --   cancels = { { id, at }, ... } or nil, its auctions the player asked to
 --                                    cancel, oldest first; id nil on those
 --                                    kept by a version before 0.6.0
