@@ -1,7 +1,17 @@
--- In-game layer: the item facts port, read with C_Item.GetItemInfo, and a
--- refresh of the tracker when item info that was not loaded arrives.
+-- In-game layer: the item facts port, read with C_Item.GetItemInfo, and
+-- what follows when item info that was not loaded arrives: a refresh of the
+-- tracker, and word to the pages when it is info Kezan asked for.
+--
+-- For other modules:
+--   ns.itemInfo(itemID) is an item's name and link, nil while the client
+--     loads them.
 
 local _, ns = ...
+
+-- The items whose info was asked for and not there, by item ID: a page or
+-- the tracker showed or valued something without it. Browsing the auction
+-- house brings info for hundreds of others.
+local asked = {}
 
 -- Enum.ItemBind values from C_Item.GetItemInfo's bindType, and the quest
 -- item class (Enum.ItemClass.Questitem).
@@ -21,6 +31,7 @@ ns.itemFacts = {
     local name, _, quality, itemLevel, _, _, _, _, _, _, sellPrice, classID, subclassID, bindType =
       C_Item.GetItemInfo(itemLink)
     if not name then
+      asked[ns.ItemLinks.itemID(itemLink) or false] = true
       return nil
     end
     return {
@@ -37,6 +48,17 @@ ns.itemFacts = {
   end,
 }
 
+function ns.itemInfo(itemID)
+  local name, link = C_Item.GetItemInfo(itemID)
+  if ns.isSecret(name) or ns.isSecret(link) then
+    return nil
+  end
+  if not name then
+    asked[itemID] = true
+  end
+  return name, link
+end
+
 -- C_Item.GetItemInfo asks the server for an item it has not loaded and
 -- fires this once the info arrives; refresh values the item then. Browsing
 -- the auction house fires it hundreds of times in a burst, so the
@@ -51,7 +73,11 @@ local function refreshNow()
   end
 end
 
-ns.on("GET_ITEM_INFO_RECEIVED", function()
+ns.on("GET_ITEM_INFO_RECEIVED", function(itemID, success)
+  if not ns.isSecret(itemID) and not ns.isSecret(success) and success ~= false and asked[itemID] then
+    asked[itemID] = nil
+    ns.changed("info")
+  end
   if not refreshPending then
     refreshPending = true
     C_Timer.After(REFRESH_DELAY, refreshNow)

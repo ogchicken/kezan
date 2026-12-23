@@ -26,8 +26,8 @@
 --
 -- Values are Kezan's item values now, computed whenever the section is
 -- rebuilt: when its pane is shown and, while it is on screen, after every
--- change of money, inventory, listings or values (Game/Changes.lua) and
--- when item info arrives.
+-- change of money, inventory, listings or values, and when item info it
+-- asked for arrives (Game/Changes.lua).
 
 local _, ns = ...
 
@@ -335,10 +335,7 @@ end
 -- what is in a bank, in the mail or another character's, Kezan knows
 -- neither whether it is in an equipment set nor whether it is a quest's.
 local function itemElement(item, character)
-  local link = item.link or select(2, C_Item.GetItemInfo(item.itemID))
-  if ns.isSecret(link) then
-    link = nil
-  end
+  local link = item.link or select(2, ns.itemInfo(item.itemID))
   return {
     itemID = item.itemID, link = link, count = item.count, value = item.value, group = item.group,
     text = link or ("Item %d"):format(item.itemID),
@@ -701,14 +698,7 @@ end
 
 ns.onMoneyChange(rebuildSoon)
 ns.onChange(function(changes)
-  if changes.holdings or changes.sales or changes.values then
-    rebuildSoon()
-  end
-end)
--- Item info arriving rebuilds only when the report waited for that item:
--- browsing the auction house brings it for hundreds of others.
-ns.on("GET_ITEM_INFO_RECEIVED", function(itemID, success)
-  if not ns.isSecret(success) and not ns.isSecret(itemID) and success ~= false and ns.netWorthWaitsFor(itemID) then
+  if changes.holdings or changes.sales or changes.values or changes.info then
     rebuildSoon()
   end
 end)

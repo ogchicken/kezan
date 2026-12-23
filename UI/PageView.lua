@@ -8,7 +8,10 @@
 -- the page:
 --   page.frame, the page's frame;
 --   page:show(title, lines, retainScroll) fills it; retainScroll keeps
---     the scroll position, for a refresh of the same page.
+--     the scroll position, for a refresh of the same page; such a refresh
+--     whose lines read the same keeps the rows where they are and only
+--     gives each its new line, so that a row's tooltip stays up under the
+--     mouse, as a SortableTable's does.
 -- A line is a new table, one of:
 --   { heading, cells, widths }: a block's title, with column headings;
 --   { figures = { { label, value }, ... } }: one or two figures side by
@@ -143,8 +146,30 @@ local function fillCells(row, line)
   row.text:SetWidth(LIST_WIDTH - right)
 end
 
+-- What the lines read, as one string: two pages that read the same have
+-- the same rows.
+local function linesText(lines)
+  local parts = {}
+  local function add(text)
+    table.insert(parts, tostring(text))
+  end
+  for _, line in ipairs(lines) do
+    add(line.heading and "heading" or line.grey and "grey" or "row")
+    add(line.heading or line.text)
+    for index = 1, MAX_CELLS do
+      add(line.cells and line.cells[index])
+    end
+    for _, figure in ipairs(line.figures or {}) do
+      add(figure[1])
+      add(figure[2])
+    end
+    add("\n")
+  end
+  return table.concat(parts, "\t")
+end
+
 -- Fills a recycled row from a line.
-local function initRow(row, line)
+local function fillRow(row, line)
   if not row.text then
     buildRow(row)
   end
@@ -173,7 +198,10 @@ local function initRow(row, line)
   row.highlight:SetShown(line.onClick ~= nil or line.onRightClick ~= nil)
 end
 
-local function lineHeight(line)
+-- The list view holds slots, not lines, so that a refresh that leaves the
+-- rows where they are can give each slot its new line (PageView:rebind).
+local function lineHeight(slot)
+  local line = slot.line
   if line.heading then
     return HEADING_HEIGHT
   elseif line.text == nil and line.figures == nil then
@@ -187,13 +215,39 @@ PageView.__index = PageView
 
 function PageView:show(title, lines, retainScroll)
   self.title:SetText(title)
-  self.scrollBox:SetDataProvider(CreateDataProvider(lines), retainScroll and RETAIN_SCROLL or nil)
+  local text = linesText(lines)
+  if retainScroll and text == self.shownText then
+    self:rebind(lines)
+    return
+  end
+  self.shownText = text
+  self.slots = {}
+  for index, line in ipairs(lines) do
+    self.slots[index] = { line = line }
+  end
+  self.scrollBox:SetDataProvider(CreateDataProvider(self.slots), retainScroll and RETAIN_SCROLL or nil)
+end
+
+-- Gives each slot its line from `lines`, which read the same as those
+-- shown; a row whose tooltip is up shows it again, with the new figures.
+function PageView:rebind(lines)
+  for index, slot in ipairs(self.slots) do
+    slot.line = lines[index]
+  end
+  for row in pairs(self.rows) do
+    if row:IsShown() and row.slot then
+      fillRow(row, row.slot.line)
+      if GameTooltip:IsOwned(row) then
+        showTooltip(row)
+      end
+    end
+  end
 end
 
 ns.PageView = {}
 
 function ns.PageView.new(host, onBack)
-  local page = setmetatable({}, PageView)
+  local page = setmetatable({ rows = {} }, PageView)
   page.frame = CreateFrame("Frame", nil, host)
   page.frame:SetAllPoints()
   page.frame:Hide()
@@ -207,7 +261,11 @@ function ns.PageView.new(host, onBack)
   page.title:SetWidth(ns.MAIN_WINDOW_PANE_WIDTH - BUTTON_WIDTH - SECTION_GAP)
   page.title:SetPoint("LEFT", back, "RIGHT", SECTION_GAP, 0)
 
-  page.scrollBox = ListView.scrollList(page.frame, -BUTTON_HEIGHT - SECTION_GAP, initRow, lineHeight)
+  page.scrollBox = ListView.scrollList(page.frame, -BUTTON_HEIGHT - SECTION_GAP, function(row, slot)
+    page.rows[row] = true
+    row.slot = slot
+    fillRow(row, slot.line)
+  end, lineHeight)
   return page
 end
 

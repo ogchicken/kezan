@@ -105,6 +105,10 @@ end
 -- info in bursts that matter nothing to the session; an item that loaded
 -- with no value, such as a quest item, waits for nothing.
 function ns.itemInfoArrived()
+  if waitingForInfo then
+    -- What waited has a value now, in the session's figures too.
+    ns.changed("farm")
+  end
   ns.refreshTracker(waitingForInfo)
 end
 

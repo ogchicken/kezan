@@ -61,12 +61,14 @@ local function chatAdapter(kind)
       -- A drop the session counted may call for the valuable-drop
       -- alert (UI/Alerts.lua).
       local drop = tracker:chatLine(kind, text)
+      if kind == "coin" or drop then
+        ns.changed("farm")
+      end
       if drop then
         if drop.pending then
           ns.dropWaitsForInfo()
         end
         ns.dropLooted(drop)
-        ns.changed("loot", ns.ItemLinks.itemID(drop.link))
       end
     end
   end

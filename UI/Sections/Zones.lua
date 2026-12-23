@@ -26,16 +26,18 @@
 -- The Today column is the GPH of the zone's sessions at today's item
 -- values (tracker:zoneTodayValues, #75), worked out when the pane is shown
 -- and kept while the player sorts or changes scope, and worked out again
--- when what items are worth changes (Game/Changes.lua). Hovering a row
+-- when what items are worth changes or their info arrives
+-- (Game/Changes.lua). Hovering a row
 -- shows when the zone was last played and, beside Today, the items that
 -- fell and rose most in value since those sessions stopped.
 --
 -- The table is rebuilt whenever the pane is shown (the section selected or
 -- the window opened) and, while the window is open, whenever a session
--- stops, is deleted or re-priced or anything else becomes of one, or a
--- value changes (Game/Changes.lua). The sections made from the same
--- sessions, such as Mobs and Items, hook ns.refreshZones and so follow all
--- of these too.
+-- stops, is deleted or re-priced or anything else becomes of one, a value
+-- changes, item info arrives or a mob's name is learned
+-- (Game/Changes.lua). The sections made from the same
+-- sessions, such as Mobs and Items, hook ns.refreshZones and so follow the
+-- sessions and values too.
 --
 -- For other modules:
 --   ns.refreshZones() rebuilds the table if the section is on screen.
@@ -275,16 +277,22 @@ local function build()
   zoneTable = ns.SortableTable.new(listView, COLUMNS, -BUTTON_HEIGHT - SECTION_GAP, initRow, GPH_COLUMN, true)
 end
 
-function ns.refreshZones()
+local function refresh()
   todayByScope = {}
   if pane and pane:IsVisible() then
     rebuild(true)
   end
 end
 
+function ns.refreshZones()
+  refresh()
+end
+
 ns.onChange(function(changes)
   if changes.values or changes.sessions then
     ns.refreshZones()
+  elseif changes.info or changes.names then
+    refresh()
   end
 end)
 

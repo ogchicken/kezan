@@ -2323,9 +2323,16 @@ function Tracker:readCurrencies(risesOnly)
   for _, currencyID in ipairs(ns.Currency.WATCHED) do
     local change = ns.Currency.read(session, currencyID, port.quantity(currencyID), now, risesOnly)
     if currencyID == ns.Currency.REALS and change ~= 0 then
-      ns.Runs.addReals(session, change, now)
+      self:realsCounted(session, change, now)
     end
   end
+end
+
+-- The session gained or spent `change` Reals: its run gets them. A call of
+-- its own, so that the in-game layer can hear of it (Game/Changes.lua):
+-- readCurrencies runs at every bag update, mostly for nothing.
+function Tracker:realsCounted(session, change, now)
+  ns.Runs.addReals(session, change, now)
 end
 
 -- The value in copper of a chat line, coin or a drop, as the session

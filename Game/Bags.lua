@@ -237,6 +237,10 @@ local function readSlot(bag, slot, ordinary)
   if isSecret(info.hyperlink) or isSecret(info.stackCount)
     or type(info.hyperlink) ~= "string" or type(info.stackCount) ~= "number" then
     entry.loading = true
+    -- Asking for it has its arrival told (Game/ItemFacts.lua).
+    if not isSecret(info.itemID) and info.itemID then
+      ns.itemInfo(info.itemID)
+    end
     return entry
   end
   entry.link, entry.count = info.hyperlink, math.max(1, info.stackCount)
@@ -337,7 +341,7 @@ function ns.setItemKept(itemID, kept)
     ns.print(reason)
     return nil
   end
-  local _, link = C_Item.GetItemInfo(itemID)
+  local _, link = ns.itemInfo(itemID)
   ns.print(("%s: %s"):format(link or ("Item %d"):format(itemID),
     kept and "on your keep list from now on." or "no longer on your keep list."))
   ns.bagPlanChanged()
@@ -375,8 +379,9 @@ ns.on("BAG_UPDATE_DELAYED", ns.bagPlanChanged)
 -- An item just put in a set is one to keep.
 ns.on("EQUIPMENT_SETS_CHANGED", ns.bagPlanChanged)
 
+-- Item info matters only while a stack waits for it.
 ns.onChange(function(changes)
-  if changes.values then
+  if changes.values or (changes.info and plan and plan.loading > 0) then
     ns.bagPlanChanged()
   end
 end)
@@ -384,12 +389,4 @@ end)
 ns.onSalesChange(function()
   auctions = nil
   ns.bagPlanChanged()
-end)
-
--- Item info matters only while a stack waits for it; browsing the auction
--- house brings it in bursts for items the bags don't hold.
-ns.on("GET_ITEM_INFO_RECEIVED", function()
-  if plan and plan.loading > 0 then
-    ns.bagPlanChanged()
-  end
 end)
