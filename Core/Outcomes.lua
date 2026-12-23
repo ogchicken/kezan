@@ -34,8 +34,8 @@
 --   shares = { { session = <sessionKey>, units = <n> }, ... },
 -- }
 -- mailed is to one of the player's own characters, sent to anyone else;
--- used covers an opened item, such as a clam, of a session that no longer
--- runs: the running session has it taken off its loot instead (ADR 0004).
+-- used covers an opened item, such as a clam, of a session that isn't
+-- running: the running session has it taken off its loot instead (ADR 0004).
 -- Units in no share were bought, crafted or from before Kezan. A record
 -- with no share says nothing of any session, so it isn't kept, except a
 -- vendor sale for a day, since the player can buy it back.

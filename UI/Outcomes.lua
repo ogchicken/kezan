@@ -128,7 +128,7 @@ local PARTS = {
     id = "listed", label = "Listed or ended",
     explanation = "Up at the auction house, or ended with its mail not taken yet.",
   },
-  { id = "disenchanted", label = "Disenchanted", explanation = "Disenchanted after the session stopped." },
+  { id = "disenchanted", label = "Disenchanted", explanation = "Disenchanted while this session wasn't running." },
   { id = "used", label = "Used", explanation = "Eaten, drunk, shot or opened." },
   {
     id = "held", label = "Still held", explanation = heldExplanation, note = heldNote,
