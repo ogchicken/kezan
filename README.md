@@ -128,7 +128,7 @@ When Kezan is in doubt it says Look or No price, never Vendor. That includes any
 
 ### Estimated versus sold
 
-Post your loot at the auction house as you always do. Kezan sees each post the auction house confirms and ties it to the sessions of that character that looted the item, oldest first. A sale counts once, when you take its money from the mailbox, by hand, with Open All or with an open-all addon; an expired or cancelled auction counts when you take the item back. A session's detail then reads like "Sold 34 of 120 for 412g (estimated 450g, -8%) · 20 expired · 66 still listed", and its items say how many sold. The estimate is at the session's item values from stop, even after a re-price. A post made while Kezan wasn't loaded is never seen, so its sale is listed but settles nothing.
+Post your loot at the auction house as you always do. Kezan sees each post the auction house confirms and ties it to the sessions of that character that looted the item, oldest first. A sale counts once, when you take its money from the mailbox, by hand, with Open All or with an open-all addon; an expired or cancelled auction counts when you take the item back. Take your mail in any order: when a mail could be of several of your postings, Kezan picks the likeliest and corrects itself as more mail comes. A session's detail then reads like "Sold 34 of 120 for 412g (estimated 450g, -8%) · 20 expired · 66 still listed", and its items say how many sold. The estimate is at the session's item values from stop, even after a re-price. A post made while Kezan wasn't loaded is never seen, so its sale is listed but settles nothing.
 
 **What became of it.** Once some of a session's loot was sold, listed or left your bags, the session's detail says so in one line, such as "Of 214 looted: 120 sold at auction, 40 vendored, 3 destroyed, 51 more". The What became of it tab has every part, with its units, its items and, where it has any, its money: sold at auction, vendored, destroyed, traded, sent away, mailed to your own characters, listed or ended with its mail not taken, disenchanted, used, still held or unaccounted. The parts add up to what you looted; hover one for its items.
 
@@ -311,6 +311,7 @@ Core/                    session core: plain Lua 5.1, no WoW globals
   Ledger.lua, MoneyContext.lua
                          the gold ledger, and the money category of a change
   NetWorth.lua           inventory snapshots, net worth and its change split
+  Settling.lua           which posting an auction house mail was of (ADR 0007)
   Sales.lua              postings and sales tied to sessions (ADR 0007)
   Outcomes.lua           what else became of a session's loot, in one tally with the sales (ADR 0007)
   Departures.lua         which items really left the bags, and how

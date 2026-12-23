@@ -12,9 +12,9 @@ A posting is tied to the sessions, stopped and current, of the same character th
 
 A sale counts when the player takes its money from the mailbox. Read-only hooks on `TakeInboxMoney` and `AutoLootMailItem` read the seller's invoice (`GetInboxInvoiceInfo`) while the mail is still in the inbox, the way the money context already does (ADR 0006): the item's name, units, sale price, buyout, deposit and AH cut. The take is only a request; the sale counts when the money arrives, a rise in the player's money equal to the mail's. Money can only be taken once, so this is the dedupe: however often a take is asked for, by the player or by an open-all addon that asks again before the server answers, a mail's money arrives once and its sale counts once. Two identical sales each bring their money, so each counts. Blizzard's Open All and the open-all addons call the same global functions, so the hooks see their takes too.
 
-An invoice names its item but gives no item ID, and the client finds no item by name, so a sale is matched to a posting by character, item name and price per unit (the sale price or the buyout, within a copper a unit for rounding), the oldest posting first. A sale of fewer units than a posting holds settles part of it. A sale that matches no posting, such as one posted before Kezan or on another computer, is still listed, but settles nothing.
+An invoice names its item but gives no item ID, and the client finds no item by name, so a sale is matched to a posting by character, item name and price per unit (the sale price or the buyout, within a copper a unit for rounding); which of several, the amendment of 23 December 2026 says. A sale of fewer units than a posting holds settles part of it. A sale that matches no posting, such as one posted before Kezan or on another computer, is still listed, but settles nothing.
 
-An expired or cancelled auction comes back as a mail with the item and no invoice. No structured field says which it is, so Kezan matches its subject against the client's own strings (`AUCTION_EXPIRED_MAIL_SUBJECT`, `AUCTION_REMOVED_MAIL_SUBJECT`), which are localised with the client, and reads the item ID from the attachment (`GetInboxItem`). Its units come back to open postings of that item when the player takes the item and the mail leaves the inbox (`MAIL_INBOX_UPDATE`): the oldest first, as amended on 16 December 2026 below. Taking an item moves no money, so the inbox is the proof here.
+An expired or cancelled auction comes back as a mail with the item and no invoice. No structured field says which it is, so Kezan matches its subject against the client's own strings (`AUCTION_EXPIRED_MAIL_SUBJECT`, `AUCTION_REMOVED_MAIL_SUBJECT`), which are localised with the client, and reads the item ID from the attachment (`GetInboxItem`). Its units come back to open postings of that item when the player takes the item and the mail leaves the inbox (`MAIL_INBOX_UPDATE`); which posting, the amendment of 23 December 2026 says. Taking an item moves no money, so the inbox is the proof here.
 
 The client gives a mail no ID, its index shifts as mails go, and its days left stand still while the mailbox is open. So Kezan knows a mail by a signature of its subject, money, number of items and first item, never by its index alone, its days left or whether it was read. A take of the same mail at the same index with no change to the inbox in between is the same take and is ignored.
 
@@ -22,7 +22,7 @@ When Blizzard's Auctions tab or another addon has the client list the player's a
 
 ## Listings and mail awaited
 
-A posting with units neither sold nor back is a listing only while its auction can still be up: until the end the owned auctions gave, else until its duration has run from when it was posted (2, 8 or 24 hours by the index the auction house was asked for, 24 when unknown). A look at the owned auctions before that end changes nothing; one that shows the auction still up a minute or more after it means that the end isn't known, and the posting stays a listing for an hour from that look. After that it is awaiting mail: its auction has ended, sold, expired or cancelled, and its mail has not been taken. The units of an auction the player cancelled await mail from the cancel on, while the posting's other auctions stay listed, unless the owned auctions still show it more than 30 seconds later. So no unit is both. Listings count in net worth; postings awaiting mail do not, since what they became is in the mail, which Syndicator may already count, and a sale Kezan missed would otherwise stay in net worth until the posting is pruned. The Sales section shows the two apart.
+A posting with units neither sold nor back is a listing only while its auction can still be up: until the end the owned auctions gave, else until its duration has run from when it was posted (2, 8 or 24 hours by the index the auction house was asked for, 24 when unknown). A look at the owned auctions before that end changes nothing; one that shows the auction still up a minute or more after it means that the end isn't known, and the posting stays a listing for an hour from that look. After that it is awaiting mail: its auction has ended, sold, expired or cancelled, and its mail has not been taken. The units of an auction the player cancelled await mail from the cancel on, while the posting's other auctions stay listed, unless the owned auctions still show it more than 30 seconds later; and so do the units of a commodity's auction that its returned mail didn't hold, which sold, their money still to come. So no unit is both. Listings count in net worth; postings awaiting mail do not, since what they became is in the mail, which Syndicator may already count, and a sale Kezan missed would otherwise stay in net worth until the posting is pruned. The Sales section shows the two apart.
 
 ## Session figures
 
@@ -58,21 +58,11 @@ It does not scan the auction house, post, cancel, buy, query the owned auctions 
 
 ## Amendment, 16 December 2026: which posting a return goes to
 
-A return given to the oldest open posting goes wrong when the mailbox is emptied in another order than the auctions ended: an undercut repost that expired, taken before the older posting's sale money, settled the older posting, so its sale then matched nothing, and the repost awaited mail for 90 days. Cancelling the newer of two postings did the same. So:
-
-- An expired mail goes first to the open postings whose auction has ended (by the end the owned auctions gave, else by its duration), the one that ended last first, taking none of their units pending a cancel, and only then to the other open postings, oldest first.
-- A cancelled mail goes first to the postings the player asked to cancel an auction of, by the auction ID the auction house gave the posting (`Sales:auctionCancelled`, called from a read-only hook on `C_AuctionHouse.CancelAuction` in Game/Sales.lua; a cancel made while Kezan wasn't loaded is not named, and its cancellation is a guess), and only then to the other open postings, oldest first. A posting counts the units of the auctions cancelled (its units over the auctions its post made) and takes no more than those first; of two postings with a cancel pending, the one with as many units pending as the mail still holds at the take goes first, and a posting of one auction with fewer pending than that is passed over, since its cancel comes back in one mail; each cancelled return it is given so uses as many up, so a posting whose cancelled auction has come back, in one take or several, no longer takes the next cancellation. A posting of one auction, as a commodity's, comes back in one mail, so no more of its units stay named than that mail still holds: units that sold before the cancel never come back.
-- Every return is a guess but a cancellation given to the one posting with a cancel pending: with two pending, the mail may be either's. The posting keeps a guess, with what each session's share took. A sale that finds no open posting at its price, where a posting at its price holds a guessed return, moves that return to another open posting of the item made before the return was taken (a return moved twice keeps that time), in the order it had then, and settles the posting it fits; a moved return stays a guess. An item's auction sells whole or not at all, so such a sale settles a posting's units pending a cancel only after moving its guesses. What was recorded moves whole: each share gives back the units it took. A session given its units back this way may have had them posted again since; what its postings then hold beyond what it looted comes off the open units of its newest postings, which become unattributed, so a session is never tied to more units than it looted.
+A return given to the oldest open posting goes wrong when the mailbox is emptied in another order than the auctions ended: an undercut repost that expired, taken before the older posting's sale money, settled the older posting, so its sale then matched nothing, and the repost awaited mail for 90 days. Cancelling the newer of two postings did the same. The rules this amendment gave for it, one for each order found, are replaced by those of 23 December 2026.
 
 The items of an auction that came back are taken one attachment at a time, each known by the mail's subject, its item and its count, and each counts once that attachment has left the inbox: a take that leaves part of a mail behind, as when the bags are full, counts only what left. The takes of one loot of a mail say the mail's units of the item and name the loot, and each is read as the mail holding what that loot had not yet recorded, whichever stack left first. The inbox count is corrected too: when a returned mail is recorded, a later take of the same signature counts from one fewer only if it was made while that mail was still in the inbox (its count then at least the recorded take's). Two identical mails taken in one inbox update, the second after the first had left, both count.
 
 A posting pruned while still open, 90 days after it was posted, has its open units lost track of: the archive reads every unit neither sold nor back as lost (worked out from its counts, so archives saved before read the same), never as still listed, and they are free to be posted again from their session.
-
-What it can still get wrong:
-
-- With no cancel seen and several postings of an item open, a cancellation, or an expiry of a posting whose end Kezan doesn't know, may go to the wrong posting until a sale moves it; one that no sale contradicts stays where it went.
-- A sale that matches no posting Kezan saw, such as one posted before Kezan, can move a guessed return when another posting of the item is open.
-- With two postings of an item cancelled, a cancelled mail may be either's: it goes by the units each has pending, a guess that only a later sale can move. When one of them is a commodity some of which sold before the cancel, and the other's cancel was not seen, the other's mail can be taken for sure as the commodity's; the commodity's sale then matches nothing, and the other awaits its mail.
 
 ## Amendment, 22 December 2026: the durations are 2, 8 and 24 hours
 
@@ -114,3 +104,53 @@ A share named its session by the character and the time the session was started.
 A session now keeps an id: the second it was started, or the next free number when the character's last session already has that one. `KezanDB.sessionIds` keeps the last one given to each character, as a session discarded or deleted leaves its shares behind and its id must not come again. Shares, a stopped session's key and everything else that names a session go by it. A session stored without an id goes by its start time, which is what its shares were given, so nothing saved changes; and a version that knows no ids still finds the shares of every session that has a second to itself.
 
 Such a version stores a session it stops without its id. So while a current session's id isn't the second it was started, `KezanDB.currentIds` keeps both beside it, and the next load of a version with ids gives a session stopped meanwhile its own back. What that version itself tied to the session's start stays with the other session of that second.
+
+## Amendment, 23 December 2026: which posting a mail is of
+
+No mail says which auction it was of, and mail is taken in any order, in parts and days late. Rules for one order after another each missed the next one. So Kezan keeps the evidence, and works out from all of it which posting each mail was of (`Core/Settling.lua`).
+
+Each unit of a posting is in one state:
+
+| State | What puts it there |
+| --- | --- |
+| Listed | The auction house confirmed the post, and nothing below says otherwise |
+| Awaiting mail, cancelled | The player asked to cancel its auction, whose mail isn't taken. It stays so from the time of the cancel, also past the auction's end |
+| Awaiting mail, coming back | It is in a returned mail taken in part |
+| Awaiting mail, sold | A commodity's auction came back without it, so it sold, and its money isn't taken |
+| Awaiting mail | Its auction's time is up, and nothing says what became of it |
+| Sold, expired or cancelled | Its mail was taken |
+| Lost track of | None of those 90 days after the post |
+
+The evidence is the mails taken, the cancels the player asked for (by auction ID, so that one asked for twice is one), the looks at the owned auctions, and each auction's end. It is kept with the posting (`mails`, `cancels`, `seenUp`), and time passing undoes none of it. A look that shows an auction still up 30 seconds or more after its cancel says that the cancel failed.
+
+A mail is seated on a posting it can be of: of its character and item, at its price for a sale, with room for its units, and made before the mail was taken, but no more than 32 days before: an auction lasts a day at most and its mail thirty. When it can be of several, or of none unless others make way, the seating that goes least against the evidence is taken; `Core/Settling.lua` lists what goes against it, the worst first. In short:
+
+- A posting whose auction was seen up, or was there to cancel, had no mail before that.
+- A cancelled mail goes to a cancel the player asked for, and a sale to units not cancelled. A sale can't take a posting from its cancelled mail; without that mail it can, as a cancel can fail.
+- A return goes to the posting whose open units it equals. An item's auction sells and comes back whole, and a commodity's comes back once.
+- Between equals a sale and a cancelled mail go to the oldest posting, and an expiry to the one that ended last.
+
+Every mail stays movable while its posting is kept, so a wrong guess is put right by the mail, cancel or look that contradicts it. The counts of finished auctions (ADR 0009) wait until a posting has no open unit, and are worked out when asked, so they follow. A mail that is moved takes its units off each session's share and puts them on the other posting's. A session given units back may have had them posted again since: what its postings then hold beyond what it looted comes off the open units of its newest postings, which become unattributed, so a session is never tied to more units than it looted.
+
+Net worth seats the mails it last saw in the inbox the same way, on copies: their units are listed no more, though the postings count them only once they are taken.
+
+Versions before 0.6.0 go on reading and writing the counts. What they kept of guesses and cancels (`guessedReturns`, `cancelUnits`, `cancelAskedAt`) is turned into the new evidence once at each load. Units counted with no mail kept stay where they are.
+
+What the evidence can't tell, and what Kezan says then:
+
+- Which of several postings a mail that fits each was of. The item's units and coin are right, and the totals are once all mail is taken. How many auctions finished, and which session's units sold, can be another posting's.
+- What became of an auction before its mail is seen. One that sold is a listing until its time is up.
+- A cancel that failed. Its units await mail until the owned auctions show it again or its mail comes.
+- A cancel Kezan didn't see, or of a posting with no auction ID. Its units are listed until its mail is seen or its time is up.
+- Whether a returned mail is a new one or the rest of one taken in part, when it holds as many units as that one has left. It is read as the rest; when the other is taken, both are right.
+- Which posting with no auction ID an owned auction is. It goes by the item and the end, each auction to one posting.
+- A mail of a posting Kezan never saw, at another's price. It can settle that posting, whose own mail then fits nothing.
+
+A search has an end. With many postings of one item at one price, each sold in part, and all their mail taken at once, it can miss the one seating in which every mail fits: at eight such postings a day about one in eight was left with units open, at four a day none. A mail is then listed as a sale or a return and settles nothing, and a posting awaits mail until it is pruned.
+
+Not used as evidence, as nothing shows yet that Forever's client can be relied on for it: an auction missing from the owned auctions, one they show as sold, the units a row holds, and `AUCTION_CANCELED`.
+
+Considered and rejected:
+
+- **One more rule for each order found.** Three reviews in a row found the next order.
+- **Leaving a mail unmatched until it fits one posting alone.** Most sales of a player who reposts at one price would wait for weeks, and nothing says when to stop waiting.
