@@ -146,11 +146,146 @@ describe("the player's auction record", function()
     cameBack(sales, "cancelled", SILK_ID, SILK, "Silk Cloth", 20)
     assert.are.same({ 0, 0, 1, 0 }, countsOf(sales, SILK_ID))
 
-    -- What sold before the cancel is a sale.
+    -- Also one that sold in part before the cancel.
     post(sales, SILK_ID, "Silk Cloth", 20)
     support.collect(sales, MAIN, support.saleMail("Silk Cloth", 5, 300))
     cameBack(sales, "cancelled", SILK_ID, SILK, "Silk Cloth", 15)
+    assert.are.same({ 0, 0, 2, 0 }, countsOf(sales, SILK_ID))
+    assert.is_false(sales:auctionRecord()[SILK_ID].inPart)
+    -- One that sold whole is a sale, though the player asked to cancel it.
+    local posting = post(sales, SILK_ID, "Silk Cloth", 20)
+    posting.auctionIDs = { 7001 }
+    sales:auctionCancelled(7001)
+    support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
+    assert.are.same({ 1, 0, 2, 1 }, countsOf(sales, SILK_ID))
+  end)
+
+  it("counts a cancelled auction for nothing until its mail is taken, and what sold of it as units", function()
+    local sales, _, ports = support.newSales()
+    local posting = post(sales, SILK_ID, "Silk Cloth", 200, { duration = 3 })
+    posting.auctionIDs, posting.deposit = { 7001 }, 400
+    support.collect(sales, MAIN, support.saleMail("Silk Cloth", 5, 300))
+    sales:auctionCancelled(7001)
+    assert.are.same({ 0, 0, 0, 0 }, countsOf(sales, SILK_ID))
+
+    cameBack(sales, "cancelled", SILK_ID, SILK, "Silk Cloth", 195)
+    local function check()
+      assert.are.same({ 0, 0, 1, 0 }, countsOf(sales, SILK_ID))
+      local record, totals = sales:auctionRecord()[SILK_ID], sales:itemTotals(MAIN)[1]
+      assert.are.same({ 3, { [3] = { copper = 400, quantity = 200 } } }, { record.duration, record.deposits })
+      assert.are.same({ 5, 0, 195, 285, 390, 195, 1 }, {
+        totals.sold, totals.expired, totals.cancelled, totals.received, totals.lostDeposit, totals.lostDepositUnits,
+        totals.sellThrough,
+      })
+    end
+    check()
+    ports.clock.set(ports.clock.now() + 91 * DAY)
+    sales:prune()
+    assert.are.equal(0, #ports.savedState.sales.postings)
+    check()
+  end)
+
+  it("counts a cancelled auction for nothing when its mail was never taken", function()
+    local sales, _, ports = support.newSales()
+    post(sales, SILK_ID, "Silk Cloth", 200).auctionIDs = { 7001 }
+    support.collect(sales, MAIN, support.saleMail("Silk Cloth", 5, 300))
+    sales:auctionCancelled(7001)
+    ports.clock.set(ports.clock.now() + 91 * DAY)
+    sales:prune()
+    assert.are.equal(0, #ports.savedState.sales.postings)
+    assert.are.same({ 0, 0, 0, 0 }, countsOf(sales, SILK_ID))
+    assert.are.equal(5, sales:itemTotals(MAIN)[1].sold)
+  end)
+
+  it("follows a cancel it guessed the posting of when a sale moves it", function()
+    local sales, _, ports = support.newSales()
+    local older = post(sales, SILK_ID, "Silk Cloth", 20)
+    ports.clock.set(ports.clock.now() + 60)
+    support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 50))
+    cameBack(sales, "cancelled", SILK_ID, SILK, "Silk Cloth", 20)
+    assert.are.equal(20, older.cancelled)
+    assert.are.same({ 0, 0, 1, 0 }, countsOf(sales, SILK_ID))
+
+    support.collect(sales, MAIN, support.saleMail("Silk Cloth", 20, 1200))
     assert.are.same({ 1, 0, 1, 1 }, countsOf(sales, SILK_ID))
+  end)
+
+  -- Any auctions, of a commodity or an item, sold in any part and then
+  -- expired or cancelled, the cancel seen or not and the mails taken in
+  -- either order.
+  it("never has a cancelled auction among the finished or the sold, folded away or not", function()
+    math.randomseed(11)
+    local function finish(sales, link, name, itemID, left, kind)
+      if left > 0 then
+        cameBack(sales, kind, itemID, link, name, left)
+      end
+    end
+    for case = 1, 30 do
+      local sales, _, ports = support.newSales()
+      local silk = { sold = 0, finished = 0, cancelled = 0, units = 0, inPart = false }
+      local helms = { sold = 0, finished = 0, cancelled = 0 }
+      for index = 1, math.random(1, 10) do
+        local units = math.random(1, 200)
+        local sold = math.random(3) == 1 and 0 or math.random(0, units)
+        local kind = math.random(2) == 1 and "cancelled" or "expired"
+        local posting = post(sales, SILK_ID, "Silk Cloth", units)
+        posting.auctionIDs = { index }
+        if kind == "cancelled" and math.random(2) == 1 then
+          sales:auctionCancelled(index)
+        end
+        local mail = sold > 0 and support.saleMail("Silk Cloth", sold, 60 * sold)
+        local isSaleFirst = math.random(2) == 1
+        if mail and isSaleFirst then
+          support.collect(sales, MAIN, mail)
+        end
+        finish(sales, SILK, "Silk Cloth", SILK_ID, units - sold, kind)
+        if mail and not isSaleFirst then
+          support.collect(sales, MAIN, mail)
+        end
+        silk.units = silk.units + sold
+        if kind == "cancelled" and sold < units then
+          silk.cancelled = silk.cancelled + 1
+        else
+          silk.finished, silk.sold = silk.finished + 1, silk.sold + sold / units
+          silk.inPart = silk.inPart or (sold > 0 and sold < units)
+        end
+
+        local auctions = math.random(1, 5)
+        post(sales, HELM_ID, "Ornate Helm", auctions, { auctions = auctions })
+        for _ = 2, auctions do
+          sales:auctionCreated(nil)
+        end
+        for _ = 1, auctions do
+          local fate = ({ "sold", "expired", "cancelled" })[math.random(3)]
+          if fate == "sold" then
+            support.collect(sales, MAIN, support.saleMail("Ornate Helm", 1, 60))
+            helms.sold = helms.sold + 1
+          else
+            cameBack(sales, fate, HELM_ID, HELM, "Ornate Helm", 1)
+          end
+          local ended = fate == "cancelled" and "cancelled" or "finished"
+          helms[ended] = helms[ended] + 1
+        end
+      end
+      local function check(when)
+        local record = sales:auctionRecord()
+        local mine, other = record[SILK_ID], record[HELM_ID]
+        local text = ("case %d, %s"):format(case, when)
+        assert.are.same({ silk.finished, silk.cancelled, silk.inPart }, { mine.finished, mine.cancelled, mine.inPart },
+          text)
+        assert.is_true(math.abs(mine.sold - silk.sold) < 1e-8, text)
+        assert.are.same({ helms.sold, helms.finished, helms.cancelled }, { other.sold, other.finished,
+          other.cancelled }, text)
+        for _, totals in ipairs(sales:itemTotals(MAIN)) do
+          assert.are.equal(totals.itemID == SILK_ID and silk.units or helms.sold, totals.sold, text)
+        end
+      end
+      check("kept")
+      ports.clock.set(ports.clock.now() + 91 * DAY)
+      sales:prune()
+      assert.are.equal(0, #ports.savedState.sales.postings)
+      check("folded away")
+    end
   end)
 
   it("counts each auction of an item's post", function()
