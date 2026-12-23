@@ -2034,6 +2034,9 @@ end
 -- nothing: whether the player was in a raid before is unknown. A notice
 -- whose instance type can't be read does nothing; the next one outside a
 -- raid ends a boss pull still open, since the player may have left one.
+-- With auto-start on or off, returns "uncounted" when a paused session stays
+-- current in a raid entered now, so that nothing there counts: once, until
+-- it is resumed.
 function Tracker:instanceEntered(instanceType, name, nextReset)
   local wasInRaid = self.inRaid
   local wasUnread = self.instanceUnread
@@ -2051,7 +2054,15 @@ function Tracker:instanceEntered(instanceType, name, nextReset)
     ns.Raid.endOpenPull(session, self.ports.clock.now())
   end
   self.inRaid = instanceType == ns.Raid.RAID_INSTANCE
-  return ns.Raid.instanceEntered(self, instanceType, name, wasInRaid, self.ports.clock.now(), nextReset)
+  local did, stopped = ns.Raid.instanceEntered(self, instanceType, name, wasInRaid, self.ports.clock.now(), nextReset)
+  if not did and self.inRaid and wasInRaid == false and session and session.state == PAUSED then
+    local raid = "raid " .. (name or "")
+    if self.pausedIn ~= raid then
+      self.pausedIn = raid
+      return "uncounted"
+    end
+  end
+  return did, stopped
 end
 
 -- Dungeon runs (#82; see Core/Runs.lua and ADR 0010).

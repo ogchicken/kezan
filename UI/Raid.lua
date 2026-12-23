@@ -162,7 +162,9 @@ ns.on("PLAYER_ENTERING_WORLD", function()
   end
   local instanceType, name = instanceNow()
   local did, stopped = ns.tracker:instanceEntered(instanceType, name, ns.nextWeeklyReset())
-  if did then
+  if did == "uncounted" then
+    ns.sayRaidUncounted()
+  elseif did then
     if did == "aside" and stopped then
       ns.saySessionStopped(stopped)
     end

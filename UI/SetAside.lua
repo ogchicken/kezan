@@ -27,6 +27,8 @@
 --     going back stopped it, given its detail.
 --   ns.sayDungeonSession(did, stopped) says what entering or leaving a
 --     dungeon did (tracker:placeSeen, tracker:outsideDungeon).
+--   ns.sayRaidUncounted() says that nothing counts in the raid just entered,
+--     as the current session is paused (tracker:instanceEntered).
 --   ns.watchDungeonSession() stops the dungeon's session once it has waited
 --     its hour.
 --   ns.isDungeonAsideOn() and ns.setDungeonAside(on), for the settings.
@@ -215,6 +217,12 @@ local function sayPaused(current, aside)
   end
   ns.print(("Nothing counts in this dungeon: your %s is paused%s. /kz resume counts it in that one; %s, then"
     .. " /kz start, gives it a session of its own."):format(SetAside.name(current), reason,
+    ns.canSetAside() and "/kz aside" or "/kz stop"))
+end
+
+function ns.sayRaidUncounted()
+  ns.print(("Nothing counts in this raid: your %s is paused. /kz resume counts it in that one; %s, then /kz start,"
+    .. " starts a new raid night."):format(SetAside.name(ns.tracker:currentSession()),
     ns.canSetAside() and "/kz aside" or "/kz stop"))
 end
 

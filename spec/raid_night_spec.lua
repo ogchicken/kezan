@@ -749,7 +749,7 @@ describe("auto-start", function()
     assert.are.same({ 200, "kill" }, { ended.endedAt, ended.result })
   end)
 
-  it("never resumes a raid night the player paused", function()
+  it("never resumes a raid night the player paused, and says that nothing counts", function()
     local tracker = newTracker()
     tracker:setRaidAutoStart(true)
     enterRaid(tracker)
@@ -757,7 +757,7 @@ describe("auto-start", function()
     tracker:resume()
     tracker:pause()
 
-    assert.is_nil(tracker:instanceEntered("raid", "Molten Core"))
+    assert.are.equal("uncounted", tracker:instanceEntered("raid", "Molten Core"))
     assert.are.equal("paused", tracker:currentSession().state)
   end)
 
