@@ -355,7 +355,7 @@ An auction of the player's that sold or expired, counted as one whatever its uni
 ### Selling
 
 **posting**:
-One post of an item at the auction house by the player, kept from the moment the auction house confirms it: its character, item, units, price per unit, deposit and when. A posting is tied to the sessions of its character that looted the item, oldest first, each giving at most what it looted and has not yet posted; the rest is unattributed (ADR 0007). Each session's share keeps its own count of units sold, expired and cancelled, added to as each is recorded, the oldest share with units still out first.
+One post of an item at the auction house by the player, kept from the moment the auction house confirms it: its character, item, units, price per unit, deposit and when. A posting is tied to the sessions of its character that looted the item, oldest first, each giving at most what it looted and has not yet posted; the rest is unattributed (ADR 0007). Each session's share keeps its own count of units sold, expired and cancelled, worked out from the posting's: the units sold are the oldest sessions', then those expired, then those cancelled.
 _Avoid_: listing (said of what is still up), auction (said of the auction house's own)
 
 **listing**:
@@ -365,7 +365,7 @@ A posting with units neither sold nor back whose auction can still be up: until 
 Units of a posting whose auction is over, sold, expired or cancelled, and whose mail is not taken yet: once its time is up, from the moment the player cancels it, and, of a commodity's auction that came back, the units that didn't. Shown in the Sales section apart from the listings, and left out of net worth. Units still awaiting mail 90 days after they were posted are lost track of: no longer awaiting mail nor listed, and free to be posted again from their session.
 
 **sale**:
-Units of a posting sold, counted once, when the player takes the money from the mailbox and it arrives. A sale is matched to a posting by character, item name and price per unit, and can settle part of one. Expired and cancelled auctions come back to a posting as units unsold. Where a mail fits several postings, it goes to the one all the evidence speaks for most, the mails, the cancels and the owned auctions together, and moves when later evidence says otherwise (ADR 0007).
+Units of a posting sold, counted once, when the player takes the money from the mailbox and it arrives. A sale is matched to a posting by character, item name and price, to the copper, and can settle part of one. Expired and cancelled auctions come back to a posting as units unsold. Where a mail fits several postings, it goes to the one all the evidence speaks for most, the mails and when each was first seen, the cancels and the owned auctions together, and moves when later evidence says otherwise (ADR 0007).
 _Avoid_: income (the ledger's)
 
 **realised value**:
