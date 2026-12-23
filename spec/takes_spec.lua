@@ -222,6 +222,23 @@ describe("mails that are alike", function()
     assert.are.same({ 1, 5, 285 }, sold())
   end)
 
+  it("count no more of those alike than there are when one is asked for twice", function()
+    post({ 5, 5, 3 })
+    local first, second, other = saleIn(5), saleIn(5), saleIn(3)
+    ask(first)
+    ask(first)
+    ask(other)
+    ask(second)
+    -- Two of the three leave, their money comes with other money, and the
+    -- mailbox closes: the third mail's never does.
+    leave(second)
+    assert.are.same({ 1, 5, 285 }, sold())
+    pay(first, second)
+    assert.are.same({ 2, 10, 570 }, sold())
+    pay(first, other)
+    assert.are.same({ 2, 10, 570 }, sold())
+  end)
+
   it("count each when more come up in the inbox as they are taken", function()
     post({ 5, 5, 5 })
     local first, second = saleIn(5), saleIn(5)

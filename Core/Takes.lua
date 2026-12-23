@@ -191,19 +191,49 @@ local function dropDone(self)
   end
 end
 
+-- The sales of `character` whose money is still to come, oldest first: those the
+-- inbox has proven, and of the others no more of one signature than there are
+-- mails with it that no money came for, as one mail can be asked for twice.
+local function unpaid(self, character)
+  local room, takes = {}, {}
+  local function eachSale(call)
+    for _, take in ipairs(self.list) do
+      if take.mail.kind == SOLD and take.character == character then
+        call(take, not take.isGone and take.inInbox and take.mail.signature or nil)
+      end
+    end
+  end
+  eachSale(function(take, signature)
+    if signature then
+      room[signature] = math.max(room[signature] or 0, take.inInbox)
+    end
+  end)
+  eachSale(function(take, signature)
+    if signature and take.isPaid then
+      room[signature] = room[signature] - 1
+    end
+  end)
+  eachSale(function(take, signature)
+    if not take.isPaid and moneyOf(take) > 0 and (not signature or room[signature] > 0) then
+      table.insert(takes, take)
+      if signature then
+        room[signature] = room[signature] - 1
+      end
+    end
+  end)
+  return takes
+end
+
 -- The character's money rose by `copper`. Returns the takes that proves, oldest
 -- first: those the inbox has proven before others, as their money is sure to
 -- come, and then one alone before several.
 function Takes:paid(character, copper, now)
   self:lapse(now)
-  local takes, gone, one = {}, {}, nil
-  for _, take in ipairs(self.list) do
-    if take.mail.kind == SOLD and take.character == character and not take.isPaid and moneyOf(take) > 0 then
-      table.insert(takes, take)
-      table.insert(gone, take.isGone and take or nil)
-      if moneyOf(take) == copper and (not one or take.isGone and not one.isGone) then
-        one = take
-      end
+  local takes, gone, one = unpaid(self, character), {}, nil
+  for _, take in ipairs(takes) do
+    table.insert(gone, take.isGone and take or nil)
+    if moneyOf(take) == copper and (not one or take.isGone and not one.isGone) then
+      one = take
     end
   end
   local proven, chosen = {}, one and one.isGone and { one } or runOf(gone, copper) or onlySum(gone, copper)
