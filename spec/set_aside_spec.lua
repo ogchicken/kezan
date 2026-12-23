@@ -826,6 +826,12 @@ describe("the dungeon setting", function()
     assert.is_nil(goIn())
     game.tracker:pause()
     assert.are.equal("uncounted", goIn())
+    -- Another session, paused in the same copy, hasn't been told.
+    game.tracker:stop()
+    game.tracker:start("Tanaris")
+    game.tracker:pause()
+    assert.are.equal("uncounted", goIn())
+    assert.is_nil(goIn())
   end)
 
   it("says once that the dungeon's goes on outside, when none is left to swap it with", function()

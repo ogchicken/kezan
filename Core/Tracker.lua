@@ -83,6 +83,8 @@ function Tracker:currentSession()
 end
 
 function Tracker:setCurrentSession(session)
+  -- What was said of the one before (Tracker:placeSeen).
+  self.pausedIn = nil
   self.saved.currentSessions[self.character] = session
   ns.StoredSession.keepCurrentId(self.saved, self.character, session)
 end

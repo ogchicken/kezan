@@ -83,9 +83,9 @@ end
 -- - "continued": the dungeon's own session, set aside, is current again;
 -- - "taken": nothing, as the player has a session set aside already;
 -- - nil: nothing, as there is no session, or it is one of this dungeon.
--- Where the current session stays and is paused, Tracker:placeSeen says
--- "uncounted" instead, as nothing counts then.
 -- Then the detail of a dungeon's session it stopped to make room, or nil.
+-- Where a paused session stays the current one, nothing counts, and
+-- Tracker:placeSeen says "uncounted" instead of the last two.
 function SetAside.dungeonEntered(tracker, dungeon, now)
   if not tracker:dungeonAside() then
     return nil
