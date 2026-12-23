@@ -362,10 +362,13 @@ _Avoid_: listing (said of what is still up), auction (said of the auction house'
 A posting with units neither sold nor back whose auction can still be up: until the end the owned auctions gave, else until its duration has run from when it was posted (2, 8 or 24 hours; 24 when the duration is unknown), and for an hour after a look that showed it still up past that end. Units of an auction the player cancelled are no listing. Counted in net worth.
 
 **awaiting mail**:
-Units of a posting whose auction is over, sold, expired or cancelled, and whose mail is not taken yet: once its time is up, from the moment the player cancels it, and, of a commodity's auction that came back, the units that didn't. Shown in the Sales section apart from the listings, and left out of net worth. Units still awaiting mail 90 days after they were posted are lost track of: no longer awaiting mail nor listed, and free to be posted again from their session.
+Units of a posting whose auction is over, sold, expired or cancelled, and whose mail is not taken yet: once its time is up, from the moment the player cancels it, and, of a commodity's auction that came back, the units that didn't. Shown in the Sales section apart from the listings, and left out of net worth. Units whose mail Kezan sees is not there are lost track of instead.
+
+**lost track of**:
+Units of a posting whose auction is over and whose mail was taken where Kezan didn't see it: the whole mailbox, looked at 2 hours or more after the auction's end, shows none for them, or the end is more than 31 days ago. What became of them is unknown, so they are neither awaiting mail nor sold nor back. A mail that turns up after all still settles them. They stay tied to their session until the posting is folded away, 90 days after it was made, and are then free to be posted again (ADR 0007).
 
 **sale**:
-Units of a posting sold, counted once, when the player takes the money from the mailbox and it arrives. A sale is matched to a posting by character, item name and price, to the copper, and can settle part of one. Expired and cancelled auctions come back to a posting as units unsold. Where a mail fits several postings, it goes to the one all the evidence speaks for most, the mails and when each was first seen, the cancels and the owned auctions together, and moves when later evidence says otherwise (ADR 0007).
+Units sold, counted once, when the player takes the money from the mailbox and it arrives, or its mail leaves the inbox, whichever Kezan sees first. A sale is matched to a posting by character, item name and price, to the copper. It can settle part of one, or, when one buyer took units of several, parts of each. Expired and cancelled auctions come back to a posting as units unsold. Where a mail fits several postings, it goes to the one all the evidence speaks for most, the mails and when each was first seen, the cancels and the owned auctions together, and moves when later evidence says otherwise (ADR 0007).
 _Avoid_: income (the ledger's)
 
 **realised value**:

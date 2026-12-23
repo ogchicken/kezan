@@ -9,15 +9,18 @@
 --   the item from its bag slot before it leaves. AUCTION_HOUSE_AUCTION_CREATED,
 --   or the deposit falling from the player's money at the auction house
 --   (ns.onMoneyChange), confirms a post; AUCTION_HOUSE_POST_ERROR drops it.
+--   One the client warns about (AUCTION_HOUSE_POST_WARNING) is no post until
+--   the player confirms it: a warning dismissed makes no call.
 -- - Cancels: a read-only hook on C_AuctionHouse.CancelAuction names the
 --   auction cancelled, so that its cancelled mail goes back to the posting
 --   that held it.
 -- - Mail: read-only hooks on TakeInboxMoney, AutoLootMailItem and
 --   TakeInboxItem read the mail they take while it is still in the inbox:
---   a seller's invoice (GetInboxInvoiceInfo) for a sale, whose money
---   arriving counts it; an "Auction expired" or "Auction canceled" mail,
---   known by the client's own subject strings and its item, whose leaving
---   the inbox (MAIL_INBOX_UPDATE) counts it. They are global functions
+--   a seller's invoice (GetInboxInvoiceInfo) for a sale, or its subject and
+--   money when the client gives no invoice; an "Auction expired" or "Auction
+--   canceled" mail, known by the client's own subject strings and its item.
+--   The money arriving counts a sale, and the mail leaving the inbox
+--   (MAIL_INBOX_UPDATE) either (Core/Takes.lua). They are global functions
 --   that Blizzard's Open All and open-all addons such as Posty call too,
 --   so their takes are seen the same way.
 -- - Owned auctions: when the auction house UI, or another addon, has the
@@ -47,6 +50,8 @@
 --     at `index`, { name, quantity, bid, buyout, ... }, read now or kept
 --     from an earlier read of the same mail, or nil when it is no sale or
 --     none was ever given; for net worth's mail gold (Game/Inventory.lua).
+--   ns.isSaleMail(index) says whether the inbox's mail at `index` is of a
+--     sale, by its subject or its invoice; for the ledger (Game/Money.lua).
 --   ns.returnedMail(index) gives the auction that came back in the inbox's
 --     mail at `index`, { kind = "expired" | "cancelled", itemID, name,
 --     units, isFull }, or nil when it is none; for net worth's listings.
@@ -154,7 +159,7 @@ local function postOf(location, duration, call, expectedDeposit)
     return nil
   end
   call.stackSize = stackSize
-  local units, unitPrice, auctions, auctionPrice = ns.Sales.postedUnits(call)
+  local units, unitPrice, auctions, auctionPrice, pricedBy, openingBid = ns.Sales.postedUnits(call)
   if not units then
     return nil
   end
@@ -168,6 +173,8 @@ local function postOf(location, duration, call, expectedDeposit)
     duration = readable(duration),
     auctions = auctions,
     auctionPrice = auctionPrice,
+    pricedBy = pricedBy,
+    openingBid = openingBid,
     estimate = ns.tracker and (ns.tracker:itemValue(link)) or nil,
     baseEstimate = ns.tracker and (ns.tracker:baseItemValue(link)) or nil,
     expectedDeposit = expectedDeposit,
@@ -202,8 +209,8 @@ local function hookAuctionHouse(name, readPost, record)
   end
 end
 
-hookAuctionHouse("PostCommodity", commodityPost, function(post) ns.sales:postStarted(post) end)
-hookAuctionHouse("PostItem", itemPost, function(post) ns.sales:postStarted(post) end)
+hookAuctionHouse("PostCommodity", commodityPost, function(post) ns.sales:postStarted(post, GetTime()) end)
+hookAuctionHouse("PostItem", itemPost, function(post) ns.sales:postStarted(post, GetTime()) end)
 hookAuctionHouse("ConfirmPostCommodity", commodityPost, function(post) ns.sales:postConfirmed(post) end)
 hookAuctionHouse("ConfirmPostItem", itemPost, function(post) ns.sales:postConfirmed(post) end)
 -- A cancel names its auction, so that the cancelled mail that follows
@@ -221,9 +228,18 @@ ns.on("AUCTION_HOUSE_AUCTION_CREATED", function(auctionID)
   end
 end)
 
+-- The client can fire these two inside the post call, before its hook runs, or
+-- once the server has answered: the time, which stands still within a frame,
+-- tells which post they are of.
 ns.on("AUCTION_HOUSE_POST_ERROR", function()
   if ns.sales then
-    ns.sales:postFailed()
+    ns.sales:postFailed(GetTime())
+  end
+end)
+
+ns.on("AUCTION_HOUSE_POST_WARNING", function()
+  if ns.sales then
+    ns.sales:postWarned(GetTime())
   end
 end)
 
@@ -282,6 +298,8 @@ local RETURNED = {
 }
 local SOLD_SUBJECT = subjectPattern(AUCTION_SOLD_MAIL_SUBJECT)
 
+local withoutCount = ns.Sales.withoutCount
+
 -- What a mail's header says: its subject, money, number of items, and
 -- first item's quantity and link; nil when it can't be read.
 local function header(index)
@@ -318,18 +336,18 @@ local function attachmentSignature(subject, itemID, count)
   return table.concat({ ATTACHMENT, subject, tostring(itemID), tostring(count) }, "\031")
 end
 
--- The item ID and count in one attachment slot of the mail at `index`,
+-- The item ID, count and name in one attachment slot of the mail at `index`,
 -- or nil when the slot is empty or can't be read.
 local function attachmentAt(index, slot)
   if type(GetInboxItem) ~= "function" then
     return nil
   end
-  local _, itemID, _, count = GetInboxItem(index, slot)
-  itemID, count = readable(itemID), readable(count)
+  local name, itemID, _, count = GetInboxItem(index, slot)
+  name, itemID, count = readable(name), readable(itemID), readable(count)
   if type(itemID) ~= "number" then
     return nil
   end
-  return itemID, type(count) == "number" and count or 1
+  return itemID, type(count) == "number" and count or 1, type(name) == "string" and name ~= "" and name or nil
 end
 
 -- How many times the inbox changed: a take of the same mail with nothing
@@ -361,21 +379,34 @@ local function countAttachments()
   return attachmentCounts
 end
 
+-- The same for whole mails and their signatures.
+local mailCounts, mailCountsAt
+local function countMails()
+  if mailCountsAt == inboxChanges then
+    return mailCounts
+  end
+  mailCounts, mailCountsAt = {}, inboxChanges
+  for index = 1, try(GetInboxNumItems) or 0 do
+    local mail = header(index)
+    if mail then
+      local sig = signature(mail)
+      mailCounts[sig] = (mailCounts[sig] or 0) + 1
+    end
+  end
+  return mailCounts
+end
+
 -- How many of the inbox's mails have the signature `wanted`; for an
 -- attachment's signature, how many of its attachments have it.
 local function countOf(wanted)
-  if wanted:sub(1, #ATTACHMENT + 1) == ATTACHMENT .. "\031" then
-    return countAttachments()[wanted] or 0
-  end
-  local count = 0
-  local numItems = try(GetInboxNumItems) or 0
-  for index = 1, numItems do
-    local mail = header(index)
-    if mail and signature(mail) == wanted then
-      count = count + 1
-    end
-  end
-  return count
+  local isAttachment = wanted:sub(1, #ATTACHMENT + 1) == ATTACHMENT .. "\031"
+  return (isAttachment and countAttachments() or countMails())[wanted] or 0
+end
+
+-- Whether the inbox holds more mails than it shows.
+local function isInboxPartial()
+  local shown, total = try(GetInboxNumItems)
+  return type(shown) ~= "number" or type(total) ~= "number" or total > shown
 end
 
 -- Seller's invoices read while the mailbox is open, by signature, for a
@@ -401,28 +432,45 @@ local function invoiceAt(index)
   }
 end
 
+-- Whether a mail is of a sale by its subject.
+local function isSale(mail)
+  return SOLD_SUBJECT ~= nil and mail.subject:match(SOLD_SUBJECT) ~= nil
+end
+
 function ns.saleInvoice(index)
   local mail = header(index)
   return mail and (invoiceAt(index) or invoices[signature(mail)]) or nil
 end
 
--- A sale taken from the mail at `index`, as the sales record takes it.
+function ns.isSaleMail(index)
+  local mail = header(index)
+  return mail ~= nil and (isSale(mail) or invoiceAt(index) ~= nil)
+end
+
+-- A sale taken from the mail at `index`, as the sales record takes it, or nil
+-- for any other mail and for one whose money is gone.
 local function saleTaken(index, mail)
-  local invoice = invoiceAt(index) or invoices[signature(mail)]
-  if not invoice then
+  local sig = signature(mail)
+  local invoice = invoiceAt(index) or invoices[sig]
+  if mail.money == 0 or not (invoice or isSale(mail)) then
     return nil
   end
-  return {
+  local sale = {
     kind = "sold",
-    name = invoice.name,
-    quantity = invoice.quantity,
-    bid = invoice.bid,
-    buyout = invoice.buyout,
-    deposit = invoice.deposit,
-    consignment = invoice.consignment,
     money = mail.money,
-    take = ("%d|%d|%s"):format(index, inboxChanges, signature(mail)),
+    signature = sig,
+    inInbox = countOf(sig),
+    isPartial = isInboxPartial() or nil,
+    take = ("%d|%d|%s"):format(index, inboxChanges, sig),
   }
+  if invoice then
+    for field, value in pairs(invoice) do
+      sale[field] = value
+    end
+  else
+    sale.name, sale.count = withoutCount(mail.subject:match(SOLD_SUBJECT))
+  end
+  return sale
 end
 
 -- What the subject of an auction that came back says: "expired" or
@@ -431,7 +479,7 @@ local function returnOf(mail)
   for _, returned in ipairs(RETURNED) do
     local name = returned.pattern and mail.subject:match(returned.pattern)
     if name then
-      return returned.kind, name
+      return returned.kind, (withoutCount(name))
     end
   end
   return nil
@@ -448,9 +496,9 @@ function ns.returnedMail(index)
   end
   local itemID, units, stacks = nil, 0, 0
   for slot = 1, MAX_ATTACHMENTS do
-    local slotItem, count = attachmentAt(index, slot)
+    local slotItem, count, itemName = attachmentAt(index, slot)
     if slotItem then
-      itemID, units, stacks = slotItem, units + count, stacks + 1
+      itemID, units, stacks, name = slotItem, units + count, stacks + 1, itemName or name
     end
   end
   return itemID and {
@@ -480,7 +528,7 @@ local function returnTaken(index, mail, slot)
     end
   end
   for each = slot or 1, slot or MAX_ATTACHMENTS do
-    local itemID, count = attachmentAt(index, each)
+    local itemID, count, itemName = attachmentAt(index, each)
     if itemID then
       local link = try(GetInboxItemLink, index, each)
       if type(link) ~= "string" and each == 1 then
@@ -489,7 +537,7 @@ local function returnTaken(index, mail, slot)
       local sig = attachmentSignature(mail.subject, itemID, count)
       table.insert(takes, {
         kind = kind,
-        name = name,
+        name = itemName or name,
         itemID = itemID,
         link = link,
         quantity = count,
@@ -558,8 +606,12 @@ local function readInvoices()
   local numItems = try(GetInboxNumItems) or 0
   for index = 1, numItems do
     local mail = header(index)
-    if mail and SOLD_SUBJECT and mail.subject:match(SOLD_SUBJECT) then
-      invoices[signature(mail)] = invoiceAt(index) or invoices[signature(mail)]
+    if mail and isSale(mail) then
+      local sig, invoice = signature(mail), invoiceAt(index)
+      invoices[sig] = invoice or invoices[sig]
+      if invoice then
+        ns.sales:invoiceRead(sig, invoice)
+      end
     end
   end
 end
@@ -567,20 +619,23 @@ end
 -- Tells the sales record which auctions' mails the inbox holds, for when each
 -- was first seen (Core/Sightings.lua).
 local function tellInbox()
-  local numItems, totalItems = try(GetInboxNumItems)
+  local numItems = try(GetInboxNumItems)
   if type(numItems) ~= "number" then
     return
   end
-  local mails, isPartial = {}, type(totalItems) ~= "number" or totalItems > numItems
+  local mails, isPartial = {}, isInboxPartial()
   for index = 1, numItems do
     local mail = header(index)
     local sale = mail and ns.saleInvoice(index)
-    if sale then
-      table.insert(mails, {
-        kind = "sold", name = sale.name, units = sale.quantity, bid = sale.bid, buyout = sale.buyout,
-      })
-    elseif not mail or (SOLD_SUBJECT and mail.subject:match(SOLD_SUBJECT)) then
+    if not mail then
       isPartial = true
+    elseif sale or isSale(mail) then
+      -- One whose money is gone was taken.
+      if mail.money ~= 0 then
+        table.insert(mails, sale and {
+          kind = "sold", name = sale.name, units = sale.quantity, bid = sale.bid, buyout = sale.buyout,
+        } or { kind = "sold", name = (withoutCount(mail.subject:match(SOLD_SUBJECT))) })
+      end
     else
       table.insert(mails, ns.returnedMail(index))
     end
@@ -594,7 +649,7 @@ ns.on("MAIL_INBOX_UPDATE", function()
     return
   end
   readInvoices()
-  local recorded = #ns.sales:inboxChanged(countOf)
+  local recorded = #ns.sales:inboxChanged(countOf, ns.characterKey())
   tellInbox()
   if recorded > 0 then
     changed()

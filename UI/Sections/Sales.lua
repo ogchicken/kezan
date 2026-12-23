@@ -123,7 +123,7 @@ function ns.soldLineText(detail)
     { count = sales.cancelled, label = "cancelled" },
     { count = sales.open - sales.awaiting, label = "still listed" },
     { count = sales.awaiting, label = "awaiting mail" },
-    -- Units still awaiting mail when their posting was archived.
+    -- Units whose mail was taken where Kezan didn't see it, or ran out.
     { count = sales.lost or 0, label = "lost track of" },
   }) do
     if part.count > 0 then
@@ -160,6 +160,11 @@ ns.addSessionDetailBlock({
 -- An item as a cell reads it: its link when known, else its name.
 local function itemText(row)
   return row.link or row.name or "?"
+end
+
+-- "?" for a sale whose mail didn't say how many units it was of.
+local function eventQuantityText(row)
+  return row.unitsUnknown and "?" or tostring(row.quantity)
 end
 
 -- "75%", or "—" before anything sold or expired.
@@ -262,7 +267,7 @@ local VIEWS = {
     columns = {
       { heading = "When", width = 66, justify = "LEFT", text = function(row) return ns.shortTimestampText(row.at) end },
       { heading = "Item", width = 170, justify = "LEFT", text = itemText },
-      { heading = "Qty", width = 40, justify = "RIGHT", text = function(row) return tostring(row.quantity) end },
+      { heading = "Qty", width = 40, justify = "RIGHT", text = eventQuantityText },
       {
         heading = "What", width = 66, justify = "LEFT",
         text = function(row) return EVENT_TEXT[row.kind] or row.kind end,
@@ -326,13 +331,22 @@ local TOOLTIP_LINES = {
   end,
   awaiting = function(row)
     return ("Posted by %s. Its auction has ended: sold, expired or cancelled. It counts when you take its"
-      .. " mail; net worth counts a sale's gold once you open the mailbox."):format(ns.characterText(row.character))
+      .. " mail; net worth counts a sale's gold once you open the mailbox. When the mailbox shows no mail for it,"
+      .. " it leaves this list."):format(ns.characterText(row.character))
+  end,
+  activity = function(row)
+    return row.unitsUnknown and "Its mail gave no invoice, so how many units sold isn't known. The gold is counted."
+      or nil
   end,
   items = function(row)
     local text = "Sell-through: sold over sold plus expired. Sold at: what a unit brought, net of the AH cut."
       .. " Estimate: Kezan's item value when it was posted."
-    local lost = lostDepositLine(row)
-    return lost and text .. "\n" .. lost or text
+    if row.lost > 0 then
+      text = ("%s\nLost track of: %d. Their mail was taken where Kezan didn't see it, or ran out."):format(text,
+        row.lost)
+    end
+    local deposits = lostDepositLine(row)
+    return deposits and text .. "\n" .. deposits or text
   end,
 }
 
@@ -419,14 +433,20 @@ local function rowInitializer(entry)
       end)
       row:SetScript("OnEnter", function(self)
         local shown = self.element
+        local line = TOOLTIP_LINES[entry.id] and TOOLTIP_LINES[entry.id](shown)
         if not shown.link then
+          if line and shown.name then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(shown.name)
+            GameTooltip:AddLine(line, 0.6, 0.6, 0.6, true)
+            GameTooltip:Show()
+          end
           return
         end
         ns.showItemTooltip(self, shown.link, function(tooltip)
-          local line = TOOLTIP_LINES[entry.id]
           if line then
             tooltip:AddLine(" ")
-            tooltip:AddLine(line(shown), 0.6, 0.6, 0.6, true)
+            tooltip:AddLine(line, 0.6, 0.6, 0.6, true)
           end
           local percent
           if entry.id == "items" then

@@ -59,6 +59,7 @@ Core\Consumption.lua
 Core\NetWorth.lua
 Core\Sightings.lua
 Core\Settling.lua
+Core\Takes.lua
 Core\Sales.lua
 Core\Outcomes.lua
 Core\Departures.lua
