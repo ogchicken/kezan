@@ -60,10 +60,25 @@ describe("a look at the mailbox", function()
     assert.is_true(Reminders.lookedAt(state, MAIN, {
       { holds = true, daysLeft = 20 }, { holds = false, daysLeft = 0.5 }, { holds = true, daysLeft = 2.5 },
     }, NOW, NOW + 600))
-    assert.are.same({ [MAIN] = { seenAt = NOW + 600, expiresAt = NOW + 2.5 * DAY } }, state.mailboxes)
+    assert.are.same({ [MAIN] = {
+      seenAt = NOW + 600, expiresAt = NOW + 2.5 * DAY, expiries = { NOW + 2.5 * DAY, NOW + 20 * DAY },
+    } }, state.mailboxes)
 
     Reminders.lookedAt(state, MAIN, { { holds = false } }, NOW, NOW + 700)
     assert.are.same({ seenAt = NOW + 700 }, state.mailboxes[MAIN])
+  end)
+
+  it("keeps no more mails than an inbox shows, the first to run out", function()
+    local state, mails = {}, {}
+    for index = 1, 130 do
+      mails[index] = { holds = true, daysLeft = (index * 37 % 130 + 1) / 5 }
+    end
+    Reminders.lookedAt(state, MAIN, mails, NOW, NOW)
+    local expiries = state.mailboxes[MAIN].expiries
+    assert.are.equal(100, #expiries)
+    assert.are.equal(state.mailboxes[MAIN].expiresAt, expiries[1])
+    assert.are.equal(NOW + 0.2 * DAY, expiries[1])
+    assert.are.equal(NOW + 20 * DAY, expiries[100])
   end)
 
   it("keeps nothing of a mailbox that can't be read, and what was known stays", function()
@@ -100,6 +115,22 @@ describe("the line at login", function()
       [MAIN] = { seenAt = 1, expiresAt = NOW + 4 * DAY + 5 }, [ALT] = { seenAt = 1, expiresAt = NOW + 20 * HOUR },
     } }
     assert.are.equal("Mail runs out on Zap in 20h, Grim in 4 days.", lineOf(state))
+  end)
+
+  it("goes on to the next mail once the first has run out", function()
+    for _, days in ipairs({ { 6, 10 }, { 10, 6 } }) do
+      local state = {}
+      Reminders.lookedAt(state, MAIN, { { holds = true, daysLeft = days[1] }, { holds = true, daysLeft = days[2] } },
+        NOW, NOW)
+      local function after(count)
+        return lineOf(state, nil, nil, NOW + count * DAY)
+      end
+      assert.is_nil(after(0))
+      assert.are.equal("Mail runs out on Grim in 3 days.", after(3))
+      assert.are.equal("Mail runs out on Grim in 4 days.", after(6))
+      assert.are.equal("Mail runs out on Grim in 3 days.", after(7))
+      assert.is_nil(after(10))
+    end
   end)
 
   it("says both in one line, and names three characters at most", function()
