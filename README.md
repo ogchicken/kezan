@@ -194,6 +194,10 @@ Options > AddOns > Kezan, in six sections:
 - **Bags**: whether Kezan warns at a merchant, and from what gain a stack; whether it names the stack worth least when your bags are full; and whether your free slots and bags' worth show (all on).
 - **Display**: whether item tooltips show Kezan's lines (value, sales speed, your values at stop, this session's count) and what to do with the item, whether mob tooltips show value per kill and the items worth most per kill, and whether the minimap button is shown.
 
+### Going back to an older version
+
+Before you go back to a version older than 0.6.0, stop your current session, and bring back and stop the one you set aside, if any: a session that the older version stops loses its dungeon runs and its gold from quests and trades for good, and one set aside isn't shown until you update again.
+
 ## Start here
 
 Set up the addon for development (below); `/kezan` in game prints the version. Milestone 6's in-game checks are pending, listed in verification pass #83. Plan section 6 records the open questions and how earlier ones were settled.
