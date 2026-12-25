@@ -392,7 +392,7 @@ function ns.inputBox(parent, template)
   ns.typedText(box)
   box.Instructions:SetJustifyH("LEFT")
   -- The template gives a search box's symbol its own colours as it gains and
-  -- loses the focus.
+  -- loses the focus, and with every text.
   local function tintSymbol()
     if box.searchIcon then
       local tone = ns.color("dim")
@@ -401,6 +401,7 @@ function ns.inputBox(parent, template)
   end
   box:HookScript("OnEditFocusGained", tintSymbol)
   box:HookScript("OnEditFocusLost", tintSymbol)
+  box:HookScript("OnTextChanged", tintSymbol)
   ns.onDesign(function(design)
     local tone = ns.color("dim")
     box.Instructions:SetFontObject("GameFontNormalSmall2")

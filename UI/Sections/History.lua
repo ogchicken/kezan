@@ -159,6 +159,8 @@ local actions = {} -- the detail's buttons, left to right
 local shownDetail
 -- The section Back returns to, or nil for the list.
 local backSection
+-- The design the list was last built in: its rows are placed for that one.
+local builtIn
 
 local function listShown()
   return ns.design().sessions or "table"
@@ -188,6 +190,7 @@ local function rebuildList(startAtTop)
   for name, list in pairs(lists) do
     list.frame:SetShown(name == listShown())
   end
+  builtIn = ns.design()
   local list = lists[listShown()]
   ListView.compare(LIST_COLUMNS, rows)
   list.scrollBox:SetDataProvider(CreateDataProvider(rows), not startAtTop and RETAIN_SCROLL or nil)
@@ -202,7 +205,7 @@ local function showList()
   detailView:Hide()
   listView:Show()
   -- The design may have been changed while the detail was shown.
-  if not lists[listShown()].frame:IsShown() then
+  if builtIn ~= ns.design() then
     rebuildList(true)
   end
   ns.setMainWindowTitle("history", nil)
