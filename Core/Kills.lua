@@ -645,20 +645,6 @@ function Kills.revalue(stored)
   end
 end
 
--- A kill figure line of a session detail: "34s per kill · 6s costs · 28s
--- net", each amount through moneyText(copper); "34s per kill" when its
--- costs are unknown; nil with no value per kill.
-function Kills.perKillText(detail, moneyText)
-  if not detail.valuePerKill then
-    return nil
-  end
-  local text = moneyText(detail.valuePerKill) .. " per kill"
-  if detail.costsPerKill == nil then
-    return text
-  end
-  return ("%s · %s costs · %s net"):format(text, moneyText(detail.costsPerKill), moneyText(detail.netPerKill))
-end
-
 local function copyCounts(counts)
   if not counts then
     return nil

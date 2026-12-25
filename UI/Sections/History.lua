@@ -49,7 +49,7 @@
 --
 -- List rows are buttons that keep their history row in `row.entry`;
 -- clicking one asks the tracker for that session's detail and shows it,
--- and hovering one shows its start zone, start time and note in full. The
+-- and hovering one shows its start zone, start time, figures and note in full. The
 -- cells are compact: money without its smaller coins (ns.shortMoneyText),
 -- and the start time without the year in the current year. A session's
 -- picture is that of the item it earned most by. A session with a note has a
@@ -201,6 +201,10 @@ local function showList()
   backSection = nil
   detailView:Hide()
   listView:Show()
+  -- The design may have been changed while the detail was shown.
+  if not lists[listShown()].frame:IsShown() then
+    rebuildList(true)
+  end
   ns.setMainWindowTitle("history", nil)
 end
 
@@ -309,6 +313,9 @@ local function showRowTooltip(row)
   GameTooltip:SetText(ns.startZoneText(shown.startZone))
   GameTooltip:AddLine(("%s, started %s"):format(
     ns.characterText(shown.character), ns.timestampText(shown.startedAt)), 1, 1, 1)
+  for _, figure in ipairs({ { "Total", shown.total }, { "GPH", shown.gph }, { "Net GPH", shown.netGph } }) do
+    GameTooltip:AddDoubleLine(figure[1], ns.signedMoneyText(figure[2]), 1, 0.82, 0, 1, 1, 1)
+  end
   if shown.note then
     GameTooltip:AddLine(shown.note, 1, 1, 1, true)
   end
@@ -394,7 +401,6 @@ local function buildCard(card)
   card.standing = ns.text(card, "value")
   card.standing:SetPoint("RIGHT", card.net, "LEFT", -8, 0)
   card.zone:SetPoint("RIGHT", card.rate, "LEFT", -10, 0)
-  card.played:SetPoint("RIGHT", card.standing, "LEFT", -10, 0)
   card.note:SetPoint("RIGHT", card, "TOPRIGHT", -12, -49)
   setRowScripts(card)
 end
@@ -416,6 +422,7 @@ local function initCard(card, entry)
   local standing, tone = standingText(entry)
   card.standing:SetText(standing)
   card.standing:SetTone(tone)
+  card.played:SetPoint("RIGHT", standing ~= "" and card.standing or card.net, "LEFT", -10, 0)
 end
 
 local function cardHeight(entry)

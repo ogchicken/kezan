@@ -1,7 +1,8 @@
 -- In-game layer: a session's figures, the top of the session detail
 -- (UI/SessionDetail.lua), laid out as the design chosen has it
--- (UI/Design.lua). Every design shows the same figures and leads with the
--- same one: net GPH in large letters, how it stands against your usual here
+-- (UI/Design.lua). Every design has the same figures, those with no place of
+-- their own in one in the tooltips of the others, and leads with the same
+-- one: net GPH in large letters, how it stands against your usual here
 -- (Core/Compare.lua) and, for the current session, its chart
 -- (UI/ChartView.lua); Kezan keeps no chart of a stopped one. Then:
 -- - "cards", Strongbox: four cards, each a figure and what belongs to it, and
@@ -207,10 +208,10 @@ local function newHeadline(parent, state)
   headline.label:SetText("net an hour")
   headline.usual = newText(parent, "value")
   headline.who = newText(parent, "dim", "RIGHT")
-  headline.who:SetPoint("LEFT", headline.usual, "RIGHT", GAP, 0)
   headline.hover = CreateFrame("Frame", nil, parent)
   hoverOnly(headline.hover, function(owner)
-    if state.usual or ns.design().figures == "gauge" then
+    -- Beside a gauge it says what that goes by, which a raid night has none of.
+    if state.usual or ns.design().figures == "gauge" and state.detail.raid == nil then
       showUsual(owner, state)
     else
       showGroup(owner, "rate", state)
@@ -222,7 +223,8 @@ local function newHeadline(parent, state)
   function headline:place(x, y, width, chartHeight)
     self.gph:SetPoint("TOPLEFT", x, y)
     self.usual:SetPoint("TOPLEFT", x, y - HEADLINE_HEIGHT - 1)
-    self.who:SetPoint("RIGHT", parent, "TOPLEFT", x + width, y - HEADLINE_HEIGHT - 7)
+    self.who:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + width, y - HEADLINE_HEIGHT - 1)
+    self.width = width
     self.hover:SetPoint("TOPLEFT", x, y)
     self.hover:SetSize(width, HEADLINE_HEIGHT + USUAL_HEIGHT - 2)
     self.chart.frame:SetPoint("TOPLEFT", x, y - HEADLINE_HEIGHT - USUAL_HEIGHT - 6)
@@ -238,6 +240,7 @@ local function newHeadline(parent, state)
     self.usual:SetTone(usual and usual.tone or "value")
     self.who:SetText(detail.current
       and ("%s, %s"):format(ns.characterText(detail.character), ns.playedText(detail.startedAt)) or "")
+    self.who:SetWidth(self.width - (usual and self.usual:GetStringWidth() + GAP or 0))
     self.chart.frame:SetShown(detail.current == true)
     if not detail.current then
       return HEADLINE_HEIGHT + (usual and USUAL_HEIGHT or 0)

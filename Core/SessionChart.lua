@@ -1,6 +1,6 @@
 -- Session core (ADR 0003): the session chart, a current session's net GPH
--- over its active time, for the GPH frame's Live layout. Internal to the
--- session core; only the tracker calls it.
+-- over its active time, for the Session section and the GPH frame's Live
+-- layout. Internal to the session core; only the tracker calls it.
 --
 -- A point of the chart is the session's net gold over the 10 minutes of
 -- active time before it, per hour: the recent rate (Core/Timeline.lua), but

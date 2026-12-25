@@ -316,8 +316,10 @@ local function build()
   settingsButton:SetSize(SETTINGS_WIDTH, BUTTON_HEIGHT)
   addResizeGrip()
 
-  -- The page the pane is on, in a design that has one.
+  -- The page the pane is on, in a design that has one: it lies at the
+  -- window's own level, under every other part.
   local page = CreateFrame("Frame", nil, window)
+  page:SetFrameLevel(window:GetFrameLevel())
   ns.sheet(page, 0)
   ns.onDesign(function(design)
     page:SetPoint("TOPLEFT", (design.navWidth or 0) + 8, -design.window.title)

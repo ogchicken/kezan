@@ -2,7 +2,7 @@
 
 ## The four designs
 
-Kezan's windows come in four looks. All four show the same figures and have the same buttons; they differ in how these are laid out:
+Kezan's windows come in four looks. All four have the same figures and the same buttons, and differ in how these are laid out. A figure with no place of its own in one is in the tooltip of the figure it belongs to.
 
 - **Strongbox**, the one Kezan starts in: brass and leather. The sections are a list down the side, a session's figures are cards, and the History is a card for each session.
 - **Vault**: dark and slim. The sections are symbols alone, each with its name on hover, which leaves the widest tables; a session's figures are a column beside its lists, and money that is compared has a gold bar.
@@ -61,7 +61,7 @@ An item has its own icon, and a mob or a farm that of the item it earned you mos
 
 The current session, live, with the same detail a stopped session has.
 
-It leads with your **net GPH** and how it stands against your usual here, once 3 earlier sessions started in this zone, over the **chart** the Live frame has (see [The frame](#the-frame)). The other figures follow: total, raw gold, looted item value, costs, GPH without the top drop, the last 10 minutes, kills and value per kill, and the haul, split into what is safe and what needs the auction house. Large amounts leave out their silver to fit; hover any figure for it in full, with what it is made of. Under them are its sold line, its note, and tabs for its items, newest looted first or by value, with how each was priced, and for the rest a stopped session has (see [History](#history)).
+It leads with your **net GPH** and how it stands against your usual here, once 3 earlier sessions started in this zone, over the **chart** the Live frame has (see [The frame](#the-frame)). The other figures follow: total, raw gold, looted item value, costs, GPH without the top drop, kills and value per kill, and the haul, split into what is safe and what needs the auction house. Large amounts leave out their silver to fit; hover any figure for it in full, with what it is made of. Under them are its sold line, its note, and tabs for its items, newest looted first or by value, with how each was priced, and for the rest a stopped session has (see [History](#history)).
 
 Its buttons pause, resume, set aside, stop, discard and copy it; with no session, Start.
 
@@ -75,7 +75,7 @@ What is in your bags, by what to do with it (see [What to do with your loot](loo
 
 Every character's stopped sessions, or this character's alone, newest first, with total, GPH and net GPH; the filter box finds sessions by note, start zone or character. The Strongbox design shows each as a card, with how its net GPH stands against your usual there.
 
-Hover one for its start zone and time in full. Click one for its detail: when it was played, its figures (as in the Session section, without the chart, which Kezan keeps only while a session runs), and tabs for its items by value (with how each was priced: the price source and age of its AH value, or the item rule), what became of them, its spending and consumables used, where its loot came from, its kills and drops by quarter hour, its dungeon runs, a raid night's bosses and pulls, and its mobs and nodes.
+Hover one for its start zone and time in full, and its total, GPH and net GPH to the copper. Click one for its detail: when it was played, its figures (as in the Session section, without the chart, which Kezan keeps only while a session runs), and tabs for its items by value (with how each was priced: the price source and age of its AH value, or the item rule), what became of them, its spending and consumables used, where its loot came from, its kills and drops by quarter hour, its dungeon runs, a raid night's bosses and pulls, and its mobs and nodes.
 
 Copy shows the session as plain text, selected, for Ctrl+C and a paste into Discord or a forum. Re-price and Delete ask first.
 

@@ -89,7 +89,9 @@ end
 
 local function rowTooltip(row)
   local item = row.element.item
-  if item then
+  if not item then
+    GameTooltip:Hide()
+  else
     ns.showItemTooltip(row, item.link, function(tooltip)
       tooltip:AddLine(" ")
       if item.pricing then
@@ -261,6 +263,22 @@ local TABS = {
   },
 }
 
+-- Gives each row on screen its new element, so that a tooltip stays up under
+-- the mouse, with the new figures, and a click isn't lost.
+local function rebind(list, rows)
+  for index, slot in ipairs(list.slots) do
+    slot.element = rows[index]
+  end
+  for frame in pairs(list.frames) do
+    if frame:IsShown() and frame.slot then
+      list.initRow(frame, frame.slot.element)
+      if GameTooltip:IsOwned(frame) then
+        rowTooltip(frame)
+      end
+    end
+  end
+end
+
 -- Fills the tab open, and the counts on both buttons. keepScroll: the same
 -- list again, which stays where it was scrolled to.
 function LiveView:refreshList(keepScroll)
@@ -277,7 +295,17 @@ function LiveView:refreshList(keepScroll)
         list.headings[1]:SetText(detail and tab.heading(detail) or "")
       end
       list.emptyText:SetShown(#rows == 0)
-      list.scrollBox:SetDataProvider(CreateDataProvider(rows), keepScroll and RETAIN_SCROLL or nil)
+      if keepScroll and list.slots and #list.slots == #rows then
+        rebind(list, rows)
+      else
+        -- The list view holds slots, not rows, so that a refresh with as many
+        -- rows can leave them where they are and give each its new one.
+        list.slots = {}
+        for index, row in ipairs(rows) do
+          list.slots[index] = { element = row }
+        end
+        list.scrollBox:SetDataProvider(CreateDataProvider(list.slots), keepScroll and RETAIN_SCROLL or nil)
+      end
     end
   end
 end
@@ -286,7 +314,7 @@ local function buildLists(view)
   view.lists = {}
   local before
   for _, tab in ipairs(TABS) do
-    local list = {}
+    local list = { frames = {}, initRow = initRow(tab.columns) }
     list.button = ns.choiceButton(view.frame, tab.label, TAB_HEIGHT, function()
       view.tab = tab
       view:refreshList()
@@ -303,7 +331,11 @@ local function buildLists(view)
     list.frame:SetSize(WIDTH, LIST_HEIGHT)
     local _, headings = ListView.headings(list.frame, tab.columns, 0)
     list.headings = headings
-    list.scrollBox = ListView.scrollList(list.frame, -ListView.HEADING_HEIGHT, initRow(tab.columns))
+    list.scrollBox = ListView.scrollList(list.frame, -ListView.HEADING_HEIGHT, function(frame, slot)
+      list.frames[frame] = true
+      frame.slot = slot
+      list.initRow(frame, slot.element)
+    end)
     list.emptyText = ListView.emptyText(list.frame, tab.empty, -ListView.HEADING_HEIGHT)
     view.lists[tab.id] = list
   end

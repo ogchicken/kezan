@@ -384,7 +384,6 @@ ns.addSessionDetailBlock({
     local box = ns.inputBox(frame)
     box:SetHeight(INPUT_HEIGHT)
     box:SetPoint("LEFT", INPUT_INSET, 0)
-    box:SetPoint("RIGHT", frame.repriced, "LEFT", -INPUT_INSET - SECTION_GAP, 0)
     box:SetAutoFocus(false)
     box:SetMaxLetters(ns.SessionNote.MAX_CHARACTERS)
     box.Instructions:ClearAllPoints()
@@ -416,6 +415,11 @@ ns.addSessionDetailBlock({
       box:SetText(detail.note or "")
     end
     frame.repriced:SetText(detail.repricedAt and ("Re-priced " .. ns.timestampText(detail.repricedAt)) or "")
+    if detail.repricedAt then
+      box:SetPoint("RIGHT", frame.repriced, "LEFT", -INPUT_INSET - SECTION_GAP, 0)
+    else
+      box:SetPoint("RIGHT", -INPUT_INSET, 0)
+    end
     return INPUT_HEIGHT
   end,
 })
@@ -427,6 +431,9 @@ local function buildBlocks(view)
   view.blockFrames = {}
   for index, block in ipairs(blocks) do
     local frame = CreateFrame("Frame", nil, view.frame)
+    -- As high as a line until it is filled: a text can only be measured in a
+    -- frame that has a height.
+    frame:SetSize(1, LINE_HEIGHT)
     frame:Hide()
     block.build(frame)
     view.blockFrames[index] = frame
@@ -525,7 +532,7 @@ local function buildCopyBox(view, host)
   editBox:RegisterCallback("OnEscapePressed", function()
     copyBox:Hide()
   end, copyBox)
-  ns.typedText(editBox:GetEditBox())
+  ns.typedText(editBox:GetEditBox(), editBox)
   view.copyBox, view.copyEditBox = copyBox, editBox
 end
 
@@ -573,6 +580,8 @@ function View:fillTable(keepScroll)
       if tab.sortable and detail.lootOrder and self.itemOrder == "newest" then
         elements = ns.StoredSession.newestFirst(elements, detail.lootOrder)
       end
+      -- What a full bar is, before any row is filled.
+      ListView.compare(shown.columns, elements)
       local text = tableText(elements, shown.columns)
       if keepScroll and text == shown.text and shown.slots and #shown.slots == #elements then
         rebindRows(shown, elements)
@@ -592,7 +601,6 @@ function View:fillTable(keepScroll)
       shown.text = text
       shown.empty:SetText(tab.empty(detail))
       shown.empty:SetShown(#elements == 0)
-      ListView.compare(shown.columns, elements)
     end
   end
 end

@@ -33,8 +33,9 @@
 --   ns.meter(parent) is a bar that fills: meter:SetValue(share, isDone).
 --   ns.checkBox(parent, label, onClick), ns.inputBox(parent, template) and
 --     ns.dropdown(parent) are the game's own, dressed; onClick(isChecked)
---     runs when the player ticks it. ns.typedText(editBox) gives the text
---     typed in an edit box of another kind the look of theirs.
+--     runs when the player ticks it. ns.typedText(editBox, holder) gives the
+--     text typed in an edit box of another kind the look of theirs; holder:
+--     the game's scrolling edit box it is in, if it is in one.
 -- A file that gives a button of these a script of its own for the mouse over
 -- it hooks it (HookScript), since the button has one already.
 
@@ -361,11 +362,17 @@ end
 -- How far a box's ground reaches past the text in it.
 local WELL_SIDE, WELL_EDGE = 7, 1
 
-function ns.typedText(box)
+function ns.typedText(box, holder)
   ns.onDesign(function(design)
     local tone = ns.color("value")
     box:SetFontObject("GameFontNormalSmall2")
     box:SetTextColor(tone.r, tone.g, tone.b)
+    -- The template goes back to the font and the colour it knows of with
+    -- every text it is given.
+    if holder then
+      box.fontName = "GameFontNormalSmall2"
+      holder:SetTextColor(CreateColor(tone.r, tone.g, tone.b))
+    end
     box:SetShadowColor(0, 0, 0, design.colors.page.isLight and 0 or 0.9)
   end)
 end
@@ -384,14 +391,22 @@ function ns.inputBox(parent, template)
   well(box, WELL_SIDE, WELL_EDGE)
   ns.typedText(box)
   box.Instructions:SetJustifyH("LEFT")
+  -- The template gives a search box's symbol its own colours as it gains and
+  -- loses the focus.
+  local function tintSymbol()
+    if box.searchIcon then
+      local tone = ns.color("dim")
+      box.searchIcon:SetVertexColor(tone.r, tone.g, tone.b)
+    end
+  end
+  box:HookScript("OnEditFocusGained", tintSymbol)
+  box:HookScript("OnEditFocusLost", tintSymbol)
   ns.onDesign(function(design)
     local tone = ns.color("dim")
     box.Instructions:SetFontObject("GameFontNormalSmall2")
     box.Instructions:SetTextColor(tone.r, tone.g, tone.b)
     box.Instructions:SetShadowColor(0, 0, 0, design.colors.page.isLight and 0 or 0.9)
-    if box.searchIcon then
-      box.searchIcon:SetVertexColor(tone.r, tone.g, tone.b)
-    end
+    tintSymbol()
   end)
   return box
 end
@@ -407,10 +422,16 @@ function ns.dropdown(parent)
   dropdown.Text:ClearAllPoints()
   dropdown.Text:SetPoint("LEFT", 9, 0)
   dropdown.Text:SetPoint("RIGHT", arrow, "LEFT", -4, 0)
+  local function tintText()
+    local tone = ns.color("value")
+    dropdown.Text:SetTextColor(tone.r, tone.g, tone.b)
+  end
+  -- The template makes it white whenever the mouse comes, goes or presses.
+  hooksecurefunc(dropdown, "OnButtonStateChanged", tintText)
   ns.onDesign(function(design)
-    local text, mark = ns.color("value"), ns.color("label")
+    local mark = ns.color("label")
     dropdown.Text:SetFontObject("GameFontNormalSmall2")
-    dropdown.Text:SetTextColor(text.r, text.g, text.b)
+    tintText()
     dropdown.Text:SetShadowColor(0, 0, 0, design.colors.page.isLight and 0 or 0.9)
     arrow:SetVertexColor(mark.r, mark.g, mark.b)
   end)

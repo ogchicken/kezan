@@ -22,6 +22,10 @@ Where several files register into one list, its order is written down in one pla
 
 The addon exposes two globals of its own: the `Kezan` table and the `KezanDB` saved variable, plus the `SLASH_KEZAN*` names the slash-command system requires and three named frames: `KezanMainWindow`, the main window, and `KezanDialog`, the questions Kezan asks, which `UISpecialFrames` needs names for so that Escape closes them, and `KezanMinimapButton`, the minimap button, which minimap button collectors find by name (ADR 0005). Everything else is local or hangs off the namespace table passed to each file (`local _, ns = ...`). Slash commands are `/kezan` and `/kz`.
 
+## A window takes its look from the design
+
+Texts come from `ns.text`, grounds and buttons from UI/Widgets.lua, and colours from `ns.color` by name, so that all four designs (UI/Design.lua) can be read: a font string made with a game font, or a colour given as numbers, is white on the Account book's parchment. Some of the game's templates put their own colours back when the mouse comes over them, when they gain the focus or when they are given a text; hook that, as `ns.dropdown` and `ns.inputBox` do. Look at a change in all four.
+
 ## Money is an integer number of copper
 
 Store, add and compare money as whole copper. Convert to gold, silver and copper only when formatting for display, with `GetMoneyString` or `C_CurrencyInfo.GetCoinTextureString`. Text meant to leave the game, such as a session copied for Discord, uses the session core's `Money.text` instead, since coin textures don't paste.

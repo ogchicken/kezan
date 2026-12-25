@@ -32,11 +32,11 @@
 
 ## Settings
 
-Options > AddOns > Kezan, in six sections:
+Options > AddOns > Kezan. The first is the [design](windows.md#the-four-designs), the look of Kezan's windows; the rest are in six sections:
 
 - **Item values**: the price source (Automatic by default: the first price addon loaded), and TradeSkillMaster's price string when TSM is the source; the auction house cut taken off AH values; whether stale prices give way to the vendor value; what uncommon and rare gear is valued at (AH value, disenchant value, the higher of the two, or vendor value); with TSM loaded, whether slow sellers take their vendor value and below what sale rate; and whether consumables used are valued at their buying or their selling price.
 - **GPH frame**: whether the frame is shown, its layout (Full, Compact or Live), its Costs and Net GPH rows, its GPH w/o top drop, Last 10 min, XP per hour, Reals, Watched and This hour rows, and whether it is locked in place; and Reset positions, which puts the frame and the main window back in their default places, and the main window back to its default height.
 - **Sessions**: whether the session pauses when you go AFK, whether a raid night starts when you enter a raid, and whether each five-player dungeon gets a session of its own (all off unless you turn them on); and whether Kezan follows what becomes of your loot (on).
 - **Alerts**: whether valuable drops alert you, and from what value; and whether the line at login says what waits in the mail (on).
 - **Bags**: whether Kezan warns at a merchant, and from what gain a stack; whether it names the stack worth least when your bags are full; and whether your free slots and bags' worth show (all on).
-- **Display**: the [design](windows.md#the-four-designs) of Kezan's windows; whether item tooltips show Kezan's lines (value, sales speed, your values at stop, this session's count) and what to do with the item, whether mob tooltips show value per kill and the items worth most per kill, and whether the minimap button is shown.
+- **Display**: whether item tooltips show Kezan's lines (value, sales speed, your values at stop, this session's count) and what to do with the item, whether mob tooltips show value per kill and the items worth most per kill, and whether the minimap button is shown.

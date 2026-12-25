@@ -129,7 +129,7 @@ As decided on 22 December 2026:
 
 - **Acting for the player:** scanning, posting, cancelling or buying at the auction house, a junk-sell button, auto-repair, deleting items and opening mail. The game or other addons do them, and they would break Kezan's promise to advise and never act (ADR 0009).
 - **Boss loot left behind for the mailbox:** its rule on Forever is unconfirmed, and a session counts loot when it arrives (ADR 0004).
-- **A farm map, a "what should I farm" recommender and a party total of the group's loot:** no clear demand. Charts were on this list until 25 December 2026, when the owner asked for one in the frame: the Live layout has it.
+- **A farm map, a "what should I farm" recommender and a party total of the group's loot:** no clear demand. Charts were on this list until 25 December 2026, when the owner asked for one: the frame's Live layout and the Session section have it.
 
 ## 6. Open questions
 

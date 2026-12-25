@@ -154,7 +154,6 @@ art("Pill", 64, 64, f'<rect width="64" height="64" rx="24" {WHITE}/>')
 art("PillEdge", 64, 64, '<rect x="1" y="1" width="62" height="62" rx="23" fill="none" stroke="#fff" stroke-width="2"/>')
 art("TabTop", 32, 32, f'<path d="M0 32V14A14 14 0 0 1 14 0H18A14 14 0 0 1 32 14V32z" {WHITE}/>')
 art("TabLeft", 32, 32, f'<path d="M32 0H14A14 14 0 0 0 0 14V18A14 14 0 0 0 14 32H32z" {WHITE}/>')
-art("Disc", 64, 64, f'<circle cx="32" cy="32" r="31" {WHITE}/>')
 art("Mark", 32, 32, (
     '<defs><radialGradient id="g" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/>'
     '<stop offset=".6" stop-color="#d8d8d8"/><stop offset="1" stop-color="#8c8c8c"/></radialGradient></defs>'
@@ -192,7 +191,7 @@ GLYPHS = [
     '<path d="M6 21.500V3.500h12l-3 4 3 4H6"/>',
     '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5.500H3.500C3.500 9 5 10.500 7.500 10.500M17 5.500h3.500c0 3.500-1.500 5-4 5M12 14v4M8 20.500h8"/>',
     '<path d="M12 3.500V20M7.500 20.500h9M4.500 7h15M4.500 7 2 14h5zM19.500 7 17 14h5z"/>',
-    # The rest: settings, close, search, open menu, back, raid night.
+    # The rest: settings, close, search, open menu, back, the tick.
     '<circle cx="12" cy="12" r="3"/><path d="' + "".join(
         f"M{12 + 6.2 * math.cos(a):.2f} {12 + 6.2 * math.sin(a):.2f}L{12 + 9 * math.cos(a):.2f} {12 + 9 * math.sin(a):.2f}"
         for a in (index * math.pi / 4 for index in range(8))) + '"/><circle cx="12" cy="12" r="6.200"/>',
