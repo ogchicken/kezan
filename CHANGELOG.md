@@ -2,7 +2,7 @@
 
 What changed in Kezan, newest first, by milestone (docs/PROJECT_PLAN.md, section 5). Versions 0.1.0 and 0.2.0 were not packaged; from 0.3.0 on, a pushed `v*` tag builds the release zip.
 
-## Unreleased
+## 0.7.0: four designs, and the farm live
 
 - Four designs for Kezan's windows, chosen from the coin in the main window's corner, in the settings or with `/kz design`: Strongbox (brass and leather, figures on cards), Vault (dark and slim, the widest tables), Account book (a parchment page, ruled like a ledger) and Goblin workshop (riveted brass, tabs along the top and a pressure gauge). Strongbox is the one Kezan starts in. The choice changes every window at once: the main window, the frame, the questions Kezan asks and the panel at a merchant.
 - The main window is larger and leads each session with its net GPH, how it stands against your usual there and, for the current one, a chart of it. Items, mobs and farms have icons.

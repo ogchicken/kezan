@@ -41,7 +41,7 @@ The settings are under Options > AddOns > Kezan. See [all commands and settings]
 
 ## Status
 
-Version 0.6.0; milestones 1 to 6 are done. The [changelog](CHANGELOG.md) says what each one brought. Found a bug? [Open an issue](https://github.com/ogchicken/kezan/issues) with the Kezan version, the game build and the Lua error text.
+Version 0.7.0; milestones 1 to 6 are done. The [changelog](CHANGELOG.md) says what each one brought. Found a bug? [Open an issue](https://github.com/ogchicken/kezan/issues) with the Kezan version, the game build and the Lua error text.
 
 ## Development
 
