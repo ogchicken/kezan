@@ -1,15 +1,12 @@
 -- In-game layer: kills and value per mob as the player sees them
 -- (Core/Kills.lua):
 -- - in every session detail (UI/SessionDetail.lua), the current one in the
---   Session section and each stopped one: a block of kill figures under
---   the figures (Kills, Nodes, Kills/h, the player's deaths on an
---   ordinary session, and Value per kill: "34s per kill · 6s costs · 28s
---   net", its costs per kill and net per kill, #74), a grey note
---   when the game hid where some loot came from (but not on a raid night,
---   where the game hides it from every boss), and a Mobs & nodes tab: each
+--   Session section and each stopped one: a grey note when the game hid
+--   where some loot came from (but not on a raid night, where the game hides
+--   it from every boss), and a Mobs & nodes tab: each
 --   mob killed with its kills, loot value and value per kill, then, when
 --   the session gathered any, each kind of node. A session stored before
---   kills were counted shows none of them;
+--   kills were counted shows neither;
 -- - the Mobs section of the main window: tracker:mobStats(), the history
 --   and the current sessions grouped by mob, one row per mob, for this
 --   character or all, sorted by any column as the Zones section's table
@@ -46,15 +43,9 @@
 local _, ns = ...
 
 local ListView = ns.ListView
-local FIGURE_HEIGHT = 16
--- The session detail's figure columns (UI/SessionDetail.lua), so that the
--- kill figures line up under them.
-local LABEL_WIDTH = 110
-local FIGURE_COLUMN_WIDTH = 270
-local SCOPE_BUTTON_WIDTH = 120
-local BUTTON_HEIGHT = 22
-local BUTTON_GAP = 4
-local SECTION_GAP = 8
+local LINE_HEIGHT = 16
+local BUTTON_HEIGHT = 24
+local SECTION_GAP = 10
 -- How many of a mob's drops its row tooltip lists.
 local TOOLTIP_DROPS = 5
 
@@ -78,80 +69,14 @@ local function nodeName(node)
   return node.topLink or ("Object %d"):format(node.objectID)
 end
 
--- The session detail: the kill figures, two columns of two rows, a row
--- with Value per kill across both under them. Deaths shows on an
--- ordinary session only: a raid night's line has them already
--- (UI/Raid.lua).
-local KILL_FIGURES = {
-  {
-    { label = "Kills", text = function(d) return tostring(d.kills) end },
-    { label = "Kills/h", text = function(d) return ns.Money.rateText(d.killsPerHour, d.kills) end },
-  },
-  {
-    { label = "Nodes", text = function(d) return tostring(d.nodes) end },
-    {
-      label = "Deaths", text = function(d) return tostring(d.deaths or 0) end,
-      shown = function(d) return d.raid == nil end,
-    },
-  },
-}
-
--- "34s per kill · 6s costs · 28s net"; "—" with no kills.
-local function perKillText(detail)
-  return ns.Kills.perKillText(detail, ns.shortMoneyText) or "—"
-end
-
-local function fontString(parent, template, width)
-  local text = parent:CreateFontString(nil, "OVERLAY", template)
-  text:SetWidth(width)
-  text:SetJustifyH("LEFT")
-  text:SetWordWrap(false)
-  return text
-end
-
-ns.addSessionDetailBlock({
-  id = "kills",
-  build = function(frame)
-    frame.figures = {}
-    for columnIndex, column in ipairs(KILL_FIGURES) do
-      local x = (columnIndex - 1) * FIGURE_COLUMN_WIDTH
-      for rowIndex, figure in ipairs(column) do
-        local y = -(rowIndex - 1) * FIGURE_HEIGHT
-        local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
-        label:SetPoint("TOPLEFT", x, y)
-        label:SetText(figure.label)
-        local value = fontString(frame, "GameFontHighlightSmall", FIGURE_COLUMN_WIDTH - LABEL_WIDTH)
-        value:SetPoint("TOPLEFT", x + LABEL_WIDTH, y)
-        table.insert(frame.figures, { figure = figure, label = label, value = value })
-      end
-    end
-    local y = -#KILL_FIGURES[1] * FIGURE_HEIGHT
-    local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
-    label:SetPoint("TOPLEFT", 0, y)
-    label:SetText("Value per kill")
-    frame.perKill = fontString(frame, "GameFontHighlightSmall", 2 * FIGURE_COLUMN_WIDTH - LABEL_WIDTH)
-    frame.perKill:SetPoint("TOPLEFT", LABEL_WIDTH, y)
-  end,
-  fill = function(frame, detail)
-    if detail.kills == nil then
-      return 0
-    end
-    for _, shown in ipairs(frame.figures) do
-      local isShown = shown.figure.shown == nil or shown.figure.shown(detail)
-      shown.label:SetShown(isShown)
-      shown.value:SetShown(isShown)
-      shown.value:SetText(isShown and shown.figure.text(detail) or "")
-    end
-    frame.perKill:SetText(perKillText(detail))
-    return FIGURE_HEIGHT * (#KILL_FIGURES[1] + 1)
-  end,
-})
-
 ns.addSessionDetailBlock({
   id = "hiddenLoot",
   build = function(frame)
-    frame.text = fontString(frame, "GameFontDisableSmall", 2 * FIGURE_COLUMN_WIDTH)
+    frame.text = ns.text(frame, "dim")
     frame.text:SetPoint("LEFT")
+    frame.text:SetPoint("RIGHT")
+    frame.text:SetJustifyH("LEFT")
+    frame.text:SetWordWrap(false)
   end,
   fill = function(frame, detail)
     local hidden = detail.hiddenLootWindows or 0
@@ -162,7 +87,7 @@ ns.addSessionDetailBlock({
       and "The game didn't say which mob 1 loot window came from, as in instances, so that kill isn't counted."
       or ("The game didn't say which mob %d loot windows came from, as in instances, so those kills"
         .. " aren't counted."):format(hidden))
-    return FIGURE_HEIGHT
+    return LINE_HEIGHT
   end,
 })
 
@@ -177,6 +102,14 @@ local KILL_COLUMNS = {
       end
       return e.npcID and ns.mobName(e.npcID) or nodeName(e)
     end,
+    -- A mob has no picture of its own, so it has its best drop's; the
+    -- heading row starts where the table's own heading does.
+    icon = function(e)
+      if e.heading then
+        return false
+      end
+      return e.drops[1] and ListView.itemIcon(e.drops[1].link) or nil
+    end,
   },
   {
     heading = "Kills", width = 50, justify = "RIGHT",
@@ -185,6 +118,7 @@ local KILL_COLUMNS = {
   {
     heading = "Loot value", width = 100, justify = "RIGHT",
     text = function(e) return e.heading and "Loot value" or GetMoneyString(e.value) end,
+    barValue = function(e) return e.value end,
   },
   {
     heading = "Value/kill", width = 100, justify = "RIGHT",
@@ -229,7 +163,7 @@ end
 
 local function initKillRow(row, element)
   if not row.cells then
-    row.cells = ListView.cells(row, KILL_COLUMNS, "GameFontHighlightSmall")
+    row.cells = ListView.cells(row, KILL_COLUMNS)
     row.highlight = ns.addRowHighlight(row)
     row:SetScript("OnEnter", showKillTooltip)
     row:SetScript("OnLeave", function()
@@ -239,15 +173,10 @@ local function initKillRow(row, element)
   row.element = element
   -- The heading row does nothing under the mouse.
   row.highlight:SetShown(not element.heading)
-  for index, column in ipairs(KILL_COLUMNS) do
-    local cell = row.cells[index]
-    cell:SetText(column.text(element))
-    -- The heading row reads as the table's own headings.
-    if element.heading then
-      cell:SetTextColor(1, 0.82, 0)
-    else
-      cell:SetTextColor(1, 1, 1)
-    end
+  ListView.fill(row.cells, KILL_COLUMNS, element)
+  -- The heading row reads as the table's own headings.
+  for _, cell in ipairs(row.cells) do
+    cell:SetTone(element.heading and "label" or "value")
   end
 end
 
@@ -320,11 +249,12 @@ end)
 
 -- The Mobs section. Its columns, as UI/ListView.lua's, with sortValue: what
 -- the column sorts a mob row by; ascendingFirst as the Zones section's.
--- They take 526 of the 536 pixels beside the scroll bar.
 local COLUMNS = {
   {
     heading = "Mob", width = 140, justify = "LEFT", ascendingFirst = true,
     text = function(row) return ns.mobName(row.npcID) end,
+    -- That of the item it gave most value of: a mob has none of its own.
+    icon = function(row) return ListView.itemIcon(row.bestLink) end,
     sortValue = function(row) return ns.mobName(row.npcID) end,
   },
   {
@@ -341,6 +271,7 @@ local COLUMNS = {
     heading = "Value/kill", width = 70, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.valuePerKill) end,
     sortValue = function(row) return row.valuePerKill end,
+    barValue = function(row) return row.valuePerKill end,
   },
   {
     heading = "Net/kill", width = 70, justify = "RIGHT",
@@ -374,7 +305,7 @@ local listView, dropDetail -- the list, and the drill-down of one mob
 local shownMob -- { npcID, character, since, scopeLabel } while the drill-down is open
 local patchFilter -- the choice of all time or since a hotfix (UI/PatchFilter.lua)
 local mobTable -- the SortableTable of mobs, which keeps the sort order
-local scopeButtons = {}
+local scopeRow -- the choice of scope
 
 local scope = "all"
 
@@ -430,15 +361,13 @@ local function rebuild(retainScroll)
   mobTable:setRows(rows, retainScroll)
   mobTable.emptyText:SetText(patchFilter:emptyText("kills", chosen.empty))
   mobTable.emptyText:SetShown(#rows == 0)
-  for id, button in pairs(scopeButtons) do
-    button:SetSelected(id == scope)
-  end
+  scopeRow:SetChoice(scope)
 end
 
 -- Hovering a row shows the mob's loot value in all and its best zone.
 local function initRow(row, entry)
   if not row.cells then
-    row.cells = ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    row.cells = ListView.cells(row, COLUMNS)
     ns.addRowHighlight(row)
     row:SetScript("OnEnter", function(self)
       local shown = self.entry
@@ -468,9 +397,7 @@ local function initRow(row, entry)
     end)
   end
   row.entry = entry
-  for index, column in ipairs(COLUMNS) do
-    row.cells[index]:SetText(column.text(entry))
-  end
+  ListView.fill(row.cells, COLUMNS, entry)
 end
 
 local function build()
@@ -482,15 +409,12 @@ local function build()
     end
   end)
 
-  for index, entry in ipairs(SCOPES) do
-    local button = ns.choiceButton(listView, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
-      scope = entry.id
-      rebuild()
-    end)
-    button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + BUTTON_GAP), 0)
-    scopeButtons[entry.id] = button
-  end
-  patchFilter = ns.PatchFilter.new(listView, #SCOPES * (SCOPE_BUTTON_WIDTH + BUTTON_GAP) + SECTION_GAP, function()
+  scopeRow = ns.choiceRow(listView, SCOPES, BUTTON_HEIGHT, function(id)
+    scope = id
+    rebuild()
+  end)
+  scopeRow:SetPoint("TOPLEFT")
+  patchFilter = ns.PatchFilter.new(listView, scopeRow, function()
     rebuild()
   end)
 

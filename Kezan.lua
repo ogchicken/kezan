@@ -299,6 +299,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   end
   KezanDB = KezanDB or { schemaVersion = DB_SCHEMA_VERSION }
   ns.db = KezanDB
+  ns.Design.load()
   ns.tracker = ns.Tracker.new({
     clock = clock,
     itemFacts = ns.itemFacts, -- Game/ItemFacts.lua, loaded before ADDON_LOADED fires
@@ -339,7 +340,7 @@ local commands = {}
 local HELP_ORDER = {
   "start", "pause", "resume", "stop", "aside", "back", "discard", "note", "raid", "run", "last", "report",
   "watch", "unwatch",
-  "show", "hide", "open", "reset",
+  "show", "hide", "open", "design", "reset",
   "goal", "value", "cut", "alert", "real", "tsm",
 }
 

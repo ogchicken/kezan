@@ -5,9 +5,9 @@
 -- mix sessions from both sides of a hotfix. The choice is each section's
 -- own and isn't saved: it opens on All time after a reload.
 --
--- For the sections, ns.PatchFilter.new(parent, x, onChange) builds the two
--- buttons in the row at `parent`'s top, from `x` in; onChange() runs when
--- the player picks the other one. It returns the filter:
+-- For the sections, ns.PatchFilter.new(parent, after, onChange) builds the two
+-- choices to the right of `after`, the character filter's row; onChange()
+-- runs when the player picks the other one. It returns the filter:
 --   filter.since, what the tracker's calls take: nil for all time;
 --   filter:withLabel(text): `text`, with " · Since 17 Dec" after it when
 --     that is chosen;
@@ -16,10 +16,9 @@
 
 local _, ns = ...
 
-local BUTTON_HEIGHT = 22
-local BUTTON_GAP = 4
-local ALL_WIDTH = 80
-local SINCE_WIDTH = 100
+local BUTTON_HEIGHT = 24
+-- What parts the choice from the character filter.
+local ROW_GAP = 14
 local LINE_HEIGHT = 16
 
 -- What a marker changed, for a tooltip: `parts`, its texts for mobs or
@@ -36,8 +35,7 @@ local PatchFilter = {}
 PatchFilter.__index = PatchFilter
 
 function PatchFilter:mark()
-  self.allButton:SetSelected(self.since == nil)
-  self.sinceButton:SetSelected(self.since ~= nil)
+  self.row:SetChoice(self.since or false)
 end
 
 function PatchFilter:withLabel(text)
@@ -56,22 +54,20 @@ end
 
 ns.PatchFilter = {}
 
-function ns.PatchFilter.new(parent, x, onChange)
+function ns.PatchFilter.new(parent, after, onChange)
   local marker = ns.PatchMarkers.latest()
   local filter = setmetatable({ marker = marker }, PatchFilter)
-  local function choose(since)
-    return function()
-      filter.since = since
-      filter:mark()
-      onChange()
-    end
-  end
-  filter.allButton = ns.choiceButton(parent, "All time", ALL_WIDTH, BUTTON_HEIGHT, choose(nil))
-  filter.allButton:SetPoint("TOPLEFT", x, 0)
-  filter.sinceButton = ns.choiceButton(parent, ns.PatchMarkers.sinceText(marker), SINCE_WIDTH, BUTTON_HEIGHT,
-    choose(marker.at))
-  filter.sinceButton:SetPoint("TOPLEFT", x + ALL_WIDTH + BUTTON_GAP, 0)
-  filter.sinceButton:SetScript("OnEnter", function(self)
+  -- A choice's id is the moment its sessions start after, false for all.
+  filter.row = ns.choiceRow(parent, {
+    { id = false, label = "All time" }, { id = marker.at, label = ns.PatchMarkers.sinceText(marker) },
+  }, BUTTON_HEIGHT, function(at)
+    filter.since = at or nil
+    filter:mark()
+    onChange()
+  end)
+  filter.row:SetPoint("LEFT", after, "RIGHT", ROW_GAP, 0)
+  local sinceButton = filter.row.buttons[marker.at]
+  sinceButton:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText(ns.PatchMarkers.sinceText(marker))
     local parts = {}
@@ -82,7 +78,7 @@ function ns.PatchFilter.new(parent, x, onChange)
     GameTooltip:AddLine(sidesText(marker), 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
   end)
-  filter.sinceButton:SetScript("OnLeave", function()
+  sinceButton:HookScript("OnLeave", function()
     GameTooltip:Hide()
   end)
   filter:mark()
@@ -92,12 +88,12 @@ end
 ns.addDropDetailBlock({
   id = "patch",
   build = function(frame)
-    frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    frame.text = ns.text(frame, "value")
     frame.text:SetPoint("LEFT")
     frame.text:SetPoint("RIGHT")
     frame.text:SetJustifyH("LEFT")
     frame.text:SetWordWrap(false)
-    frame.text:SetTextColor(1, 0.6, 0.2)
+    frame.text:SetTone("warning")
     frame:EnableMouse(true)
     frame:SetScript("OnEnter", function(self)
       local sides = self.sides

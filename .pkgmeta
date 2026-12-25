@@ -2,8 +2,8 @@
 # (.github/workflows/release.yml) runs the packager on a pushed v* tag.
 #
 # The zip holds the addon's files: Kezan.toc, the Lua files it loads and
-# the icon's textures in Media, LICENSE, which the MIT licence asks to ship with the code, and
-# CHANGELOG.md. Every development file is left out. The packager leaves out
+# the textures in Media, LICENSE, which the MIT licence asks to ship with
+# the code, and CHANGELOG.md. Every development file is left out. The packager leaves out
 # names that start with a period anyway; they are listed too, so that this
 # list is the whole answer.
 
@@ -32,5 +32,5 @@ ignore:
   - GLOSSARY.md
   # The README: players read it, and the guide in docs, on GitHub.
   - README.md
-  # The icon's source drawings: the game reads the textures beside them.
+  # The source drawings: the game reads the textures beside them.
   - Media/source

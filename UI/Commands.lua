@@ -47,7 +47,7 @@ end)
 local STOP_FIGURE = "  |cffffd100%s:|r %s"
 
 -- Prints what a stopped session earned, how that stands against your usual
--- there (UI/UsualHere.lua) and each record it beat
+-- there (UI/SessionFigures.lua) and each record it beat
 -- (UI/Sections/Records.lua), and offers the session set aside, if any
 -- (UI/SetAside.lua). isLate: it was held a moment, so that another session
 -- may have started or stopped since, and this one says which it is.
@@ -74,7 +74,7 @@ local function saySummary(stopped, isLate, isLeaving)
   for _, figure in ipairs(figures) do
     print(STOP_FIGURE:format(figure[1], figure[2]))
   end
-  -- How it stands against the earlier sessions there (UI/UsualHere.lua).
+  -- How it stands against the earlier sessions there (UI/SessionFigures.lua).
   local usual = ns.usualHereText(stopped)
   if usual then
     print("  " .. usual)
@@ -110,23 +110,6 @@ sessionCommand("stop", "stop the session and show what it earned", function()
   return ns.stopSessionAndShowDetail()
 end)
 
--- Its data is the id of the session it asks about.
-StaticPopupDialogs.KEZAN_DISCARD_SESSION = {
-  text = "Discard the current session? Its loot and costs won't be kept in the history.",
-  button1 = "Discard",
-  button2 = "Cancel",
-  OnAccept = function(_, id)
-    local ok, reason = ns.tracker:discard(id)
-    ns.print(ok and "Session discarded. It isn't in the history." or reason)
-    if ok then
-      ns.offerSetAside()
-    end
-  end,
-  timeout = 0,
-  whileDead = true,
-  hideOnEscape = true,
-}
-
 -- Asks whether to discard the current session, in a dialog, and discards
 -- it if the player confirms: /kz discard and the Session section's
 -- Discard. With no session it says so instead.
@@ -137,7 +120,19 @@ function ns.confirmDiscardSession()
     ns.print(reason)
     return
   end
-  StaticPopup_Show("KEZAN_DISCARD_SESSION", nil, nil, ns.tracker:currentId())
+  local id = ns.tracker:currentId()
+  ns.ask({
+    id = "discardSession", accept = "Discard",
+    title = "Discard the current session?",
+    text = "Its loot and costs won't be kept in the history.",
+    run = function()
+      local ok, reason = ns.tracker:discard(id)
+      ns.print(ok and "Session discarded. It isn't in the history." or reason)
+      if ok then
+        ns.offerSetAside()
+      end
+    end,
+  })
 end
 
 ns.addCommand("discard", "end the session without keeping it in the history, after asking", function()

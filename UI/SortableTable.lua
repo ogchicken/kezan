@@ -1,5 +1,5 @@
--- In-game layer: a table whose headings sort it: a row of column headings over a ScrollBox list view
--- (UI/ListView.lua), each heading a button that sorts by its column, a
+-- In-game layer: a table whose headings sort it: a row of column headings
+-- over a ScrollBox list view (UI/ListView.lua), each heading a button that sorts by its column, a
 -- second click turning the order round, an arrow showing which column and
 -- which way. The Zones, Mobs and Nodes sections and the drop tables use
 -- it.
@@ -75,6 +75,7 @@ function SortableTable:setRows(rows, retainScroll)
     list[index] = row
   end
   list = self:sorted(list)
+  ListView.compare(self.columns, list)
   if retainScroll and self.slots and #list == #self.slots then
     self:rebind(list)
     return
@@ -118,37 +119,53 @@ function SortableTable:sortBy(index)
   self:setRows(self.rows or {})
 end
 
+-- Puts each heading's button over it and its arrow beside its text, where
+-- the design chosen has them.
+function SortableTable:placeHeadings(cells)
+  local places = ListView.place(self.columns)
+  for index, button in pairs(self.buttons) do
+    local cell, arrow = cells[index], self.arrows[index]
+    button:SetShown(places[index] ~= nil)
+    arrow:SetAlpha(places[index] and 1 or 0)
+    arrow:ClearAllPoints()
+    if self.columns[index].justify == "LEFT" then
+      arrow:SetPoint("LEFT", cell, "LEFT", cell:GetStringWidth() + ARROW_GAP, 0)
+    else
+      arrow:SetPoint("RIGHT", cell, "RIGHT", -cell:GetStringWidth() - ARROW_GAP, 0)
+    end
+    local tone = ns.color("accent")
+    arrow:SetVertexColor(tone.r, tone.g, tone.b)
+  end
+end
+
 function SortableTable:buildHeadings(parent, y)
   local row, cells = ListView.headings(parent, self.columns, y)
   for index, cell in ipairs(cells) do
-    local column = self.columns[index]
-    if column.sortValue then
+    if self.columns[index].sortValue then
       local button = CreateFrame("Button", nil, row)
-      button:SetPoint("TOP")
-      button:SetPoint("BOTTOM")
-      button:SetPoint("LEFT", cell, "LEFT")
-      button:SetPoint("RIGHT", cell, "RIGHT")
+      button:SetPoint("TOP", 0, -2)
+      button:SetPoint("BOTTOM", 0, 2)
+      button:SetPoint("LEFT", cell, "LEFT", -2, 0)
+      button:SetPoint("RIGHT", cell, "RIGHT", 2, 0)
       ns.addRowHighlight(button)
       button:SetScript("OnClick", function()
         self:sortBy(index)
       end)
+      self.buttons[index] = button
 
       local arrow = row:CreateTexture(nil, "OVERLAY")
       arrow:SetAtlas(SORT_ARROW, true)
-      local textWidth = cell:GetStringWidth()
-      if column.justify == "LEFT" then
-        arrow:SetPoint("LEFT", cell, "LEFT", textWidth + ARROW_GAP, 0)
-      else
-        arrow:SetPoint("RIGHT", cell, "RIGHT", -textWidth - ARROW_GAP, 0)
-      end
       self.arrows[index] = arrow
     end
   end
+  ns.onDesign(function()
+    self:placeHeadings(cells)
+  end)
 end
 
 function SortableTable.new(parent, columns, y, initRow, sortColumn, descending)
   local sortable = setmetatable({
-    columns = columns, arrows = {}, sortColumn = sortColumn, descending = descending,
+    columns = columns, arrows = {}, buttons = {}, sortColumn = sortColumn, descending = descending,
     initRow = initRow, frames = {},
   }, SortableTable)
   sortable:buildHeadings(parent, y)
@@ -157,8 +174,7 @@ function SortableTable.new(parent, columns, y, initRow, sortColumn, descending)
     frame.sortableSlot = slot
     initRow(frame, slot.row)
   end)
-  sortable.emptyText = ListView.emptyText(parent, "")
-  sortable.emptyText:SetPoint("TOPLEFT", 0, y - ListView.HEADING_HEIGHT - 4)
+  sortable.emptyText = ListView.emptyText(parent, "", y - ListView.HEADING_HEIGHT)
   sortable:showSortArrow()
   return sortable
 end

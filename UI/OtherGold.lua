@@ -11,12 +11,6 @@
 
 local _, ns = ...
 
-local FIGURE_HEIGHT = 16
--- The session detail's figure columns (UI/SessionDetail.lua), so that the
--- line is under them.
-local LABEL_WIDTH = 110
-local FIGURE_COLUMN_WIDTH = 270
-
 ns.onMoneyChange(function(category, delta, owner)
   if ns.tracker then
     ns.tracker:otherMoney(category, delta, owner)
@@ -35,22 +29,10 @@ local function showTooltip(frame)
   GameTooltip:Show()
 end
 
-local function fontString(parent, template, width)
-  local text = parent:CreateFontString(nil, "OVERLAY", template)
-  text:SetWidth(width)
-  text:SetJustifyH("LEFT")
-  text:SetWordWrap(false)
-  return text
-end
-
 ns.addSessionDetailBlock({
   id = "otherGold",
   build = function(frame)
-    local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
-    label:SetPoint("TOPLEFT")
-    label:SetText("Other gold")
-    frame.value = fontString(frame, "GameFontHighlightSmall", 2 * FIGURE_COLUMN_WIDTH - LABEL_WIDTH)
-    frame.value:SetPoint("TOPLEFT", LABEL_WIDTH, 0)
+    frame.line = ns.labelledLine(frame, 1, "Other gold")
     frame:EnableMouse(true)
     frame:SetScript("OnEnter", showTooltip)
     frame:SetScript("OnLeave", function()
@@ -62,7 +44,6 @@ ns.addSessionDetailBlock({
     if not text then
       return 0
     end
-    frame.value:SetText(text)
-    return FIGURE_HEIGHT
+    return ns.fillLine(frame.line, text)
   end,
 })

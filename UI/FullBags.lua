@@ -17,8 +17,8 @@ local _, ns = ...
 local BagPlan = ns.BagPlan
 
 local SHOW_DELAY = 0.3 -- seconds from the loot window's opening
-local WIDTH = 270
-local PADDING = 8
+local WIDTH = 280
+local PADDING = 13
 local GAP = 4 -- from the loot window
 local FALLBACK = { x = 0, y = -120 }
 
@@ -37,14 +37,20 @@ function ns.isFullBagsLineOn()
 end
 
 local function build()
-  line = CreateFrame("Button", nil, UIParent, "BackdropTemplate")
-  line:SetWidth(WIDTH)
+  line = CreateFrame("Button", nil, UIParent)
+  -- As high as its text needs, which can only be measured in a frame that
+  -- has a place and a height already.
+  line:SetPoint("CENTER")
+  line:SetSize(WIDTH, 2 * PADDING)
   -- As the loot window's own.
   line:SetFrameStrata("HIGH")
   line:SetClampedToScreen(true)
-  ns.addBackdrop(line, 0.9)
-  ns.addRowHighlight(line)
-  line.text = line:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  ns.panel(line, "popup")
+  local light = ns.addRowHighlight(line)
+  light:ClearAllPoints()
+  light:SetPoint("TOPLEFT", 6, -6)
+  light:SetPoint("BOTTOMRIGHT", -6, 6)
+  line.text = ns.text(line, "value")
   line.text:SetPoint("TOPLEFT", PADDING, -PADDING)
   line.text:SetWidth(WIDTH - 2 * PADDING)
   line.text:SetJustifyH("LEFT")

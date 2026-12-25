@@ -3,7 +3,7 @@
 -- total line, over a period the player picks (Today, Last 7 days, Last 30
 -- days or All time), for the logged-in character, the characters of its
 -- faction, or every character (the default). The two choices are rows of
--- buttons above the table, styled as the main window's sidebar; they last
+-- choices above the table; they last
 -- until the UI reloads. A greyed line above the table says since when the
 -- ledger has counted.
 --
@@ -17,10 +17,9 @@ local _, ns = ...
 local ListView = ns.ListView
 local ROW_HEIGHT = ListView.ROW_HEIGHT
 local HEADING_HEIGHT = ListView.HEADING_HEIGHT
-local COLUMN_GAP = ListView.COLUMN_GAP
-local BUTTON_HEIGHT = 22
+local BUTTON_HEIGHT = 24
 local BUTTON_GAP = 4
-local SECTION_GAP = 8
+local SECTION_GAP = 10
 
 -- How each money category reads.
 local CATEGORY_TEXT = {
@@ -44,7 +43,6 @@ local PERIODS = {
   { id = "month", label = "Last 30 days", daysBack = 29 },
   { id = "all", label = "All time" },
 }
-local PERIOD_BUTTON_WIDTH = 100
 
 -- Each faction has its own auction house, so a faction's characters are
 -- a scope of their own.
@@ -53,24 +51,26 @@ local SCOPES = {
   { id = "faction", label = "This faction" },
   { id = "all", label = "All characters" },
 }
-local SCOPE_BUTTON_WIDTH = 120
 
 -- The table's columns, left to right, as UI/ListView.lua's: heading, width,
--- justification and how a summary row's cell reads.
+-- justification and how a summary row's cell reads. The total, which has no
+-- category, has no bar.
 local COLUMNS = {
   { heading = "Category", width = 140, justify = "LEFT", text = function(row) return row.label end },
-  { heading = "Income", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.gained) end },
-  { heading = "Spending", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.spent) end },
+  {
+    heading = "Income", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.gained) end,
+    barValue = function(row) return row.category and row.gained end,
+  },
+  {
+    heading = "Spending", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.spent) end,
+    barValue = function(row) return row.category and row.spent end,
+  },
   { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return ns.signedMoneyText(row.net) end },
 }
 local NET_COLUMN = #COLUMNS
-local TABLE_WIDTH = -COLUMN_GAP
-for _, column in ipairs(COLUMNS) do
-  TABLE_WIDTH = TABLE_WIDTH + column.width + COLUMN_GAP
-end
 
 local pane -- the section's pane, built with the main window
-local periodButtons, scopeButtons = {}, {}
+local periodRow, scopeRow -- the two choices
 local categoryRows, totalRow -- each a list of cells
 local countingSince -- the greyed line above the table
 local period = "week"
@@ -112,34 +112,22 @@ local function filter()
 end
 
 -- One cell per column across a row at `y` below the pane's top.
-local function cells(y, template)
+local function newRow(y)
   local row = CreateFrame("Frame", nil, pane)
   row:SetPoint("TOPLEFT", 0, y)
   row:SetPoint("TOPRIGHT", 0, y)
   row:SetHeight(ROW_HEIGHT)
-  return ListView.cells(row, COLUMNS, template)
+  return ListView.cells(row, COLUMNS)
 end
 
--- Text colours: a category's line, a category with no money, the total
--- line, and a loss in the Net column.
-local WHITE = { 1, 1, 1 }
-local GREY = { 0.5, 0.5, 0.5 }
-local GOLD = { 1, 0.82, 0 }
-local RED = { 1, 0.3, 0.3 }
-
-local function fillRow(rowCells, row, color)
-  for index, column in ipairs(COLUMNS) do
-    rowCells[index]:SetText(column.text(row))
-    rowCells[index]:SetTextColor(unpack(color))
+-- Shows a summary row, its texts in the tone named and a loss as one.
+local function fillRow(cells, row, tone)
+  ListView.fill(cells, COLUMNS, row)
+  for _, cell in ipairs(cells) do
+    cell:SetTone(tone)
   end
   if row.net < 0 then
-    rowCells[NET_COLUMN]:SetTextColor(unpack(RED))
-  end
-end
-
-local function markSelected(buttons, selectedId)
-  for id, button in pairs(buttons) do
-    button:SetSelected(id == selectedId)
+    cells[NET_COLUMN]:SetTone("worse")
   end
 end
 
@@ -154,36 +142,32 @@ local function countingSinceText()
 end
 
 local function rebuild()
-  markSelected(periodButtons, period)
-  markSelected(scopeButtons, scope)
+  periodRow:SetChoice(period)
+  scopeRow:SetChoice(scope)
   countingSince:SetText(countingSinceText())
   local summary = ns.ledger:summary(filter())
+  ListView.compare(COLUMNS, summary.categories)
   for index, row in ipairs(summary.categories) do
     row.label = CATEGORY_TEXT[row.category]
-    fillRow(categoryRows[index], row, (row.gained == 0 and row.spent == 0) and GREY or WHITE)
+    fillRow(categoryRows[index], row, (row.gained == 0 and row.spent == 0) and "dim" or "value")
   end
-  fillRow(totalRow, { label = "Total", gained = summary.gained, spent = summary.spent, net = summary.net }, GOLD)
-end
-
--- A row of choice buttons at `y` below the pane's top, one per entry;
--- choosing one sets it with `choose(id)` and rebuilds the table.
-local function choiceRow(entries, width, y, buttons, choose)
-  for index, entry in ipairs(entries) do
-    local button = ns.choiceButton(pane, entry.label, width, BUTTON_HEIGHT, function()
-      choose(entry.id)
-      rebuild()
-    end)
-    button:SetPoint("TOPLEFT", (index - 1) * (width + BUTTON_GAP), y)
-    buttons[entry.id] = button
-  end
+  fillRow(totalRow, { label = "Total", gained = summary.gained, spent = summary.spent, net = summary.net }, "title")
 end
 
 local function build()
-  choiceRow(PERIODS, PERIOD_BUTTON_WIDTH, 0, periodButtons, function(id) period = id end)
-  choiceRow(SCOPES, SCOPE_BUTTON_WIDTH, -BUTTON_HEIGHT - BUTTON_GAP, scopeButtons, function(id) scope = id end)
+  periodRow = ns.choiceRow(pane, PERIODS, BUTTON_HEIGHT, function(id)
+    period = id
+    rebuild()
+  end)
+  periodRow:SetPoint("TOPLEFT")
+  scopeRow = ns.choiceRow(pane, SCOPES, BUTTON_HEIGHT, function(id)
+    scope = id
+    rebuild()
+  end)
+  scopeRow:SetPoint("TOPLEFT", 0, -BUTTON_HEIGHT - BUTTON_GAP)
 
   local y = -2 * BUTTON_HEIGHT - BUTTON_GAP - SECTION_GAP
-  countingSince = pane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  countingSince = ns.text(pane, "dim")
   countingSince:SetPoint("TOPLEFT", 0, y)
   y = y - ROW_HEIGHT
   ListView.headings(pane, COLUMNS, y)
@@ -191,16 +175,11 @@ local function build()
 
   categoryRows = {}
   for index = 1, #ns.Ledger.CATEGORIES do
-    categoryRows[index] = cells(y - (index - 1) * ROW_HEIGHT, "GameFontHighlightSmall")
+    categoryRows[index] = newRow(y - (index - 1) * ROW_HEIGHT)
   end
   y = y - #ns.Ledger.CATEGORIES * ROW_HEIGHT
 
-  local divider = pane:CreateTexture(nil, "ARTWORK")
-  divider:SetColorTexture(1, 1, 1, 0.15)
-  divider:SetHeight(1)
-  divider:SetPoint("TOPLEFT", 0, y - 2)
-  divider:SetWidth(TABLE_WIDTH)
-  totalRow = cells(y - SECTION_GAP, "GameFontNormalSmall")
+  totalRow = newRow(y)
 end
 
 ns.onMoneyChange(function()

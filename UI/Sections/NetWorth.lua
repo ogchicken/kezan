@@ -33,14 +33,11 @@ local _, ns = ...
 
 local ListView = ns.ListView
 local HEADING_HEIGHT = ListView.HEADING_HEIGHT
-local COLUMN_GAP = ListView.COLUMN_GAP
-local FIGURE_HEIGHT = 16
+local FIGURE_HEIGHT = 18
 local LABEL_WIDTH = 140
-local DETAIL_LABEL_WIDTH = 80
-local FIGURE_COLUMN_WIDTH = 270
-local SECTION_GAP = 8
+local SECTION_GAP = 10
 local BUTTON_WIDTH = 80
-local BUTTON_HEIGHT = 22
+local BUTTON_HEIGHT = 24
 local REBUILD_DELAY = 0.5
 
 local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition
@@ -164,8 +161,8 @@ end
 
 -- The list's columns, left to right, as UI/ListView.lua's, and `shownIf`: a
 -- report field that must be true for the column to show. The cells are
--- compact, to fit the pane's 550 pixels with every column shown: money in
--- whole gold (ns.wholeMoneyText), in full in the row's tooltip.
+-- compact, so that every column fits: money in whole gold
+-- (ns.wholeMoneyText), in full in the row's tooltip.
 local COLUMNS = {
   { heading = "Character", width = 80, justify = "LEFT", text = characterName },
   {
@@ -179,6 +176,7 @@ local COLUMNS = {
   {
     heading = "Net worth", width = 60, justify = "RIGHT",
     text = function(entry) return ns.wholeMoneyText(entry.worth) end,
+    barValue = function(entry) return entry.worth end,
   },
   { heading = "7 days", width = 52, justify = "RIGHT", text = function(entry) return changeText(entry.change[7]) end },
   {
@@ -189,42 +187,25 @@ local COLUMNS = {
 
 -- The item table's columns.
 local ITEM_COLUMNS = {
-  { heading = "Item", width = 240, justify = "LEFT", text = function(item) return item.text end },
+  {
+    heading = "Item", width = 240, justify = "LEFT", text = function(item) return item.text end,
+    icon = function(item) return ListView.itemIcon(item.itemID) end,
+  },
   { heading = "Qty", width = 50, justify = "RIGHT", text = function(item) return tostring(item.count) end },
   { heading = "Where", width = 70, justify = "LEFT", text = function(item) return GROUP_TEXT[item.group] end },
-  { heading = "Value", width = 90, justify = "RIGHT", text = function(item) return ns.shortMoneyText(item.value) end },
+  {
+    heading = "Value", width = 90, justify = "RIGHT", text = function(item) return ns.shortMoneyText(item.value) end,
+    barValue = function(item) return item.value end,
+  },
 }
 
 local pane -- the section's pane, built with the main window
 local report -- the report shown, rebuilt with the section
 local shownCharacter -- the character whose detail is shown, or nil
-local listView, listBlock, headingCells, scrollBox, noCharacters
+local listView, listBlock, scrollBox, noCharacters
 local totalLines = {} -- { label, value } font strings, made as needed
 local detailView, detailTitle, detailFigures, itemScrollBox, noItems
 local rebuildPending = false
-
--- Which columns show for the report: a list of booleans by column.
-local function visibleColumns()
-  local visible = {}
-  for index, column in ipairs(COLUMNS) do
-    visible[index] = not column.shownIf or (report ~= nil and report[column.shownIf] == true)
-  end
-  return visible
-end
-
--- Lays cells out left to right, leaving hidden columns out.
-local function placeCells(cells, visible)
-  local x = 0
-  for index, column in ipairs(COLUMNS) do
-    local cell = cells[index]
-    cell:ClearAllPoints()
-    cell:SetShown(visible[index])
-    if visible[index] then
-      cell:SetPoint("LEFT", x, 0)
-      x = x + column.width + COLUMN_GAP
-    end
-  end
-end
 
 -- The row's tooltip: each group's value and where it came from, the
 -- character's net worth and its oldest data.
@@ -271,21 +252,6 @@ local function leftOutChanged()
   end
 end
 
--- The dialog's text names the character (%s); its data is its key.
-StaticPopupDialogs.KEZAN_LEAVE_OUT_CHARACTER = {
-  text = "Leave %s out of net worth?\n\nIts gold and items will no longer count in any total, or in goals for all "
-    .. "characters. Its money stays in the Ledger. Logging in to it brings it back.",
-  button1 = "Leave out",
-  button2 = "Cancel",
-  OnAccept = function(_, character)
-    ns.ledger:leaveOut(character)
-    leftOutChanged()
-  end,
-  timeout = 0,
-  whileDead = true,
-  hideOnEscape = true,
-}
-
 -- A row's right-click menu: leave the character out of net worth. The
 -- character played can't be: it would be back at its next change of
 -- money.
@@ -297,7 +263,16 @@ local function openRowMenu(row)
   MenuUtil.CreateContextMenu(row, function(_, rootDescription)
     rootDescription:CreateTitle(characterName(entry))
     rootDescription:CreateButton("Leave out of net worth", function()
-      StaticPopup_Show("KEZAN_LEAVE_OUT_CHARACTER", characterName(entry), nil, entry.character)
+      ns.ask({
+        id = "leaveOutCharacter", accept = "Leave out",
+        title = ("Leave %s out of net worth?"):format(characterName(entry)),
+        text = "Its gold and items will no longer count in any total, or in goals for all characters. Its money"
+          .. " stays in the Ledger. Logging in to it brings it back.",
+        run = function()
+          ns.ledger:leaveOut(entry.character)
+          leftOutChanged()
+        end,
+      })
     end)
   end)
 end
@@ -307,7 +282,7 @@ end
 -- laid out again each time, since the columns shown can change.
 local function initRow(row, entry)
   if not row.cells then
-    row.cells = ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    row.cells = ListView.cells(row, COLUMNS)
     ns.addRowHighlight(row)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", function(self, button)
@@ -323,10 +298,7 @@ local function initRow(row, entry)
     end)
   end
   row.entry = entry
-  placeCells(row.cells, visibleColumns())
-  for index, column in ipairs(COLUMNS) do
-    row.cells[index]:SetText(column.text(entry))
-  end
+  ListView.fill(row.cells, COLUMNS, entry)
 end
 
 -- An item of `character`'s detail as its row shows it: the item's link,
@@ -361,7 +333,7 @@ end
 
 local function initItemRow(row, item)
   if not row.cells then
-    row.cells = ListView.cells(row, ITEM_COLUMNS, "GameFontHighlightSmall")
+    row.cells = ListView.cells(row, ITEM_COLUMNS)
     ns.addRowHighlight(row)
     row:SetScript("OnEnter", function(self)
       ns.showItemTooltip(self, self.item.link or ("item:%d"):format(self.item.itemID), function(tooltip)
@@ -380,13 +352,11 @@ local function initItemRow(row, item)
     end)
   end
   row.item = item
-  for index, column in ipairs(ITEM_COLUMNS) do
-    row.cells[index]:SetText(column.text(item))
-  end
+  ListView.fill(row.cells, ITEM_COLUMNS, item)
 end
 
-local function fontString(parent, template, width)
-  local text = parent:CreateFontString(nil, "OVERLAY", template)
+local function newText(parent, role, width)
+  local text = ns.text(parent, role)
   if width then
     text:SetWidth(width)
   end
@@ -429,8 +399,8 @@ local function totalLine(index)
   if not line then
     local y = -(index - 1) * FIGURE_HEIGHT
     line = {
-      label = fontString(listView, "GameFontNormalSmall", LABEL_WIDTH),
-      value = fontString(listView, "GameFontHighlightSmall"),
+      label = newText(listView, "label", LABEL_WIDTH),
+      value = newText(listView, "value"),
       hover = CreateFrame("Frame", nil, listView),
     }
     line.label:SetPoint("TOPLEFT", 0, y)
@@ -609,13 +579,14 @@ local function fillDetail(startAtTop)
     return
   end
   detailTitle:SetText(characterName(entry))
-  for _, figure in ipairs(detailFigures) do
-    figure.value:SetText(figureText(entry, figure.id))
+  for _, cell in ipairs(detailFigures.cells) do
+    cell.value:SetText(figureText(entry, cell.figure.id))
   end
   local elements = {}
   for _, item in ipairs(entry.items) do
     table.insert(elements, itemElement(item, entry.character))
   end
+  ListView.compare(ITEM_COLUMNS, elements)
   itemScrollBox:SetDataProvider(CreateDataProvider(elements), not startAtTop and RETAIN_SCROLL or nil)
   noItems:SetShown(#elements == 0)
 end
@@ -636,7 +607,10 @@ function rebuild()
     return
   end
   listBlock:SetPoint("TOPLEFT", 0, -showTotals())
-  placeCells(headingCells, visibleColumns())
+  ListView.hide(COLUMNS, function(column)
+    return column.shownIf ~= nil and report[column.shownIf] ~= true
+  end)
+  ListView.compare(COLUMNS, report.characters)
   scrollBox:SetDataProvider(CreateDataProvider(report.characters), RETAIN_SCROLL)
   noCharacters:SetShown(#report.characters == 0)
   if shownCharacter then
@@ -667,10 +641,9 @@ local function buildList()
   listBlock:SetPoint("TOPLEFT")
   listBlock:SetPoint("BOTTOMRIGHT")
 
-  headingCells = select(2, ListView.headings(listBlock, COLUMNS, 0))
+  ListView.headings(listBlock, COLUMNS, 0)
   scrollBox = ListView.scrollList(listBlock, -HEADING_HEIGHT, initRow)
-  noCharacters = ListView.emptyText(listBlock, "No characters seen yet.")
-  noCharacters:SetPoint("TOPLEFT", 0, -HEADING_HEIGHT - 4)
+  noCharacters = ListView.emptyText(listBlock, "No characters seen yet.", -HEADING_HEIGHT)
 end
 
 local function buildDetail()
@@ -678,38 +651,29 @@ local function buildDetail()
   detailView:SetAllPoints()
   detailView:Hide()
 
-  local back = CreateFrame("Button", nil, detailView, "UIPanelButtonTemplate")
+  local back = ns.button(detailView, "normal", "Back", showList)
   back:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-  back:SetText("Back")
-  back:SetScript("OnClick", showList)
   back:SetPoint("TOPLEFT")
 
-  detailTitle = fontString(detailView, "GameFontNormal")
+  detailTitle = newText(detailView, "title")
   detailTitle:SetPoint("LEFT", back, "RIGHT", SECTION_GAP, 0)
 
-  detailFigures = {}
-  local rows = 0
-  for columnIndex, column in ipairs(DETAIL_FIGURES) do
-    local x = (columnIndex - 1) * FIGURE_COLUMN_WIDTH
-    for rowIndex, id in ipairs(column) do
-      local y = -BUTTON_HEIGHT - SECTION_GAP - (rowIndex - 1) * FIGURE_HEIGHT
-      local label = fontString(detailView, "GameFontNormalSmall", DETAIL_LABEL_WIDTH)
-      label:SetPoint("TOPLEFT", x, y)
-      label:SetText(FIGURE_LABELS[id] or GROUP_TEXT[id])
-      local value = fontString(detailView, "GameFontHighlightSmall", FIGURE_COLUMN_WIDTH - DETAIL_LABEL_WIDTH)
-      value:SetPoint("TOPLEFT", x + DETAIL_LABEL_WIDTH, y)
-      table.insert(detailFigures, { id = id, value = value })
+  local columns = {}
+  for index, ids in ipairs(DETAIL_FIGURES) do
+    columns[index] = {}
+    for _, id in ipairs(ids) do
+      table.insert(columns[index], { id = id, label = FIGURE_LABELS[id] or GROUP_TEXT[id] })
     end
-    rows = math.max(rows, #column)
   end
+  detailFigures = ns.figureGrid(detailView, columns)
+  detailFigures:SetPoint("TOPLEFT", 0, -BUTTON_HEIGHT - SECTION_GAP)
 
   local itemsBlock = CreateFrame("Frame", nil, detailView)
-  itemsBlock:SetPoint("TOPLEFT", 0, -BUTTON_HEIGHT - SECTION_GAP - rows * FIGURE_HEIGHT - SECTION_GAP)
+  itemsBlock:SetPoint("TOPLEFT", 0, -BUTTON_HEIGHT - SECTION_GAP - detailFigures.height - SECTION_GAP)
   itemsBlock:SetPoint("BOTTOMRIGHT")
   ListView.headings(itemsBlock, ITEM_COLUMNS, 0)
   itemScrollBox = ListView.scrollList(itemsBlock, -HEADING_HEIGHT, initItemRow)
-  noItems = ListView.emptyText(itemsBlock, "No items seen yet.")
-  noItems:SetPoint("TOPLEFT", 0, -HEADING_HEIGHT - 4)
+  noItems = ListView.emptyText(itemsBlock, "No items seen yet.", -HEADING_HEIGHT)
 end
 
 ns.onMoneyChange(rebuildSoon)

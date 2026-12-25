@@ -54,7 +54,7 @@ local COLUMNS = {
       return ("%s (%d)"):format(ANSWERS[element.group.answer].label, #element.group.rows)
     end
     return itemText(element.row)
-  end },
+  end, icon = function(element) return element.row ~= nil and ListView.itemIcon(element.row.link) end },
   { heading = "Worth about", width = 84, justify = "RIGHT", text = function(element)
     local value = element.group and element.group.value or element.row and element.row.value
     return value and value > 0 and ns.shortMoneyText(value) or ""
@@ -114,7 +114,7 @@ end
 -- time it is used.
 local function initRow(listRow, element)
   if not listRow.cells then
-    listRow.cells = ListView.cells(listRow, COLUMNS, "GameFontHighlightSmall")
+    listRow.cells = ListView.cells(listRow, COLUMNS)
     listRow.highlight = ns.addRowHighlight(listRow)
     listRow:RegisterForClicks("RightButtonUp")
     listRow:SetScript("OnClick", openRowMenu)
@@ -127,10 +127,9 @@ local function initRow(listRow, element)
   end
   listRow.element = element
   listRow.highlight:SetShown(element.row ~= nil)
-  local font = element.group and "GameFontNormalSmall" or "GameFontHighlightSmall"
-  for index, column in ipairs(COLUMNS) do
-    listRow.cells[index]:SetFontObject(font)
-    listRow.cells[index]:SetText(column.text(element))
+  ListView.fill(listRow.cells, COLUMNS, element)
+  for _, cell in ipairs(listRow.cells) do
+    cell:SetTone(element.group and "title" or "value")
   end
 end
 
@@ -158,13 +157,13 @@ local function update()
 end
 
 local function build()
-  figures = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  figures = ns.text(pane, "strong")
   figures:SetPoint("TOPLEFT")
   figures:SetPoint("TOPRIGHT")
   figures:SetJustifyH("LEFT")
   figures:SetWordWrap(false)
 
-  local intro = pane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  local intro = ns.text(pane, "dim")
   intro:SetPoint("TOPLEFT", 0, -FIGURES_HEIGHT)
   intro:SetPoint("TOPRIGHT", 0, -FIGURES_HEIGHT)
   intro:SetHeight(INTRO_HEIGHT)
@@ -177,8 +176,7 @@ local function build()
   ListView.headings(pane, COLUMNS, y)
   y = y - ListView.HEADING_HEIGHT
   scrollBox = ListView.scrollList(pane, y, initRow)
-  emptyText = ListView.emptyText(pane, "Your bags are empty.")
-  emptyText:SetPoint("TOPLEFT", 0, y - 4)
+  emptyText = ListView.emptyText(pane, "Your bags are empty.", y)
   pane:SetScript("OnShow", update)
 end
 

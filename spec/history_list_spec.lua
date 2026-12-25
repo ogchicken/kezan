@@ -70,6 +70,7 @@ describe("the history list", function()
         activeTime = 100,
         total = 0,
         gph = 0,
+        net = 0,
         netGph = 0,
       },
       {
@@ -79,10 +80,43 @@ describe("the history list", function()
         activeTime = 600,
         total = 265,
         gph = 1590,
+        net = 265,
         netGph = 1590,
       },
     }, rows)
     assert.are_not.equal(keys[1], keys[2])
+  end)
+
+  it("says a raid night is one, and gives its net gold after spending", function()
+    local clock = support.fakeClock(1000)
+    local tracker = support.newTracker({ clock = clock })
+    tracker:start("Molten Core", "raid", "Molten Core")
+    tracker:chatLine("coin", "You loot 2 Silver")
+    tracker:spent("repair", 50)
+    clock.set(1600)
+    tracker:stop()
+    local row = tracker:history()[1]
+    assert.are.equal("raid", row.kind)
+    assert.are.equal(150, row.net)
+  end)
+
+  it("knows the item each session earned most by, and none for one without", function()
+    local clock = support.fakeClock(1000)
+    local tracker = support.newTracker({
+      clock = clock,
+      itemFacts = support.fakeItemFacts({ [LINEN] = LINEN_FACTS }),
+    })
+    tracker:start("Elwynn Forest")
+    tracker:chatLine("loot", "You receive loot: " .. LINEN .. "x5")
+    clock.set(1600)
+    tracker:stop()
+    tracker:start("Duskwood")
+    clock.set(1700)
+    tracker:stop()
+    local rows = tracker:history()
+    assert.is_nil(tracker:topItem(rows[1].key))
+    assert.are.equal(LINEN, tracker:topItem(rows[2].key))
+    assert.is_nil(tracker:topItem("gone"))
   end)
 
   it("is empty when no session has been stopped", function()

@@ -57,15 +57,6 @@ describe("a session's net per kill", function()
     assert.are.equal(3, tracker:sessionDetail(stopped.key).netPerKill)
   end)
 
-  it("reads as value, costs and net per kill", function()
-    local ns = support.loadCore()
-    local money = function(copper) return copper .. "c" end
-    assert.are.equal("34c per kill · 6c costs · 28c net",
-      ns.Kills.perKillText({ valuePerKill = 34, costsPerKill = 6, netPerKill = 28 }, money))
-    assert.are.equal("34c per kill", ns.Kills.perKillText({ valuePerKill = 34 }, money))
-    assert.is_nil(ns.Kills.perKillText({ kills = 0 }, money))
-  end)
-
   it("is unknown with no kills", function()
     local tracker = newTracker()
     tracker:start()

@@ -160,6 +160,13 @@ GPH with the session's top drop left out, so that one lucky drop doesn't flatter
 GPH over the last 10 minutes of a session's active time: the raw gold and looted item value received in that window, divided by the active time in it. Paused time doesn't count. The GPH frame shows it as "Last 10 min"; the history doesn't keep it.
 _Avoid_: current GPH
 
+**session chart**:
+The current session's net GPH along its active time, in the Session section and in the GPH frame's Live layout: each point is the 10 minutes of active time before it, as in the recent rate, but with Reals counted and costs taken off, so that it can be read against your usual here, its dashed line. It starts after 3 minutes, and marks the uncommon or better items looted. The history doesn't keep it.
+_Avoid_: graph, timeline (the recent rate's record)
+
+**farm list**:
+The mobs the current session killed and the nodes it opened, each with its count and worth this session beside those of all time, its rank by worth among the player's mobs (or nodes) killed or opened 10 times or more, and the watched items that wait on it. The Live layout's Mobs & nodes tab shows it.
+
 **XP per hour**:
 The experience the player gains while a session runs, divided by its active time in hours, and the time to the next level at that rate. Shown only below the level cap; the history doesn't keep it.
 
@@ -265,8 +272,12 @@ One start zone of the Zones section opened, over the same sessions as its row: i
 **item page**:
 Everything Kezan knows of one item ID, across every character: its value now, item rule, dry streak, who holds it, what drops it, what it sold for, its price history and the sessions that looted it. Versions of an item, as "of the Owl" and "of the Bear", share a page, each with its own value there.
 
+**design**:
+One of the four looks of Kezan's windows, chosen by the player: Strongbox, Vault, Account book and Goblin workshop. It decides colours, drawings and layout, never what is shown.
+_Avoid_: theme, skin (the game's word for other things)
+
 **GPH frame**:
-Kezan's small movable window with the current session's figures and its Start, Pause, Resume and Stop buttons, shown or hidden with `/kz show` and `/kz hide`. Its rows are active time, raw gold, looted item value, Reals (behind a setting, while the session has any), total and GPH, then, each behind a setting, the recent rate (Last 10 min), GPH w/o top drop, costs and net GPH, XP per hour, the first watched item's dry streak (Watched), and the copies of a dungeon entered this hour; and, with no setting and in both layouts, the session set aside, while there is one. Under its title a line says how its number is priced, and at its foot the pinned gold goal shows. Its layout is Full, every row and the buttons, or Compact, two lines (the state and active time with small buttons, and the total and GPH, or net GPH while costs are shown) with every row in its tooltip. Right-clicking it opens a menu that marks the current session as a raid night, sets it aside, or goes back to the one set aside. Kezan's icon in its top right corner opens or closes the main window on a left-click and opens the settings on a right-click.
+Kezan's small movable window with the current session's figures and its Start, Pause, Resume and Stop buttons, shown or hidden with `/kz show` and `/kz hide`. Its rows are active time, raw gold, looted item value, Reals (behind a setting, while the session has any), total and GPH, then, each behind a setting, the recent rate (Last 10 min), GPH w/o top drop, costs and net GPH, XP per hour, the first watched item's dry streak (Watched), and the copies of a dungeon entered this hour; and, with no setting and in every layout, the session set aside, while there is one. Under its title a line says how its number is priced, and at its foot the pinned gold goal shows. Its layout is Full, every row and the buttons; Live, the state and active time with small buttons over net GPH, the session chart, the farm list and the loot, with every row in the tooltip of its headline; or Compact, two lines (the state and active time with small buttons, and the total and GPH, or net GPH while costs are shown) with every row in its tooltip. Right-clicking it opens a menu that marks the current session as a raid night, sets it aside, or goes back to the one set aside. Kezan's icon in its top right corner opens or closes the main window on a left-click and opens the settings on a right-click.
 _Avoid_: tracker window, HUD
 
 ### Items and prices

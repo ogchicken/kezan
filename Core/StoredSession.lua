@@ -274,8 +274,9 @@ function StoredSession.stopValuesKnown(stored)
 end
 
 -- A history row: what the history list shows of a stored session, with
--- its key. startZone is nil when it wasn't known, netGph when the session
--- was stored before spending was counted, note when it has none.
+-- its key. startZone is nil when it wasn't known, net and netGph when the
+-- session was stored before spending was counted, kind for an ordinary
+-- session, note when it has none.
 function StoredSession.historyRow(stored)
   return {
     key = StoredSession.key(stored),
@@ -285,9 +286,18 @@ function StoredSession.historyRow(stored)
     activeTime = stored.activeTime,
     total = stored.total,
     gph = stored.gph,
+    net = stored.net,
     netGph = stored.netGph,
+    kind = stored.kind,
     note = stored.note,
   }
+end
+
+-- The link of the item a stored session earned most by, nil when it looted
+-- none worth anything.
+function StoredSession.topItem(stored)
+  local first = itemsByValue(stored.items)[1]
+  return first and first.value > 0 and first.link or nil
 end
 
 -- A copy of a stored session's values at stop, or nil when it has none.

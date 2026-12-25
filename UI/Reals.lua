@@ -23,12 +23,6 @@ local _, ns = ...
 
 local isSecret = ns.isSecret
 
-local FIGURE_HEIGHT = 16
--- The session detail's figure columns (UI/SessionDetail.lua), so that the
--- block lines up under them.
-local LABEL_WIDTH = 110
-local FIGURE_COLUMN_WIDTH = 270
-
 local CRATE_NAME = "Damaged Undermine Supply Crate"
 
 -- The character's quantity of a currency now, or nil when the game can't
@@ -81,14 +75,6 @@ local function bossesText(bosses)
   return table.concat(parts, " · ")
 end
 
-local function fontString(parent, template, width)
-  local text = parent:CreateFontString(nil, "OVERLAY", template)
-  text:SetWidth(width)
-  text:SetJustifyH("LEFT")
-  text:SetWordWrap(false)
-  return text
-end
-
 -- The block's tooltip: the Reals earned and spent, what a Real counted
 -- at, and every boss's Reals.
 local function showRealsTooltip(frame)
@@ -122,17 +108,8 @@ end
 ns.addSessionDetailBlock({
   id = "reals",
   build = function(frame)
-    local width = 2 * FIGURE_COLUMN_WIDTH - LABEL_WIDTH
-    local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
-    label:SetPoint("TOPLEFT")
-    label:SetText("Reals")
-    frame.value = fontString(frame, "GameFontHighlightSmall", width)
-    frame.value:SetPoint("TOPLEFT", LABEL_WIDTH, 0)
-    frame.bossLabel = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
-    frame.bossLabel:SetPoint("TOPLEFT", 0, -FIGURE_HEIGHT)
-    frame.bossLabel:SetText("From bosses")
-    frame.bosses = fontString(frame, "GameFontHighlightSmall", width)
-    frame.bosses:SetPoint("TOPLEFT", LABEL_WIDTH, -FIGURE_HEIGHT)
+    frame.value = ns.labelledLine(frame, 1, "Reals").value
+    frame.bosses = ns.labelledLine(frame, 2)
     frame:EnableMouse(true)
     frame:SetScript("OnEnter", showRealsTooltip)
     frame:SetScript("OnLeave", function()
@@ -148,13 +125,12 @@ ns.addSessionDetailBlock({
     frame.value:SetText(ns.Currency.text(detail, ns.wholeMoneyText))
     local bosses = detail.realsByBoss
     local hasBosses = #bosses > 0
-    frame.bossLabel:SetShown(hasBosses)
-    frame.bosses:SetShown(hasBosses)
-    frame.bosses:SetText(bossesText(bosses))
+    frame.bosses.label:SetText(hasBosses and "From bosses" or "")
+    frame.bosses.value:SetText(bossesText(bosses))
     if GameTooltip:GetOwner() == frame then
       showRealsTooltip(frame)
     end
-    return FIGURE_HEIGHT * (hasBosses and 2 or 1)
+    return ns.LINE_HEIGHT * (hasBosses and 2 or 1)
   end,
 })
 

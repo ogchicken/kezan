@@ -31,8 +31,8 @@ local VERDICT_COLORS = {
   [ns.SessionTime.MORE_LATE] = { r = 0.25, g = 0.75, b = 0.25 },
 }
 
-local function fontString(parent, template, width, justify)
-  local text = parent:CreateFontString(nil, "OVERLAY", template)
+local function newText(parent, role, width, justify)
+  local text = ns.text(parent, role)
   text:SetWidth(width)
   text:SetJustifyH(justify or "LEFT")
   text:SetWordWrap(false)
@@ -44,8 +44,7 @@ local function killsText(kills)
 end
 
 -- The Over time tab. Its columns, as UI/ListView.lua's, reading a row of
--- detail.overTime (SessionTime.rows); they take 436 of the 536 pixels
--- beside the scroll bar.
+-- detail.overTime (SessionTime.rows).
 local COLUMNS = {
   { heading = "Session time", width = 110, justify = "LEFT", text = function(row) return row.label end },
   {
@@ -53,7 +52,10 @@ local COLUMNS = {
     text = function(row) return ns.activeTimeText(row.activeTime) end,
   },
   { heading = "Kills", width = 50, justify = "RIGHT", text = function(row) return tostring(row.kills) end },
-  { heading = "GPH", width = 100, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.gph) end },
+  {
+    heading = "GPH", width = 100, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.gph) end,
+    barValue = function(row) return row.gph end,
+  },
   {
     heading = "Drops/100 kills", width = 100, justify = "RIGHT",
     text = function(row) return ns.SessionTime.per100Text(row.corpsesPer100) end,
@@ -80,7 +82,7 @@ end
 
 local function initRow(row, element)
   if not row.cells then
-    row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    row.cells = ns.ListView.cells(row, COLUMNS)
     ns.addRowHighlight(row)
     row:SetScript("OnEnter", showRowTooltip)
     row:SetScript("OnLeave", function()
@@ -88,9 +90,7 @@ local function initRow(row, element)
     end)
   end
   row.element = element
-  for index, column in ipairs(COLUMNS) do
-    row.cells[index]:SetText(column.text(element))
-  end
+  ns.ListView.fill(row.cells, COLUMNS, element)
 end
 
 ns.addSessionDetailTab({
@@ -126,31 +126,37 @@ ns.addDropDetailBlock({
   id = "overTime",
   kinds = { mob = true },
   build = function(frame)
-    local title = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
+    -- In line with the figures above it and the table under it.
+    local body = CreateFrame("Frame", nil, frame)
+    ns.onDesign(function(design)
+      body:SetPoint("TOPLEFT", design.table.inset, 0)
+      body:SetPoint("BOTTOMRIGHT")
+    end)
+    local title = newText(body, "label", LABEL_WIDTH)
     title:SetPoint("TOPLEFT")
     title:SetText("Over session time")
     frame.headings, frame.cells = {}, {}
     for place = 1, 4 do
-      local heading = fontString(frame, "GameFontNormalSmall", BAND_WIDTH, "RIGHT")
+      local heading = newText(body, "label", BAND_WIDTH, "RIGHT")
       heading:SetPoint("TOPLEFT", LABEL_WIDTH + (place - 1) * BAND_WIDTH, 0)
       frame.headings[place] = heading
     end
     for rowIndex, bandRow in ipairs(BAND_ROWS) do
       local y = -rowIndex * FIGURE_HEIGHT
-      local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
+      local label = newText(body, "label", LABEL_WIDTH)
       label:SetPoint("TOPLEFT", 0, y)
       label:SetText(bandRow.label)
       frame.cells[rowIndex] = {}
       for place = 1, 4 do
-        local cell = fontString(frame, "GameFontHighlightSmall", BAND_WIDTH, "RIGHT")
+        local cell = newText(body, "value", BAND_WIDTH, "RIGHT")
         cell:SetPoint("TOPLEFT", LABEL_WIDTH + (place - 1) * BAND_WIDTH, y)
         frame.cells[rowIndex][place] = cell
       end
     end
-    local verdictLabel = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
+    local verdictLabel = newText(body, "label", LABEL_WIDTH)
     verdictLabel:SetPoint("TOPLEFT", 0, -(#BAND_ROWS + 1) * FIGURE_HEIGHT)
     verdictLabel:SetText("Verdict")
-    frame.verdict = fontString(frame, "GameFontHighlightSmall", 4 * BAND_WIDTH)
+    frame.verdict = newText(body, "value", 4 * BAND_WIDTH)
     frame.verdict:SetPoint("TOPLEFT", LABEL_WIDTH, -(#BAND_ROWS + 1) * FIGURE_HEIGHT)
     frame:EnableMouse(true)
     frame:SetScript("OnEnter", showBlockTooltip)

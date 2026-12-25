@@ -25,10 +25,8 @@
 
 local _, ns = ...
 
-local SCOPE_BUTTON_WIDTH = 120
-local BUTTON_HEIGHT = 22
-local BUTTON_GAP = 4
-local SECTION_GAP = 8
+local BUTTON_HEIGHT = 24
+local SECTION_GAP = 10
 
 -- A node's name: the item it gave most of, or its object ID when it gave
 -- only coin.
@@ -43,12 +41,12 @@ local function nodeSortName(row)
   return row.topLink and (row.topLink:match("|h%[(.-)%]|h") or row.topLink) or nodeName(row)
 end
 
--- The columns, as UI/SortableTable.lua's. They take 452 of the 536 pixels
--- beside the scroll bar.
+-- The columns, as UI/SortableTable.lua's.
 local COLUMNS = {
   {
     heading = "Node", width = 150, justify = "LEFT", ascendingFirst = true,
     text = nodeName, sortValue = nodeSortName,
+    icon = function(row) return ns.ListView.itemIcon(row.topLink) end,
   },
   {
     heading = "Opened", width = 48, justify = "RIGHT",
@@ -64,6 +62,7 @@ local COLUMNS = {
     heading = "Value/node", width = 70, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.valuePerNode) end,
     sortValue = function(row) return row.valuePerNode end,
+    barValue = function(row) return row.valuePerNode end,
   },
   {
     heading = "Time/node", width = 60, justify = "RIGHT",
@@ -97,7 +96,7 @@ local pane -- the section's pane, built with the main window
 local listView, nodeTable, dropDetail
 local shownNode -- { objectID, character, since, scopeLabel } while the drill-down is open
 local patchFilter -- the choice of all time or since a hotfix (UI/PatchFilter.lua)
-local scopeButtons = {}
+local scopeRow -- the choice of scope
 local scope = "all"
 
 local function chosenScope()
@@ -152,9 +151,7 @@ local function rebuild(retainScroll)
   nodeTable:setRows(rows, retainScroll)
   nodeTable.emptyText:SetText(patchFilter:emptyText("nodes", chosen.empty))
   nodeTable.emptyText:SetShown(#rows == 0)
-  for id, button in pairs(scopeButtons) do
-    button:SetSelected(id == scope)
-  end
+  scopeRow:SetChoice(scope)
 end
 
 local function showTooltip(row)
@@ -174,7 +171,7 @@ end
 
 local function initRow(row, entry)
   if not row.cells then
-    row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    row.cells = ns.ListView.cells(row, COLUMNS)
     ns.addRowHighlight(row)
     row:SetScript("OnEnter", showTooltip)
     row:SetScript("OnLeave", function()
@@ -186,9 +183,7 @@ local function initRow(row, entry)
     end)
   end
   row.entry = entry
-  for index, column in ipairs(COLUMNS) do
-    row.cells[index]:SetText(column.text(entry))
-  end
+  ns.ListView.fill(row.cells, COLUMNS, entry)
 end
 
 local function build()
@@ -200,15 +195,12 @@ local function build()
     end
   end)
 
-  for index, entry in ipairs(SCOPES) do
-    local button = ns.choiceButton(listView, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
-      scope = entry.id
-      rebuild()
-    end)
-    button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + BUTTON_GAP), 0)
-    scopeButtons[entry.id] = button
-  end
-  patchFilter = ns.PatchFilter.new(listView, #SCOPES * (SCOPE_BUTTON_WIDTH + BUTTON_GAP) + SECTION_GAP, function()
+  scopeRow = ns.choiceRow(listView, SCOPES, BUTTON_HEIGHT, function(id)
+    scope = id
+    rebuild()
+  end)
+  scopeRow:SetPoint("TOPLEFT")
+  patchFilter = ns.PatchFilter.new(listView, scopeRow, function()
     rebuild()
   end)
   nodeTable = ns.SortableTable.new(listView, COLUMNS, -BUTTON_HEIGHT - SECTION_GAP, initRow, OPENED_COLUMN, true)

@@ -53,10 +53,12 @@ function ns.incomeSourceText(kind)
 end
 
 -- The columns, as UI/ListView.lua's, reading a source row (Sources.list).
--- They take 516 of the 536 pixels beside the scroll bar.
 local COLUMNS = {
   { heading = "Source", width = 150, justify = "LEFT", text = function(row) return ns.incomeSourceText(row.kind) end },
-  { heading = "Value", width = 100, justify = "RIGHT", text = function(row) return GetMoneyString(row.value) end },
+  {
+    heading = "Value", width = 100, justify = "RIGHT", text = function(row) return GetMoneyString(row.value) end,
+    barValue = function(row) return row.value end,
+  },
   { heading = "Share", width = 50, justify = "RIGHT", text = function(row) return ns.incomeShareText(row.share) end },
   { heading = "Coin", width = 100, justify = "RIGHT", text = function(row) return GetMoneyString(row.coin) end },
   {
@@ -93,7 +95,7 @@ end
 
 local function initRow(row, element)
   if not row.cells then
-    row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    row.cells = ns.ListView.cells(row, COLUMNS)
     ns.addRowHighlight(row)
     row:SetScript("OnEnter", showTooltip)
     row:SetScript("OnLeave", function()
@@ -101,9 +103,7 @@ local function initRow(row, element)
     end)
   end
   row.element = element
-  for index, column in ipairs(COLUMNS) do
-    row.cells[index]:SetText(column.text(element))
-  end
+  ns.ListView.fill(row.cells, COLUMNS, element)
 end
 
 ns.addSessionDetailTab({

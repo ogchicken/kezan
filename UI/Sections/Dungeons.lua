@@ -25,11 +25,10 @@
 local _, ns = ...
 
 local ListView = ns.ListView
-local SCOPE_BUTTON_WIDTH = 120
 local BUTTON_WIDTH = 80
-local BUTTON_HEIGHT = 22
-local BUTTON_GAP = 4
-local SECTION_GAP = 8
+local BUTTON_HEIGHT = 24
+local TAB_GAP = 6
+local SECTION_GAP = 10
 local LINE_HEIGHT = 16
 
 -- A row's dungeon, with its difficulty when the table has it at more than
@@ -44,7 +43,7 @@ local function timeText(seconds)
   return seconds and ns.runTimeText(seconds) or "—"
 end
 
--- They take 536 of the 536 pixels beside the scroll bar.
+-- The dungeons' columns, as UI/SortableTable.lua's.
 local COLUMNS = {
   {
     heading = "Dungeon", width = 110, justify = "LEFT", ascendingFirst = true,
@@ -74,6 +73,7 @@ local COLUMNS = {
     heading = "Net GPH", width = 64, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.netGph) end,
     sortValue = function(row) return row.netGph end,
+    barValue = function(row) return row.netGph end,
   },
   {
     heading = "Best run", width = 68, justify = "RIGHT",
@@ -83,7 +83,7 @@ local COLUMNS = {
 }
 local MEDIAN_NET_COLUMN = 3
 
--- A dungeon's runs. They take 502 of the 536 pixels.
+-- A dungeon's runs.
 local RUN_COLUMNS = {
   {
     heading = "Entered", width = 86, justify = "LEFT",
@@ -126,7 +126,7 @@ local ENTERED_COLUMN = 1
 -- How often the time of a run going on is read again.
 local RUN_TIME_SECONDS = 5
 
--- Its bosses. They take 436 of the 536 pixels.
+-- Its bosses.
 local BOSS_COLUMNS = {
   {
     heading = "Boss", width = 180, justify = "LEFT", ascendingFirst = true,
@@ -177,12 +177,12 @@ local TABLES = {
 
 local pane -- the section's pane, built with the main window
 local listView, dungeonTable
-local scopeButtons = {}
+local scopeRow -- the choice of scope
 local scope = "all"
 
 -- The drill-down: its frame, title, figures and per table of TABLES its
--- frame, SortableTable and button, by id.
-local drillDown = { tables = {}, buttons = {} }
+-- frame and SortableTable, by id; row, the choice between them.
+local drillDown = { tables = {} }
 local shownTable = "runs"
 local shownDungeon -- { key, name, character, scopeLabel } while it is open
 local sinceRefresh = 0 -- seconds since the drill-down was last filled
@@ -205,8 +205,8 @@ end
 local function showTable()
   for _, entry in ipairs(TABLES) do
     drillDown.tables[entry.id].frame:SetShown(entry.id == shownTable)
-    drillDown.buttons[entry.id]:SetSelected(entry.id == shownTable)
   end
+  drillDown.row:SetChoice(shownTable)
 end
 
 -- Fills the drill-down from the tracker, or goes back to the list when
@@ -261,9 +261,7 @@ local function rebuild(retainScroll)
   dungeonTable:setRows(rows, retainScroll)
   dungeonTable.emptyText:SetText(chosen.empty)
   dungeonTable.emptyText:SetShown(#rows == 0)
-  for id, button in pairs(scopeButtons) do
-    button:SetSelected(id == scope)
-  end
+  scopeRow:SetChoice(scope)
 end
 
 -- Whether a click on a run opens the session it is in.
@@ -293,7 +291,7 @@ end
 local function rowInit(columns, onEnter, onClick, opens)
   return function(row, element)
     if not row.cells then
-      row.cells = ListView.cells(row, columns, "GameFontHighlightSmall")
+      row.cells = ListView.cells(row, columns)
       row.highlight = ns.addRowHighlight(row)
       row:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -311,9 +309,7 @@ local function rowInit(columns, onEnter, onClick, opens)
     end
     row.element = element
     row.highlight:SetShown(not opens or opens(element))
-    for index, column in ipairs(columns) do
-      row.cells[index]:SetText(column.text(element))
-    end
+    ListView.fill(row.cells, columns, element)
   end
 end
 
@@ -354,37 +350,34 @@ local function buildDrillDown()
   frame:Hide()
   drillDown.frame = frame
 
-  local back = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+  local back = ns.button(frame, "normal", "Back", showList)
   back:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-  back:SetText("Back")
-  back:SetScript("OnClick", showList)
   back:SetPoint("TOPLEFT")
 
-  local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local title = ns.text(frame, "title")
   title:SetPoint("LEFT", back, "RIGHT", SECTION_GAP, 0)
-  title:SetWidth(ns.MAIN_WINDOW_PANE_WIDTH - BUTTON_WIDTH - SECTION_GAP)
+  title:SetPoint("RIGHT", frame, "TOPRIGHT", 0, -BUTTON_HEIGHT / 2)
   title:SetJustifyH("LEFT")
   title:SetWordWrap(false)
   drillDown.title = title
 
   local y = -BUTTON_HEIGHT - SECTION_GAP
-  local figures = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local figures = ns.text(frame, "value")
   figures:SetPoint("TOPLEFT", 0, y)
-  figures:SetWidth(ns.MAIN_WINDOW_PANE_WIDTH)
+  figures:SetPoint("TOPRIGHT", 0, y)
   figures:SetJustifyH("LEFT")
   figures:SetWordWrap(false)
   drillDown.figures = figures
 
   y = y - LINE_HEIGHT - SECTION_GAP
-  for index, entry in ipairs(TABLES) do
-    local button = ns.choiceButton(frame, entry.label, BUTTON_WIDTH, BUTTON_HEIGHT, function()
-      shownTable = entry.id
-      showTable()
-    end)
-    button:SetPoint("TOPLEFT", (index - 1) * (BUTTON_WIDTH + BUTTON_GAP), y)
-    drillDown.buttons[entry.id] = button
+  drillDown.row = ns.choiceRow(frame, TABLES, BUTTON_HEIGHT, function(id)
+    shownTable = id
+    showTable()
+  end)
+  drillDown.row:SetPoint("TOPLEFT", 0, y)
+  for _, entry in ipairs(TABLES) do
     local tableFrame = CreateFrame("Frame", nil, frame)
-    tableFrame:SetPoint("TOPLEFT", 0, y - BUTTON_HEIGHT - BUTTON_GAP)
+    tableFrame:SetPoint("TOPLEFT", 0, y - BUTTON_HEIGHT - TAB_GAP)
     tableFrame:SetPoint("BOTTOMRIGHT")
     drillDown.tables[entry.id] = { frame = tableFrame }
   end
@@ -399,14 +392,11 @@ end
 local function build()
   listView = CreateFrame("Frame", nil, pane)
   listView:SetAllPoints()
-  for index, entry in ipairs(SCOPES) do
-    local button = ns.choiceButton(listView, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
-      scope = entry.id
-      rebuild()
-    end)
-    button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + BUTTON_GAP), 0)
-    scopeButtons[entry.id] = button
-  end
+  scopeRow = ns.choiceRow(listView, SCOPES, BUTTON_HEIGHT, function(id)
+    scope = id
+    rebuild()
+  end)
+  scopeRow:SetPoint("TOPLEFT")
   dungeonTable = ns.SortableTable.new(listView, COLUMNS, -BUTTON_HEIGHT - SECTION_GAP,
     rowInit(COLUMNS, dungeonTooltip, openDungeon), MEDIAN_NET_COLUMN, true)
   buildDrillDown()

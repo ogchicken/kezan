@@ -245,6 +245,13 @@ function Currency.value(session)
   return entry.net * (entry.value or 0)
 end
 
+-- What one of a session's Reals is worth: 0 when it has none or their value
+-- is unknown.
+function Currency.valueEach(session)
+  local entry = realsOf(session)
+  return entry and entry.value or 0
+end
+
 -- Whether a session's entry for a currency counted any: gained or spent.
 local function isActive(entry)
   return entry ~= nil and (entry.earned > 0 or entry.net ~= 0)

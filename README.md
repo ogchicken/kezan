@@ -11,6 +11,7 @@ Kezan is passive: **it advises and never acts.** It sells, moves, uses and delet
 - **Estimated versus sold**: your auctions are tied back to the sessions that looted the items.
 - **What your farms give**: figures for each mob, node, zone and dungeon, with drop chances and dry streaks for the items you watch.
 - **Raid nights**: each boss pull and what the night cost you.
+- **Four designs** for its windows, from a brass strongbox to a goblin workshop, changed with a click.
 - **The long view**: session history, a gold ledger, every character's net worth, gold goals and personal records.
 
 The [player guide](docs/guide/README.md) covers all of it.

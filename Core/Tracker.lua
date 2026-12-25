@@ -696,6 +696,7 @@ function Tracker:start(zone, kind, instance)
   })
   ns.Timeline.ensure(self:currentSession())
   ns.SessionTime.ensure(self:currentSession())
+  ns.SessionChart.ensure(self:currentSession())
   if kind == ns.Raid.RAID then
     ns.Raid.mark(self:currentSession(), instance)
   end
@@ -1085,6 +1086,8 @@ function Tracker:reprice(key)
   end
   local stillLoading = ns.Repricing.reprice(stored, self:valuationContext(), self.ports.clock.now(),
     self:consumedContext(), self:realValue())
+  -- The history is as long as it was, but worth something else.
+  self.farmTotals = nil
   return ns.StoredSession.detail(stored), stillLoading
 end
 
@@ -1098,6 +1101,13 @@ function Tracker:history()
     table.insert(rows, ns.StoredSession.historyRow(history[index]))
   end
   return rows
+end
+
+-- The item the stopped session with this key earned most by, its link; nil
+-- when it has none, or no session has that key.
+function Tracker:topItem(key)
+  local stored = findStored(self.saved.history, key)
+  return stored and ns.StoredSession.topItem(stored)
 end
 
 -- A notice that the game is unloading, just before the client writes the
@@ -1154,11 +1164,12 @@ function Tracker:gameLoaded(kind)
     ns.Runs.loggedIn(current, activeTime(current, self.ports.clock.now()), loggedOutAt)
   end
   if current then
-    -- A session from before the recent rate, or before its quarter hours
-    -- were kept, begins its timeline or its quarter hours here, at its
-    -- active time now that its last run is added.
+    -- A session from before the recent rate, or before its quarter hours or
+    -- its chart were kept, begins them here, at its active time now that its
+    -- last run is added.
     ns.Timeline.ensure(current)
     ns.SessionTime.ensure(current)
+    ns.SessionChart.ensure(current)
   end
 end
 
@@ -1198,6 +1209,7 @@ function Tracker:chatLine(kind, text)
       session.rawGold = session.rawGold + copper
       ns.Timeline.addCoin(session, seconds, copper)
       ns.SessionTime.addCoin(session, seconds, copper)
+      ns.SessionChart.addCoin(session, seconds, copper)
       ns.Kills.creditCoin(session, self.pendingLoot, copper, now)
       ns.Runs.addCoin(session, copper, now)
     end
@@ -1214,6 +1226,7 @@ function Tracker:chatLine(kind, text)
       session.lootOrder[held] = session.lootCount
       ns.Timeline.addItem(session, seconds, held, quantity)
       ns.SessionTime.addItem(session, seconds, held, quantity)
+      ns.SessionChart.addItem(session, seconds, held, quantity)
       ns.Runs.addItem(session, held, quantity, now)
       local credits = ns.Kills.creditDrop(session, self.pendingLoot, link, held, quantity, now)
       for _, credit in ipairs(credits) do
@@ -1341,6 +1354,7 @@ function Tracker:lootWindowOpened(itemID, link)
     if removed then
       ns.Timeline.removeItem(session, held)
       ns.SessionTime.removeItem(session, held)
+      ns.SessionChart.removeItem(session, held)
       ns.Kills.removeItem(session, held)
       ns.Runs.removeItem(session, held)
     end
@@ -1402,6 +1416,7 @@ function Tracker:spent(category, copper, owner)
   end
   session.spending = session.spending or {}
   session.spending[category] = (session.spending[category] or 0) + copper
+  ns.SessionChart.addSpending(session, activeTime(session, self.ports.clock.now()), copper)
   ns.Raid.spent(session, category, copper)
   ns.Runs.spent(session, category, copper)
 end
@@ -1469,6 +1484,7 @@ function Tracker:consumed(link, quantity)
   local fromPurchase = takeBought(session, ns.ItemLinks.itemID(link), quantity)
   session.consumed = session.consumed or {}
   local held = ns.Items.add(session.consumed, link, quantity, self:consumedContext(), fromPurchase)
+  ns.SessionChart.addUsed(session, activeTime(session, self.ports.clock.now()), held, quantity - fromPurchase)
   ns.Raid.consumed(session, held, quantity, fromPurchase)
   ns.Runs.consumed(session, held, quantity, fromPurchase)
 end
@@ -1535,6 +1551,49 @@ function Tracker:frameFigures()
   figures.commands = COMMANDS[session.state]
   figures.recentGph = ns.Money.perHour(ns.Timeline.recent(session, figures.activeTime))
   return figures
+end
+
+-- The current session's chart, its net GPH over its active time (see
+-- SessionChart.read), with `top`, the net GPH at its top beside `usual`,
+-- your usual here (Tracker:usualHere; nil when there is none), and `isCut`,
+-- true when a point lies above it (SessionChart.top). Nil with no session,
+-- and before the chart has its first point. Read after refresh, so that
+-- item values are current.
+function Tracker:sessionChart(usual)
+  local session = self:currentSession()
+  if not session then
+    return nil
+  end
+  local qualities = {}
+  local function qualityOf(link)
+    if qualities[link] == nil then
+      local facts = self.ports.itemFacts.lookup(link)
+      qualities[link] = facts and facts.quality or false
+    end
+    return qualities[link] or nil
+  end
+  local chart = ns.SessionChart.read(session, activeTime(session, self.ports.clock.now()), qualityOf)
+  if chart then
+    chart.top, chart.isCut = ns.SessionChart.top(chart, usual)
+  end
+  return chart
+end
+
+-- The current session's farm list: what it kills and gathers beside what the
+-- history of every character says of it (see FarmList.rows). Empty with no
+-- session. What the history adds up to is kept until a session joins or
+-- leaves it or is re-priced, as the frame asks each time the player loots.
+function Tracker:farmList()
+  local session = self:currentSession()
+  if not session then
+    return {}
+  end
+  local key = ns.PriceHistory.indexKey(self.saved.history)
+  if not self.farmTotals or self.farmTotals.key ~= key then
+    self.farmTotals = { key = key, stopped = ns.FarmList.totals(self.saved.history) }
+  end
+  local unstopped = ns.Kills.withCurrent({}, self.saved.currentSessions, nil, self.saved.setAside)
+  return ns.FarmList.rows(session, self.farmTotals.stopped, ns.FarmList.totals(unstopped), self.saved.watched)
 end
 
 -- The history grouped by start zone, for `character` ("Name-Realm") or
@@ -2396,10 +2455,12 @@ function Tracker:readCurrencies(risesOnly)
   end
 end
 
--- The session gained or spent `change` Reals: its run gets them. A call of
--- its own, so that the in-game layer can hear of it (Game/Changes.lua):
--- readCurrencies runs at every bag update, mostly for nothing.
+-- The session gained or spent `change` Reals: its run and its chart get
+-- them. A call of its own, so that the in-game layer can hear of it
+-- (Game/Changes.lua): readCurrencies runs at every bag update, mostly for
+-- nothing.
 function Tracker:realsCounted(session, change, now)
+  ns.SessionChart.addReals(session, activeTime(session, now), change)
   ns.Runs.addReals(session, change, now)
 end
 

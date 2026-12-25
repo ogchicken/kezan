@@ -3,19 +3,21 @@
 -- the Goals section of the main window, adds /kz goal, and says when a
 -- goal is reached.
 --
--- The section has, top to bottom: a line saying how the ETA is found, an
--- "Add a goal" row (a name box, an amount box in gold, a scope dropdown
--- and an Add button), and every goal in a ScrollBox list, one row each
--- with its name, its scope, a progress bar with its percentage, what is
--- left and its ETA, then a Pin and a Remove button; Remove asks first, in
--- a dialog. Under a goal not yet reached, two grey lines give its plan
--- (#78): the hours its best farms take to make what is left, and the
--- weeks it takes at what its scope farms a week less what raids cost.
--- Hovering a row says its progress, ETA and plan in full. The list is
--- rebuilt when its pane is shown, after every change of money and, while
--- it is on screen, when anything becomes of a session (Game/Changes.lua)
--- and every few seconds, when what it shows has changed, since a running
--- session moves the ETA.
+-- The section has, top to bottom: the choice between the goals still open
+-- and those reached, with a button that opens the line a goal is added in (a
+-- name box, an amount box in gold, a scope dropdown and an Add button), open
+-- by itself while there is no goal; and the goals chosen, a card each in a
+-- ScrollBox list, with the goal's name, its ETA, a bar that fills, its
+-- progress, whose gold it counts and what is left. Beside them are a Pin
+-- button, which puts the goal on the frame, and a Remove button, which asks
+-- first. On an open goal's card two lines give its plan (#78): the hours its
+-- best farms take to make what is left, and the weeks it takes at what its
+-- scope farms a week less what raids cost. Hovering a card says its progress,
+-- ETA and plan in full, and what the ETA comes from. The list is rebuilt
+-- when its pane is shown, after every change of money and, while it is on
+-- screen, when anything becomes of a session (Game/Changes.lua) and every
+-- few seconds, when what it shows has changed, since a running session
+-- moves the ETA.
 --
 -- A goal reached for the first time prints a message and plays a sound,
 -- once: checked after every change of money, at login and when a goal is
@@ -37,39 +39,27 @@ local addonName, ns = ...
 
 local Goals = ns.Goals
 local ListView = ns.ListView
-local HEADING_HEIGHT = ListView.HEADING_HEIGHT
--- Taller than ListView's rows, to fit the Pin and Remove buttons.
-local ROW_HEIGHT = 20
--- A goal not yet reached: its row, then its plan's two lines under it.
-local PLAN_LINE_HEIGHT = 12
-local PLAN_ROW_HEIGHT = ROW_HEIGHT + 2 * PLAN_LINE_HEIGHT + 2
--- The plan's lines start under the Goal column's text.
-local PLAN_X = 8
-local INPUT_HEIGHT = 20
-local BUTTON_HEIGHT = 22
-local SECTION_GAP = 8
--- Room for three lines of the intro, which wraps to two or three as the
--- font allows; the "Add a goal" row starts below it.
-local INTRO_HEIGHT = 40
-local NAME_BOX_WIDTH = 170
+local BUTTON_HEIGHT = 24
+local SECTION_GAP = 10
+-- A goal's card, one with its plan under it, and what is between two.
+local CARD_HEIGHT, PLAN_CARD_HEIGHT, CARD_GAP = 68, 102, 8
+local CARD_PADDING = 14
+-- Its buttons, one over the other at its right.
+local CARD_BUTTON_WIDTH, CARD_BUTTON_HEIGHT = 62, 22
+local METER_HEIGHT = 9
+-- The line a goal is added in, with the boxes' grounds.
+local ADD_ROW_HEIGHT = 22
+local NAME_BOX_WIDTH = 200
 local AMOUNT_BOX_WIDTH = 80
 local SCOPE_WIDTH = 130
 local ADD_WIDTH = 60
-local PIN_WIDTH = 50
-local REMOVE_WIDTH = 60
-local BAR_HEIGHT = 12
--- InputBoxTemplate draws its border 5 pixels outside the box, so a box
--- sits this far in from what it lines up with.
-local INPUT_INSET = 6
+-- How far a box is from what is before it: its ground reaches past it.
+local BOX_INSET = 8
 -- How often, in seconds, the list is rebuilt while it is on screen.
 local REBUILD_SECONDS = 5
 
 -- The sound a goal reached plays: the quest-complete chime.
 local REACHED_SOUND = SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE
-
--- The progress bar's colours: gold while saving, green once reached.
-local BAR_COLOR = { r = 0.83, g = 0.69, b = 0.22 }
-local REACHED_COLOR = { r = 0.25, g = 0.75, b = 0.25 }
 
 -- The scope dropdown's choices, in order.
 local SCOPES = {
@@ -78,9 +68,12 @@ local SCOPES = {
 }
 
 local pane -- the section's pane, built with the main window
-local scrollBox, noGoals
-local nameBox, amountBox, scopeDropdown
+local list, scrollBox, noGoals
+local viewRow, addRow, openAdd, nameBox, amountBox
 local allCharactersSelected = false
+-- Which goals are shown, "open" or "reached", and whether the line a goal is
+-- added in is open.
+local view, isAdding = "open", false
 
 -- Whose gold a goal counts, as the player reads it: the character's name,
 -- or "All characters".
@@ -91,33 +84,14 @@ local function scopeText(entry)
   return ns.characterText(entry.character)
 end
 
-local function etaCellText(entry)
+local function etaShortText(entry)
   if entry.reached then
     return "Reached"
   elseif entry.etaSeconds then
-    return Goals.durationText(entry.etaSeconds)
+    return Goals.durationText(entry.etaSeconds) .. " to go"
   end
-  return "—"
+  return "No ETA yet"
 end
-
--- The list's columns, left to right, as UI/ListView.lua's: heading, width,
--- justification and how a goal's cell reads. The Progress cell is empty:
--- a progress bar covers it. Each row also has Pin and Remove buttons at
--- its right end.
-local COLUMNS = {
-  { heading = "Goal", width = 100, justify = "LEFT", text = function(entry) return entry.name end },
-  {
-    heading = "Scope", width = 76, justify = "LEFT",
-    text = function(entry) return entry.character and scopeText(entry) or "All" end,
-  },
-  { heading = "Progress", width = 80, justify = "LEFT", text = function() return "" end },
-  {
-    heading = "Left", width = 70, justify = "RIGHT",
-    text = function(entry) return entry.reached and "—" or ns.shortMoneyText(entry.remaining) end,
-  },
-  { heading = "ETA", width = 70, justify = "RIGHT", text = etaCellText },
-}
-local PROGRESS_COLUMN = 3
 
 -- The plan lines and listText are defined further down.
 local planLines, listText
@@ -137,8 +111,23 @@ local function rebuild(unlessSame)
     return
   end
   shownText = text
-  scrollBox:SetDataProvider(CreateDataProvider(goals), ScrollBoxConstants.RetainScrollPosition)
-  noGoals:SetShown(#goals == 0)
+  local shown, reached = {}, 0
+  for _, entry in ipairs(goals) do
+    reached = reached + (entry.reached and 1 or 0)
+    if (entry.reached == true) == (view == "reached") then
+      table.insert(shown, entry)
+    end
+  end
+  viewRow:SetChoice(view)
+  addRow:SetShown(isAdding or #goals == 0)
+  openAdd:SetShown(#goals > 0)
+  openAdd:SetText(isAdding and "Close" or "Add a goal")
+  local addRoom = addRow:IsShown() and ADD_ROW_HEIGHT + SECTION_GAP or 0
+  list:SetPoint("TOPLEFT", 0, -BUTTON_HEIGHT - SECTION_GAP - addRoom)
+  scrollBox:SetDataProvider(CreateDataProvider(shown), ScrollBoxConstants.RetainScrollPosition)
+  noGoals:SetShown(#shown == 0)
+  noGoals:SetText(#goals == 0 and "No goals yet. Name one, say how much gold it takes, and press Add."
+    or view == "reached" and "No goal reached yet." or "Every goal is reached.")
 end
 
 function ns.refreshGoals()
@@ -203,13 +192,10 @@ end
 function listText(goals)
   local texts = {}
   for _, entry in ipairs(goals) do
-    for _, column in ipairs(COLUMNS) do
-      table.insert(texts, column.text(entry))
-    end
     local farms, weeks = planLines(entry)
     table.insert(texts, table.concat({
-      tostring(entry.percent), tostring(entry.progress), tostring(entry.target), tostring(entry.pinned),
-      tostring(entry.rateFrom),
+      entry.name, scopeText(entry), tostring(entry.percent), tostring(entry.progress), tostring(entry.target),
+      tostring(entry.pinned), tostring(entry.rateFrom),
       farms or "", weeks or "", Goals.etaText(entry, ns.shortMoneyText),
     }, "|"))
   end
@@ -254,24 +240,17 @@ local function removeGoal(id)
   ns.refreshGoals()
 end
 
--- The dialog's text names the goal (%s) and, for a goal reached, what
--- else it removes (%s); its data is the goal's id.
-StaticPopupDialogs.KEZAN_REMOVE_GOAL = {
-  text = "Remove the goal %s?%s",
-  button1 = "Remove",
-  button2 = "Cancel",
-  OnAccept = function(_, id)
-    removeGoal(id)
-  end,
-  timeout = 0,
-  whileDead = true,
-  hideOnEscape = true,
-}
-
 -- Asks whether to remove a goal, and removes it if the player confirms.
 local function confirmRemoveGoal(entry)
-  local also = entry.inRecords and " It also leaves Records' Goals reached. This can't be undone." or ""
-  StaticPopup_Show("KEZAN_REMOVE_GOAL", entry.name, also, entry.id)
+  local id = entry.id
+  ns.ask({
+    id = "removeGoal", accept = "Remove", title = "Remove this goal?",
+    text = ("%s, %s.%s"):format(entry.name, GetMoneyString(entry.target),
+      entry.inRecords and " It also leaves Records' Goals reached. This can't be undone." or ""),
+    run = function()
+      removeGoal(id)
+    end,
+  })
 end
 
 -- Pins the goal to the frame, or unpins it when it is the pinned one.
@@ -293,38 +272,39 @@ local function addFromRow()
     amountBox:SetText("")
     nameBox:ClearFocus()
     amountBox:ClearFocus()
+    isAdding = false
+    rebuild()
   end
 end
 
 -- A one-line box with greyed instructions while empty; Enter adds the goal.
-local function inputBox(parent, width, instructions)
-  local box = CreateFrame("EditBox", nil, parent, "InputBoxInstructionsTemplate")
-  box:SetSize(width, INPUT_HEIGHT)
+local function inputBox(width, instructions)
+  local box = ns.inputBox(addRow)
+  box:SetSize(width, ADD_ROW_HEIGHT - 2)
   box:SetAutoFocus(false)
   box.Instructions:ClearAllPoints()
-  box.Instructions:SetPoint("TOPLEFT")
-  box.Instructions:SetPoint("BOTTOMRIGHT")
+  box.Instructions:SetPoint("LEFT")
+  box.Instructions:SetPoint("RIGHT")
   box.Instructions:SetText(instructions)
   box:SetScript("OnEnterPressed", addFromRow)
   return box
 end
 
-local function buildAddRow(y)
-  local title = pane:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("TOPLEFT", 0, y)
-  title:SetText("Add a goal")
-
-  y = y - HEADING_HEIGHT
-  nameBox = inputBox(pane, NAME_BOX_WIDTH, "Name, such as Epic riding")
+local function buildAddRow()
+  addRow = CreateFrame("Frame", nil, pane)
+  addRow:SetPoint("TOPLEFT", 0, -BUTTON_HEIGHT - SECTION_GAP)
+  addRow:SetPoint("TOPRIGHT", 0, -BUTTON_HEIGHT - SECTION_GAP)
+  addRow:SetHeight(ADD_ROW_HEIGHT)
+  addRow:Hide()
+  nameBox = inputBox(NAME_BOX_WIDTH, "Name, such as Epic riding")
   nameBox:SetMaxLetters(Goals.MAX_NAME_LENGTH)
-  nameBox:SetPoint("TOPLEFT", INPUT_INSET, y)
+  nameBox:SetPoint("LEFT", BOX_INSET, 0)
+  amountBox = inputBox(AMOUNT_BOX_WIDTH, "Gold")
+  amountBox:SetPoint("LEFT", nameBox, "RIGHT", 2 * BOX_INSET + 4, 0)
 
-  amountBox = inputBox(pane, AMOUNT_BOX_WIDTH, "Gold")
-  amountBox:SetPoint("LEFT", nameBox, "RIGHT", SECTION_GAP + INPUT_INSET, 0)
-
-  scopeDropdown = CreateFrame("DropdownButton", nil, pane, "WowStyle1DropdownTemplate")
-  scopeDropdown:SetWidth(SCOPE_WIDTH)
-  scopeDropdown:SetPoint("LEFT", amountBox, "RIGHT", SECTION_GAP, 0)
+  local scopeDropdown = ns.dropdown(addRow)
+  scopeDropdown:SetSize(SCOPE_WIDTH, ADD_ROW_HEIGHT)
+  scopeDropdown:SetPoint("LEFT", amountBox, "RIGHT", BOX_INSET + 4, 0)
   scopeDropdown:SetupMenu(function(_, rootDescription)
     for _, choice in ipairs(SCOPES) do
       rootDescription:CreateRadio(choice.text, function(allCharacters)
@@ -335,11 +315,9 @@ local function buildAddRow(y)
     end
   end)
 
-  local add = CreateFrame("Button", nil, pane, "UIPanelButtonTemplate")
+  local add = ns.button(addRow, "main", "Add", addFromRow)
   add:SetSize(ADD_WIDTH, BUTTON_HEIGHT)
   add:SetPoint("LEFT", scopeDropdown, "RIGHT", SECTION_GAP, 0)
-  add:SetText("Add")
-  add:SetScript("OnClick", addFromRow)
 end
 
 -- A row's tooltip: the goal's progress and ETA in full, and what the ETA
@@ -377,116 +355,119 @@ local function showRowTooltip(row)
   GameTooltip:Show()
 end
 
-local function progressBar(row)
-  local bar = CreateFrame("StatusBar", nil, row)
-  bar:SetSize(COLUMNS[PROGRESS_COLUMN].width, BAR_HEIGHT)
-  bar:SetPoint("LEFT", row.cells[PROGRESS_COLUMN], "LEFT")
-  bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-  bar:SetMinMaxValues(0, 100)
-  -- Hover passes through to the row, for its tooltip.
-  bar:EnableMouse(false)
-  local background = bar:CreateTexture(nil, "BACKGROUND")
-  background:SetAllPoints()
-  background:SetColorTexture(0, 0, 0, 0.5)
-  bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  bar.text:SetPoint("CENTER")
-  return bar
+local function cardText(card, role, justify, y)
+  local text = ns.text(card, role)
+  text:SetJustifyH(justify)
+  text:SetWordWrap(false)
+  if justify == "LEFT" then
+    text:SetPoint("LEFT", card, "TOPLEFT", CARD_PADDING, y)
+  else
+    text:SetPoint("RIGHT", card, "TOPRIGHT", -CARD_BUTTON_WIDTH - 2 * CARD_PADDING, y)
+  end
+  return text
 end
 
-local function rowButton(row, width, onClick)
-  local button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-  button:SetSize(width, ROW_HEIGHT)
-  button:SetScript("OnClick", function(self)
-    onClick(self:GetParent().entry)
+local function cardButton(card, onClick)
+  local button = ns.button(card, "normal", "", function()
+    onClick(card.entry)
   end)
+  button:SetSize(CARD_BUTTON_WIDTH, CARD_BUTTON_HEIGHT)
   return button
 end
 
--- One grey line of a goal's plan, under `anchor`: the goal's own row or
--- the line before.
-local function planLine(row, anchor)
-  local line = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  line:SetHeight(PLAN_LINE_HEIGHT)
-  line:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", anchor == row.band and PLAN_X or 0, 0)
-  line:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT")
-  line:SetJustifyH("LEFT")
-  line:SetWordWrap(false)
-  return line
+local function buildCard(card)
+  local ground, edge = ns.panel(card, "card")
+  ground:around(card, 0, 0, 0, -CARD_GAP)
+  edge:around(card, 0, 0, 0, -CARD_GAP)
+  card.name, card.eta = cardText(card, "figure", "LEFT", -17), cardText(card, "strong", "RIGHT", -17)
+  card.progress, card.left = cardText(card, "value", "LEFT", -51), cardText(card, "dim", "RIGHT", -51)
+  card.name:SetPoint("RIGHT", card.eta, "LEFT", -10, 0)
+  card.progress:SetPoint("RIGHT", card.left, "LEFT", -10, 0)
+  card.meter = ns.meter(card)
+  card.meter:SetPoint("TOPLEFT", CARD_PADDING, -30)
+  card.meter:SetPoint("TOPRIGHT", -CARD_BUTTON_WIDTH - 2 * CARD_PADDING, -30)
+  card.meter:SetHeight(METER_HEIGHT)
+  card.farms, card.weeks = cardText(card, "dim", "LEFT", -69), cardText(card, "dim", "LEFT", -84)
+  card.farms:SetPoint("RIGHT", card, "TOPRIGHT", -CARD_BUTTON_WIDTH - 2 * CARD_PADDING, -69)
+  card.weeks:SetPoint("RIGHT", card, "TOPRIGHT", -CARD_BUTTON_WIDTH - 2 * CARD_PADDING, -84)
+
+  card.pin = cardButton(card, togglePin)
+  card.pin:SetPoint("BOTTOMRIGHT", card, "RIGHT", -CARD_PADDING, CARD_GAP / 2 + 2)
+  card.pin:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(card.entry.pinned and "Take it off the frame" or "Show it on the frame")
+    GameTooltip:Show()
+  end)
+  card.pin:HookScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  local remove = cardButton(card, confirmRemoveGoal)
+  remove:SetText("Remove")
+  remove:SetPoint("TOPRIGHT", card, "RIGHT", -CARD_PADDING, CARD_GAP / 2 - 2)
+  card:SetScript("OnEnter", showRowTooltip)
+  card:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
 end
 
--- Fills a list row from one of ns.goals:list(). The ScrollBox recycles
--- row frames, so a frame gets its widgets the first time it is used.
-local function initRow(row, entry)
-  if not row.cells then
-    ns.addRowHighlight(row)
-    -- The goal's own row, at the top whatever the row's height: its plan
-    -- goes under it.
-    row.band = CreateFrame("Frame", nil, row)
-    row.band:SetPoint("TOPLEFT")
-    row.band:SetPoint("TOPRIGHT")
-    row.band:SetHeight(ROW_HEIGHT)
-    row.cells = ListView.cells(row.band, COLUMNS, "GameFontHighlightSmall")
-    row.bar = progressBar(row)
-    row.remove = rowButton(row, REMOVE_WIDTH, confirmRemoveGoal)
-    row.remove:SetPoint("RIGHT", row.band, "RIGHT")
-    row.remove:SetText("Remove")
-    row.pin = rowButton(row, PIN_WIDTH, togglePin)
-    row.pin:SetPoint("RIGHT", row.remove, "LEFT", -ListView.COLUMN_GAP, 0)
-    row.farms = planLine(row, row.band)
-    row.weeks = planLine(row, row.farms)
-    row:SetScript("OnEnter", showRowTooltip)
-    row:SetScript("OnLeave", function()
-      GameTooltip:Hide()
-    end)
+-- Fills a card from one of ns.goals:list(). The ScrollBox recycles its
+-- frames, so a frame gets its parts the first time it is used.
+local function initCard(card, entry)
+  if not card.name then
+    buildCard(card)
   end
-  row.entry = entry
-  for index, column in ipairs(COLUMNS) do
-    row.cells[index]:SetText(column.text(entry))
+  card.entry = entry
+  card.name:SetText(entry.name)
+  card.eta:SetText(etaShortText(entry))
+  card.eta:SetTone(entry.reached and "better" or entry.etaSeconds and "value" or "dim")
+  card.meter:SetValue(entry.reached and 1 or entry.percent / 100, entry.reached)
+  if entry.reached then
+    card.progress:SetText(ns.shortMoneyText(entry.target))
+    card.left:SetText(scopeText(entry))
+  else
+    card.progress:SetText(("%s of %s, %d%%"):format(ns.shortMoneyText(entry.progress),
+      ns.shortMoneyText(entry.target), entry.percent))
+    card.left:SetText(("%s, %s left"):format(scopeText(entry), ns.shortMoneyText(entry.remaining)))
   end
-  local color = entry.reached and REACHED_COLOR or BAR_COLOR
-  row.bar:SetStatusBarColor(color.r, color.g, color.b)
-  row.bar:SetValue(entry.percent)
-  row.bar.text:SetText(("%d%%"):format(entry.percent))
-  row.pin:SetText(entry.pinned and "Unpin" or "Pin")
+  card.pin:SetText(entry.pinned and "Unpin" or "Pin")
   local farms, weeks = planLines(entry)
-  row.farms:SetText(farms or "")
-  row.weeks:SetText(weeks or "")
-  row.farms:SetShown(farms ~= nil)
-  row.weeks:SetShown(farms ~= nil)
+  card.farms:SetText(farms or "")
+  card.weeks:SetText(weeks or "")
 end
 
--- A goal not yet reached has its plan under it.
-local function rowHeight(entry)
-  return entry.farms and PLAN_ROW_HEIGHT or ROW_HEIGHT
-end
-
-local function buildList(y)
-  ListView.headings(pane, COLUMNS, y)
-  y = y - HEADING_HEIGHT
-  scrollBox = ListView.scrollList(pane, y, initRow, rowHeight)
-  noGoals = ListView.emptyText(pane, "No goals yet.")
-  noGoals:SetPoint("TOPLEFT", 0, y - 4)
+-- An open goal has its plan under it.
+local function cardHeight(entry)
+  return (entry.farms and PLAN_CARD_HEIGHT or CARD_HEIGHT) + CARD_GAP
 end
 
 ns.addMainWindowSection("goals", "Goals", function(builtPane)
   pane = builtPane
-  local intro = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  intro:SetPoint("TOPLEFT")
-  intro:SetPoint("TOPRIGHT")
-  intro:SetHeight(INTRO_HEIGHT)
-  intro:SetJustifyH("LEFT")
-  intro:SetJustifyV("TOP")
-  intro:SetText(("A goal's ETA uses your net GPH: the running session's after %d minutes, else your sessions'"
-    .. " of the last %d days, raid nights left out. Pin a goal to show it on the frame."):format(
-    Goals.MIN_SESSION_SECONDS / 60, Goals.RECENT_DAYS))
-  buildAddRow(-INTRO_HEIGHT - SECTION_GAP)
-  buildList(-INTRO_HEIGHT - SECTION_GAP - HEADING_HEIGHT - INPUT_HEIGHT - 2 * SECTION_GAP)
+  viewRow = ns.choiceRow(pane, { { id = "open", label = "Open goals" }, { id = "reached", label = "Reached" } },
+    BUTTON_HEIGHT, function(id)
+      view = id
+      rebuild()
+    end)
+  viewRow:SetPoint("TOPLEFT")
+  openAdd = ns.button(pane, "main", "Add a goal", function()
+    isAdding = not isAdding
+    rebuild()
+    if isAdding then
+      nameBox:SetFocus()
+    end
+  end)
+  openAdd:SetSize(92, BUTTON_HEIGHT)
+  openAdd:SetPoint("TOPRIGHT")
+  buildAddRow()
+  list = CreateFrame("Frame", nil, pane)
+  list:SetPoint("BOTTOMRIGHT")
+  scrollBox = ListView.scrollList(list, 0, initCard, cardHeight, true)
+  noGoals = ListView.emptyText(list, "", 0)
   pane:SetScript("OnShow", function()
     rebuild()
   end)
   -- Leaving the section drops the question it asked.
   pane:SetScript("OnHide", function()
-    StaticPopup_Hide("KEZAN_REMOVE_GOAL")
+    ns.withdrawQuestion("removeGoal")
   end)
   -- OnUpdate runs only while the pane is shown.
   local sinceRebuild = 0

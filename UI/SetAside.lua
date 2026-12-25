@@ -5,7 +5,7 @@
 -- and the dungeon setting set one aside by themselves.
 --
 -- A session set aside is never forgotten: the GPH frame has a row for it in
--- both layouts (UI/Frame.lua), the Session section a line
+-- every layout (UI/Frame.lua), the Session section a line
 -- (UI/Sections/Session.lua), the minimap button's tooltip one, and the line
 -- at login names it (Game/Lifecycle.lua).
 --
@@ -86,27 +86,22 @@ function ns.bringSessionBack(asked)
   return true
 end
 
-StaticPopupDialogs.KEZAN_BACK_TO_SESSION = {
-  text = "Stop your %s and go back to your %s? The one you stop is kept in the history.",
-  button1 = "Go back",
-  button2 = "Cancel",
-  -- asked: the ids of the two sessions the question named.
-  OnAccept = function(_, asked)
-    ns.bringSessionBack(asked)
-  end,
-  timeout = 0,
-  whileDead = true,
-  hideOnEscape = true,
-}
-
 function ns.confirmBringBack()
   local current, aside = ns.tracker:currentSession(), ns.tracker:sessionAside()
   if not current or not aside then
     ns.bringSessionBack()
     return
   end
-  StaticPopup_Show("KEZAN_BACK_TO_SESSION", SetAside.name(current), SetAside.otherName(aside, current),
-    { current = ns.tracker:currentId(), aside = ns.tracker:asideId() })
+  -- The ids of the two sessions the question names.
+  local asked = { current = ns.tracker:currentId(), aside = ns.tracker:asideId() }
+  ns.ask({
+    id = "backToSession", accept = "Go back",
+    title = ("Go back to your %s?"):format(SetAside.otherName(aside, current)),
+    text = ("Your %s stops, and is kept in the history."):format(SetAside.name(current)),
+    run = function()
+      ns.bringSessionBack(asked)
+    end,
+  })
 end
 
 -- A command is for the sessions of now, whatever was typed after it.

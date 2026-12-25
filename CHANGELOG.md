@@ -2,6 +2,13 @@
 
 What changed in Kezan, newest first, by milestone (docs/PROJECT_PLAN.md, section 5). Versions 0.1.0 and 0.2.0 were not packaged; from 0.3.0 on, a pushed `v*` tag builds the release zip.
 
+## Unreleased
+
+- Four designs for Kezan's windows, chosen from the coin in the main window's corner, in the settings or with `/kz design`: Strongbox (brass and leather, figures on cards), Vault (dark and slim, the widest tables), Account book (a parchment page, ruled like a ledger) and Goblin workshop (riveted brass, tabs along the top and a pressure gauge). Strongbox is the one Kezan starts in. The choice changes every window at once: the main window, the frame, the questions Kezan asks and the panel at a merchant.
+- The main window is larger and leads each session with its net GPH, how it stands against your usual there and, for the current one, a chart of it. Items, mobs and farms have icons.
+- The questions Kezan asks, as before a session is stopped, are in a window of its own; Escape and Cancel leave everything as it is.
+- A third layout for the frame, Live, chosen in the settings: net GPH in large type beside your usual here, a chart of it across the session with your usual as a dashed line and a dot where an uncommon or better item dropped, and two lists, the mobs and nodes of this session beside all time, and the loot, newest first. Full stays the layout until you choose another.
+
 ## 0.6.0: what to do with your loot
 
 Milestone 6, 22 December 2026, built on the `milestone-6` branch (spec #82). Its in-game checks were listed in one verification pass (#83), closed on 23 December 2026 on the owner's report that, after some checks in game, everything seems to work fine.

@@ -24,6 +24,7 @@
 
 local addonName, ns = ...
 
+local DESIGN_VARIABLE = "KEZAN_DESIGN"
 local PRICE_SOURCE_VARIABLE = "KEZAN_PRICE_SOURCE"
 local TSM_PRICE_STRING_VARIABLE = "KEZAN_TSM_PRICE_STRING"
 local AH_CUT_VARIABLE = "KEZAN_AH_CUT"
@@ -461,12 +462,39 @@ local function addFrameLayout(category, frameShownInitializer)
     local container = Settings.CreateControlTextContainer()
     container:Add("full", "Full")
     container:Add("compact", "Compact")
+    container:Add("live", "Live")
     return container:GetData()
   end
   local initializer = Settings.CreateDropdown(category, setting, options,
     "Full shows every figure and the buttons. Compact shows two lines: the active time, the total and GPH"
-      .. " (net GPH while costs are shown), with small buttons. Hover the compact frame for every figure.")
+      .. " (net GPH while costs are shown), with small buttons. Live charts net GPH across the session, beside"
+      .. " your usual here, over what you kill, gather and loot. Hover the compact frame, or the live one's"
+      .. " headline, for every figure.")
   initializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
+end
+
+-- The design dropdown, kept by UI/Design.lua. The coin's menu and /kz design
+-- pick one too; the hook tells the dropdown.
+local function addDesign(category)
+  local designs = ns.Design.LIST
+  local setting = Settings.RegisterProxySetting(category, DESIGN_VARIABLE,
+    Settings.VarType.String, "Design", designs[1].id,
+    function()
+      return ns.design().id
+    end, ns.Design.choose)
+  local function options()
+    local container = Settings.CreateControlTextContainer()
+    for _, design in ipairs(designs) do
+      container:Add(design.id, design.label, design.about)
+    end
+    return container:GetData()
+  end
+  Settings.CreateDropdown(category, setting, options,
+    "The look of every window of Kezan's, which changes at once. The coin in the main window's corner, and"
+      .. " /kz design, choose one too.")
+  ns.onDesign(function()
+    setting:NotifyUpdate()
+  end)
 end
 
 -- The frame lock checkbox, kept by UI/Frame.lua (ns.setFrameLocked), under
@@ -620,6 +648,8 @@ ns.on("ADDON_LOADED", function(loadedName)
   end
   local layout
   category, layout = Settings.RegisterVerticalLayoutCategory("Kezan")
+
+  addDesign(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Item values"))
   local priceSourceInitializer = addPriceSource(category)

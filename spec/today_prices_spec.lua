@@ -169,7 +169,7 @@ describe("the today line", function()
       faller = { link = CRYSTAL, thenValue = 1000, nowValue = 470, change = -0.53 },
     }, money)
 
-    assert.are.equal("At today's prices: 38g/h (-38%) · biggest faller: Arcane Crystal -53%", line)
+    assert.are.equal("38g/h (-38%) · biggest faller: Arcane Crystal -53%", line)
   end)
 
   it("names the biggest riser when the total rose", function()
@@ -179,13 +179,13 @@ describe("the today line", function()
       riser = { link = ROSECAP, change = 0.5 },
     }, money)
 
-    assert.are.equal("At today's prices: 12g/h (+20%) · biggest riser: Mountain Silversage +50%", line)
+    assert.are.equal("12g/h (+20%) · biggest riser: Mountain Silversage +50%", line)
   end)
 
   it("names an item worth nothing then without a percent", function()
     local line = TodayValues.line({ nowGph = 10000, change = 0.5, riser = { link = SILK } }, money)
 
-    assert.are.equal("At today's prices: 1g/h (+50%) · biggest riser: Silk Cloth", line)
+    assert.are.equal("1g/h (+50%) · biggest riser: Silk Cloth", line)
   end)
 
   it("is hidden when the total changed less than 1%, or was nothing then", function()

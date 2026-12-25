@@ -62,6 +62,19 @@ Copy-Item "$env:TEMP\luarocks\luarocks-3.11.1-windows-64\luarocks.exe" "$L\bin"
 
 The compiler is needed only while installing rocks. hererocks can install LuaRocks itself, but its Windows installer step failed under Python 3.13, so step 3 fetches it directly. To undo, remove `$L\bin` from the user PATH, delete the `lua51` folder, and run `winget uninstall BrechtSanders.WinLibs.POSIX.UCRT` and `python -m pip uninstall hererocks`.
 
+## The designs' drawings
+
+A design ([UI/Design.lua](../UI/Design.lua)) is data: colours, layout and which drawings its windows, panels and buttons use. The drawings are made by [draw_design.py](../Media/source/draw_design.py), which writes each as an SVG in `Media/source/Design/` and, through Chrome or Edge, as a texture in `Media/Design/`:
+
+```powershell
+python -m pip install --user pillow numpy
+python Media/source/draw_design.py
+```
+
+[UI/Art.lua](../UI/Art.lua) says how each is cut into corners and edges, so a drawing changed there may need its figures changed too. The client reads a new texture only after a restart, and a changed one after `/reload`.
+
+Files that draw something ask for colours, texts and buttons by name (`ns.color`, `ns.text`, `ns.button`, `ns.panel`) and never ask which design is chosen, except for how its main window is laid out. So a change to a section is one change, to look at in all four.
+
 ## Repository layout
 
 Every Lua file opens with a comment that says what it does. `Kezan.toc` lists the addon's files in load order, and [AGENTS.md](../AGENTS.md#where-a-file-goes) says where a new one goes.
@@ -76,7 +89,7 @@ Every Lua file opens with a comment that says what it does. `Kezan.toc` lists th
 | `UI/` | In-game layer: what the player sees and types. |
 | `UI/Sections/` | The main window's sections, one file each, named after its section. |
 | `spec/` | busted tests of the session core, and their fakes in `spec/support/`. |
-| `Media/` | Kezan's icon, 128 px: `Kezan.tga` (the K coin in its frame) and `KezanCoin.tga` (the coin alone, for the minimap button). `source/` has the SVGs they are drawn from, which don't ship. |
+| `Media/` | Kezan's icon, 128 px: `Kezan.tga` (the K coin in its frame) and `KezanCoin.tga` (the coin alone, for the minimap button). `Design/` has the drawings of the four designs. `source/` has the SVGs all of them are drawn from, which don't ship. |
 | `docs/` | The [player guide](guide/README.md), the [project plan](PROJECT_PLAN.md), [architectural decisions](adr/) and [conventions for agents](agents/). |
 | `research/` | Dated research notes behind the plan. |
 | `.luacheckrc` | Lint rules, including the session core's and those of `Integrations/`. |

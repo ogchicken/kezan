@@ -17,10 +17,6 @@
 
 local _, ns = ...
 
-local ROW_HEIGHT = 16
--- The session detail's label column (UI/SessionDetail.lua), so that the
--- line is under its labels.
-local LABEL_WIDTH = 110
 -- How many items a tooltip lists, and how many a row names.
 local TOOLTIP_ITEMS = 10
 local ROW_ITEMS = 2
@@ -176,7 +172,7 @@ local function itemsText(row)
   return text
 end
 
--- The columns take 526 of the 536 pixels beside the scroll bar.
+-- The columns, as UI/ListView.lua's.
 local COLUMNS = {
   {
     heading = "What became of it", width = 120, justify = "LEFT",
@@ -217,7 +213,7 @@ end
 
 local function initRow(row, element)
   if not row.cells then
-    row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    row.cells = ns.ListView.cells(row, COLUMNS)
     ns.addRowHighlight(row)
     row:SetScript("OnEnter", showTooltip)
     row:SetScript("OnLeave", function()
@@ -225,9 +221,7 @@ local function initRow(row, element)
     end)
   end
   row.element = element
-  for index, column in ipairs(COLUMNS) do
-    row.cells[index]:SetText(column.text(element))
-  end
+  ns.ListView.fill(row.cells, COLUMNS, element)
 end
 
 ns.addSessionDetailTab({
@@ -249,23 +243,13 @@ ns.addSessionDetailTab({
 ns.addSessionDetailBlock({
   id = "outcomes",
   build = function(frame)
-    local function fontString(template, x, width)
-      local text = frame:CreateFontString(nil, "OVERLAY", template)
-      text:SetPoint("TOPLEFT", x, 0)
-      text:SetWidth(width)
-      text:SetJustifyH("LEFT")
-      text:SetWordWrap(false)
-      return text
-    end
-    fontString("GameFontNormalSmall", 0, LABEL_WIDTH):SetText("What became of it")
-    frame.text = fontString("GameFontHighlightSmall", LABEL_WIDTH, ns.MAIN_WINDOW_PANE_WIDTH - LABEL_WIDTH)
+    frame.line = ns.labelledLine(frame, 1, "What became of it")
   end,
   fill = function(frame, detail)
     local text = ns.Outcomes.summary(detail.outcomes)
     if not text then
       return 0
     end
-    frame.text:SetText(text)
-    return ROW_HEIGHT
+    return ns.fillLine(frame.line, text)
   end,
 })
