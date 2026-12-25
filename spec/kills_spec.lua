@@ -720,13 +720,13 @@ describe("the history by mob", function()
 
     assert.are.same({
       { npcID = BANDIT, kills = 6, sessions = 2, value = 120, valuePerKill = 20, netPerKill = 20,
-        bestZone = "Elwynn Forest", bestValuePerKill = 40 },
+        bestZone = "Elwynn Forest", bestValuePerKill = 40, bestLink = LINEN },
       { npcID = KOBOLD, kills = 4, sessions = 2, value = 40, valuePerKill = 10, netPerKill = 10,
-        bestZone = "Elwynn Forest", bestValuePerKill = 10 },
+        bestZone = "Elwynn Forest", bestValuePerKill = 10, bestLink = LINEN },
     }, main:mobStats())
     assert.are.same({
       { npcID = KOBOLD, kills = 3, sessions = 1, value = 30, valuePerKill = 10, netPerKill = 10,
-        bestZone = "Elwynn Forest", bestValuePerKill = 10 },
+        bestZone = "Elwynn Forest", bestValuePerKill = 10, bestLink = LINEN },
     }, alt:mobStats("Fizzle-"))
     assert.are.equal(2, #main:mobStats("Grimble-"))
     assert.are.same({ kills = 4, value = 40, valuePerKill = 10 }, main:mobTotal(KOBOLD))
@@ -758,7 +758,7 @@ describe("the history by mob", function()
 
     assert.are.same({
       { npcID = BANDIT, kills = 3, sessions = 3, value = 40, valuePerKill = 13, netPerKill = 13,
-        bestZone = "Elwynn Forest", bestValuePerKill = 30 },
+        bestZone = "Elwynn Forest", bestValuePerKill = 30, bestLink = LINEN },
     }, main:mobStats())
     assert.are.equal(2, main:mobStats("Grimble-")[1].kills)
     assert.are.same({ kills = 3, value = 40, valuePerKill = 13 }, main:mobTotal(BANDIT))

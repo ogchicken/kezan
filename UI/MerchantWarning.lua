@@ -19,8 +19,8 @@ local _, ns = ...
 
 local BagPlan = ns.BagPlan
 
-local WIDTH = 290
-local PADDING = 10
+local WIDTH = 298
+local PADDING = 14
 local TITLE_HEIGHT = 22
 local ROW_GAP = 6
 local GAP = 4 -- from the merchant window
@@ -49,13 +49,13 @@ end
 -- answer.
 local function newRow(index)
   local row = CreateFrame("Frame", nil, panel)
-  row:SetWidth(WIDTH - 2 * PADDING)
-  row.item = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  row:SetSize(WIDTH - 2 * PADDING, 1)
+  row.item = ns.text(row, "value")
   row.item:SetPoint("TOPLEFT")
   row.item:SetWidth(WIDTH - 2 * PADDING)
   row.item:SetJustifyH("LEFT")
   row.item:SetWordWrap(false)
-  row.text = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  row.text = ns.text(row, "dim")
   row.text:SetPoint("TOPLEFT", row.item, "BOTTOMLEFT", 0, -2)
   row.text:SetWidth(WIDTH - 2 * PADDING)
   row.text:SetJustifyH("LEFT")
@@ -78,26 +78,28 @@ local function newRow(index)
 end
 
 local function build()
-  panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-  panel:SetWidth(WIDTH)
+  panel = CreateFrame("Frame", nil, UIParent)
+  -- As high as its rows need (fill); they can only be measured in a panel
+  -- that has a height already.
+  panel:SetSize(WIDTH, TITLE_HEIGHT)
   panel:SetFrameStrata("MEDIUM")
   panel:SetClampedToScreen(true)
-  ns.addBackdrop(panel, 0.9)
+  ns.panel(panel, "popup")
   panel:EnableMouse(false)
   panel:Hide()
 
-  local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local title = ns.text(panel, "heading")
   title:SetPoint("TOPLEFT", PADDING, -PADDING)
   title:SetText("Worth more elsewhere")
 
-  local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", -2, -2)
+  local close = ns.closeButton(panel)
+  close:SetPoint("TOPRIGHT", -8, -8)
   close:SetScript("OnClick", function()
     closedForVisit = true
     panel:Hide()
   end)
 
-  moreText = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  moreText = ns.text(panel, "dim")
 end
 
 -- Fills the panel with `warnings` and sizes it to them.

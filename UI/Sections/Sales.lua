@@ -48,11 +48,9 @@ local _, ns = ...
 
 local ListView = ns.ListView
 local HEADING_HEIGHT = ListView.HEADING_HEIGHT
-local BUTTON_HEIGHT = 22
+local BUTTON_HEIGHT = 24
 local BUTTON_GAP = 4
-local SECTION_GAP = 8
-local VIEW_BUTTON_WIDTH = 100
-local SCOPE_BUTTON_WIDTH = 120
+local SECTION_GAP = 10
 -- How often Listings is rebuilt while it shows, in seconds.
 local REBUILD_SECONDS = 60
 
@@ -139,19 +137,14 @@ end
 ns.addSessionDetailBlock({
   id = "sold",
   build = function(frame)
-    frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.text:SetPoint("LEFT")
-    frame.text:SetPoint("RIGHT")
-    frame.text:SetJustifyH("LEFT")
-    frame.text:SetWordWrap(false)
+    frame.line = ns.labelledLine(frame, 1, "Auctions")
   end,
   fill = function(frame, detail)
     local text = ns.soldLineText(detail)
     if not text then
       return 0
     end
-    frame.text:SetText(text)
-    return 16
+    return ns.fillLine(frame.line, text)
   end,
 })
 
@@ -160,6 +153,10 @@ ns.addSessionDetailBlock({
 -- An item as a cell reads it: its link when known, else its name.
 local function itemText(row)
   return row.link or row.name or "?"
+end
+
+local function itemIcon(row)
+  return ListView.itemIcon(row.link or row.itemID)
 end
 
 -- "?" for a sale whose mail didn't say how many units it was of.
@@ -211,7 +208,7 @@ local VIEWS = {
   {
     id = "listings", label = "Listings",
     columns = {
-      { heading = "Item", width = 130, justify = "LEFT", text = itemText },
+      { heading = "Item", width = 130, justify = "LEFT", text = itemText, icon = itemIcon },
       { heading = "Qty", width = 34, justify = "RIGHT", text = function(row) return tostring(row.quantity) end },
       {
         heading = "Each", width = 70, justify = "RIGHT",
@@ -240,7 +237,7 @@ local VIEWS = {
   {
     id = "awaiting", label = "Awaiting mail",
     columns = {
-      { heading = "Item", width = 170, justify = "LEFT", text = itemText },
+      { heading = "Item", width = 170, justify = "LEFT", text = itemText, icon = itemIcon },
       { heading = "Qty", width = 40, justify = "RIGHT", text = function(row) return tostring(row.quantity) end },
       {
         heading = "Each", width = 80, justify = "RIGHT",
@@ -266,7 +263,7 @@ local VIEWS = {
     id = "activity", label = "Activity",
     columns = {
       { heading = "When", width = 66, justify = "LEFT", text = function(row) return ns.shortTimestampText(row.at) end },
-      { heading = "Item", width = 170, justify = "LEFT", text = itemText },
+      { heading = "Item", width = 170, justify = "LEFT", text = itemText, icon = itemIcon },
       { heading = "Qty", width = 40, justify = "RIGHT", text = eventQuantityText },
       {
         heading = "What", width = 66, justify = "LEFT",
@@ -287,7 +284,7 @@ local VIEWS = {
   {
     id = "items", label = "Items",
     columns = {
-      { heading = "Item", width = 116, justify = "LEFT", text = itemText },
+      { heading = "Item", width = 116, justify = "LEFT", text = itemText, icon = itemIcon },
       { heading = "Posted", width = 42, justify = "RIGHT", text = function(row) return tostring(row.posted) end },
       { heading = "Sold", width = 36, justify = "RIGHT", text = function(row) return tostring(row.sold) end },
       { heading = "Expired", width = 44, justify = "RIGHT", text = function(row) return tostring(row.expired) end },
@@ -356,7 +353,7 @@ local SCOPES = {
 }
 
 local pane -- the section's pane, built with the main window
-local viewButtons, scopeButtons = {}, {}
+local scopeRow, viewRow -- the two choices
 local tables = {} -- by view id: { frame, scrollBox, emptyLine }
 local view = "listings"
 local scope = "all"
@@ -371,7 +368,6 @@ local function rebuild(keepScroll)
   local character = scope == "character" and ns.characterKey() or nil
   for _, entry in ipairs(VIEWS) do
     local shown = entry.id == view
-    viewButtons[entry.id]:SetSelected(shown)
     tables[entry.id].frame:SetShown(shown)
     if shown then
       local rows = entry.rows(character)
@@ -379,9 +375,8 @@ local function rebuild(keepScroll)
       tables[entry.id].emptyLine:SetShown(#rows == 0)
     end
   end
-  for id, button in pairs(scopeButtons) do
-    button:SetSelected(id == scope)
-  end
+  scopeRow:SetChoice(scope)
+  viewRow:SetChoice(view)
 end
 
 -- The realised rule an Items row offers, its item ID and percent, or nil
@@ -425,7 +420,7 @@ end
 local function rowInitializer(entry)
   return function(row, element)
     if not row.cells then
-      row.cells = ListView.cells(row, entry.columns, "GameFontHighlightSmall")
+      row.cells = ListView.cells(row, entry.columns)
       ns.addRowHighlight(row)
       row:RegisterForClicks("RightButtonUp")
       row:SetScript("OnClick", function(self)
@@ -467,26 +462,21 @@ local function rowInitializer(entry)
       end)
     end
     row.element = element
-    for index, column in ipairs(entry.columns) do
-      row.cells[index]:SetText(column.text(element))
-    end
-  end
-end
-
-local function choiceRow(entries, width, y, buttons, choose)
-  for index, entry in ipairs(entries) do
-    local button = ns.choiceButton(pane, entry.label, width, BUTTON_HEIGHT, function()
-      choose(entry.id)
-      rebuild()
-    end)
-    button:SetPoint("TOPLEFT", (index - 1) * (width + BUTTON_GAP), y)
-    buttons[entry.id] = button
+    ListView.fill(row.cells, entry.columns, element)
   end
 end
 
 local function build()
-  choiceRow(VIEWS, VIEW_BUTTON_WIDTH, 0, viewButtons, function(id) view = id end)
-  choiceRow(SCOPES, SCOPE_BUTTON_WIDTH, -BUTTON_HEIGHT - BUTTON_GAP, scopeButtons, function(id) scope = id end)
+  scopeRow = ns.choiceRow(pane, SCOPES, BUTTON_HEIGHT, function(id)
+    scope = id
+    rebuild()
+  end)
+  scopeRow:SetPoint("TOPLEFT")
+  viewRow = ns.choiceRow(pane, VIEWS, BUTTON_HEIGHT, function(id)
+    view = id
+    rebuild()
+  end)
+  viewRow:SetPoint("TOPLEFT", 0, -BUTTON_HEIGHT - BUTTON_GAP)
   local y = -2 * BUTTON_HEIGHT - BUTTON_GAP - SECTION_GAP
   for _, entry in ipairs(VIEWS) do
     local frame = CreateFrame("Frame", nil, pane)
@@ -495,8 +485,7 @@ local function build()
     frame:Hide()
     ListView.headings(frame, entry.columns, 0)
     local scrollBox = ListView.scrollList(frame, -HEADING_HEIGHT, rowInitializer(entry))
-    local emptyLine = ListView.emptyText(frame, entry.empty)
-    emptyLine:SetPoint("TOPLEFT", 0, -HEADING_HEIGHT - 4)
+    local emptyLine = ListView.emptyText(frame, entry.empty, -HEADING_HEIGHT)
     tables[entry.id] = { frame = frame, scrollBox = scrollBox, emptyLine = emptyLine }
   end
 end

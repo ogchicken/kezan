@@ -25,6 +25,7 @@ Core\Disenchant.lua
 Core\SaleRate.lua
 Core\Timeline.lua
 Core\SessionTime.lua
+Core\SessionChart.lua
 Core\ValuableDrop.lua
 Core\Valuation.lua
 Core\Items.lua
@@ -32,6 +33,7 @@ Core\Sources.lua
 Core\Kills.lua
 Core\Currency.lua
 Core\DropTables.lua
+Core\FarmList.lua
 Core\Watch.lua
 Core\OtherGold.lua
 Core\StoredSession.lua
@@ -72,6 +74,11 @@ Core\Records.lua
 Kezan.lua
 UI\Text.lua
 UI\Windows.lua
+UI\Art.lua
+UI\Design.lua
+UI\Lettering.lua
+UI\Widgets.lua
+UI\Dialog.lua
 Game\Changes.lua
 Game\Lifecycle.lua
 Game\Chat.lua
@@ -106,13 +113,17 @@ UI\FullBags.lua
 UI\Frame.lua
 UI\MinimapButton.lua
 UI\Settings.lua
+UI\Navigation.lua
 UI\MainWindow.lua
 UI\Trail.lua
 UI\ListView.lua
+UI\FigureGrid.lua
+UI\ChartView.lua
 UI\SortableTable.lua
+UI\LiveView.lua
 UI\PageView.lua
+UI\SessionFigures.lua
 UI\SessionDetail.lua
-UI\UsualHere.lua
 UI\Raid.lua
 UI\Reals.lua
 UI\OtherGold.lua

@@ -20,7 +20,7 @@ Where several files register into one list, its order is written down in one pla
 
 ## One global namespace
 
-The addon exposes two globals of its own: the `Kezan` table and the `KezanDB` saved variable, plus the `SLASH_KEZAN*` names the slash-command system requires and two named frames: `KezanMainWindow`, the main window, which `UISpecialFrames` needs a name for so that Escape closes it, and `KezanMinimapButton`, the minimap button, which minimap button collectors find by name (ADR 0005). Everything else is local or hangs off the namespace table passed to each file (`local _, ns = ...`). Slash commands are `/kezan` and `/kz`.
+The addon exposes two globals of its own: the `Kezan` table and the `KezanDB` saved variable, plus the `SLASH_KEZAN*` names the slash-command system requires and three named frames: `KezanMainWindow`, the main window, and `KezanDialog`, the questions Kezan asks, which `UISpecialFrames` needs names for so that Escape closes them, and `KezanMinimapButton`, the minimap button, which minimap button collectors find by name (ADR 0005). Everything else is local or hangs off the namespace table passed to each file (`local _, ns = ...`). Slash commands are `/kezan` and `/kz`.
 
 ## Money is an integer number of copper
 

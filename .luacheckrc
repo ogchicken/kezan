@@ -39,6 +39,8 @@ stds.wow = {
     "C_Timer",
     "C_TooltipInfo",
     "COPPER_AMOUNT",
+    "CreateAnchor",
+    "CreateColor",
     "CreateDataProvider",
     "CreateFrame",
     "CreateScrollBoxListLinearView",
@@ -111,8 +113,6 @@ stds.wow = {
     "Settings",
     "SILVER_AMOUNT",
     "SOUNDKIT",
-    "StaticPopup_Hide",
-    "StaticPopup_Show",
     "time",
     "TooltipDataProcessor",
     "TRANSFER_ABORT_TOO_MANY_INSTANCES",
@@ -132,18 +132,6 @@ stds.wow = {
     "YOU_LOOT_MONEY_GUILD",
     "YOU_LOOT_MONEY_MOD",
     SlashCmdList = { fields = { KEZAN = { read_only = false } } },
-    -- Kezan's own dialogs, each added at file load.
-    StaticPopupDialogs = {
-      fields = {
-        KEZAN_BACK_TO_SESSION = { read_only = false },
-        KEZAN_DISCARD_SESSION = { read_only = false },
-        KEZAN_LEAVE_OUT_CHARACTER = { read_only = false },
-        KEZAN_REMOVE_GOAL = { read_only = false },
-        KEZAN_REPRICE_SESSION = { read_only = false },
-        KEZAN_DELETE_SESSION = { read_only = false },
-        KEZAN_STOP_SESSION = { read_only = false },
-      },
-    },
   },
 }
 

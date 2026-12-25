@@ -18,7 +18,8 @@
 --     side, as the session detail's;
 --   { text, cells, widths, grey, colors, link, tooltip, hint, onClick,
 --     onRightClick }: a row. cells: its texts at the right, each `widths`
---     wide or CELL_WIDTH, under the heading's; the text has the rest.
+--     wide or CELL_WIDTH in a pane of BASE_WIDTH, and wider in a wider one,
+--     under the heading's; the text has the rest.
 --     grey: true for a note. colors: { [index] = { r, g, b } } of cells.
 --     link: the item whose tooltip it shows. tooltip(GameTooltip): adds
 --     its own lines. hint: a grey last line, what a click does.
@@ -29,23 +30,27 @@
 local _, ns = ...
 
 local ListView = ns.ListView
-local BUTTON_WIDTH = 80
-local BUTTON_HEIGHT = 22
-local SECTION_GAP = 8
-local HEADING_HEIGHT = 20
-local GAP_HEIGHT = 8
+local BUTTON_WIDTH = 70
+local BUTTON_HEIGHT = 24
+local SECTION_GAP = 10
+local HEADING_HEIGHT = 24
+local GAP_HEIGHT = 10
+-- A cell's width in a pane as wide as BASE_WIDTH; it grows with the pane.
 local CELL_WIDTH = 72
-local CELL_GAP = 4
+local CELL_GAP = 6
 local MAX_CELLS = 5
--- The list beside its scroll bar.
-local LIST_WIDTH = ns.MAIN_WINDOW_PANE_WIDTH - 14
-local LABEL_WIDTH = 110
-local FIGURE_COLUMN_WIDTH = 266
+local BASE_WIDTH = 540
+local LABEL_WIDTH = 120
 
 local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition
 
-local function fontString(parent, template, justify)
-  local text = parent:CreateFontString(nil, "OVERLAY", template)
+-- The width of a line, beside the scroll bar.
+local function listWidth()
+  return ns.paneWidth() - ListView.SCROLL_BAR_ROOM - 2 * ns.design().table.inset
+end
+
+local function newText(parent, role, justify)
+  local text = ns.text(parent, role)
   text:SetJustifyH(justify)
   text:SetWordWrap(false)
   return text
@@ -92,20 +97,17 @@ local function onClick(row, button)
 end
 
 local function buildRow(row)
-  row.text = fontString(row, "GameFontHighlightSmall", "LEFT")
-  row.text:SetPoint("LEFT")
+  row.rule = ns.rule(row)
+  row.text = newText(row, "value", "LEFT")
   row.cells = {}
   for index = 1, MAX_CELLS do
-    row.cells[index] = fontString(row, "GameFontHighlightSmall", "RIGHT")
+    row.cells[index] = newText(row, "value", "RIGHT")
   end
   row.figures = {}
   for index = 1, 2 do
-    local x = (index - 1) * FIGURE_COLUMN_WIDTH
-    local label, value = fontString(row, "GameFontNormalSmall", "LEFT"), fontString(row, "GameFontHighlightSmall",
-      "LEFT")
-    label:SetPoint("LEFT", x, 0)
+    local label, value = newText(row, "label", "LEFT"), newText(row, "value", "LEFT")
     label:SetWidth(LABEL_WIDTH)
-    value:SetPoint("LEFT", x + LABEL_WIDTH, 0)
+    value:SetPoint("LEFT", label, "RIGHT")
     row.figures[index] = { label = label, value = value }
   end
   row.highlight = ns.addRowHighlight(row)
@@ -121,29 +123,33 @@ end
 -- is left.
 local function fillCells(row, line)
   local cells, widths = line.cells or {}, line.widths or {}
+  local inset = ns.design().table.inset
+  local lineWidth = listWidth()
+  local share = lineWidth / BASE_WIDTH
   local right = 0
   for index = MAX_CELLS, 1, -1 do
     local cell = row.cells[index]
     local text = cells[index]
     cell:SetShown(text ~= nil)
     if text ~= nil then
-      local width = widths[index] or CELL_WIDTH
+      local width = (widths[index] or CELL_WIDTH) * share
       cell:ClearAllPoints()
-      cell:SetPoint("RIGHT", -right, 0)
+      cell:SetPoint("RIGHT", -right - inset, 0)
       cell:SetWidth(width)
       cell:SetText(text)
       local color = line.colors and line.colors[index]
       if line.heading then
-        cell:SetTextColor(1, 0.82, 0)
+        cell:SetTone("label")
       elseif color then
         cell:SetTextColor(color.r, color.g, color.b)
       else
-        cell:SetTextColor(1, 1, 1)
+        cell:SetTone("value")
       end
       right = right + width + CELL_GAP
     end
   end
-  row.text:SetWidth(LIST_WIDTH - right)
+  row.text:SetPoint("LEFT", inset, 0)
+  row.text:SetWidth(lineWidth - right)
 end
 
 -- What the lines read, as one string: two pages that read the same have
@@ -176,23 +182,22 @@ local function fillRow(row, line)
   row.line = line
   fillCells(row, line)
   row.text:SetText(line.heading or line.text or "")
-  if line.heading then
-    row.text:SetTextColor(1, 0.82, 0)
-  elseif line.grey then
-    row.text:SetTextColor(0.6, 0.6, 0.6)
-  else
-    row.text:SetTextColor(1, 1, 1)
-  end
+  row.text:SetTone(line.heading and "title" or line.grey and "dim" or "value")
+  local inset, half = ns.design().table.inset, listWidth() / 2
+  row.rule:SetShown(line.text ~= nil or line.figures ~= nil)
+  row.rule:SetPoint("TOPLEFT", inset, 0)
+  row.rule:SetPoint("TOPRIGHT", -inset, 0)
   local figures = line.figures or {}
   for index, shown in ipairs(row.figures) do
     local figure = figures[index]
     shown.label:SetShown(figure ~= nil)
     shown.value:SetShown(figure ~= nil)
     if figure then
+      shown.label:SetPoint("LEFT", inset + (index - 1) * half, 0)
       shown.label:SetText(figure[1])
       shown.value:SetText(figure[2])
       -- A figure alone on its line has the whole of it.
-      shown.value:SetWidth((#figures == 1 and LIST_WIDTH or FIGURE_COLUMN_WIDTH) - LABEL_WIDTH - CELL_GAP)
+      shown.value:SetWidth((#figures == 1 and 2 * half or half) - LABEL_WIDTH - CELL_GAP)
     end
   end
   row.highlight:SetShown(line.onClick ~= nil or line.onRightClick ~= nil)
@@ -252,20 +257,28 @@ function ns.PageView.new(host, onBack)
   page.frame:SetAllPoints()
   page.frame:Hide()
 
-  local back = CreateFrame("Button", nil, page.frame, "UIPanelButtonTemplate")
+  local back = ns.button(page.frame, "normal", "Back", onBack)
   back:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-  back:SetText("Back")
-  back:SetScript("OnClick", onBack)
   back:SetPoint("TOPLEFT")
-  page.title = fontString(page.frame, "GameFontNormal", "LEFT")
-  page.title:SetWidth(ns.MAIN_WINDOW_PANE_WIDTH - BUTTON_WIDTH - SECTION_GAP)
+  page.title = newText(page.frame, "title", "LEFT")
   page.title:SetPoint("LEFT", back, "RIGHT", SECTION_GAP, 0)
+  page.title:SetPoint("RIGHT", page.frame, "TOPRIGHT", 0, -BUTTON_HEIGHT / 2)
 
-  page.scrollBox = ListView.scrollList(page.frame, -BUTTON_HEIGHT - SECTION_GAP, function(row, slot)
+  local listTop = -BUTTON_HEIGHT - SECTION_GAP
+  ListView.card(page.frame, listTop)
+  page.scrollBox = ListView.scrollList(page.frame, listTop, function(row, slot)
     page.rows[row] = true
     row.slot = slot
     fillRow(row, slot.line)
   end, lineHeight)
+  -- The rows on screen are as wide as another design's page.
+  ns.onDesign(function()
+    for row in pairs(page.rows) do
+      if row.slot then
+        fillRow(row, row.slot.line)
+      end
+    end
+  end)
   return page
 end
 

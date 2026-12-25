@@ -17,7 +17,7 @@
 -- detail (in the Session section and in the History section's detail),
 -- and the frame's right-click menu (ns.openSessionMenu).
 --
--- A raid night's detail has a line under the figures: its instance, its
+-- A raid night's detail has two lines under the figures: its instance, its
 -- pulls, kills, wipes and deaths, its cost per boss, and what it cost in
 -- hours of the character's own farming (tracker:farmingRate). Two tabs
 -- list its bosses and its pulls, each with its cost, and what fell
@@ -37,10 +37,7 @@ local _, ns = ...
 
 local isSecret = ns.isSecret
 
-local ROW_HEIGHT = 16
-local CHECKBOX_SIZE = 22
-local CHECKBOX_LABEL_WIDTH = 90
-local SUMMARY_WIDTH = 440
+local CHECKBOX_HEIGHT = 22
 
 -- A value from the game, or nil when it arrived secret.
 local function readable(value)
@@ -277,13 +274,10 @@ local function bossText(name)
   return name or "Unknown boss"
 end
 
--- The block's first line: the instance (the session's start zone when
--- the night kept none), the pulls, kills, wipes and deaths, and the cost
--- per boss.
-local function summaryText(detail)
-  local raid = detail.raid
+-- The block's first line, after the instance: the pulls, kills, wipes and
+-- deaths, and the cost per boss.
+local function summaryText(raid)
   local parts = {
-    raid.instance or ns.startZoneText(detail.startZone),
     ("%s: %s, %s"):format(counted(raid.pulls, "pull"), counted(raid.bossKills, "kill"), counted(raid.wipes, "wipe")),
     raid.deaths and counted(raid.deaths, "death") or "deaths unknown",
   }
@@ -293,8 +287,9 @@ local function summaryText(detail)
   return table.concat(parts, " · ")
 end
 
--- What the night cost in hours of the character's own farming, or nil
--- when it has no farming to go by or cost nothing.
+-- What the night cost in hours of the character's own farming, for the
+-- block's second line, or nil when it has no farming to go by or cost
+-- nothing.
 local function farmingText(detail)
   local before = detail.current and time() or detail.stoppedAt
   local rate = ns.tracker:farmingRate(detail.character, before)
@@ -302,24 +297,20 @@ local function farmingText(detail)
   if not hours then
     return nil
   end
-  local template = detail.current and "This night has cost %s of your farming so far, at %s/h net."
-    or "This night cost %s of your farming at %s/h net."
+  local template = detail.current and "%s so far, at the %s/h net you farm" or "%s, at the %s/h net you farmed"
   return template:format(ns.Raid.hoursText(hours), ns.shortMoneyText(rate))
 end
 
 ns.addSessionDetailBlock({
-  id = "raidNight", hasControls = true,
+  id = "raidNight", hasControls = true, besideWidth = 96,
   build = function(frame)
-    local box = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
-    box:SetSize(CHECKBOX_SIZE, CHECKBOX_SIZE)
-    box:SetPoint("TOPLEFT", -3, 0)
-    box.Text:SetText("Raid night")
-    box:SetScript("OnClick", function(self)
-      local isRaidNight = self:GetChecked() and true or false
+    local box
+    box = ns.checkBox(frame, "Raid night", function(isRaidNight)
       if not markDetail(frame.detail, isRaidNight) then
-        self:SetChecked(not isRaidNight)
+        box:SetChecked(not isRaidNight)
       end
     end)
+    box:SetPoint("TOPLEFT", 0, -(CHECKBOX_HEIGHT - box:GetHeight()) / 2)
     box:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText("Raid night")
@@ -331,29 +322,31 @@ ns.addSessionDetailBlock({
       GameTooltip:Hide()
     end)
     frame.box = box
-
-    frame.summary = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.summary:SetPoint("LEFT", box, "LEFT", CHECKBOX_SIZE + CHECKBOX_LABEL_WIDTH, 0)
-    frame.summary:SetWidth(SUMMARY_WIDTH)
-    frame.summary:SetJustifyH("LEFT")
-    frame.summary:SetWordWrap(false)
-
-    frame.farming = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.farming:SetPoint("TOPLEFT", 0, -CHECKBOX_SIZE)
-    frame.farming:SetPoint("TOPRIGHT", 0, -CHECKBOX_SIZE)
-    frame.farming:SetJustifyH("LEFT")
-    frame.farming:SetWordWrap(false)
   end,
   fill = function(frame, detail)
     frame.detail = detail
     frame.box:SetChecked(detail.raid ~= nil)
-    frame.summary:SetText(detail.raid and summaryText(detail) or "")
-    local farming = detail.raid and farmingText(detail)
-    frame.farming:SetText(farming or "")
-    if farming then
-      return CHECKBOX_SIZE + ROW_HEIGHT
+    return CHECKBOX_HEIGHT
+  end,
+})
+
+-- What the night was and cost, on a raid night alone.
+ns.addSessionDetailBlock({
+  id = "raid",
+  build = function(frame)
+    frame.summary, frame.farming = ns.labelledLine(frame, 1), ns.labelledLine(frame, 2)
+  end,
+  fill = function(frame, detail)
+    if not detail.raid then
+      return 0
     end
-    return CHECKBOX_SIZE
+    local farming = farmingText(detail)
+    -- The session's start zone stands in for a night that kept no instance.
+    frame.summary.label:SetText(detail.raid.instance or ns.startZoneText(detail.startZone))
+    frame.summary.value:SetText(summaryText(detail.raid))
+    frame.farming.label:SetText(farming and "Cost in farming" or "")
+    frame.farming.value:SetText(farming or "")
+    return farming and 2 * ns.LINE_HEIGHT or ns.LINE_HEIGHT
   end,
 })
 
@@ -470,7 +463,7 @@ end
 local function costRowInit(columns)
   return function(row, element)
     if not row.cells then
-      row.cells = ns.ListView.cells(row, columns, "GameFontHighlightSmall")
+      row.cells = ns.ListView.cells(row, columns)
       ns.addRowHighlight(row)
       row:SetScript("OnEnter", function(self)
         showCostTooltip(self, self.element)
@@ -480,9 +473,7 @@ local function costRowInit(columns)
       end)
     end
     row.element = element
-    for index, column in ipairs(columns) do
-      row.cells[index]:SetText(column.text(element))
-    end
+    ns.ListView.fill(row.cells, columns, element)
   end
 end
 

@@ -37,21 +37,21 @@ local _, ns = ...
 local ListView = ns.ListView
 local HEADING_HEIGHT = ListView.HEADING_HEIGHT
 -- Taller than ListView's rows, to fit the Remove rule button.
-local ROW_HEIGHT = 20
+local ROW_HEIGHT = 26
 local INPUT_HEIGHT = 20
-local BUTTON_HEIGHT = 22
-local SECTION_GAP = 8
+local BUTTON_HEIGHT = 24
+local SECTION_GAP = 12
 -- Room for three lines of the intro, which wraps to two or three as the
 -- font allows; the "Add a rule" row starts below it.
 local INTRO_HEIGHT = 40
-local ITEM_BOX_WIDTH = 200
+local ITEM_BOX_WIDTH = 230
 local KIND_WIDTH = 130
-local PRICE_BOX_WIDTH = 80
-local ADD_WIDTH = 60
+local PRICE_BOX_WIDTH = 90
+local ADD_WIDTH = 80
 local REMOVE_WIDTH = 90
--- InputBoxTemplate draws its border 5 pixels outside the box, so a box
--- sits this far in from what it lines up with.
-local INPUT_INSET = 6
+-- A box is drawn a little past what is typed in it, so it sits this far in
+-- from what it lines up with.
+local INPUT_INSET = 7
 
 -- The rule dropdown's choices, in order.
 local KINDS = {
@@ -76,8 +76,13 @@ end
 -- width, justification and how a rule's cell reads. Each row also has a
 -- Remove rule button at its right end.
 local COLUMNS = {
-  { heading = "Item", width = 280, justify = "LEFT", text = function(rule) return itemText(rule.itemID) end },
+  {
+    heading = "Item", width = 280, justify = "LEFT", text = function(rule) return itemText(rule.itemID) end,
+    icon = function(rule) return ListView.itemIcon(rule.itemID) end,
+  },
   { heading = "Rule", width = 160, justify = "LEFT", text = function(rule) return ns.ruleText(rule) end },
+  -- The room the button is in.
+  { heading = "", width = REMOVE_WIDTH, justify = "RIGHT", text = function() return "" end },
 }
 
 local function rebuild()
@@ -163,7 +168,7 @@ end
 
 -- A one-line box with greyed instructions while empty; Enter adds the rule.
 local function inputBox(parent, width, instructions)
-  local box = CreateFrame("EditBox", nil, parent, "InputBoxInstructionsTemplate")
+  local box = ns.inputBox(parent)
   box:SetSize(width, INPUT_HEIGHT)
   box:SetAutoFocus(false)
   box.Instructions:ClearAllPoints()
@@ -175,7 +180,7 @@ local function inputBox(parent, width, instructions)
 end
 
 local function buildAddRow(y)
-  local title = pane:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local title = ns.text(pane, "heading")
   title:SetPoint("TOPLEFT", 0, y)
   title:SetText("Add a rule")
 
@@ -183,8 +188,8 @@ local function buildAddRow(y)
   itemBox = inputBox(pane, ITEM_BOX_WIDTH, "Shift-click an item, or its item ID")
   itemBox:SetPoint("TOPLEFT", INPUT_INSET, y)
 
-  kindDropdown = CreateFrame("DropdownButton", nil, pane, "WowStyle1DropdownTemplate")
-  kindDropdown:SetWidth(KIND_WIDTH)
+  kindDropdown = ns.dropdown(pane)
+  kindDropdown:SetSize(KIND_WIDTH, BUTTON_HEIGHT)
   kindDropdown:SetPoint("LEFT", itemBox, "RIGHT", SECTION_GAP, 0)
   kindDropdown:SetupMenu(function(_, rootDescription)
     for _, choice in ipairs(KINDS) do
@@ -197,11 +202,9 @@ local function buildAddRow(y)
   priceBox = inputBox(pane, PRICE_BOX_WIDTH, "1g 20s")
   priceBox:SetPoint("LEFT", kindDropdown, "RIGHT", SECTION_GAP + INPUT_INSET, 0)
 
-  local add = CreateFrame("Button", nil, pane, "UIPanelButtonTemplate")
+  local add = ns.button(pane, "main", "Add", addRule)
   add:SetSize(ADD_WIDTH, BUTTON_HEIGHT)
-  add:SetPoint("LEFT", priceBox, "RIGHT", SECTION_GAP, 0)
-  add:SetText("Add")
-  add:SetScript("OnClick", addRule)
+  add:SetPoint("TOPRIGHT", 0, y + (BUTTON_HEIGHT - INPUT_HEIGHT) / 2)
 
   selectKind(selectedKind)
 end
@@ -211,14 +214,12 @@ end
 local function initRow(row, rule)
   if not row.cells then
     ns.addRowHighlight(row)
-    row.cells = ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
-    row.remove = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-    row.remove:SetSize(REMOVE_WIDTH, ROW_HEIGHT)
-    row.remove:SetPoint("RIGHT")
-    row.remove:SetText("Remove rule")
-    row.remove:SetScript("OnClick", function(self)
+    row.cells = ListView.cells(row, COLUMNS)
+    row.remove = ns.button(row, "normal", "Remove rule", function(self)
       ns.setItemRule(self:GetParent().itemID, nil)
     end)
+    row.remove:SetSize(REMOVE_WIDTH, ROW_HEIGHT - 4)
+    row.remove:SetPoint("RIGHT", -4, 0)
     row:RegisterForClicks("RightButtonUp")
     row:SetScript("OnClick", function(self)
       GameTooltip:Hide()
@@ -236,17 +237,14 @@ local function initRow(row, rule)
     end)
   end
   row.itemID = rule.itemID
-  for index, column in ipairs(COLUMNS) do
-    row.cells[index]:SetText(column.text(rule))
-  end
+  ListView.fill(row.cells, COLUMNS, rule)
 end
 
 local function buildList(y)
   ListView.headings(pane, COLUMNS, y)
   y = y - HEADING_HEIGHT
   scrollBox = ListView.scrollList(pane, y, initRow, ROW_HEIGHT)
-  noRules = ListView.emptyText(pane, "No item rules yet.")
-  noRules:SetPoint("TOPLEFT", 0, y - 4)
+  noRules = ListView.emptyText(pane, "No item rules yet.", y)
 end
 
 function ns.openValueRule(link)
@@ -258,7 +256,7 @@ end
 
 ns.addMainWindowSection("values", "Item rules", function(builtPane)
   pane = builtPane
-  local intro = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local intro = ns.text(pane, "dim")
   intro:SetPoint("TOPLEFT")
   intro:SetPoint("TOPRIGHT")
   intro:SetHeight(INTRO_HEIGHT)

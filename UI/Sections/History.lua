@@ -1,7 +1,8 @@
 -- In-game layer: the History section of the main window. It has two views,
 -- sibling frames of the section's pane, one shown at a time:
 -- - the list view shows tracker:history(), every stopped session, newest
---   first, one row each in a ScrollBox list view: of every character, or
+--   first, each a row of a table or, in a design that has them so
+--   (UI/Design.lua, `sessions`), a card: of every character, or
 --   of the logged-in one alone, as a row of choice buttons above it
 --   picks, as the Zones section's do, and of those only the sessions the
 --   filter box finds by note, start zone or character
@@ -9,9 +10,11 @@
 --   all characters, unfiltered, after a reload;
 -- - the detail view shows one session's detail from the tracker
 --   (tracker:sessionDetail, tracker:stop or tracker:latestDetail) in the
---   session detail view (UI/SessionDetail.lua), under a header with a Back
---   button, and Copy, Re-price and Delete buttons. Back returns to the
---   list, or to the section the detail was opened from, such as Raids.
+--   session detail view (UI/SessionDetail.lua), under a line with a Back
+--   button, whose session it is and when it was played. The window's title
+--   says where it started and its active time, and has the Copy, Re-price
+--   and Delete buttons. Back returns to the list, or to the section the
+--   detail was opened from, such as Raids.
 -- It reads nothing but the tracker's calls.
 --
 -- Delete asks for confirmation first, in a dialog as Re-price does, naming
@@ -47,10 +50,11 @@
 -- List rows are buttons that keep their history row in `row.entry`;
 -- clicking one asks the tracker for that session's detail and shows it,
 -- and hovering one shows its start zone, start time and note in full. The
--- cells are compact, to fit the Net GPH column into the pane's 550
--- pixels: money without its smaller coins (ns.shortMoneyText), and the
--- start time without the year in the current year. A session with a note
--- has a taller row, the note under its start zone.
+-- cells are compact: money without its smaller coins (ns.shortMoneyText),
+-- and the start time without the year in the current year. A session's
+-- picture is that of the item it earned most by. A session with a note has a
+-- taller row, the note under its start zone. A card has the session's net GPH
+-- against what was usual there too (tracker:usualHere).
 --
 -- For other modules:
 --   ns.openSessionDetail(detail, from) opens the main window on History,
@@ -71,13 +75,15 @@ local ListView = ns.ListView
 local HEADING_HEIGHT = ListView.HEADING_HEIGHT
 local ROW_HEIGHT = ListView.ROW_HEIGHT
 -- A row with a note: its cells, then the note under them.
-local NOTE_ROW_HEIGHT = ROW_HEIGHT + 12
+local NOTE_ROW_HEIGHT = ROW_HEIGHT + 14
 local BUTTON_WIDTH = 80
-local BUTTON_HEIGHT = 22
-local SECTION_GAP = 8
-local SCOPE_BUTTON_WIDTH = 120
-local FILTER_WIDTH = 180
+local BUTTON_HEIGHT = 24
+local SECTION_GAP = 10
+local FILTER_WIDTH = 190
 local FILTER_HEIGHT = 20
+-- A card, one with a note, and what is between two.
+local CARD_HEIGHT, NOTE_CARD_HEIGHT, CARD_GAP = 50, 64, 6
+local CARD_ICON = 32
 
 -- Rebuilding the list keeps its scroll position, so that Back returns to
 -- the list where the player was.
@@ -92,32 +98,34 @@ local LIST_COLUMNS = {
     text = function(row) return ns.shortTimestampText(row.startedAt) end,
   },
   {
-    heading = "Character", width = 80, justify = "LEFT",
+    heading = "Character", width = 76, justify = "LEFT",
     text = function(row) return ns.characterText(row.character) end,
   },
   {
-    heading = "Start zone", width = 96, justify = "LEFT",
+    heading = "Start zone", width = 126, justify = "LEFT",
     text = function(row) return ns.startZoneText(row.startZone) end,
+    icon = function(row) return ListView.itemIcon(ns.tracker:topItem(row.key)) end,
   },
   {
     heading = "Active", width = 48, justify = "RIGHT",
     text = function(row) return ns.activeTimeText(row.activeTime) end,
   },
   {
-    heading = "Total", width = 70, justify = "RIGHT",
+    heading = "Total", width = 64, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.total) end,
   },
   {
-    heading = "GPH", width = 70, justify = "RIGHT",
+    heading = "GPH", width = 64, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.gph) end,
   },
   {
-    heading = "Net GPH", width = 70, justify = "RIGHT",
+    heading = "Net GPH", width = 64, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.netGph) end,
+    barValue = function(row) return row.netGph end,
   },
 }
--- The note goes under the Start zone column, to the row's right end.
-local NOTE_X = LIST_COLUMNS[1].width + LIST_COLUMNS[2].width + 2 * ListView.COLUMN_GAP
+-- The note goes under this column, to the row's right end, past its picture.
+local ZONE_COLUMN, NOTE_INDENT = 3, 22
 
 -- The list's scopes, in button order: which history rows each keeps, and
 -- what the list says with none.
@@ -135,21 +143,26 @@ local SCOPES = {
 }
 
 local pane -- the section's pane, built with the main window
-local listView, listScrollBox, noSessions, filterBox
--- The list's scope buttons by scope id, and the scope chosen: "all" until
--- the player picks another, until the UI reloads.
-local scopeButtons = {}
+local listView, filterBox
+-- The two ways the list is shown, by their name in a design's `sessions`:
+-- { frame, scrollBox, empty }.
+local lists = {}
+-- The choice of scope, and the scope chosen: "all" until the player picks
+-- another, until the UI reloads.
+local scopeRow
 local scope = "all"
 -- The detail view, and its session detail view (UI/SessionDetail.lua).
 local detailView, sessionDetail
+local playedText -- whose session it is and when, beside Back
+local actions = {} -- the detail's buttons, left to right
 -- The session detail on screen, nil while the list is shown.
 local shownDetail
 -- The section Back returns to, or nil for the list.
 local backSection
 
--- The tables' helpers, shared with the other sections (UI/ListView.lua).
-local cells, headings = ListView.cells, ListView.headings
-local scrollList, emptyText = ListView.scrollList, ListView.emptyText
+local function listShown()
+  return ns.design().sessions or "table"
+end
 
 -- Rebuilds the list from the history, keeping the rows of the scope
 -- chosen that the filter finds. `startAtTop` drops the scroll position,
@@ -157,11 +170,11 @@ local scrollList, emptyText = ListView.scrollList, ListView.emptyText
 local function rebuildList(startAtTop)
   local chosen
   for _, entry in ipairs(SCOPES) do
-    scopeButtons[entry.id]:SetSelected(entry.id == scope)
     if entry.id == scope then
       chosen = entry
     end
   end
+  scopeRow:SetChoice(scope)
   local query = filterBox:GetText()
   local inScope, rows = 0, {}
   for _, row in ipairs(ns.tracker:history()) do
@@ -172,9 +185,14 @@ local function rebuildList(startAtTop)
       end
     end
   end
-  listScrollBox:SetDataProvider(CreateDataProvider(rows), not startAtTop and RETAIN_SCROLL or nil)
-  noSessions:SetText(inScope > 0 and "No sessions match the filter." or chosen.empty)
-  noSessions:SetShown(#rows == 0)
+  for name, list in pairs(lists) do
+    list.frame:SetShown(name == listShown())
+  end
+  local list = lists[listShown()]
+  ListView.compare(LIST_COLUMNS, rows)
+  list.scrollBox:SetDataProvider(CreateDataProvider(rows), not startAtTop and RETAIN_SCROLL or nil)
+  list.empty:SetText(inScope > 0 and "No sessions match the filter." or chosen.empty)
+  list.empty:SetShown(#rows == 0)
 end
 
 local function showList()
@@ -183,6 +201,7 @@ local function showList()
   backSection = nil
   detailView:Hide()
   listView:Show()
+  ns.setMainWindowTitle("history", nil)
 end
 
 -- Back: to the view a link to the detail was followed from (UI/Trail.lua),
@@ -205,13 +224,18 @@ local function showDetail(detail, keepScroll)
   -- A Re-price or Delete question asked of another session is dropped
   -- with it, so that it never acts on a session no longer on screen.
   if not shownDetail or shownDetail.key ~= detail.key then
-    StaticPopup_Hide("KEZAN_REPRICE_SESSION")
-    StaticPopup_Hide("KEZAN_DELETE_SESSION")
+    ns.withdrawQuestion("repriceSession")
+    ns.withdrawQuestion("deleteSession")
   end
   shownDetail = detail
-  sessionDetail:show(detail, keepScroll)
   listView:Hide()
   detailView:Show()
+  sessionDetail:show(detail, keepScroll)
+  playedText:SetText(("%s, %s"):format(ns.characterText(detail.character),
+    ns.playedText(detail.startedAt, detail.stoppedAt)))
+  ns.setMainWindowTitle("history", ("%s, %s"):format(ns.startZoneText(detail.startZone),
+    ns.activeTimeText(detail.activeTime)))
+  ns.placeActions(actions)
 end
 
 -- Re-prices the stopped session with this key once the player confirms; its
@@ -242,119 +266,204 @@ local function deleteSession(key)
   end
 end
 
--- The dialog's text names the session (%s, %s); its data is its key.
-StaticPopupDialogs.KEZAN_DELETE_SESSION = {
-  text = "Delete %s's session started %s? It leaves the history, Records and every table made from it, such as"
-    .. " Zones, Dungeons, Mobs and Items. This can't be undone.",
-  button1 = "Delete",
-  button2 = "Cancel",
-  OnAccept = function(_, key)
-    deleteSession(key)
-  end,
-  timeout = 0,
-  whileDead = true,
-  hideOnEscape = true,
-}
+local function askDelete()
+  local key = shownDetail.key
+  ns.ask({
+    id = "deleteSession", accept = "Delete", title = "Delete this session?",
+    text = ("%s's, started %s. It leaves the history, Records and every table made from it, such as Zones, Dungeons,"
+      .. " Mobs and Items. This can't be undone."):format(ns.characterText(shownDetail.character),
+      ns.timestampText(shownDetail.startedAt)),
+    run = function()
+      deleteSession(key)
+    end,
+  })
+end
 
-StaticPopupDialogs.KEZAN_REPRICE_SESSION = {
-  text = "Re-price this session at today's item values, settings and value of a Real? Its values from when"
-    .. " it stopped are replaced. Raw gold, spending and quantities don't change.",
-  button1 = "Re-price",
-  button2 = "Cancel",
-  OnAccept = function(_, key)
-    reprice(key)
-  end,
-  timeout = 0,
-  whileDead = true,
-  hideOnEscape = true,
-}
+local function askReprice()
+  local key = shownDetail.key
+  ns.ask({
+    id = "repriceSession", accept = "Re-price", title = "Re-price this session?",
+    text = "Its items count at today's item values, settings and value of a Real. Its values from when it stopped"
+      .. " are replaced. Raw gold, spending and quantities don't change.",
+    run = function()
+      reprice(key)
+    end,
+  })
+end
 
--- Fills a list row from a history row. The ScrollBox recycles row frames,
--- so a frame gets its cells, click handler and tooltip the first time it
--- is used. The cells sit in a band along the row's top, the note under
--- them.
-local function initListRow(row, entry)
+local function openRow(row)
+  local detail, reason = ns.tracker:sessionDetail(row.entry.key)
+  if detail then
+    ns.clearTrail()
+    backSection = nil
+    showDetail(detail)
+  else
+    ns.print(reason)
+    rebuildList()
+  end
+end
+
+local function showRowTooltip(row)
+  local shown = row.entry
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  GameTooltip:SetText(ns.startZoneText(shown.startZone))
+  GameTooltip:AddLine(("%s, started %s"):format(
+    ns.characterText(shown.character), ns.timestampText(shown.startedAt)), 1, 1, 1)
+  if shown.note then
+    GameTooltip:AddLine(shown.note, 1, 1, 1, true)
+  end
+  GameTooltip:AddLine("Click for the session's detail.", 0.6, 0.6, 0.6)
+  GameTooltip:Show()
+end
+
+local function setRowScripts(row)
+  row:SetScript("OnClick", openRow)
+  row:SetScript("OnEnter", showRowTooltip)
+  row:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+end
+
+-- Fills a row of the table from a history row. The ScrollBox recycles row
+-- frames, so a frame gets its cells and scripts the first time it is used.
+-- The cells sit in a band along the row's top, the note under them.
+local function initTableRow(row, entry)
   if not row.cells then
     row.band = CreateFrame("Frame", nil, row)
     row.band:SetPoint("TOPLEFT")
     row.band:SetPoint("TOPRIGHT")
     row.band:SetHeight(ROW_HEIGHT)
-    row.cells = cells(row.band, LIST_COLUMNS, "GameFontHighlightSmall")
-    row.note = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    row.note:SetPoint("TOPLEFT", row.band, "BOTTOMLEFT", NOTE_X, 0)
+    row.cells = ListView.cells(row.band, LIST_COLUMNS)
+    row.note = ns.text(row, "dim")
     row.note:SetPoint("TOPRIGHT", row.band, "BOTTOMRIGHT")
     row.note:SetJustifyH("LEFT")
     row.note:SetWordWrap(false)
     ns.addRowHighlight(row)
-    row:SetScript("OnClick", function(self)
-      local detail, reason = ns.tracker:sessionDetail(self.entry.key)
-      if detail then
-        ns.clearTrail()
-        backSection = nil
-        showDetail(detail)
-      else
-        ns.print(reason)
-        rebuildList()
-      end
-    end)
-    row:SetScript("OnEnter", function(self)
-      local shown = self.entry
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(ns.startZoneText(shown.startZone))
-      GameTooltip:AddLine(("%s, started %s"):format(
-        ns.characterText(shown.character), ns.timestampText(shown.startedAt)), 1, 1, 1)
-      if shown.note then
-        GameTooltip:AddLine(shown.note, 1, 1, 1, true)
-      end
-      GameTooltip:AddLine("Click for the session's detail.", 0.6, 0.6, 0.6)
-      GameTooltip:Show()
-    end)
-    row:SetScript("OnLeave", function()
-      GameTooltip:Hide()
-    end)
+    setRowScripts(row)
   end
   row.entry = entry
-  for index, column in ipairs(LIST_COLUMNS) do
-    row.cells[index]:SetText(column.text(entry))
-  end
+  ListView.fill(row.cells, LIST_COLUMNS, entry)
+  row.note:SetPoint("TOPLEFT", row.band, "BOTTOMLEFT", ListView.place(LIST_COLUMNS)[ZONE_COLUMN].x + NOTE_INDENT, 2)
   row.note:SetText(entry.note or "")
   row.note:SetShown(entry.note ~= nil)
 end
 
-local function rowHeight(entry)
+local function tableRowHeight(entry)
   return entry.note and NOTE_ROW_HEIGHT or ROW_HEIGHT
+end
+
+-- How a session's net GPH stands against what was usual there, and the tone
+-- it is read in.
+local function standingText(entry)
+  if ns.Raid.isRaidNight(entry) then
+    return "Raid night", "dim"
+  end
+  local usual = ns.tracker:usualHere(entry)
+  if not usual or not usual.change then
+    return "", "dim"
+  end
+  return ("%s on usual"):format(ns.TodayValues.percentText(usual.change)), usual.tone or "value"
+end
+
+local function buildCard(card)
+  local ground, edge = ns.panel(card, "card")
+  ground:around(card, 0, 0, 0, -CARD_GAP)
+  edge:around(card, 0, 0, 0, -CARD_GAP)
+  local light = ns.Art.nine(card, "HIGHLIGHT")
+  light:around(card, 0, 0, 0, -CARD_GAP)
+  ns.onDesign(function()
+    light:set("Round", { color = ns.color("hover") })
+  end)
+  card.icon = card:CreateTexture(nil, "ARTWORK")
+  card.icon:SetSize(CARD_ICON, CARD_ICON)
+  card.icon:SetPoint("LEFT", 10, CARD_GAP / 2)
+  card.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  local function text(role, justify, y)
+    local made = ns.text(card, role)
+    made:SetJustifyH(justify)
+    made:SetWordWrap(false)
+    if justify == "LEFT" then
+      made:SetPoint("LEFT", card, "TOPLEFT", CARD_ICON + 20, y)
+    else
+      made:SetPoint("RIGHT", card, "TOPRIGHT", -12, y)
+    end
+    return made
+  end
+  card.zone, card.played, card.note = text("figure", "LEFT", -16), text("dim", "LEFT", -34), text("value", "LEFT", -49)
+  card.rate, card.net = text("figure", "RIGHT", -16), text("dim", "RIGHT", -34)
+  card.standing = ns.text(card, "value")
+  card.standing:SetPoint("RIGHT", card.net, "LEFT", -8, 0)
+  card.zone:SetPoint("RIGHT", card.rate, "LEFT", -10, 0)
+  card.played:SetPoint("RIGHT", card.standing, "LEFT", -10, 0)
+  card.note:SetPoint("RIGHT", card, "TOPRIGHT", -12, -49)
+  setRowScripts(card)
+end
+
+-- Fills a card from a history row.
+local function initCard(card, entry)
+  if not card.icon then
+    buildCard(card)
+  end
+  card.entry = entry
+  local link = ns.tracker:topItem(entry.key)
+  card.icon:SetTexture(ListView.itemIcon(link) or "Interface\\Icons\\INV_Misc_Coin_01")
+  card.zone:SetText(ns.startZoneText(entry.startZone))
+  card.played:SetText(("%s, %s active, %s"):format(ns.shortTimestampText(entry.startedAt),
+    ns.activeTimeText(entry.activeTime), ns.characterText(entry.character)))
+  card.note:SetText(entry.note or "")
+  card.rate:SetText(("%s|cff999999 net an hour|r"):format(ns.shortMoneyText(entry.netGph)))
+  card.net:SetText(("%s net"):format(ns.shortMoneyText(entry.net)))
+  local standing, tone = standingText(entry)
+  card.standing:SetText(standing)
+  card.standing:SetTone(tone)
+end
+
+local function cardHeight(entry)
+  return (entry.note and NOTE_CARD_HEIGHT or CARD_HEIGHT) + CARD_GAP
+end
+
+local function newList(name, top, initRow, rowHeight, isCards)
+  local frame = CreateFrame("Frame", nil, listView)
+  frame:SetPoint("TOPLEFT", 0, -BUTTON_HEIGHT - SECTION_GAP)
+  frame:SetPoint("BOTTOMRIGHT")
+  frame:Hide()
+  lists[name] = {
+    frame = frame,
+    empty = ListView.emptyText(frame, "", -top),
+    scrollBox = ListView.scrollList(frame, -top, initRow, rowHeight, isCards),
+  }
+  return frame
 end
 
 local function buildList()
   listView = CreateFrame("Frame", nil, pane)
   listView:SetAllPoints()
-  for index, entry in ipairs(SCOPES) do
-    local button = ns.choiceButton(listView, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
-      scope = entry.id
-      rebuildList(true)
-    end)
-    button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + SECTION_GAP / 2), 0)
-    scopeButtons[entry.id] = button
-  end
+  scopeRow = ns.choiceRow(listView, SCOPES, BUTTON_HEIGHT, function(id)
+    scope = id
+    rebuildList(true)
+  end)
+  scopeRow:SetPoint("TOPLEFT")
 
-  filterBox = CreateFrame("EditBox", nil, listView, "SearchBoxTemplate")
+  filterBox = ns.inputBox(listView, "SearchBoxTemplate")
   filterBox:SetSize(FILTER_WIDTH, FILTER_HEIGHT)
-  filterBox:SetPoint("TOPRIGHT", -2, -(BUTTON_HEIGHT - FILTER_HEIGHT) / 2)
+  filterBox:SetPoint("TOPRIGHT", -8, -(BUTTON_HEIGHT - FILTER_HEIGHT) / 2)
   filterBox:SetMaxLetters(ns.SessionNote.MAX_CHARACTERS)
   filterBox.Instructions:SetText("Zone, character or note")
   -- The template shows its instructions and clear button as the text
   -- changes; the list follows.
   filterBox:HookScript("OnTextChanged", function()
-    if listScrollBox then
+    if lists.table then
       rebuildList(true)
     end
   end)
 
-  local y = -BUTTON_HEIGHT - SECTION_GAP
-  headings(listView, LIST_COLUMNS, y)
-  listScrollBox = scrollList(listView, y - HEADING_HEIGHT, initListRow, rowHeight)
-  noSessions = emptyText(listView, "")
-  noSessions:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
+  ListView.headings(newList("table", HEADING_HEIGHT, initTableRow, tableRowHeight), LIST_COLUMNS, 0)
+  newList("cards", 0, initCard, cardHeight, true)
+  ns.onDesign(function()
+    if pane:IsVisible() and listView:IsShown() then
+      rebuildList(true)
+    end
+  end)
 end
 
 local function buildDetail()
@@ -362,38 +471,21 @@ local function buildDetail()
   detailView:SetAllPoints()
   detailView:Hide()
 
-  -- The header holds the detail's buttons: Back on the left, Copy,
-  -- Re-price and Delete on the right.
-  local detailHeader = CreateFrame("Frame", nil, detailView)
-  detailHeader:SetPoint("TOPLEFT")
-  detailHeader:SetPoint("TOPRIGHT")
-  detailHeader:SetHeight(BUTTON_HEIGHT)
+  local back = ns.button(detailView, "normal", "Back", goBack)
+  back:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
+  back:SetPoint("TOPLEFT")
+  playedText = ns.text(detailView, "value")
+  playedText:SetPoint("LEFT", back, "RIGHT", SECTION_GAP, 0)
+  playedText:SetPoint("RIGHT", detailView, "TOPRIGHT", 0, -BUTTON_HEIGHT / 2)
+  playedText:SetJustifyH("LEFT")
+  playedText:SetWordWrap(false)
 
-  local function headerButton(text, onClick)
-    local button = CreateFrame("Button", nil, detailHeader, "UIPanelButtonTemplate")
-    button:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-    button:SetText(text)
-    button:SetScript("OnClick", onClick)
-    return button
-  end
-
-  local back = headerButton("Back", goBack)
-  back:SetPoint("LEFT")
-
-  local title = detailHeader:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("LEFT", back, "RIGHT", SECTION_GAP, 0)
-  title:SetText("Session detail")
-
-  local delete = headerButton("Delete", function()
-    StaticPopup_Show("KEZAN_DELETE_SESSION", ns.characterText(shownDetail.character),
-      ns.timestampText(shownDetail.startedAt), shownDetail.key)
+  local copy = ns.button(detailView, "normal", "Copy", function()
+    sessionDetail:copy()
   end)
-  delete:SetPoint("RIGHT")
-
-  local repriceButton = headerButton("Re-price", function()
-    StaticPopup_Show("KEZAN_REPRICE_SESSION", nil, nil, shownDetail.key)
-  end)
-  repriceButton:SetPoint("RIGHT", delete, "LEFT", -SECTION_GAP, 0)
+  copy:SetSize(56, BUTTON_HEIGHT)
+  local repriceButton = ns.button(detailView, "normal", "Re-price", askReprice)
+  repriceButton:SetSize(72, BUTTON_HEIGHT)
   repriceButton:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Re-price")
@@ -406,18 +498,21 @@ local function buildDetail()
   repriceButton:HookScript("OnLeave", function()
     GameTooltip:Hide()
   end)
-
-  local copy = headerButton("Copy", function()
-    sessionDetail:copy()
+  local delete = ns.button(detailView, "normal", "Delete", askDelete)
+  delete:SetSize(64, BUTTON_HEIGHT)
+  actions = { copy, repriceButton, delete }
+  ns.onDesign(function()
+    if shownDetail and detailView:IsVisible() then
+      ns.placeActions(actions)
+    end
   end)
-  copy:SetPoint("RIGHT", repriceButton, "LEFT", -SECTION_GAP, 0)
 
   -- Hiding the view, or the window or pane around it, drops the Delete and
   -- Re-price questions, so that neither is still up when the detail is
   -- next shown.
   detailView:SetScript("OnHide", function()
-    StaticPopup_Hide("KEZAN_DELETE_SESSION")
-    StaticPopup_Hide("KEZAN_REPRICE_SESSION")
+    ns.withdrawQuestion("deleteSession")
+    ns.withdrawQuestion("repriceSession")
   end)
 
   sessionDetail = ns.SessionDetail.new(detailView, -BUTTON_HEIGHT - SECTION_GAP)

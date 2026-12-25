@@ -1,18 +1,20 @@
--- In-game layer: the Session section of the main window, first in its
--- sidebar. It shows the character's current session, running or paused,
--- as it goes: tracker:currentDetail() in the session detail view
+-- In-game layer: the Session section of the main window, the first of its
+-- sections. It shows the character's current session, running or paused, as
+-- it goes: tracker:currentDetail() in the session detail view
 -- (UI/SessionDetail.lua), the same view the History section shows a stopped
--- session in, so that the two look the same. Its items can be listed
--- newest looted first or by value.
+-- session in, so that the two look the same. Its items can be listed newest
+-- looted first or by value.
 --
--- A header above it says whether the session is running or paused and has
--- the buttons that apply: Pause or Resume, Set aside, Stop and Discard, and
--- Copy. With no session it says so and offers Start. While a session is set
--- aside (UI/SetAside.lua), a line under it names that one and has a button
--- that goes back to it. Under that a line has the free bag slots and the bags' worth, while their setting is on
--- (Game/Bags.lua). Stop and Discard ask first, in a dialog: Stop then
--- stops the session and opens its detail in the History section, as /kz
--- stop does; Discard ends it without keeping it
+-- The window's title says where the session started, its active time and
+-- whether it is running or paused. The buttons that apply are where the
+-- design chosen has them (UI/Design.lua): Copy, Set aside and Discard in the
+-- title bar or the window's foot, and Pause or Resume and Stop with them or
+-- beside the session's first figure. With no session the section says so and
+-- offers Start. While a session is set aside (UI/SetAside.lua), a line names
+-- that one and has a button that goes back to it. Another has the free bag
+-- slots and the bags' worth, while their setting is on (Game/Bags.lua). Stop
+-- and Discard ask first: Stop then stops the session and opens its detail in
+-- the History section, as /kz stop does; Discard ends it without keeping it
 -- (ns.confirmDiscardSession, UI/Commands.lua).
 --
 -- While the section is on screen it redraws every UPDATE_SECONDS, asking
@@ -31,80 +33,89 @@ local _, ns = ...
 -- Plan section 5 and spec #47 ask for at least every 5 seconds.
 local UPDATE_SECONDS = 2
 
--- Five buttons with their gaps, 374, leave the title and the state 176 of
--- the pane's 550.
-local BUTTON_WIDTH = 70
+local BUTTON_HEIGHT = 24
 local BUTTON_GAP = 6
-local BUTTON_HEIGHT = 22
 local BACK_BUTTON_WIDTH = 80
+local START_WIDTH, START_HEIGHT = 120, 30
 local SECTION_GAP = 8
--- Where the header ends, from the pane's top, and the bags line's height.
-local HEADER_BOTTOM = -BUTTON_HEIGHT - SECTION_GAP
-local BAGS_LINE_HEIGHT = 16
-local ASIDE_LINE_HEIGHT = BUTTON_HEIGHT + 4
+local BAGS_LINE_HEIGHT = 20
+local ASIDE_LINE_HEIGHT = BUTTON_HEIGHT + SECTION_GAP
 
-local STATE_TEXT = {
-  none = "No session",
-  running = "Running",
-  paused = "Paused",
+local STATE = {
+  running = { text = "Running", tone = "better" },
+  paused = { text = "Paused", tone = "warning" },
 }
 
 local pane -- the section's pane, built with the main window
-local stateText, bagsText, noSession, sessionDetail
+local bagsText, noSession, sessionDetail
 local asideLine -- the line of the session set aside: a frame with `text`
 local buttons = {}
 
--- The buttons that apply in each state, left to right, at the header's
--- right end.
-local SHOWN_BUTTONS = {
-  none = { "start" },
-  running = { "copy", "pause", "aside", "stop", "discard" },
-  paused = { "copy", "resume", "aside", "stop", "discard" },
-}
+-- The buttons of a session, left to right: in the title bar, beside the first
+-- figure, and in the window's foot, where the one pressed most comes first.
+local TITLE_BUTTONS = { "copy", "aside", "discard" }
+local HERO_BUTTONS = { "pause", "resume", "stop" }
+local ALL_BUTTONS = { "copy", "aside", "discard", "pause", "resume", "stop" }
+local FOOT_BUTTONS = { "stop", "pause", "resume", "copy", "aside", "discard" }
 
 local update -- defined below
 
--- The header's buttons: label and what each does. A session command
--- prints what happened, or the tracker's reason (UI/Commands.lua).
+local function askStop()
+  local id = ns.tracker:currentId()
+  ns.ask({
+    id = "stopSession", accept = "Stop", title = "Stop the session?",
+    text = "It is kept in the history, where you can delete it later.",
+    run = function()
+      ns.stopSessionAndShowDetail(id)
+    end,
+  })
+end
+
+-- The buttons: label, width and what each does. A session command prints
+-- what happened, or the tracker's reason (UI/Commands.lua).
 local BUTTONS = {
-  start = { label = "Start", run = function() ns.sessionCommands.start() end },
-  pause = { label = "Pause", run = function() ns.sessionCommands.pause() end },
-  resume = { label = "Resume", run = function() ns.sessionCommands.resume() end },
-  aside = { label = "Set aside", run = function() ns.setSessionAside() end },
-  stop = {
-    label = "Stop",
-    run = function() StaticPopup_Show("KEZAN_STOP_SESSION", nil, nil, ns.tracker:currentId()) end,
-  },
-  discard = { label = "Discard", run = function() ns.confirmDiscardSession() end },
-  copy = { label = "Copy", run = function() sessionDetail:copy() end },
+  pause = { label = "Pause", width = 70, run = function() ns.sessionCommands.pause() end },
+  resume = { label = "Resume", width = 70, run = function() ns.sessionCommands.resume() end },
+  aside = { label = "Set aside", width = 76, run = function() ns.setSessionAside() end },
+  stop = { label = "Stop", width = 64, kind = "main", run = askStop },
+  discard = { label = "Discard", width = 68, run = function() ns.confirmDiscardSession() end },
+  copy = { label = "Copy", width = 56, run = function() sessionDetail:copy() end },
 }
 
--- Its data is the id of the session it asks about.
-StaticPopupDialogs.KEZAN_STOP_SESSION = {
-  text = "Stop the session and keep it in the history?",
-  button1 = "Stop",
-  button2 = "Cancel",
-  OnAccept = function(_, id)
-    ns.stopSessionAndShowDetail(id)
-  end,
-  timeout = 0,
-  whileDead = true,
-  hideOnEscape = true,
-}
-
--- Shows the named buttons side by side at the header's right end, hiding
--- the rest, and Set aside while another session is.
-local function showButtons(names)
-  for _, button in pairs(buttons) do
-    button:Hide()
+local function buttonsNamed(names)
+  local list = {}
+  for index, name in ipairs(names) do
+    list[index] = buttons[name]
   end
-  local x = 0
-  for index = #names, 1, -1 do
-    if names[index] ~= "aside" or ns.canSetAside() then
-      local button = buttons[names[index]]
-      button:SetPoint("TOPRIGHT", -x, 0)
-      button:Show()
-      x = x + BUTTON_WIDTH + BUTTON_GAP
+  return list
+end
+
+-- Shows the buttons that apply to a session in `state`, where the design has
+-- them.
+local function showButtons(state)
+  local hasSession = state ~= nil
+  for name, button in pairs(buttons) do
+    button:SetShown(hasSession and not (name == "pause" and state ~= "running")
+      and not (name == "resume" and state ~= "paused") and not (name == "aside" and not ns.canSetAside()))
+  end
+  if not hasSession then
+    return
+  end
+  local design = ns.design()
+  if not design.heroActions then
+    ns.placeActions(buttonsNamed(design.nav == "tabs" and FOOT_BUTTONS or ALL_BUTTONS))
+    return
+  end
+  ns.placeActions(buttonsNamed(TITLE_BUTTONS))
+  local actions, x = sessionDetail.figures.actions, 0
+  for index = #HERO_BUTTONS, 1, -1 do
+    local button = buttons[HERO_BUTTONS[index]]
+    if button:IsShown() then
+      button:ClearAllPoints()
+      button:SetPoint("RIGHT", actions, "RIGHT", -x, 0)
+      -- Over the figures, which are not its parents.
+      button:SetFrameLevel(actions:GetFrameLevel() + 10)
+      x = x + button:GetWidth() + BUTTON_GAP
     end
   end
 end
@@ -112,7 +123,7 @@ end
 -- Shows the line of the session set aside and the bags line, each while
 -- there is one, and starts what is under them below them.
 local function updateLines()
-  local top = HEADER_BOTTOM
+  local top = 0
   local isAside = ns.tracker:sessionAside() ~= nil
   asideLine:SetShown(isAside)
   if isAside then
@@ -120,9 +131,12 @@ local function updateLines()
     top = top - ASIDE_LINE_HEIGHT
   end
   local line = ns.bagsLine()
+  -- A window with a foot has it there.
+  local isInFoot = ns.setMainWindowFoot("session", line)
   bagsText:SetText(line or "")
-  bagsText:SetPoint("TOPLEFT", 0, top + 4)
-  top = top - (line and BAGS_LINE_HEIGHT or 0)
+  bagsText:SetShown(not isInFoot)
+  bagsText:SetPoint("TOPLEFT", 0, top)
+  top = top - (line and not isInFoot and BAGS_LINE_HEIGHT or 0)
   noSession:SetPoint("TOPLEFT", 0, top)
   sessionDetail.frame:SetPoint("TOPLEFT", 0, top)
 end
@@ -131,53 +145,36 @@ function update()
   local tracker = ns.tracker
   ns.refreshTracker()
   local detail = tracker:currentDetail()
-  local state = detail and detail.state or "none"
-  stateText:SetText(STATE_TEXT[state])
-  showButtons(SHOWN_BUTTONS[state])
   updateLines()
   noSession:SetShown(detail == nil)
   sessionDetail.frame:SetShown(detail ~= nil)
   if detail then
+    local state = STATE[detail.state]
+    ns.setMainWindowTitle("session", ("%s, %s"):format(ns.startZoneText(detail.startZone),
+      ns.activeTimeText(detail.activeTime)), state.text, state.tone)
     -- What of its loot was posted and sold so far (UI/Sections/Sales.lua),
     -- and what else became of it (UI/Outcomes.lua).
     ns.addSalesToDetail(detail)
     ns.addOutcomesToDetail(detail)
     sessionDetail:show(detail, true)
+  else
+    ns.setMainWindowTitle("session", nil)
   end
+  showButtons(detail and detail.state)
 end
 
-local function build()
-  local title = pane:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("LEFT", pane, "TOPLEFT", 0, -BUTTON_HEIGHT / 2)
-  title:SetText("Current session")
-
-  stateText = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  stateText:SetPoint("LEFT", title, "RIGHT", SECTION_GAP, 0)
-
-  for name, entry in pairs(BUTTONS) do
-    local button = CreateFrame("Button", nil, pane, "UIPanelButtonTemplate")
-    button:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-    button:SetText(entry.label)
-    button:SetScript("OnClick", function()
-      entry.run()
-      update()
-    end)
-    buttons[name] = button
-  end
-
+local function buildAsideLine()
   asideLine = CreateFrame("Frame", nil, pane)
-  asideLine:SetPoint("TOPLEFT", 0, HEADER_BOTTOM + 4)
-  asideLine:SetPoint("TOPRIGHT", 0, HEADER_BOTTOM + 4)
+  asideLine:SetPoint("TOPLEFT")
+  asideLine:SetPoint("TOPRIGHT")
   asideLine:SetHeight(BUTTON_HEIGHT)
-  local back = CreateFrame("Button", nil, asideLine, "UIPanelButtonTemplate")
-  back:SetSize(BACK_BUTTON_WIDTH, BUTTON_HEIGHT)
-  back:SetPoint("RIGHT")
-  back:SetText("Go back")
-  back:SetScript("OnClick", function()
+  local back = ns.button(asideLine, "normal", "Go back", function()
     ns.confirmBringBack()
     update()
   end)
-  asideLine.text = asideLine:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  back:SetSize(BACK_BUTTON_WIDTH, BUTTON_HEIGHT)
+  back:SetPoint("RIGHT")
+  asideLine.text = ns.text(asideLine, "value")
   asideLine.text:SetPoint("LEFT")
   asideLine.text:SetPoint("RIGHT", back, "LEFT", -SECTION_GAP, 0)
   asideLine.text:SetJustifyH("LEFT")
@@ -192,11 +189,50 @@ local function build()
   asideLine:SetScript("OnLeave", function()
     GameTooltip:Hide()
   end)
+end
 
-  bagsText = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+-- What the section says with no session: how one starts, and the button that
+-- starts it.
+local function buildNoSession()
+  noSession = CreateFrame("Frame", nil, pane)
+  noSession:SetPoint("BOTTOMRIGHT")
+  local coin = ns.Art.picture(noSession, "NavCoin", "ARTWORK")
+  coin:SetSize(64, 64)
+  coin:SetPoint("CENTER", 0, 86)
+  local glyph = ns.Art.glyph(noSession, "session", 34, "OVERLAY")
+  glyph:SetPoint("CENTER", coin)
+  glyph:SetVertexColor(0.17, 0.1, 0.01)
+  local heading = ns.text(noSession, "title")
+  heading:SetPoint("TOP", coin, "BOTTOM", 0, -10)
+  heading:SetText("No session")
+  local text = ns.text(noSession, "value")
+  text:SetPoint("TOP", heading, "BOTTOM", 0, -6)
+  text:SetWidth(380)
+  text:SetJustifyH("CENTER")
+  text:SetText("Go where you farm and press Start, or type /kz start. Kezan then counts what you loot, what it is"
+    .. " worth and what it costs you.")
+  local start = ns.button(noSession, "main", "Start", function()
+    ns.sessionCommands.start()
+    update()
+  end)
+  start:SetSize(START_WIDTH, START_HEIGHT)
+  start:SetPoint("TOP", text, "BOTTOM", 0, -14)
+end
 
-  noSession = ns.ListView.emptyText(pane, "No session. Type /kz start or press Start.")
-  sessionDetail = ns.SessionDetail.new(pane, HEADER_BOTTOM)
+local function build()
+  buildAsideLine()
+  bagsText = ns.text(pane, "dim")
+  buildNoSession()
+  sessionDetail = ns.SessionDetail.new(pane, 0)
+
+  for name, entry in pairs(BUTTONS) do
+    local button = ns.button(pane, entry.kind or "normal", entry.label, function()
+      entry.run()
+      update()
+    end)
+    button:SetSize(entry.width, BUTTON_HEIGHT)
+    buttons[name] = button
+  end
 
   -- OnUpdate runs only while the pane is shown, so the section costs
   -- nothing in another section or with the window closed.
@@ -214,7 +250,7 @@ local function build()
   end)
   -- Leaving the section drops a question it asked.
   pane:SetScript("OnHide", function()
-    StaticPopup_Hide("KEZAN_STOP_SESSION")
+    ns.withdrawQuestion("stopSession")
   end)
 end
 
@@ -233,4 +269,5 @@ end)
 ns.addMainWindowSection("session", "Session", function(builtPane)
   pane = builtPane
   build()
+  ns.onDesign(ns.refreshSessionSection)
 end)

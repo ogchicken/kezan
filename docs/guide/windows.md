@@ -1,5 +1,16 @@
 # The frame and the main window
 
+## The four designs
+
+Kezan's windows come in four looks. All four show the same figures and have the same buttons; they differ in how these are laid out:
+
+- **Strongbox**, the one Kezan starts in: brass and leather. The sections are a list down the side, a session's figures are cards, and the History is a card for each session.
+- **Vault**: dark and slim. The sections are symbols alone, each with its name on hover, which leaves the widest tables; a session's figures are a column beside its lists, and money that is compared has a gold bar.
+- **Account book**: a parchment page in a leather cover, with the figures ruled as in a ledger. The section you are in is the tab of the page.
+- **Goblin workshop**: riveted brass. The sections are in four tabs along the top (Now, Farms, Gold and Plan), and a session's net GPH is on a pressure gauge whose upright mark is your usual there. Its window is a little taller, and its buttons are along the foot.
+
+Choose one with the coin in the main window's corner, in the settings under Design, or with `/kz design` and its name, such as `/kz design vault`. It changes at once, for every window of Kezan's: the frame, the questions it asks and the panel at a merchant too. The choice counts for all your characters.
+
 ## The frame
 
 The small movable window with the running session's figures and its Start, Pause, Resume and Stop buttons; Stop asks first. Kezan's icon in its top right corner opens Kezan as the minimap button does: left-click opens or closes the main window, right-click the settings.
@@ -15,7 +26,7 @@ Its rows are active time, raw gold, looted item value, **Reals** (while the sess
 
 The settings hide each of these, and the Reals row.
 
-A session you set aside has a row of its own while there is one, in both layouts and with no setting, so that you don't forget it.
+A session you set aside has a row of its own while there is one, in every layout and with no setting, so that you don't forget it.
 
 A line under the title says how the number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a stale price or values are vendor values only.
 
@@ -23,7 +34,14 @@ A pinned gold goal shows as a line at the frame's foot, such as "Epic riding 640
 
 The Compact layout shrinks the frame to two lines, the state and active time with small buttons, and the total and GPH (net GPH while costs are shown); hover it for every figure, with your free bag slots and about what your bags are worth.
 
-The settings can lock the frame in place.
+The Live layout shows the farm as it goes, under the same state, active time and small buttons:
+
+- your **net GPH** in large type, the total, and how you stand against your usual here, once 3 earlier sessions started in this zone; hover the net GPH for every figure;
+- a **chart** of net GPH across the session, from 3 minutes on. Each point is the 10 minutes of active time before it, so you see whether the spot is drying up. The dashed line is your usual here, and a dot, in the colour of its quality, is an uncommon or better item: hover it. A peak from one great drop is cut off at the top, so that the rest can be read;
+- **Mobs & nodes**: what you killed and gathered this session, beside all time. Click one for its worth per kill, its rank by worth among those you killed 10 times or more, the dry streak of the items you watch from it, its best item this session and its drop table;
+- **Loot**: what you looted, newest first, with the same tooltip and right-click menu as in a session's detail.
+
+The settings switch between the layouts, and can lock the frame in place.
 
 ### Valuable-drop alerts
 
@@ -35,11 +53,15 @@ A drop whose item hasn't loaded yet waits up to 10 seconds for its value; if the
 
 ## The main window
 
-It opens from the minimap button, the addon compartment, the icon in the frame's corner or `/kz open`. Drag the grip in its bottom right corner to make it taller, for longer lists; `/kz reset` puts it back. Its sections are below, in the order of its sidebar.
+It opens from the minimap button, the addon compartment, the icon in the frame's corner or `/kz open`. Drag it by any free part of it, and the grip in its bottom right corner to make it taller, for longer lists; `/kz reset` puts both back. Its title says what you are looking at. Its sections are below, in the order the window lists them.
+
+An item has its own icon, and a mob or a farm that of the item it earned you most by.
 
 ### Session
 
-The current session, live, with the same detail a stopped session has: its figures, its kills, its sold line and note, and its items, newest looted first or by value, with how each was priced.
+The current session, live, with the same detail a stopped session has.
+
+It leads with your **net GPH** and how it stands against your usual here, once 3 earlier sessions started in this zone, over the **chart** the Live frame has (see [The frame](#the-frame)). The other figures follow: total, raw gold, looted item value, costs, GPH without the top drop, the last 10 minutes, kills and value per kill, and the haul, split into what is safe and what needs the auction house. Large amounts leave out their silver to fit; hover any figure for it in full, with what it is made of. Under them are its sold line, its note, and tabs for its items, newest looted first or by value, with how each was priced, and for the rest a stopped session has (see [History](#history)).
 
 Its buttons pause, resume, set aside, stop, discard and copy it; with no session, Start.
 
@@ -51,9 +73,9 @@ What is in your bags, by what to do with it (see [What to do with your loot](loo
 
 ### History
 
-Every character's stopped sessions, or this character's alone, newest first, with total, GPH and net GPH; the filter box finds sessions by note, start zone or character.
+Every character's stopped sessions, or this character's alone, newest first, with total, GPH and net GPH; the filter box finds sessions by note, start zone or character. The Strongbox design shows each as a card, with how its net GPH stands against your usual there.
 
-Hover a row for its start zone and time in full. Click one for its detail: when it was played, its figures from raw gold to net GPH, and tabs for its items by value (with how each was priced: the price source and age of its AH value, or the item rule), what became of them, its spending and consumables used, where its loot came from, its kills and drops by quarter hour, its dungeon runs, a raid night's bosses and pulls, and its mobs and nodes.
+Hover one for its start zone and time in full. Click one for its detail: when it was played, its figures (as in the Session section, without the chart, which Kezan keeps only while a session runs), and tabs for its items by value (with how each was priced: the price source and age of its AH value, or the item rule), what became of them, its spending and consumables used, where its loot came from, its kills and drops by quarter hour, its dungeon runs, a raid night's bosses and pulls, and its mobs and nodes.
 
 Copy shows the session as plain text, selected, for Ctrl+C and a paste into Discord or a forum. Re-price and Delete ask first.
 
@@ -124,7 +146,7 @@ Kezan sees a character's bank only while it is open; with Syndicator, other char
 
 ### Goals
 
-Your gold goals, each a sum of gold for this character or all characters, with a progress bar, what is left and an ETA at your recent net GPH. Add one here or with `/kz goal 1000 Epic riding`; Pin shows it on the frame, and Remove asks first. Kezan says once when a goal is reached.
+Your gold goals, each a sum of gold for this character or all characters, with a progress bar, what is left and an ETA at your recent net GPH; those you reached are in a list of their own. Add one with the button here or with `/kz goal 1000 Epic riding`; Pin shows it on the frame, and Remove asks first. Kezan says once when a goal is reached.
 
 Under each goal not yet reached, Kezan plans it.
 
@@ -155,4 +177,4 @@ Zones, Mobs and Nodes count all time or, with "Since 17 Dec", only the sessions 
 
 ## Opening the settings
 
-Right-click the minimap button or the frame's icon, or press Settings in the main window, to open the settings. With a broker display such as a datatext panel, Kezan also shows its GPH there.
+Right-click the minimap button or the frame's icon, or press Settings in the main window, to open the settings. They are a page of the game's own Options, so they look the same in every design. With a broker display such as a datatext panel, Kezan also shows its GPH there.

@@ -44,14 +44,11 @@
 
 local _, ns = ...
 
-local SCOPE_BUTTON_WIDTH = 120
-local BUTTON_HEIGHT = 22
-local BUTTON_GAP = 4
-local SECTION_GAP = 8
+local BUTTON_HEIGHT = 24
+local SECTION_GAP = 10
 -- The table's columns, left to right, as UI/ListView.lua's, with sortValue:
 -- what the column sorts a zone row by. A column with ascendingFirst sorts
 -- lowest first on its first click; the others sort highest first.
--- They take 534 of the 536 pixels beside the scroll bar.
 local COLUMNS = {
   {
     heading = "Zone", width = 110, justify = "LEFT", ascendingFirst = true,
@@ -77,6 +74,7 @@ local COLUMNS = {
     heading = "GPH", width = 48, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.gph) end,
     sortValue = function(row) return row.gph end,
+    barValue = function(row) return row.gph end,
   },
   {
     heading = "Best GPH", width = 52, justify = "RIGHT",
@@ -120,7 +118,7 @@ local SCOPES = {
 
 local pane -- the section's pane, built with the main window
 local zoneTable -- the SortableTable of zones, which keeps the sort order
-local scopeButtons = {} -- each scope's button, by scope id
+local scopeRow -- the choice of scope
 
 -- The scope on screen.
 local scope = "all"
@@ -191,9 +189,7 @@ local function rebuild(retainScroll)
   zoneTable:setRows(rows, retainScroll)
   zoneTable.emptyText:SetText(patchFilter:emptyText("sessions", chosen.empty))
   zoneTable.emptyText:SetShown(#rows == 0)
-  for id, button in pairs(scopeButtons) do
-    button:SetSelected(id == scope)
-  end
+  scopeRow:SetChoice(scope)
 end
 
 -- An item as the tooltip names it: its link.
@@ -205,7 +201,7 @@ end
 -- a frame gets its cells and tooltip the first time it is used.
 local function initRow(row, entry)
   if not row.cells then
-    row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    row.cells = ns.ListView.cells(row, COLUMNS)
     ns.addRowHighlight(row)
     row:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -249,9 +245,7 @@ local function initRow(row, entry)
   end
   row.entry, row.zone, row.lastPlayedAt = entry, entry.zone, entry.lastPlayedAt
   row.faller, row.riser = entry.faller, entry.riser
-  for index, column in ipairs(COLUMNS) do
-    row.cells[index]:SetText(column.text(entry))
-  end
+  ns.ListView.fill(row.cells, COLUMNS, entry)
 end
 
 local function build()
@@ -262,15 +256,12 @@ local function build()
       showList()
     end
   end)
-  for index, entry in ipairs(SCOPES) do
-    local button = ns.choiceButton(listView, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
-      scope = entry.id
-      rebuild()
-    end)
-    button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + BUTTON_GAP), 0)
-    scopeButtons[entry.id] = button
-  end
-  patchFilter = ns.PatchFilter.new(listView, #SCOPES * (SCOPE_BUTTON_WIDTH + BUTTON_GAP) + SECTION_GAP, function()
+  scopeRow = ns.choiceRow(listView, SCOPES, BUTTON_HEIGHT, function(id)
+    scope = id
+    rebuild()
+  end)
+  scopeRow:SetPoint("TOPLEFT")
+  patchFilter = ns.PatchFilter.new(listView, scopeRow, function()
     rebuild()
   end)
 

@@ -853,10 +853,31 @@ local function costsShare(stored, kills)
   return ((stored.spent or 0) + (stored.consumedValue or 0)) * kills / sessionKills
 end
 
+-- Adds what a tally's items are worth to `gave`, by item.
+local function addGiven(gave, tally, items)
+  for link, quantity in pairs(tally.items or {}) do
+    local entry = heldEntry(items or {}, link)
+    gave[link] = (gave[link] or 0) + (entry and quantity * entry.itemValue or 0)
+  end
+end
+
+-- The item of `gave` worth most, equal ones by link; nil with none worth
+-- anything.
+local function mostGiven(gave)
+  local best, most = nil, 0
+  for link, value in pairs(gave) do
+    if value > most or value == most and best and link < best then
+      best, most = link, value
+    end
+  end
+  return best
+end
+
 -- One row per mob killed in the stored sessions of `history` that belong
 -- to `character`, or of every one when it is nil: { npcID, kills,
--- sessions, value, valuePerKill, netPerKill, bestZone, bestValuePerKill
--- }, bestZone being the start zone where its kills were worth most (nil
+-- sessions, value, valuePerKill, netPerKill, bestZone, bestValuePerKill,
+-- bestLink }, bestLink being the item it gave most value of (nil when it
+-- gave none worth anything), bestZone the start zone where its kills were worth most (nil
 -- when unknown), netPerKill the value per kill less the costs per kill
 -- it carries: each session's costs shared out over its kills (see
 -- costsShare), over the kills of the sessions whose costs are known; nil
@@ -870,7 +891,9 @@ function Kills.mobRows(history, character)
         if tally.kills > 0 then
           local row = byNpc[npcID]
           if not row then
-            row = { npcID = npcID, kills = 0, sessions = 0, value = 0, costs = 0, costedKills = 0, zones = {} }
+            row = {
+              npcID = npcID, kills = 0, sessions = 0, value = 0, costs = 0, costedKills = 0, zones = {}, gave = {},
+            }
             byNpc[npcID] = row
             table.insert(rows, row)
           end
@@ -891,6 +914,7 @@ function Kills.mobRows(history, character)
           end
           zone.kills = zone.kills + tally.kills
           zone.value = zone.value + value
+          addGiven(row.gave, tally, stored.items)
         end
       end
     end
@@ -903,7 +927,8 @@ function Kills.mobRows(history, character)
     row.costs, row.costedKills = nil, nil
     local best = bestZone(row.zones)
     row.bestZone, row.bestValuePerKill = best.name, best.valuePerKill
-    row.zones = nil
+    row.bestLink = mostGiven(row.gave)
+    row.zones, row.gave = nil, nil
   end
   table.sort(rows, function(a, b)
     if a.kills ~= b.kills then

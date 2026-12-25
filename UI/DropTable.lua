@@ -41,10 +41,7 @@
 --     sortValue(row, entry, kind) read a row of entry.drops, { itemID,
 --     link, units, drops, estimated, unitsEach, valueEach, chance, mark,
 --     value }, itemID and link the same for an item however its sessions
---     linked it. The built-in columns take 444 of the table's 536 pixels
---     beside the scroll bar, and the Dry column 44 more with its gap: an
---     added column fits in the rest, each column taking
---     ListView.COLUMN_GAP more.
+--     linked it. icon and barValue are UI/ListView.lua's.
 --
 -- For the sections:
 --   ns.DropDetail.new(host, kind, onBack) builds a view of `kind` over
@@ -58,12 +55,10 @@
 local _, ns = ...
 
 local ListView = ns.ListView
-local FIGURE_HEIGHT = 16
-local LABEL_WIDTH = 110
-local FIGURE_COLUMN_WIDTH = 270
+local LINE_HEIGHT = 16
 local BUTTON_WIDTH = 80
-local BUTTON_HEIGHT = 22
-local SECTION_GAP = 8
+local BUTTON_HEIGHT = 24
+local SECTION_GAP = 10
 
 local BLOCK_ORDER = { "figures", "patch", "estimated", "overTime" }
 local COLUMN_ORDER = { "item", "units", "chance", "mark", "value", "dry" }
@@ -107,14 +102,6 @@ end
 
 local function applies(entry, kind)
   return entry.kinds == nil or entry.kinds[kind]
-end
-
-local function fontString(parent, template, width)
-  local text = parent:CreateFontString(nil, "OVERLAY", template)
-  text:SetWidth(width)
-  text:SetJustifyH("LEFT")
-  text:SetWordWrap(false)
-  return text
 end
 
 -- A span of time per node: "45s", "7m 30s", "1h 5m"; "—" when unknown.
@@ -166,53 +153,38 @@ local FIGURES = {
 ns.addDropDetailBlock({
   id = "figures",
   build = function(frame)
-    frame.values = {}
-    for kind, figureColumns in pairs(FIGURES) do
-      frame.values[kind] = {}
-      for columnIndex, column in ipairs(figureColumns) do
-        local x = (columnIndex - 1) * FIGURE_COLUMN_WIDTH
-        for rowIndex, figure in ipairs(column) do
-          local y = -(rowIndex - 1) * FIGURE_HEIGHT
-          local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
-          label:SetPoint("TOPLEFT", x, y)
-          label:SetText(figure.label)
-          local value = fontString(frame, "GameFontHighlightSmall", FIGURE_COLUMN_WIDTH - LABEL_WIDTH)
-          value:SetPoint("TOPLEFT", x + LABEL_WIDTH, y)
-          table.insert(frame.values[kind], { label = label, value = value, figure = figure })
-        end
-      end
+    frame.grids = {}
+    for kind, columnsOfKind in pairs(FIGURES) do
+      frame.grids[kind] = ns.figureGrid(frame, columnsOfKind)
+      frame.grids[kind]:SetPoint("TOPLEFT")
     end
   end,
   fill = function(frame, entry, kind)
-    local rows = 0
-    for shownKind, figures in pairs(frame.values) do
-      for _, shown in ipairs(figures) do
-        shown.label:SetShown(shownKind == kind)
-        shown.value:SetShown(shownKind == kind)
-        if shownKind == kind then
-          shown.value:SetText(shown.figure.text(entry))
-        end
-      end
+    for shownKind, grid in pairs(frame.grids) do
+      grid:SetShown(shownKind == kind)
     end
-    for _, column in ipairs(FIGURES[kind]) do
-      rows = math.max(rows, #column)
+    for _, cell in ipairs(frame.grids[kind].cells) do
+      cell.value:SetText(cell.figure.text(entry))
     end
-    return rows * FIGURE_HEIGHT
+    return frame.grids[kind].height
   end,
 })
 
 ns.addDropDetailBlock({
   id = "estimated",
   build = function(frame)
-    frame.text = fontString(frame, "GameFontDisableSmall", 2 * FIGURE_COLUMN_WIDTH)
+    frame.text = ns.text(frame, "dim")
     frame.text:SetPoint("LEFT")
+    frame.text:SetPoint("RIGHT")
+    frame.text:SetJustifyH("LEFT")
+    frame.text:SetWordWrap(false)
   end,
   fill = function(frame, entry, kind)
     for _, row in ipairs(entry.drops) do
       if row.estimated then
         frame.text:SetText(("~ marks a chance worked out from units: sessions from before Kezan counted each"
           .. " %s that gave an item."):format(kind == "mob" and "corpse" or "node"))
-        return FIGURE_HEIGHT
+        return LINE_HEIGHT
       end
     end
     return 0
@@ -224,6 +196,7 @@ ns.addDropDetailColumn({
   id = "item", heading = "Item", width = 170, justify = "LEFT", ascendingFirst = true,
   text = function(row) return row.link end,
   sortValue = function(row) return row.link:match("|h%[(.-)%]|h") or row.link end,
+  icon = function(row) return ListView.itemIcon(row.link) end,
 })
 ns.addDropDetailColumn({
   id = "units", heading = { mob = "Units/kill", node = "Units/node" }, width = 64, justify = "RIGHT",
@@ -245,6 +218,7 @@ ns.addDropDetailColumn({
   id = "value", heading = { mob = "Value/kill", node = "Value/node" }, width = 80, justify = "RIGHT",
   text = function(row) return ns.shortMoneyText(row.valueEach) end,
   sortValue = function(row) return row.valueEach end,
+  barValue = function(row) return row.valueEach end,
 })
 
 local DropDetail = {}
@@ -275,7 +249,7 @@ end
 
 function DropDetail:initRow(row, element)
   if not row.cells then
-    row.cells = ListView.cells(row, self.columns, "GameFontHighlightSmall")
+    row.cells = ListView.cells(row, self.columns)
     ns.addRowHighlight(row)
     row:SetScript("OnEnter", function(shownRow)
       self:showRowTooltip(shownRow)
@@ -289,13 +263,9 @@ function DropDetail:initRow(row, element)
     end)
   end
   row.element = element
-  for index, column in ipairs(self.columns) do
-    row.cells[index]:SetText(column.text(element))
-    if column.id == "mark" then
-      local color = MARK_COLORS[element.mark] or MARK_COLORS.Rough
-      row.cells[index]:SetTextColor(color.r, color.g, color.b)
-    end
-  end
+  ListView.fill(row.cells, self.columns, element)
+  local color = MARK_COLORS[element.mark] or MARK_COLORS.Rough
+  row.cells[self.markColumn]:SetTextColor(color.r, color.g, color.b)
 end
 
 -- The columns of a view of `kind`, each reading the view's entry now.
@@ -309,10 +279,13 @@ function DropDetail:buildColumns()
       end
       table.insert(self.columns, {
         id = column.id, heading = heading, width = column.width, justify = column.justify,
-        ascendingFirst = column.ascendingFirst,
+        ascendingFirst = column.ascendingFirst, icon = column.icon, barValue = column.barValue,
         text = function(row) return column.text(row, self.entry, self.kind) end,
         sortValue = column.sortValue and function(row) return column.sortValue(row, self.entry, self.kind) end,
       })
+      if column.id == "mark" then
+        self.markColumn = #self.columns
+      end
     end
   end
 end
@@ -358,13 +331,14 @@ function ns.DropDetail.new(host, kind, onBack)
   view.frame:SetAllPoints()
   view.frame:Hide()
 
-  local back = CreateFrame("Button", nil, view.frame, "UIPanelButtonTemplate")
+  local back = ns.button(view.frame, "normal", "Back", onBack)
   back:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-  back:SetText("Back")
-  back:SetScript("OnClick", onBack)
   back:SetPoint("TOPLEFT")
-  view.title = fontString(view.frame, "GameFontNormal", ns.MAIN_WINDOW_PANE_WIDTH - BUTTON_WIDTH - SECTION_GAP)
+  view.title = ns.text(view.frame, "title")
+  view.title:SetJustifyH("LEFT")
+  view.title:SetWordWrap(false)
   view.title:SetPoint("LEFT", back, "RIGHT", SECTION_GAP, 0)
+  view.title:SetPoint("RIGHT", view.frame, "TOPRIGHT", 0, -BUTTON_HEIGHT / 2)
 
   for _, block in ipairs(blocks) do
     if applies(block, kind) then

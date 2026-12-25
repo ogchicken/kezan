@@ -3,29 +3,30 @@
 -- (tracker:sessionDetail, tracker:stop or tracker:latestDetail, in the
 -- History section) or of the current one (tracker:currentDetail, in the
 -- Session section), so that both look the same. Each section builds its
--- own view under a header of its own buttons. Top to bottom, a view has:
--- - the figures, in two columns;
+-- own view; its buttons are the section's. Top to bottom, a view has:
+-- - the figures, laid out as the design chosen has them
+--   (UI/SessionFigures.lua): the net GPH, how it stands against your usual
+--   there, the chart of a current session, and every other figure;
 -- - the detail blocks, each only when it has something to show, in
---   BLOCK_ORDER's order: how it stands against your usual there
---   (UI/UsualHere.lua), the kill figures (UI/Sections/Mobs.lua), the Reals
---   (UI/Reals.lua), the other gold (UI/OtherGold.lua), the warnings (lines
---   that couldn't be read, here, and hidden loot, UI/Sections/Mobs.lua),
---   the sold line (UI/Sections/Sales.lua), what became of the loot in one
---   line (UI/Outcomes.lua), the lines on today's prices and on the safe
---   share (UI/TodayPrices.lua), the dungeon runs' medians (UI/Runs.lua),
---   then the note and when the session was re-priced, and the raid night
---   box (UI/Raid.lua). Lines of text follow each other with no gap, as
---   the figures do, so that the table keeps its room;
--- - a row of tab buttons, each as wide as its label, wrapping to a second
---   row when they would pass the pane's width, over a table in a
---   ScrollBox that shows the tab chosen: every item looted, or the
---   session's spending (each money category, then each consumable used,
---   most first), or a tab another file adds (What became of it, Sources,
---   Over time, Runs, the raid night's Bosses and Pulls, Mobs & nodes).
+--   BLOCK_ORDER's order: the Reals (UI/Reals.lua), the other gold
+--   (UI/OtherGold.lua), the warnings (lines that couldn't be read, here, and
+--   hidden loot, UI/Sections/Mobs.lua), the sold line
+--   (UI/Sections/Sales.lua), what became of the loot in one line
+--   (UI/Outcomes.lua), the line on today's prices (UI/TodayPrices.lua), the
+--   dungeon runs' medians (UI/Runs.lua), the raid night's figures
+--   (UI/Raid.lua), then the note, with when the session was re-priced, and
+--   beside it the raid night box (UI/Raid.lua). Lines of text follow each
+--   other with no gap, so that the table keeps its room;
+-- - a row of tabs, each as wide as its label, wrapping to a second row when
+--   they would pass the pane's width, over a table in a ScrollBox that shows
+--   the tab chosen: every item looted, or the session's spending (each money
+--   category, then each consumable used, most first), or a tab another file
+--   adds (What became of it, Sources, Over time, Runs, the raid night's
+--   Bosses and Pulls, Mobs & nodes).
 --   Looted items are listed by value; the current session's can be listed
 --   newest looted first instead, as two buttons choose, and are until the
---   player picks By value. The two buttons sit at the right of the tab row, or on a row of
---   their own under it when the tabs leave no room.
+--   player picks By value. The two buttons sit at the right of the tab row,
+--   or on a row of their own under it when the tabs leave no room.
 -- It reads nothing but the tracker's calls.
 --
 -- Item rows show how each item was priced in the Priced column, and their
@@ -54,7 +55,9 @@
 --     detail) runs each time a detail is shown, the current session's
 --     every few seconds, and returns the block's height in pixels: 0
 --     hides it. block.hasControls is true for a block with a box to type
---     in or to tick, which gets a gap around it.
+--     in or to tick, which gets a gap around it. block.besideWidth is for
+--     one that stands at the right of the block before it instead of under
+--     it: how wide it is.
 --   ns.addSessionDetailTab(tab) adds a tab: a button over the table and
 --     what the table shows when it is chosen. tab = { id, label, empty,
 --     elements, columns, heading, initRow, shown, sortable }:
@@ -87,25 +90,19 @@ local _, ns = ...
 local ListView = ns.ListView
 local HEADING_HEIGHT = ListView.HEADING_HEIGHT
 local BUTTON_WIDTH = 80
-local BUTTON_HEIGHT = 22
-local FIGURE_HEIGHT = 16
+local BUTTON_HEIGHT = 24
+local LINE_HEIGHT = 16
 local INPUT_HEIGHT = 20
-local LABEL_WIDTH = 110
-local FIGURE_COLUMN_WIDTH = 270
 local SECTION_GAP = 8
--- Between two blocks with a box to type in or to tick.
-local CONTROL_GAP = 2
--- A tab button is its label's width and this much more, and no
--- narrower than MIN_TAB_WIDTH.
-local TAB_PADDING = 20
-local MIN_TAB_WIDTH = 60
--- A tab button's width when its label can't be measured.
-local FALLBACK_TAB_WIDTH = 90
-local ORDER_BUTTON_WIDTH = 90
-local NOTE_BOX_WIDTH = 250
--- InputBoxTemplate draws its border 5 pixels outside the box, so a box
--- sits this far in from what it lines up with.
-local INPUT_INSET = 6
+-- What a block with a box to type in leaves free at its right for the one
+-- beside it.
+local BESIDE_ROOM = 112
+-- How far the copy box reaches past the pane, and how far what is in it is
+-- in from its own edges.
+local COPY_EDGE, COPY_PADDING = 8, 16
+-- A box is drawn a little past what is typed in it, so it sits this far in
+-- from what it lines up with.
+local INPUT_INSET = 7
 
 -- Rebuilding a table keeps its scroll position on a refresh.
 local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition
@@ -118,6 +115,13 @@ local SPENDING_TEXT = {
   merchant = "Vendor purchases",
   repair = "Repairs",
   flight = "Flights",
+}
+
+-- The pictures of those categories, the game's own.
+local SPENDING_ICONS = {
+  merchant = "Interface\\Icons\\INV_Misc_Bag_10",
+  repair = "Interface\\Icons\\Trade_BlackSmithing",
+  flight = "Interface\\Icons\\Ability_Mount_Wyvern_01",
 }
 
 -- The note after a consumable used that was partly bought during the
@@ -156,6 +160,7 @@ local ITEM_COLUMNS = {
   {
     heading = "Item", width = 190, justify = "LEFT",
     text = itemCellText,
+    icon = function(item) return item.link and ListView.itemIcon(item.link) or SPENDING_ICONS[item.category] end,
   },
   {
     heading = "Qty", width = 40, justify = "RIGHT",
@@ -170,57 +175,17 @@ local ITEM_COLUMNS = {
     text = function(item) return GetMoneyString(item.value) end,
   },
   {
-    heading = "Priced", width = 94, justify = "RIGHT",
+    heading = "Priced", width = 94, justify = "RIGHT", optional = true,
     text = function(item) return item.pricing and ns.pricedText(item.pricing, item) or "" end,
   },
 }
 local PRICED_COLUMN = #ITEM_COLUMNS
 
--- A session's costs: its spending and the value of its consumables used,
--- so that Total less Costs is net gold. Nil for a session stored before
--- either was counted.
-local function costs(detail)
-  if detail.spent == nil and detail.consumedValue == nil then
-    return nil
-  end
-  return (detail.spent or 0) + (detail.consumedValue or 0)
-end
-
--- The detail's figure rows in two columns, top to bottom: label and how a
--- session detail's figure reads. The first column says what the session
--- was and what it earned, the second its rates and costs. A session
--- stored before spending was counted has no spending figures;
--- ns.signedMoneyText shows "—" for them.
-local FIGURE_COLUMNS = {
-  {
-    { label = "Character", text = function(d) return ns.characterText(d.character) end },
-    { label = "Start zone", text = function(d) return ns.startZoneText(d.startZone) end },
-    {
-      label = "Played",
-      text = function(d) return ns.playedText(d.startedAt, not d.current and d.stoppedAt or nil) end,
-    },
-    { label = "Active time", text = function(d) return ns.activeTimeText(d.activeTime) end },
-    { label = "Raw gold", text = function(d) return GetMoneyString(d.rawGold) end },
-    { label = "Looted item value", text = function(d) return GetMoneyString(d.lootedItemValue) end },
-    { label = "Total", text = function(d) return ns.signedMoneyText(d.total) end },
-  },
-  {
-    { label = "GPH", text = function(d) return ns.signedMoneyText(d.gph) end },
-    { label = "GPH w/o top drop", text = function(d) return ns.signedMoneyText(d.gphWithoutTop) end },
-    { label = "Spending", text = function(d) return ns.signedMoneyText(d.spent) end },
-    { label = "Consumables used", text = function(d) return ns.signedMoneyText(d.consumedValue) end },
-    { label = "Costs", text = function(d) return ns.signedMoneyText(costs(d)) end },
-    { label = "Net gold", text = function(d) return ns.signedMoneyText(d.net) end },
-    { label = "Net GPH", text = function(d) return ns.signedMoneyText(d.netGph) end },
-  },
-}
-local FIGURE_ROWS = math.max(#FIGURE_COLUMNS[1], #FIGURE_COLUMNS[2])
-
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
 local BLOCK_ORDER = {
-  "usual", "kills", "reals", "otherGold", "unreadable", "hiddenLoot", "sold", "outcomes", "today", "haul",
-  "runs", "note", "raidNight",
+  "reals", "otherGold", "unreadable", "hiddenLoot", "sold", "outcomes", "today", "runs", "raid", "note",
+  "raidNight",
 }
 local TAB_ORDER = { "items", "outcomes", "spending", "sources", "overTime", "runs", "bosses", "pulls", "mobs" }
 
@@ -261,14 +226,6 @@ function ns.addSessionDetailTab(tab)
   table.insert(tabs, tab)
 end
 
-local function fontString(parent, template, width)
-  local text = parent:CreateFontString(nil, "OVERLAY", template)
-  text:SetWidth(width)
-  text:SetJustifyH("LEFT")
-  text:SetWordWrap(false)
-  return text
-end
-
 -- The right-click menu of an item row (UI/Sections/Items.lua).
 local function openItemMenu(row)
   local link = row.item.link
@@ -286,7 +243,7 @@ end
 -- cells and handlers the first time it is used.
 local function initItemRow(row, item)
   if not row.cells then
-    row.cells = cells(row, ITEM_COLUMNS, "GameFontHighlightSmall")
+    row.cells = cells(row, ITEM_COLUMNS)
     ns.addRowHighlight(row)
     row:RegisterForClicks("RightButtonUp")
     row:SetScript("OnClick", openItemMenu)
@@ -325,9 +282,7 @@ local function initItemRow(row, item)
     end)
   end
   row.item = item
-  for index, column in ipairs(ITEM_COLUMNS) do
-    row.cells[index]:SetText(column.text(item))
-  end
+  ListView.fill(row.cells, ITEM_COLUMNS, item)
   local color = PRICING_COLORS[item.pricing] or PRICING_COLORS.ah
   row.cells[PRICED_COLUMN]:SetTextColor(color.r, color.g, color.b)
 end
@@ -337,12 +292,10 @@ end
 local function plainRowInit(columns)
   return function(row, element)
     if not row.cells then
-      row.cells = cells(row, columns, "GameFontHighlightSmall")
+      row.cells = cells(row, columns)
       ns.addRowHighlight(row)
     end
-    for index, column in ipairs(columns) do
-      row.cells[index]:SetText(column.text(element))
-    end
+    ListView.fill(row.cells, columns, element)
   end
 end
 
@@ -365,7 +318,7 @@ ns.addSessionDetailTab({
     local elements = {}
     for _, spending in ipairs(detail.spending) do
       local label = SPENDING_TEXT[spending.category] or spending.category
-      table.insert(elements, { label = label, value = spending.copper })
+      table.insert(elements, { label = label, category = spending.category, value = spending.copper })
     end
     for _, item in ipairs(detail.consumed) do
       table.insert(elements, item)
@@ -378,9 +331,9 @@ ns.addSessionDetailTab({
 ns.addSessionDetailBlock({
   id = "unreadable",
   build = function(frame)
-    frame.text = fontString(frame, "GameFontHighlightSmall", 2 * FIGURE_COLUMN_WIDTH)
+    frame.text = ns.text(frame, "value")
     frame.text:SetPoint("LEFT")
-    frame.text:SetTextColor(1, 0.2, 0.2)
+    frame.text:SetTone("worse")
   end,
   fill = function(frame, detail)
     if detail.unreadableLines == 0 then
@@ -388,7 +341,7 @@ ns.addSessionDetailBlock({
     end
     frame.text:SetText(("%s couldn't be read, so the totals may be low."):format(
       ns.countText(detail.unreadableLines, "loot line")))
-    return FIGURE_HEIGHT
+    return LINE_HEIGHT
   end,
 })
 
@@ -425,13 +378,13 @@ end
 ns.addSessionDetailBlock({
   id = "note", hasControls = true,
   build = function(frame)
-    local label = fontString(frame, "GameFontNormalSmall", LABEL_WIDTH)
-    label:SetPoint("LEFT")
-    label:SetText("Note")
+    frame.repriced = ns.text(frame, "dim")
+    frame.repriced:SetPoint("RIGHT")
 
-    local box = CreateFrame("EditBox", nil, frame, "InputBoxInstructionsTemplate")
-    box:SetSize(NOTE_BOX_WIDTH, INPUT_HEIGHT)
-    box:SetPoint("LEFT", LABEL_WIDTH + INPUT_INSET, 0)
+    local box = ns.inputBox(frame)
+    box:SetHeight(INPUT_HEIGHT)
+    box:SetPoint("LEFT", INPUT_INSET, 0)
+    box:SetPoint("RIGHT", frame.repriced, "LEFT", -INPUT_INSET - SECTION_GAP, 0)
     box:SetAutoFocus(false)
     box:SetMaxLetters(ns.SessionNote.MAX_CHARACTERS)
     box.Instructions:ClearAllPoints()
@@ -451,12 +404,6 @@ ns.addSessionDetailBlock({
     frame:SetScript("OnHide", function()
       box:ClearFocus()
     end)
-
-    frame.repriced = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    frame.repriced:SetPoint("LEFT", box, "RIGHT", SECTION_GAP, 0)
-    frame.repriced:SetPoint("RIGHT")
-    frame.repriced:SetJustifyH("RIGHT")
-    frame.repriced:SetWordWrap(false)
   end,
   fill = function(frame, detail)
     local box = frame.box
@@ -476,24 +423,6 @@ ns.addSessionDetailBlock({
 local View = {}
 View.__index = View
 
--- The figures, top left of the view.
-local function buildFigures(view)
-  view.figureValues = {}
-  for columnIndex, column in ipairs(FIGURE_COLUMNS) do
-    local x = (columnIndex - 1) * FIGURE_COLUMN_WIDTH
-    view.figureValues[columnIndex] = {}
-    for rowIndex, figure in ipairs(column) do
-      local y = -(rowIndex - 1) * FIGURE_HEIGHT
-      local label = fontString(view.frame, "GameFontNormalSmall", LABEL_WIDTH)
-      label:SetPoint("TOPLEFT", x, y)
-      label:SetText(figure.label)
-      local value = fontString(view.frame, "GameFontHighlightSmall", FIGURE_COLUMN_WIDTH - LABEL_WIDTH)
-      value:SetPoint("TOPLEFT", x + LABEL_WIDTH, y)
-      view.figureValues[columnIndex][rowIndex] = value
-    end
-  end
-end
-
 local function buildBlocks(view)
   view.blockFrames = {}
   for index, block in ipairs(blocks) do
@@ -504,36 +433,34 @@ local function buildBlocks(view)
   end
 end
 
--- A tab button's width: its label's, padded.
-local function tabWidth(button)
-  local labelWidth = button.label:GetStringWidth()
-  if not labelWidth or labelWidth <= 0 then
-    return FALLBACK_TAB_WIDTH
-  end
-  return math.max(MIN_TAB_WIDTH, math.ceil(labelWidth) + TAB_PADDING)
+-- How wide the blocks and the tables are, beside the figures of a design
+-- that has them at the right.
+local function tableWidth()
+  return ns.paneWidth() - ns.SessionFigures.railRoom()
 end
+
+-- How the current session's items can be ordered.
+local ORDERS = { { id = "newest", label = "Newest first" }, { id = "value", label = "By value" } }
 
 -- One button per tab, and per tab its table: its headings over a
 -- ScrollBox, and what it says when empty. Placed by View:show.
 local function buildTabs(view)
   view.tabButtons, view.tables = {}, {}
   for _, tab in ipairs(tabs) do
-    local button = ns.choiceButton(view.frame, tab.label, FALLBACK_TAB_WIDTH, BUTTON_HEIGHT, function()
+    local button = ns.choiceButton(view.frame, tab.label, BUTTON_HEIGHT, function()
       view.tab = tab.id
       view:show(view.detail)
     end)
-    button:SetWidth(tabWidth(button))
     view.tabButtons[tab.id] = button
     local columns = tab.columns or ITEM_COLUMNS
     local initRow = tab.initRow or (tab.columns and plainRowInit(tab.columns)) or initItemRow
+    columns.width = tableWidth
     local frame = CreateFrame("Frame", nil, view.frame)
-    frame:SetPoint("BOTTOMRIGHT")
     local _, headingCells = headings(frame, columns, 0)
     if tab.heading then
       headingCells[1]:SetText(tab.heading)
     end
-    local empty = emptyText(frame, "")
-    empty:SetPoint("TOPLEFT", 0, -HEADING_HEIGHT - 4)
+    local empty = emptyText(frame, "", -HEADING_HEIGHT)
     -- The list view holds slots, not elements, so that a refresh that
     -- reads the same can give each slot its new element (rebindRows).
     local shown = { frame = frame, columns = columns, empty = empty, initRow = initRow, rows = {} }
@@ -547,20 +474,10 @@ local function buildTabs(view)
 
   -- How the current session's items are ordered: "newest" until the
   -- player picks By value, until the UI reloads.
-  view.orderButtons = {}
-  local orders = { { id = "value", label = "By value" }, { id = "newest", label = "Newest first" } }
-  for index, order in ipairs(orders) do
-    local button = ns.choiceButton(view.frame, order.label, ORDER_BUTTON_WIDTH, BUTTON_HEIGHT, function()
-      view.itemOrder = order.id
-      view:show(view.detail)
-    end)
-    view.orderButtons[order.id] = button
-    if index > 1 then
-      button:SetPoint("RIGHT", view.orderButtons[orders[index - 1].id], "LEFT", -SECTION_GAP / 2, 0)
-    end
-  end
-  view.rightOrderButton = view.orderButtons.value
-  view.orderButtonsWidth = #orders * ORDER_BUTTON_WIDTH + (#orders - 1) * SECTION_GAP / 2
+  view.orderRow = ns.choiceRow(view.frame, ORDERS, BUTTON_HEIGHT, function(id)
+    view.itemOrder = id
+    view:show(view.detail)
+  end)
 end
 
 -- The copy box, over the whole of `host`, and above it, so that it takes
@@ -569,33 +486,30 @@ end
 -- it has focus, and the main window's Escape closes both otherwise.
 local function buildCopyBox(view, host)
   local copyBox = CreateFrame("Frame", nil, host)
-  copyBox:SetAllPoints()
+  copyBox:SetPoint("TOPLEFT", -COPY_EDGE, COPY_EDGE)
+  copyBox:SetPoint("BOTTOMRIGHT", COPY_EDGE, -COPY_EDGE)
   copyBox:SetFrameLevel(host:GetFrameLevel() + 20)
   copyBox:EnableMouse(true)
   copyBox:Hide()
-  local background = copyBox:CreateTexture(nil, "BACKGROUND")
-  background:SetAllPoints()
-  background:SetColorTexture(0, 0, 0, 0.95)
+  ns.panel(copyBox, "popup")
 
-  local close = CreateFrame("Button", nil, copyBox, "UIPanelButtonTemplate")
-  close:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-  close:SetPoint("TOPRIGHT")
-  close:SetText("Close")
-  close:SetScript("OnClick", function()
+  local close = ns.button(copyBox, "normal", "Close", function()
     copyBox:Hide()
   end)
+  close:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
+  close:SetPoint("TOPRIGHT", -COPY_PADDING, -COPY_PADDING)
 
-  local title = copyBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("LEFT", copyBox, "TOPLEFT", 0, -BUTTON_HEIGHT / 2)
+  local title = ns.text(copyBox, "heading")
+  title:SetPoint("LEFT", copyBox, "TOPLEFT", COPY_PADDING, -COPY_PADDING - BUTTON_HEIGHT / 2)
   title:SetText("Copy this session")
-  local hint = copyBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  local hint = ns.text(copyBox, "dim")
   hint:SetPoint("LEFT", title, "RIGHT", SECTION_GAP, 0)
   hint:SetText("Ctrl+C copies the selected text; Escape closes.")
 
-  local field = copyBox:CreateTexture(nil, "BORDER")
-  field:SetPoint("TOPLEFT", 0, -BUTTON_HEIGHT - SECTION_GAP)
-  field:SetPoint("BOTTOMRIGHT")
-  field:SetColorTexture(1, 1, 1, 0.05)
+  local field = CreateFrame("Frame", nil, copyBox)
+  field:SetPoint("TOPLEFT", COPY_PADDING, -COPY_PADDING - BUTTON_HEIGHT - SECTION_GAP)
+  field:SetPoint("BOTTOMRIGHT", -COPY_PADDING, COPY_PADDING)
+  ns.panel(field, "well")
 
   local editBox = CreateFrame("Frame", nil, copyBox, "ScrollingEditBoxTemplate")
   editBox:SetPoint("TOPLEFT", field, "TOPLEFT", 6, -6)
@@ -611,6 +525,7 @@ local function buildCopyBox(view, host)
   editBox:RegisterCallback("OnEscapePressed", function()
     copyBox:Hide()
   end, copyBox)
+  ns.typedText(editBox:GetEditBox())
   view.copyBox, view.copyEditBox = copyBox, editBox
 end
 
@@ -677,6 +592,7 @@ function View:fillTable(keepScroll)
       shown.text = text
       shown.empty:SetText(tab.empty(detail))
       shown.empty:SetShown(#elements == 0)
+      ListView.compare(shown.columns, elements)
     end
   end
 end
@@ -696,25 +612,30 @@ function View:show(detail, keepScroll)
     self.copyBox:Hide()
   end
   self.detail = detail
-  for columnIndex, column in ipairs(FIGURE_COLUMNS) do
-    for rowIndex, figure in ipairs(column) do
-      self.figureValues[columnIndex][rowIndex]:SetText(figure.text(detail))
-    end
-  end
-
-  local y = -FIGURE_HEIGHT * FIGURE_ROWS
+  local width, room = tableWidth(), ns.SessionFigures.railRoom()
+  local y = -self.figures:show(detail)
   -- The block above: the figures count as one with a gap below it.
   local isLoose = true
+  -- How far down the row of the block above starts, for one beside it.
+  local rowTop = y
   for index, block in ipairs(blocks) do
     local frame = self.blockFrames[index]
+    -- A line that wraps needs its width to tell its height.
+    if not block.besideWidth then
+      frame:SetPoint("TOPLEFT", 0, y)
+      frame:SetWidth(width - (block.hasControls and BESIDE_ROOM or 0))
+    end
     local height = block.fill(frame, detail) or 0
     frame:SetShown(height > 0)
-    if height > 0 then
+    if height > 0 and block.besideWidth then
+      frame:SetPoint("TOPRIGHT", -room, rowTop)
+      frame:SetSize(block.besideWidth, height)
+    elseif height > 0 then
       if isLoose or block.hasControls then
-        y = y - (isLoose and block.hasControls and CONTROL_GAP or SECTION_GAP)
+        y = y - SECTION_GAP
       end
+      rowTop = y
       frame:SetPoint("TOPLEFT", 0, y)
-      frame:SetPoint("TOPRIGHT", 0, y)
       frame:SetHeight(height)
       y = y - height
       isLoose = block.hasControls
@@ -739,7 +660,7 @@ function View:show(detail, keepScroll)
     button:SetShown(isShown)
     button:SetSelected(tab.id == self.tab)
     if isShown then
-      if x > 0 and x + button:GetWidth() > ns.MAIN_WINDOW_PANE_WIDTH then
+      if x > 0 and x + button:GetWidth() > width then
         x = 0
         y = y - BUTTON_HEIGHT - SECTION_GAP / 2
       end
@@ -754,15 +675,13 @@ function View:show(detail, keepScroll)
   -- room for them, else on a row of their own under it, which the table
   -- then starts below.
   local sortable = (chosen or tabs[1]).sortable and detail.lootOrder ~= nil
-  for id, button in pairs(self.orderButtons) do
-    button:SetShown(sortable)
-    button:SetSelected(id == self.itemOrder)
-  end
-  self.rightOrderButton:ClearAllPoints()
-  if x + SECTION_GAP + self.orderButtonsWidth <= ns.MAIN_WINDOW_PANE_WIDTH then
-    self.rightOrderButton:SetPoint("TOPRIGHT", 0, tabRowY)
+  self.orderRow:SetShown(sortable)
+  self.orderRow:SetChoice(self.itemOrder)
+  self.orderRow:ClearAllPoints()
+  if x + SECTION_GAP + self.orderRow.width <= width then
+    self.orderRow:SetPoint("TOPRIGHT", -room, tabRowY)
   else
-    self.rightOrderButton:SetPoint("TOPRIGHT", 0, y)
+    self.orderRow:SetPoint("TOPRIGHT", -room, y)
     if sortable then
       y = y - BUTTON_HEIGHT - SECTION_GAP / 2
     end
@@ -770,6 +689,7 @@ function View:show(detail, keepScroll)
 
   for _, shown in pairs(self.tables) do
     shown.frame:SetPoint("TOPLEFT", 0, y)
+    shown.frame:SetPoint("BOTTOMRIGHT", -room, 0)
   end
   self:fillTable(keepScroll)
 end
@@ -792,13 +712,20 @@ function ns.SessionDetail.new(host, top)
   view.frame = CreateFrame("Frame", nil, host)
   view.frame:SetPoint("TOPLEFT", 0, top)
   view.frame:SetPoint("BOTTOMRIGHT")
-  buildFigures(view)
+  view.figures = ns.SessionFigures.new(view.frame)
+  view.figures.frame:SetPoint("TOPLEFT")
   buildBlocks(view)
   buildTabs(view)
   buildCopyBox(view, host)
   -- Anything that hides the view closes the copy box.
   view.frame:SetScript("OnHide", function()
     view.copyBox:Hide()
+  end)
+  -- Another design has other figures, and other room under them.
+  ns.onDesign(function()
+    if view.detail and view.frame:IsVisible() then
+      view:show(view.detail, true)
+    end
   end)
   return view
 end

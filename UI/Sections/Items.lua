@@ -90,10 +90,12 @@ local function valueText(row)
   return (lowest < highest and "from " or "") .. ns.shortMoneyText(lowest)
 end
 
--- The search's columns, as UI/ListView.lua's. They take 520 of the 536
--- pixels beside the scroll bar.
+-- The search's columns, as UI/ListView.lua's.
 local COLUMNS = {
-  { heading = "Item", width = 220, justify = "LEFT", text = itemText },
+  {
+    heading = "Item", width = 220, justify = "LEFT", text = itemText,
+    icon = function(row) return ns.ListView.itemIcon(row.itemID) end,
+  },
   { heading = "Value now", width = 100, justify = "RIGHT", text = valueText },
   {
     heading = "Sessions", width = 56, justify = "RIGHT",
@@ -304,7 +306,7 @@ end
 
 local function initRow(row, entry)
   if not row.cells then
-    row.cells = ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    row.cells = ListView.cells(row, COLUMNS)
     ns.addRowHighlight(row)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", function(self, button)
@@ -334,18 +336,16 @@ local function initRow(row, entry)
     end)
   end
   row.entry = entry
-  for index, column in ipairs(COLUMNS) do
-    row.cells[index]:SetText(column.text(entry))
-  end
+  ListView.fill(row.cells, COLUMNS, entry)
 end
 
 local function build()
   listView = CreateFrame("Frame", nil, pane)
   listView:SetAllPoints()
-  searchBox = CreateFrame("EditBox", nil, listView, "SearchBoxTemplate")
+  searchBox = ns.inputBox(listView, "SearchBoxTemplate")
   searchBox:SetSize(SEARCH_WIDTH, SEARCH_HEIGHT)
-  -- The template draws its border 5 pixels outside the box.
-  searchBox:SetPoint("TOPLEFT", 6, -(BUTTON_HEIGHT - SEARCH_HEIGHT) / 2)
+  -- The box is drawn a little past what is typed in it.
+  searchBox:SetPoint("TOPLEFT", 7, -(BUTTON_HEIGHT - SEARCH_HEIGHT) / 2)
   searchBox:SetMaxLetters(ns.SessionNote.MAX_CHARACTERS)
   searchBox.Instructions:SetText("Part of an item's name")
   searchBox:HookScript("OnTextChanged", function()
@@ -354,7 +354,7 @@ local function build()
     end
   end)
 
-  statusText = listView:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  statusText = ns.text(listView, "dim")
   statusText:SetPoint("LEFT", searchBox, "RIGHT", SECTION_GAP, 0)
   statusText:SetPoint("RIGHT", listView, "RIGHT")
   statusText:SetJustifyH("RIGHT")
@@ -364,8 +364,7 @@ local function build()
   ListView.headings(listView, COLUMNS, y)
   y = y - ListView.HEADING_HEIGHT
   scrollBox = ListView.scrollList(listView, y, initRow)
-  emptyText = ListView.emptyText(listView, "")
-  emptyText:SetPoint("TOPLEFT", 0, y - 4)
+  emptyText = ListView.emptyText(listView, "", y)
 
   pageView = ns.PageView.new(pane, function()
     if not ns.goBack() then

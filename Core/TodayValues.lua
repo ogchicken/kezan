@@ -254,16 +254,16 @@ function TodayValues.itemText(item, nameOf)
   return ("%s %s"):format(name, TodayValues.percentText(item.change))
 end
 
--- The session detail's line on today's prices: "At today's prices: 38g/h
--- (-38%) · biggest faller: Arcane Crystal -53%", naming the biggest riser
--- instead when the total rose. Nil when the total changed less than
+-- What the session detail says of today's prices: "38g/h (-38%) · biggest
+-- faller: Arcane Crystal -53%", naming the biggest riser instead when the
+-- total rose. Nil when the total changed less than
 -- MIN_CHANGE, or was 0 at stop. today: as TodayValues.session gives it;
 -- moneyText(copper): money as the line shows it.
 function TodayValues.line(today, moneyText)
   if today.change == nil or math.abs(today.change) < TodayValues.MIN_CHANGE then
     return nil
   end
-  local text = ("At today's prices: %s/h (%s)"):format(moneyText(today.nowGph), TodayValues.percentText(today.change))
+  local text = ("%s/h (%s)"):format(moneyText(today.nowGph), TodayValues.percentText(today.change))
   if today.change < 0 and today.faller then
     text = ("%s · biggest faller: %s"):format(text, TodayValues.itemText(today.faller))
   elseif today.change > 0 and today.riser then

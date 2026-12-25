@@ -19,7 +19,8 @@
 -- The table is rebuilt whenever the pane is shown (the section selected
 -- or the window opened) and, while it is on screen, when a session stops
 -- or is deleted or anything else becomes of one, when a gold goal is
--- reached and when a mob's name is learned (Game/Changes.lua). It reads nothing but the tracker's calls.
+-- reached and when a mob's name is learned (Game/Changes.lua). It reads
+-- nothing but the tracker's calls.
 --
 -- For other modules:
 --   ns.printRecordsBeaten(key) prints a line for each record the stopped
@@ -32,17 +33,10 @@ local _, ns = ...
 
 local Records = ns.Records
 local HEADING_HEIGHT = ns.ListView.HEADING_HEIGHT
-local COLUMN_GAP = ns.ListView.COLUMN_GAP
-local SCOPE_BUTTON_WIDTH = 120
-local BUTTON_HEIGHT = 22
-local BUTTON_GAP = 4
-local SECTION_GAP = 8
+local BUTTON_HEIGHT = 24
+local SECTION_GAP = 10
 -- A record's label is indented under its group's heading.
 local INDENT = "   "
-
--- The group headings' colour, the game's normal (gold) text, as the
--- Raids section's weeks.
-local HEADING_COLOR = { r = 1, g = 0.82, b = 0 }
 
 -- The groups, in the order Records.list gives them, with their headings.
 local GROUP_HEADINGS = {
@@ -59,8 +53,7 @@ end
 
 -- The columns, left to right, as UI/ListView.lua's, reading a record or a
 -- group's heading row (`heading`). The Record column is the widest, for
--- labels such as "Best net GPH in Eastern Plaguelands"; all fit the
--- pane's 536 pixels beside the scroll bar.
+-- labels such as "Best net GPH in Eastern Plaguelands".
 local COLUMNS = {
   {
     heading = "Record", width = 210, justify = "LEFT",
@@ -120,7 +113,7 @@ local SCOPES = {
 
 local pane -- the section's pane, built with the main window
 local scrollBox, noRecords
-local scopeButtons = {}
+local scopeRow -- the choice of scope
 local scope = "all"
 
 local function chosenScope()
@@ -151,9 +144,7 @@ local function rebuild(retainScroll)
   scrollBox:SetDataProvider(CreateDataProvider(list), retainScroll and ScrollBoxConstants.RetainScrollPosition)
   noRecords:SetText(chosenScope().empty)
   noRecords:SetShown(#list == 0)
-  for id, button in pairs(scopeButtons) do
-    button:SetSelected(id == scope)
-  end
+  scopeRow:SetChoice(scope)
 end
 
 -- Whose a record is: a character's name, or "All characters" for a goal
@@ -215,7 +206,7 @@ end
 -- used. A goal's line spans the Record and Value columns.
 local function initRow(row, entry)
   if not row.cells then
-    row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    row.cells = ns.ListView.cells(row, COLUMNS)
     row.highlight = ns.addRowHighlight(row)
     row:SetScript("OnEnter", showTooltip)
     row:SetScript("OnLeave", function()
@@ -231,37 +222,24 @@ local function initRow(row, entry)
   -- Only a session's record opens anything: a heading or a goal's row
   -- shows no highlight under the mouse.
   row.highlight:SetShown(entry.key ~= nil)
-  local recordWidth = COLUMNS[RECORD_COLUMN].width
-  if entry.kind == Records.GOAL then
-    recordWidth = recordWidth + COLUMN_GAP + COLUMNS[VALUE_COLUMN].width
-  end
-  row.cells[RECORD_COLUMN]:SetWidth(recordWidth)
-  for index, column in ipairs(COLUMNS) do
-    local cell = row.cells[index]
-    cell:SetText(column.text(entry))
-    if entry.heading then
-      cell:SetTextColor(HEADING_COLOR.r, HEADING_COLOR.g, HEADING_COLOR.b)
-    else
-      cell:SetTextColor(1, 1, 1)
-    end
+  ns.ListView.fill(row.cells, COLUMNS, entry)
+  ns.ListView.span(row.cells, COLUMNS, RECORD_COLUMN, entry.kind == Records.GOAL and VALUE_COLUMN or RECORD_COLUMN)
+  for _, cell in ipairs(row.cells) do
+    cell:SetTone(entry.heading and "title" or "value")
   end
 end
 
 local function build()
-  for index, entry in ipairs(SCOPES) do
-    local button = ns.choiceButton(pane, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
-      scope = entry.id
-      rebuild()
-    end)
-    button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + BUTTON_GAP), 0)
-    scopeButtons[entry.id] = button
-  end
+  scopeRow = ns.choiceRow(pane, SCOPES, BUTTON_HEIGHT, function(id)
+    scope = id
+    rebuild()
+  end)
+  scopeRow:SetPoint("TOPLEFT")
 
   local y = -BUTTON_HEIGHT - SECTION_GAP
   ns.ListView.headings(pane, COLUMNS, y)
   scrollBox = ns.ListView.scrollList(pane, y - HEADING_HEIGHT, initRow)
-  noRecords = ns.ListView.emptyText(pane, "")
-  noRecords:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
+  noRecords = ns.ListView.emptyText(pane, "", y - HEADING_HEIGHT)
 end
 
 -- Whether a record's new value and its old one read apart in moneyText.

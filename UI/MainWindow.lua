@@ -1,18 +1,22 @@
--- In-game layer: the main window. A movable window with a sidebar of
--- sections and, beside it, the content pane of the section selected. The
--- sidebar knows only what each section registers: an id, a label and a
--- function that fills its pane. A Settings button at the sidebar's foot
--- opens Kezan's category in the game's Settings (UI/Settings.lua).
+-- In-game layer: the main window. A movable window of sections, one of them
+-- shown at a time in its content pane, and the way to pick between them
+-- (UI/Navigation.lua). The window knows only what each section registers: an
+-- id, a label and a function that fills its pane. Its title bar names the
+-- section, or what the section says of itself, and has the buttons the
+-- section puts there, one that opens Kezan's category in the game's Settings
+-- (UI/Settings.lua) and the coin, whose menu has the designs. What it looks
+-- like and where each part is comes from the design chosen (UI/Design.lua),
+-- and changes with it at once.
 --
 -- The window is built on first open, not at load. Its position is saved in
 -- KezanDB.mainWindow. /kz open toggles it. The grip in its bottom right
--- corner drags it taller, never narrower or wider, since the sections'
--- columns are laid out for the pane's width; the height is saved too, and
--- Reset positions puts it back to HEIGHT.
+-- corner drags it taller, never narrower or wider, since a design lays its
+-- tables out for one width; the height is saved too, and Reset positions puts
+-- it back to the design's.
 --
 -- For other modules:
 --   ns.addMainWindowSection(id, label, buildPane) adds a section. Call it
---     at file load, before the window is built. The sidebar lists sections
+--     at file load, before the window is built. The sections are listed
 --     in SECTION_ORDER's order, whatever the file load order; a section not
 --     in it comes after, in the order added. The first is selected until
 --     another is opened. buildPane(pane), when given, runs once, when the
@@ -23,50 +27,62 @@
 --     selected section when `id` is nil.
 --   ns.mainWindowSection() is the id of the section selected, nil before
 --     the window is built.
---   ns.MAIN_WINDOW_PANE_WIDTH, the width of a section's pane in pixels.
+--   ns.setMainWindowTitle(id, text, state, tone) has the title bar read
+--     `text` while section `id` is shown, with `state` after it in the tone
+--     named (UI/Design.lua); nil puts its label back.
+--   ns.setMainWindowFoot(id, text) has the window's foot say `text`, nil for
+--     nothing, while section `id` is shown. False in a design with no foot:
+--     the section then finds room for it itself.
+--   ns.placeActions(buttons) puts a section's buttons, those of the list that
+--     are shown, side by side where the design has room for them: in the
+--     title bar, or in the window's foot. In the foot they are left to right.
 --   ns.resetPositions() puts the frame and the main window back at their
 --     default places, for the settings' Reset positions and /kz reset.
 
 local _, ns = ...
 
-local WIDTH = 720
--- The default and least height: enough for a session detail's figures,
--- its blocks and a few rows of items under them. A raid night's detail,
--- with every block, has room for more once the window is dragged taller.
-local HEIGHT = 560
-local MAX_HEIGHT = 1200
-local PADDING = 10
-local TITLE_HEIGHT = 24
-local SIDEBAR_WIDTH = 140
-local SECTION_HEIGHT = 22
-local BUTTON_HEIGHT = 22
+local Art = ns.Art
 
--- The content pane: the window less the sidebar and three paddings, at
--- the window's left and right edges and after the sidebar.
-ns.MAIN_WINDOW_PANE_WIDTH = WIDTH - SIDEBAR_WIDTH - 3 * PADDING
+local MAX_HEIGHT = 1200
+local BUTTON_HEIGHT = 24
+local SETTINGS_WIDTH = 70
+local BUTTON_GAP = 6
+-- Between the title and what the section's state is.
+local STATE_GAP = 10
+-- What the coin's side, the Settings button and the cross take of the title
+-- bar; and the title's room beside the tabs in it.
+local TITLE_MARGINS, TABS_TITLE_ROOM = 140, 330
+-- The foot of a design with room for buttons there.
+local FOOT_HEIGHT = 44
+
+-- The light on the title bar.
+local BAND_TOP = { r = 0.42, g = 0.26, b = 0.1, a = 0.75 }
+local BAND_FOOT = { r = 0.42, g = 0.26, b = 0.1, a = 0 }
 
 local DEFAULT_POSITION = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 }
 
 -- KezanDB.mainWindow: { point, relativePoint, x, y, height = <px or
 -- nil> }. An optional table, filled with defaults on first use; height,
--- absent until the window is first resized, is HEIGHT; no schema
+-- absent until the window is first resized, is the design's; no schema
 -- change.
 local function windowLayout()
   return ns.savedTable("mainWindow", DEFAULT_POSITION)
 end
 
--- The sidebar's order, top to bottom, by section id.
+-- The sections' order, top to bottom, by id.
 local SECTION_ORDER = {
   "session", "bags", "history", "zones", "dungeons", "mobs", "nodes", "items", "raids", "sales", "ledger",
   "gold", "goals", "records", "values",
 }
 
--- Each section: { id, label, buildPane, added, button, pane }; button and
--- pane exist once the window is built.
+-- Each section: { id, label, buildPane, added, pane, title, state, tone,
+-- foot, actionsWidth };
+-- pane exists once the window is built.
 local sections = {}
 local selected -- the selected section's id; the first section's until changed
 
-local window, sidebar, content -- built on first open
+local window, content, nav -- built on first open
+local titleText, stateText, footText, settingsButton, closeButton
 
 local function findSection(id)
   for _, section in ipairs(sections) do
@@ -77,13 +93,37 @@ local function findSection(id)
   return nil
 end
 
--- Shows the selected section's pane and marks its sidebar entry.
+-- How wide the title can be with no buttons of the section's beside it.
+local function titleRoom()
+  local design = ns.design()
+  if design.nav == "tabs" then
+    return TABS_TITLE_ROOM
+  end
+  return design.window.width - TITLE_MARGINS - math.max(design.coin, design.nav == "rail" and design.navWidth or 0)
+end
+
+local function showTitle()
+  local section = findSection(selected)
+  -- With tabs in the title bar, the tab names the section already.
+  local label = ns.design().nav ~= "tabs" and section.label or ""
+  titleText:SetText(section.title or label)
+  stateText:SetText(section.title and section.state or "")
+  stateText:SetTone(section.tone or "dim")
+  footText:SetText(section.foot or "")
+  -- What the buttons beside it leave a long title.
+  local room = titleRoom() - (section.actionsWidth or 0)
+    - (section.title and section.state and stateText:GetStringWidth() + STATE_GAP or 0)
+  titleText:SetWidth(0)
+  titleText:SetWidth(math.max(40, math.min(titleText:GetStringWidth() + 1, room)))
+end
+
+-- Shows the selected section's pane and marks its entry.
 local function showSelected()
   for _, section in ipairs(sections) do
-    local isSelected = section.id == selected
-    section.pane:SetShown(isSelected)
-    section.button:SetSelected(isSelected)
+    section.pane:SetShown(section.id == selected)
   end
+  nav:select(selected)
+  showTitle()
 end
 
 local function selectSection(id)
@@ -91,14 +131,7 @@ local function selectSection(id)
   showSelected()
 end
 
-local function buildSection(section, index)
-  local button = ns.selectableButton(sidebar, SIDEBAR_WIDTH, SECTION_HEIGHT, section.label, function()
-    ns.clearTrail()
-    selectSection(section.id)
-  end)
-  button:SetPoint("TOPLEFT", 0, -(index - 1) * SECTION_HEIGHT)
-  section.button = button
-
+local function buildPane(section)
   local pane = CreateFrame("Frame", nil, content)
   pane:SetAllPoints()
   pane:Hide()
@@ -114,24 +147,18 @@ local function savePosition()
   saved.point, saved.relativePoint, saved.x, saved.y = point, relativePoint, x, y
 end
 
-local function savedHeight()
-  local height = tonumber(windowLayout().height)
-  if not height then
-    return HEIGHT
-  end
-  return math.max(HEIGHT, math.min(MAX_HEIGHT, height))
+local function savedHeight(design)
+  local height = tonumber(windowLayout().height) or design.window.height
+  return math.max(design.window.minHeight, math.min(MAX_HEIGHT, height))
 end
 
 -- The grip in the bottom right corner, as the chat frames have: dragging
 -- it changes the window's height only, and saves it with the position.
 local function addResizeGrip()
   window:SetResizable(true)
-  if window.SetResizeBounds then
-    window:SetResizeBounds(WIDTH, HEIGHT, WIDTH, MAX_HEIGHT)
-  end
   local grip = CreateFrame("Button", nil, window)
   grip:SetSize(12, 12)
-  grip:SetPoint("BOTTOMRIGHT", -1, 1)
+  grip:SetPoint("BOTTOMRIGHT", -4, 4)
   grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
   grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
   grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
@@ -142,7 +169,7 @@ local function addResizeGrip()
   end)
   grip:SetScript("OnMouseUp", function()
     window:StopMovingOrSizing()
-    window:SetWidth(WIDTH)
+    window:SetWidth(ns.design().window.width)
     windowLayout().height = math.floor(window:GetHeight() + 0.5)
     savePosition()
   end)
@@ -156,7 +183,7 @@ local function addResizeGrip()
   end)
 end
 
--- Where a section goes in the sidebar: its place in SECTION_ORDER, or
+-- Where a section goes in the list: its place in SECTION_ORDER, or
 -- after every listed one.
 local function sectionPlace(section)
   for place, id in ipairs(SECTION_ORDER) do
@@ -167,6 +194,94 @@ local function sectionPlace(section)
   return #SECTION_ORDER + section.added
 end
 
+-- The coin in the corner: its menu has the designs and the settings.
+local function buildCoin()
+  local coin = CreateFrame("Button", nil, window)
+  local picture = coin:CreateTexture(nil, "ARTWORK")
+  picture:SetTexture("Interface\\AddOns\\Kezan\\Media\\KezanCoin")
+  picture:SetAllPoints()
+  coin:SetScript("OnClick", function(self)
+    GameTooltip:Hide()
+    MenuUtil.CreateContextMenu(self, function(_, rootDescription)
+      rootDescription:CreateTitle("Design")
+      for _, design in ipairs(ns.Design.LIST) do
+        rootDescription:CreateRadio(design.label, function()
+          return ns.design() == design
+        end, function()
+          ns.Design.choose(design.id)
+        end)
+      end
+      rootDescription:CreateDivider()
+      rootDescription:CreateButton("Settings", function()
+        ns.openSettings()
+      end)
+    end)
+  end)
+  coin:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Kezan " .. ns.version)
+    GameTooltip:AddLine("Click to choose another design.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  coin:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  return coin
+end
+
+-- The lines and lights of the title bar and the foot.
+local function buildBars()
+  local band = CreateFrame("Frame", nil, window)
+  band:SetFrameLevel(window:GetFrameLevel())
+  band:SetPoint("TOPLEFT", 3, -3)
+  band:SetPoint("TOPRIGHT", -3, -3)
+  Art.nine(band, "BORDER"):set("TabTop", { color = BAND_TOP, bottom = BAND_FOOT })
+  local titleRule, footRule = ns.rule(window, "cover"), ns.rule(window, "cover")
+  footRule:SetPoint("BOTTOMLEFT", 10, FOOT_HEIGHT + 8)
+  footRule:SetPoint("BOTTOMRIGHT", -10, FOOT_HEIGHT + 8)
+  ns.onDesign(function(design)
+    band:SetShown(design.hasBand == true)
+    band:SetHeight(design.window.title - 3)
+    footRule:SetShown(design.nav == "tabs")
+    titleRule:SetShown(design.nav == "list" or design.nav == "rail")
+    titleRule:SetPoint("TOPLEFT", 3, -design.window.title)
+    titleRule:SetPoint("TOPRIGHT", -3, -design.window.title)
+  end)
+end
+
+-- Puts the window's own parts where the design has them.
+local function layOut(design)
+  window:SetSize(design.window.width, savedHeight(design))
+  window:SetResizeBounds(design.window.width, design.window.minHeight, design.window.width, MAX_HEIGHT)
+  local pane, middle = design.pane, -design.window.title / 2
+  content:SetPoint("TOPLEFT", pane.left, -pane.top)
+  content:SetPoint("BOTTOMRIGHT", -pane.right, pane.bottom)
+
+  local hasFoot = design.nav == "tabs"
+  if hasFoot then
+    middle = middle - 8
+  end
+  window.coin:SetSize(design.coin, design.coin)
+  local coinX = design.nav == "rail" and design.navWidth / 2 or design.coin / 2 + 10
+  window.coin:SetPoint("CENTER", window, "TOPLEFT", coinX, middle - (design.coin > 50 and 6 or 0))
+
+  closeButton:SetPoint("RIGHT", window, "TOPRIGHT", hasFoot and -14 or -10, middle)
+  settingsButton:ClearAllPoints()
+  titleText:ClearAllPoints()
+  stateText:ClearAllPoints()
+  footText:SetShown(hasFoot)
+  if hasFoot then
+    settingsButton:SetPoint("RIGHT", window, "BOTTOMRIGHT", -22, FOOT_HEIGHT / 2 + 8)
+    titleText:SetPoint("RIGHT", closeButton, "LEFT", -8, 0)
+    stateText:SetPoint("RIGHT", titleText, "LEFT", -STATE_GAP, 0)
+    footText:SetPoint("RIGHT", settingsButton, "LEFT", -12, 0)
+  else
+    settingsButton:SetPoint("RIGHT", closeButton, "LEFT", -6, 0)
+    titleText:SetPoint("LEFT", window.coin, "RIGHT", design.nav == "rail" and 14 or 10, design.coin > 50 and 6 or 0)
+    stateText:SetPoint("LEFT", titleText, "RIGHT", STATE_GAP, 0)
+  end
+end
+
 local function build()
   table.sort(sections, function(a, b)
     return sectionPlace(a) < sectionPlace(b)
@@ -174,52 +289,51 @@ local function build()
   selected = selected or sections[1].id
 
   -- Named, because UISpecialFrames lists frames by name; Escape closes it.
-  window = CreateFrame("Frame", "KezanMainWindow", UIParent, "BackdropTemplate")
-  window:SetSize(WIDTH, savedHeight())
+  window = CreateFrame("Frame", "KezanMainWindow", UIParent)
   window:SetFrameStrata("MEDIUM")
   window:SetToplevel(true)
   window:SetClampedToScreen(true)
   -- KezanDB.mainWindow keeps the position, not the game's layout cache.
   window:SetDontSavePosition(true)
-  ns.styleWindow(window, 0.9, savePosition)
+  ns.panel(window, "window")
+  ns.makeMovable(window, savePosition)
+  -- A window just opened is over the frame and the other windows.
+  window:HookScript("OnShow", window.Raise)
   window:Hide()
   table.insert(UISpecialFrames, window:GetName())
 
-  local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("TOPLEFT", PADDING, -PADDING)
-  title:SetText("Kezan")
-
-  local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", -2, -2)
-
-  addResizeGrip()
-
-  sidebar = CreateFrame("Frame", nil, window)
-  sidebar:SetPoint("TOPLEFT", PADDING, -PADDING - TITLE_HEIGHT)
-  sidebar:SetPoint("BOTTOMLEFT", PADDING, PADDING)
-  sidebar:SetWidth(SIDEBAR_WIDTH)
-
-  local settingsButton = CreateFrame("Button", nil, sidebar, "UIPanelButtonTemplate")
-  settingsButton:SetSize(SIDEBAR_WIDTH, BUTTON_HEIGHT)
-  settingsButton:SetPoint("BOTTOMLEFT")
-  settingsButton:SetText("Settings")
-  settingsButton:SetScript("OnClick", function()
+  buildBars()
+  window.coin = buildCoin()
+  titleText = ns.text(window, "title", "cover")
+  titleText:SetWordWrap(false)
+  titleText:SetJustifyH("LEFT")
+  stateText = ns.text(window, "strong", "cover")
+  footText = ns.text(window, "dim", "cover")
+  closeButton = ns.closeButton(window, "cover")
+  settingsButton = ns.button(window, "normal", "Settings", function()
     ns.openSettings()
   end)
+  settingsButton:SetSize(SETTINGS_WIDTH, BUTTON_HEIGHT)
+  addResizeGrip()
 
-  local divider = window:CreateTexture(nil, "ARTWORK")
-  divider:SetColorTexture(1, 1, 1, 0.15)
-  divider:SetWidth(1)
-  divider:SetPoint("TOPLEFT", sidebar, "TOPRIGHT", PADDING / 2, 0)
-  divider:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMRIGHT", PADDING / 2, 0)
+  -- The page the pane is on, in a design that has one.
+  local page = CreateFrame("Frame", nil, window)
+  ns.sheet(page, 0)
+  ns.onDesign(function(design)
+    page:SetPoint("TOPLEFT", (design.navWidth or 0) + 8, -design.window.title)
+    page:SetPoint("BOTTOMRIGHT", -10, 10)
+  end)
 
   content = CreateFrame("Frame", nil, window)
-  content:SetPoint("TOPLEFT", sidebar, "TOPRIGHT", PADDING, 0)
-  content:SetPoint("BOTTOMRIGHT", -PADDING, PADDING)
-
-  for index, section in ipairs(sections) do
-    buildSection(section, index)
+  ns.onDesign(layOut)
+  nav = ns.Navigation.new(window, sections, function(id)
+    ns.clearTrail()
+    selectSection(id)
+  end)
+  for _, section in ipairs(sections) do
+    buildPane(section)
   end
+  ns.onDesign(showTitle)
 
   local saved = windowLayout()
   window:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
@@ -236,16 +350,58 @@ local function resetWindowPosition()
   if window then
     window:ClearAllPoints()
     window:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
-    window:SetHeight(HEIGHT)
+    window:SetHeight(ns.design().window.height)
   end
 end
 
-function ns.addMainWindowSection(id, label, buildPane)
-  table.insert(sections, { id = id, label = label, buildPane = buildPane, added = #sections + 1 })
+function ns.addMainWindowSection(id, label, buildPaneOf)
+  table.insert(sections, { id = id, label = label, buildPane = buildPaneOf, added = #sections + 1 })
 end
 
 function ns.mainWindowSection()
   return window and selected
+end
+
+function ns.setMainWindowTitle(id, text, state, tone)
+  local section = findSection(id)
+  section.title, section.state, section.tone = text, state, tone
+  if window and selected == id then
+    showTitle()
+  end
+end
+
+function ns.setMainWindowFoot(id, text)
+  findSection(id).foot = text
+  if window and selected == id then
+    footText:SetText(text or "")
+  end
+  return ns.design().nav == "tabs"
+end
+
+function ns.placeActions(buttons)
+  local hasFoot = ns.design().nav == "tabs"
+  local from, to, step, before = 1, #buttons, 1, nil
+  if not hasFoot then
+    from, to, step, before = #buttons, 1, -1, settingsButton
+  end
+  local width = 0
+  for index = from, to, step do
+    local button = buttons[index]
+    if button:IsShown() then
+      width = width + button:GetWidth() + BUTTON_GAP
+      button:ClearAllPoints()
+      if not hasFoot then
+        button:SetPoint("RIGHT", before, "LEFT", -BUTTON_GAP, 0)
+      elseif before then
+        button:SetPoint("LEFT", before, "RIGHT", BUTTON_GAP, 0)
+      else
+        button:SetPoint("LEFT", window, "BOTTOMLEFT", 22, FOOT_HEIGHT / 2 + 8)
+      end
+      before = button
+    end
+  end
+  findSection(selected).actionsWidth = hasFoot and 0 or width
+  showTitle()
 end
 
 function ns.openMainWindow(id)

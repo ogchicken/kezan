@@ -28,13 +28,8 @@
 local _, ns = ...
 
 local HEADING_HEIGHT = ns.ListView.HEADING_HEIGHT
-local SCOPE_BUTTON_WIDTH = 120
-local BUTTON_HEIGHT = 22
-local BUTTON_GAP = 4
-local SECTION_GAP = 8
-
--- The week rows' colour, the game's normal (gold) text.
-local WEEK_COLOR = { r = 1, g = 0.82, b = 0 }
+local BUTTON_HEIGHT = 24
+local SECTION_GAP = 10
 
 local function counted(count, noun)
   return ("%d %s%s"):format(count, noun, count == 1 and "" or "s")
@@ -42,8 +37,7 @@ end
 
 -- The columns, left to right, as UI/ListView.lua's, reading a week row or a
 -- night row (Raid.weeks): a week has `nightList`. The Raid column is the
--- widest, for names such as Temple of Ahn'Qiraj; all fit the pane's 550
--- pixels beside the scroll bar.
+-- widest, for names such as Temple of Ahn'Qiraj.
 local COLUMNS = {
   {
     heading = "Raid", width = 132, justify = "LEFT",
@@ -96,7 +90,7 @@ local SCOPES = {
 
 local pane -- the section's pane, built with the main window
 local scrollBox, noNights
-local scopeButtons = {}
+local scopeRow -- the choice of scope
 local scope = "all"
 
 local function chosenScope()
@@ -129,9 +123,7 @@ local function rebuild(retainScroll)
   noNights:SetText(running and "No raid nights yet: the current one shows here once stopped, and in the"
     .. " Session section until then." or chosenScope().empty)
   noNights:SetShown(#list == 0)
-  for id, button in pairs(scopeButtons) do
-    button:SetSelected(id == scope)
-  end
+  scopeRow:SetChoice(scope)
 end
 
 local function showTooltip(owner)
@@ -176,7 +168,7 @@ end
 -- used.
 local function initRow(row, entry)
   if not row.cells then
-    row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    row.cells = ns.ListView.cells(row, COLUMNS)
     row.highlight = ns.addRowHighlight(row)
     row:SetScript("OnEnter", showTooltip)
     row:SetScript("OnLeave", function()
@@ -191,32 +183,23 @@ local function initRow(row, entry)
   row.entry = entry
   -- A week row has a tooltip but opens nothing: only a night lights up.
   row.highlight:SetShown(not entry.nightList)
-  for index, column in ipairs(COLUMNS) do
-    local cell = row.cells[index]
-    cell:SetText(column.text(entry))
-    if entry.nightList then
-      cell:SetTextColor(WEEK_COLOR.r, WEEK_COLOR.g, WEEK_COLOR.b)
-    else
-      cell:SetTextColor(1, 1, 1)
-    end
+  ns.ListView.fill(row.cells, COLUMNS, entry)
+  for _, cell in ipairs(row.cells) do
+    cell:SetTone(entry.nightList and "title" or "value")
   end
 end
 
 local function build()
-  for index, entry in ipairs(SCOPES) do
-    local button = ns.choiceButton(pane, entry.label, SCOPE_BUTTON_WIDTH, BUTTON_HEIGHT, function()
-      scope = entry.id
-      rebuild()
-    end)
-    button:SetPoint("TOPLEFT", (index - 1) * (SCOPE_BUTTON_WIDTH + BUTTON_GAP), 0)
-    scopeButtons[entry.id] = button
-  end
+  scopeRow = ns.choiceRow(pane, SCOPES, BUTTON_HEIGHT, function(id)
+    scope = id
+    rebuild()
+  end)
+  scopeRow:SetPoint("TOPLEFT")
 
   local y = -BUTTON_HEIGHT - SECTION_GAP
   ns.ListView.headings(pane, COLUMNS, y)
   scrollBox = ns.ListView.scrollList(pane, y - HEADING_HEIGHT, initRow)
-  noNights = ns.ListView.emptyText(pane, "")
-  noNights:SetPoint("TOPLEFT", 0, y - HEADING_HEIGHT - 4)
+  noNights = ns.ListView.emptyText(pane, "", y - HEADING_HEIGHT)
 end
 
 hooksecurefunc(ns, "refreshZones", function()

@@ -24,8 +24,6 @@ local _, ns = ...
 
 local Runs = ns.Runs
 
-local LINE_HEIGHT = 16
-local LABEL_WIDTH = 110
 -- The dungeons the block above the tabs has a line for.
 local MAX_LINES = 3
 
@@ -172,18 +170,7 @@ ns.addSessionDetailBlock({
   build = function(frame)
     frame.lines = {}
     for index = 1, MAX_LINES do
-      local y = -(index - 1) * LINE_HEIGHT
-      local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-      label:SetPoint("TOPLEFT", 0, y)
-      label:SetWidth(LABEL_WIDTH - 4)
-      label:SetJustifyH("LEFT")
-      label:SetWordWrap(false)
-      local value = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      value:SetPoint("TOPLEFT", LABEL_WIDTH, y)
-      value:SetWidth(ns.MAIN_WINDOW_PANE_WIDTH - LABEL_WIDTH)
-      value:SetJustifyH("LEFT")
-      value:SetWordWrap(false)
-      frame.lines[index] = { label = label, value = value }
+      frame.lines[index] = ns.labelledLine(frame, index)
     end
     -- Hover only, so that the window can still be dragged by the lines.
     frame:SetMouseMotionEnabled(true)
@@ -208,13 +195,12 @@ ns.addSessionDetailBlock({
       shown.label:SetText(line and line.label or "")
       shown.value:SetText(line and line.text or "")
     end
-    return #lines * LINE_HEIGHT
+    return #lines * ns.LINE_HEIGHT
   end,
 })
 
 -- The Runs tab. A row is { run, detail }, or { between, detail } for what
--- fell between runs. The columns take 530 of the 536 pixels beside the
--- scroll bar.
+-- fell between runs.
 local COLUMNS = {
   {
     heading = "#", width = 28, justify = "RIGHT",
@@ -308,7 +294,7 @@ end
 
 local function initRow(row, element)
   if not row.cells then
-    row.cells = ns.ListView.cells(row, COLUMNS, "GameFontHighlightSmall")
+    row.cells = ns.ListView.cells(row, COLUMNS)
     ns.addRowHighlight(row)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", openRunMenu)
@@ -318,9 +304,7 @@ local function initRow(row, element)
     end)
   end
   row.element = element
-  for index, column in ipairs(COLUMNS) do
-    row.cells[index]:SetText(column.text(element))
-  end
+  ns.ListView.fill(row.cells, COLUMNS, element)
 end
 
 ns.addSessionDetailTab({
