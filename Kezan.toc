@@ -3,7 +3,7 @@
 ## Notes: Gold per hour, what to do with your loot and what it sold for, on WoW Forever.
 ## IconTexture: Interface\AddOns\Kezan\Media\Kezan
 ## Author: ogchicken
-## Version: 0.6.0
+## Version: 0.7.0
 ## SavedVariables: KezanDB
 ## OptionalDeps: Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever, AuctionMaster, Syndicator
 ## X-License: MIT
