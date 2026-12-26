@@ -160,9 +160,9 @@ local function columnsOf(list)
 end
 
 local FARM_COLUMNS = columnsOf({
-  { heading = "", width = 152, justify = "LEFT" },
-  { heading = "Session", width = 62, justify = "RIGHT" },
-  { heading = "All time", width = 62, justify = "RIGHT" },
+  { heading = "", width = 156, justify = "LEFT" },
+  { heading = "Session", width = 60, justify = "RIGHT" },
+  { heading = "All time", width = 60, justify = "RIGHT" },
 })
 local LOOT_COLUMNS = columnsOf({
   { heading = "Newest", width = 176, justify = "LEFT" },

@@ -61,12 +61,12 @@ local COLUMNS = {
     sortValue = function(row) return row.sessions end,
   },
   {
-    heading = "Active", width = 52, justify = "RIGHT",
+    heading = "Active", width = 48, justify = "RIGHT",
     text = function(row) return ns.activeTimeText(row.activeTime) end,
     sortValue = function(row) return row.activeTime end,
   },
   {
-    heading = "Total", width = 52, justify = "RIGHT",
+    heading = "Total", width = 56, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.total) end,
     sortValue = function(row) return row.total end,
   },

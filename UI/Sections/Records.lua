@@ -7,9 +7,9 @@
 -- biggest top drop, longest session), Zones (each start zone's best GPH
 -- and best net GPH), Mobs (the best value per kill of the mobs killed
 -- most) and Goals reached. A record's row shows its value, the day and,
--- unless it is a zone's own, the start zone of the session that set it; a goal's row reads as one line,
--- "Epic riding reached in 11 days, 23h farmed", with the day it was
--- reached. A row of choice buttons above the table, This character and
+-- unless it is a zone's own, the start zone of the session that set it; a goal's
+-- row reads as one line, "Epic riding reached in 11 days, 23h farmed", with
+-- the day it was reached. A row of choice buttons above the table, This character and
 -- All characters, as the Zones section's, picks whose records it shows;
 -- the choice is not saved. Hovering a row shows the record in full and
 -- whose it is; clicking a session's record opens that session's detail in

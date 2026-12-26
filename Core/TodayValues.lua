@@ -141,10 +141,11 @@ end
 -- change, faller, riser, unknown }. The totals are raw gold, the value of
 -- its Reals (Currency.thenAndNow) and looted item value, then and now,
 -- raw gold counting the same in both; the GPHs those over the session's
--- active time, nil under a minute of it (Money.RATE_SECONDS); change the share the total changed, nil when it
--- was 0 then; faller and riser the items that lost and gained the session
--- most (see fallerAndRiser); unknown how many items' values can't be known
--- now, kept at their values from stop. A session whose values at stop are
+-- active time, nil under a minute of it (Money.RATE_SECONDS); change the
+-- share the total changed, nil when it was 0 then; faller and
+-- riser the items that lost and gained the session most (see
+-- fallerAndRiser); unknown how many items' values can't be known now, kept
+-- at their values from stop. A session whose values at stop are
 -- unknown has no thenTotal, thenGph, change, faller or riser.
 function TodayValues.session(stored, valueNow, realValue)
   local items, unknown = itemsThenAndNow(stored, valueNow)

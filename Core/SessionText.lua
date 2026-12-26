@@ -395,8 +395,9 @@ local CHAT_BYTES = 255
 -- active, total 92g, net GPH 87g, top drop [Black Lotus] 40g". detail: a
 -- session detail as the tracker gives it; the current session's reads "so
 -- far". It goes by its note, else its start zone. A session stored before
--- net GPH was counted gives its GPH, and one of less than a minute "—". Names are plain text, not links. The
--- note, which the player wrote, is cut where the line would be too long.
+-- net GPH was counted gives its GPH, and one of less than a minute "—".
+-- Names are plain text, not links. The note, which the player wrote, is cut
+-- where the line would be too long.
 function SessionText.reportLine(detail)
   local figures = (", %s active%s, total %s, "):format(SessionText.duration(detail.activeTime),
     detail.current and " so far" or "", wholeText(detail.total))
