@@ -76,9 +76,10 @@ end
 
 -- An item's value per unit as the AH gave it, or nil when its value is no AH
 -- value to go by: not one, a doubtful one, or one at the buying price. A
--- percent rule's share is made whole again.
+-- percent rule's share is made whole again. One edited into nonsense is none.
 local function auctionValue(entry)
-  if (entry.pricing ~= "ah" and entry.pricing ~= "stale") or entry.doubt or entry.buyingPrice then
+  if (entry.pricing ~= "ah" and entry.pricing ~= "stale") or entry.doubt or entry.buyingPrice
+    or type(entry.itemValue) ~= "number" then
     return nil
   end
   if entry.rulePercent and entry.rulePercent > 0 then

@@ -40,12 +40,13 @@ end
 
 -- The usual net GPH where a session started, and how it stands against
 -- it. session: a session detail or a stored session, { startZone,
--- startedAt, activeTime, netGph, kind }. Returns { median, sessions,
--- netGph, change, tooShort, tone }: median the usual net GPH, sessions how
+-- startedAt, activeTime, netGph, kind, doubtfulItems }. Returns { median,
+-- sessions, netGph, change, tooShort, toCheck, tone }: median the usual net GPH, sessions how
 -- many it is of; change the session's net GPH over it as a share, 0.12 for
 -- 12% more, nil when the median is 0 or below, since a share of a loss
 -- says nothing; tooShort true while the session is under MIN_SECONDS, and
--- then it has no change or tone; tone "better" or "worse", nil with fewer
+-- then it has no change or tone, nor while toCheck is true, as its figures
+-- rest on a price to check (Core/PriceDoubt.lua); tone "better" or "worse", nil with fewer
 -- than SOLID_SESSIONS sessions or no difference to see. Nil for a raid
 -- night, an unknown start zone, a session with no net GPH, and with fewer
 -- than MIN_SESSIONS earlier sessions.
@@ -67,6 +68,9 @@ function Compare.usual(history, session)
   if session.activeTime < Compare.MIN_SECONDS then
     usual.tooShort = true
     return usual
+  elseif session.doubtful or session.doubtfulItems then
+    usual.toCheck = true
+    return usual
   end
   local difference = usual.netGph - usual.median
   if usual.median > 0 then
@@ -83,12 +87,12 @@ end
 -- The line on it: "+12% on your usual 54g here (9 sessions)"; "Over 10
 -- times your usual 2g here (3 sessions)"; with a usual of 0 or below,
 -- "Better than your usual -2g here (4 sessions)"; and for a session too
--- short to compare, "Your usual here: 54g/h (9 sessions)".
+-- short to compare, or with a price to check, "Your usual here: 54g/h (9 sessions)".
 -- moneyText(copper): money as the line shows it.
 function Compare.line(usual, moneyText)
   local money = moneyText(usual.median)
   local count = ("(%d sessions)"):format(usual.sessions)
-  if usual.tooShort then
+  if usual.tooShort or usual.toCheck then
     return ("Your usual here: %s/h %s"):format(money, count)
   elseif usual.change and usual.change >= MAX_CHANGE then
     return ("Over %d times your usual %s here %s"):format(MAX_CHANGE, money, count)

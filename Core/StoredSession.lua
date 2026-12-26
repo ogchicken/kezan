@@ -312,7 +312,7 @@ end
 -- A history row: what the history list shows of a stored session, with
 -- its key. startZone is nil when it wasn't known, net and netGph when the
 -- session was stored before spending was counted, kind for an ordinary
--- session, note when it has none.
+-- session, note when it has none, doubtful when no price needs a check.
 function StoredSession.historyRow(stored)
   return {
     key = StoredSession.key(stored),
@@ -326,6 +326,7 @@ function StoredSession.historyRow(stored)
     netGph = stored.netGph,
     kind = stored.kind,
     note = stored.note,
+    doubtful = stored.doubtful,
   }
 end
 

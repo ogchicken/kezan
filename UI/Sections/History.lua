@@ -368,6 +368,9 @@ local function standingText(entry)
   if ns.Raid.isRaidNight(entry) then
     return "Raid night", "dim"
   end
+  if entry.doubtful then
+    return "Price to check", "dim"
+  end
   local usual = ns.tracker:usualHere(entry)
   if not usual or not usual.change then
     return "", "dim"
