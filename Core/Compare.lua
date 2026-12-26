@@ -7,7 +7,8 @@
 -- before this one: a session stopped long ago is measured against what
 -- was usual then. Left out are raid nights, whose costs are not a
 -- farm's, those under 10 minutes of active time, whose GPH says little,
--- and those stored before spending was counted, which have no net GPH.
+-- those with a price to check (Core/PriceDoubt.lua), and
+-- those stored before spending was counted, which have no net GPH.
 -- The median, so that one lucky drop doesn't move what is usual.
 
 local _, ns = ...

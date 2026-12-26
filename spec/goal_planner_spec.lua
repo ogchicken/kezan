@@ -98,6 +98,7 @@ describe("the goal planner", function()
       assert.are.equal(6 * HOUR, entry.farms[1].seconds)
       assert.are.equal(9 * HOUR, entry.farms[2].seconds)
       assert.are.equal("6h in Felwood (1 session, 2h) or 9h in Winterspring (1 session, 2h)", Goals.farmsText(entry))
+      assert.are.equal("6h in Felwood or 9h in Winterspring", Goals.farmsText(entry, true))
     end)
 
     it("adds up a zone's sessions, net gold over active time", function()

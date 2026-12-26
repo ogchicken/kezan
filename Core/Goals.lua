@@ -600,8 +600,9 @@ end
 
 -- A goal's best farms as a phrase, each with what its rate rests on: "7h in
 -- Felwood (12 sessions, 14h) or 10h in Winterspring (1 session, 40m)", or
--- why there are none. Nil for a goal with no plan, as a reached one.
-function Goals.farmsText(entry)
+-- why there are none. isShort, optional: without what the rates rest on. Nil
+-- for a goal with no plan, as a reached one.
+function Goals.farmsText(entry, isShort)
   if not entry.farms then
     return nil
   elseif #entry.farms == 0 then
@@ -610,8 +611,11 @@ function Goals.farmsText(entry)
   end
   local parts = {}
   for _, farm in ipairs(entry.farms) do
-    table.insert(parts, ("%s in %s (%s)"):format(Goals.durationText(farm.seconds), farm.zone,
-      basisText(farm.sessions, farm.activeTime)))
+    local text = ("%s in %s"):format(Goals.durationText(farm.seconds), farm.zone)
+    if not isShort then
+      text = ("%s (%s)"):format(text, basisText(farm.sessions, farm.activeTime))
+    end
+    table.insert(parts, text)
   end
   local last = table.remove(parts)
   if #parts == 0 then

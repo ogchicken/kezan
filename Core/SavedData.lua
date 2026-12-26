@@ -230,7 +230,7 @@ local storedSession = record({
   gphWithoutTop = "number", repricedAt = "number", killsPerHour = "number", valuePerKill = "number",
   costsPerKill = "number", netPerKill = "number", reals = "number", realsEarned = "number", realsPerHour = "number",
   realsValue = "number", realValue = "number", stopRealsValue = "number", doubtful = "boolean",
-  stopValues = map("number", record({ value = "number", quantity = "number" })),
+  stopValues = map("number", record({ value = "number", quantity = "number" }, { doubtful = "boolean" })),
 }))
 
 -- Core/Tracker.lua, and what only a session not stopped yet has.

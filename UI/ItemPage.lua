@@ -311,7 +311,7 @@ local function addSold(add, sold)
   end
 end
 
--- "12-20 18:05 · Westfall · Farmer"; "Now" for a session still going, or
+-- "20 Dec 18:05 · Westfall · Farmer"; "Now" for a session still going, or
 -- "Set aside", which opens nothing, as no view shows one.
 local function sessionLine(row)
   local when = row.aside and "Set aside" or row.current and "Now" or ns.shortTimestampText(row.startedAt)
@@ -328,8 +328,9 @@ local function sessionLine(row)
   end
   return {
     text = ("%s · %s · %s"):format(when, ns.startZoneText(row.startZone), ns.characterText(row.character)),
-    cells = { tostring(row.quantity), row.unitValue and ns.shortMoneyText(row.unitValue) or "—" },
-    colors = { [2] = not row.unitValue and GREY or nil },
+    cells = { tostring(row.quantity), row.unitValue
+      and ns.shortMoneyText(row.unitValue) .. (row.isToCheck and ns.CHECK_MARK or "") or "—" },
+    colors = { [2] = not row.unitValue and GREY or row.isToCheck and ns.PRICING_COLORS.stale or nil },
     tooltip = function(tooltip)
       tooltip:SetText(ns.startZoneText(row.startZone))
       if row.current then
@@ -344,6 +345,11 @@ local function sessionLine(row)
         tooltip:AddLine(("Started %s"):format(ns.timestampText(row.startedAt)), 1, 1, 1)
         if not row.unitValue then
           tooltip:AddLine("Its values from when it stopped weren't kept.", 0.6, 0.6, 0.6, true)
+        end
+        if row.isToCheck then
+          local color = ns.PRICING_COLORS.stale
+          tooltip:AddLine("This price is one to check: it may have been one absurd listing.",
+            color.r, color.g, color.b, true)
         end
       end
     end,

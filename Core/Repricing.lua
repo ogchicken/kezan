@@ -38,6 +38,19 @@ local function lootValues(items)
   return ns.Sales.lootValues(list)
 end
 
+-- A stored session's values at stop, its items still having them: one whose
+-- price was to be checked then stays known as such (PriceHistory.isToCheck).
+local function valuesAtStop(stored)
+  local values = lootValues(stored.items)
+  for link, entry in pairs(stored.doubtful and stored.items or {}) do
+    local value = entry.doubt and values[ns.ItemLinks.itemID(link)]
+    if value then
+      value.doubtful = true
+    end
+  end
+  return values
+end
+
 -- Works out again the net figures of a stored session whose costs are known,
 -- and its kill figures.
 local function costsChanged(stored)
@@ -61,7 +74,7 @@ end
 -- values because they have not loaded, so that the player can be told.
 function Repricing.reprice(stored, context, now, consumedContext, realValue)
   if ns.StoredSession.stopValuesKnown(stored) then
-    stored.stopValues = stored.stopValues or lootValues(stored.items)
+    stored.stopValues = stored.stopValues or valuesAtStop(stored)
   end
   if stored.repricedAt == nil and stored.stopRealsValue == nil then
     stored.stopRealsValue = stored.realsValue

@@ -7,7 +7,7 @@ The workflow had never run when this was written, on 26 December 2026: the first
 ## Every release
 
 1. **The version** is in two files, and the tag repeats it: `## Version:` in `Kezan.toc`, and the newest `## x.y.z` entry of `CHANGELOG.md`. CI fails while they differ. A third number (0.8.1) is for fixes, the second (0.9.0) for anything new.
-2. **The changelog** is for players: 3 to 8 plain lines of what they will notice, with no ticket, branch or milestone. The whole file is the text of the release on GitHub, CurseForge and Wago.
+2. **The changelog** is for players: 3 to 8 plain lines of what they will notice (the first release may have more), with no ticket, branch or milestone. The whole file is the text of the release on GitHub, CurseForge and Wago.
 3. **Merge the pull request** once its checks pass and [the checks in the game](#checks-in-the-game) are done.
 4. **Tag `main` and push that one tag**, by name. Never `git push --tags` or `--mirror`: this machine holds refs of its own that aren't for GitHub.
 

@@ -10,7 +10,8 @@
 -- - the detail blocks, each only when it has something to show, in
 --   BLOCK_ORDER's order: the Reals (UI/Reals.lua), the other gold
 --   (UI/OtherGold.lua), the warnings (lines that couldn't be read, here, and
---   hidden loot, UI/Sections/Mobs.lua), the sold line
+--   hidden loot, UI/Sections/Mobs.lua), the prices to check or missing
+--   (UI/PriceChecks.lua), the sold line
 --   (UI/Sections/Sales.lua), what became of the loot in one line
 --   (UI/Outcomes.lua), the line on today's prices (UI/TodayPrices.lua), the
 --   dungeon runs' medians (UI/Runs.lua), the raid night's figures

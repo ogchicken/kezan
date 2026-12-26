@@ -81,7 +81,7 @@ local function figureLines(page)
   }
 end
 
--- "12-20 18:05 · Farmer", and " · Raid night" on one.
+-- "20 Dec 18:05 · Farmer", and " · Raid night" on one.
 local function sessionLine(row)
   local text = ("%s · %s"):format(ns.shortTimestampText(row.startedAt), ns.characterText(row.character))
   if row.raidNight then
@@ -109,11 +109,17 @@ local function sessionLine(row)
   }
 end
 
+-- All a mob or node brought, marked when a price in it is to be checked: what
+-- one is worth leaves that out.
+local function valueText(row)
+  return ns.shortMoneyText(row.value) .. (row.toCheck > 0 and ns.CHECK_MARK or "")
+end
+
 local function mobLine(view)
   return function(row)
     return {
       text = ns.mobName(row.npcID),
-      cells = { tostring(row.kills), ns.shortMoneyText(row.valuePerKill), ns.shortMoneyText(row.value) },
+      cells = { tostring(row.kills), ns.shortMoneyText(row.valuePerKill), valueText(row) },
       tooltip = function(tooltip)
         tooltip:SetText(ns.mobName(row.npcID))
         ns.addRateCheckLine(tooltip, row.toCheck, row.sessions, "session", "kill")
@@ -130,7 +136,7 @@ local function nodeLine(view)
   return function(row)
     return {
       text = ns.nodeName(row),
-      cells = { tostring(row.opened), ns.shortMoneyText(row.valuePerNode), ns.shortMoneyText(row.value) },
+      cells = { tostring(row.opened), ns.shortMoneyText(row.valuePerNode), valueText(row) },
       tooltip = function(tooltip)
         tooltip:SetText(ns.nodeName(row))
         ns.addRateCheckLine(tooltip, row.toCheck, row.sessions, "session", "node")

@@ -147,6 +147,42 @@ describe("a session with a doubtful price", function()
     assert.are.equal(3, game.tracker:usualHere(game.session("Westfall", { [LOTUS] = 1 })).sessions)
   end)
 
+  it("leaves a zone short whose other sessions are, and is no history of its item's values", function()
+    local game = newGame({ [LOTUS] = 100 * GOLD })
+    game.session("Felwood", { [LOTUS] = 1 })
+    game.session("Westfall", { [LOTUS] = 1, [ORE] = 1 }, 70)
+    game.prices[CLOTH] = 1000 * GOLD
+    local doubtful = game.session("Westfall", { [CLOTH] = 1, [LOTUS] = 1 })
+
+    local zones = game.tracker:zoneStats()
+    assert.are.same({ "Felwood", "Westfall" }, { zones[1].zone, zones[2].zone })
+    assert.is_true(zones[2].isShort)
+    assert.are.same({ 0, 3 }, { #game.tracker:priceHistory(2589), #game.tracker:priceHistory(13468) })
+    assert.is_true(game.tracker:itemPage(2589, nil, 5).sessions.rows[1].isToCheck)
+    assert.is_nil(game.tracker:itemPage(13468, nil, 5).sessions.rows[1].isToCheck)
+    assert.is_truthy(support.loadCore().SessionText.reportLine(game.tracker:sessionDetail(doubtful.key))
+      :find(", 1 price to check", 1, true))
+    assert.are.same({ 1000 * GOLD, 1000 * GOLD, true }, { game.tracker:searchValue({ versions = {}, link = CLOTH }) })
+
+    game.tracker:acceptPrice(2589, 1000 * GOLD)
+
+    assert.are.equal(1, #game.tracker:priceHistory(2589))
+    assert.are.equal("Westfall", game.tracker:zoneStats()[1].zone)
+  end)
+
+  it("keeps its absurd value out of the item's history once re-priced, until it is accepted", function()
+    local game = newGame({ [CLOTH] = 1000 * GOLD })
+    local key = game.session("Westfall", { [CLOTH] = 1 }).key
+    game.prices[CLOTH] = 100
+
+    assert.is_nil(game.tracker:reprice(key).doubtfulItems)
+    assert.are.equal(0, #game.tracker:priceHistory(2589))
+    assert.is_true(game.tracker:itemPage(2589, nil, 5).sessions.rows[1].isToCheck)
+
+    game.tracker:acceptPrice(2589, 1000 * GOLD)
+    assert.are.equal(1000 * GOLD, game.tracker:priceHistory(2589)[1].value)
+  end)
+
   it("ranks its zone after the others while it has no other session", function()
     local game = newGame({ [LOTUS] = 1 * GOLD, [CLOTH] = 1000 * GOLD })
     game.session("Westfall", { [CLOTH] = 1 })
@@ -311,6 +347,25 @@ describe("figures made of several sessions", function()
   before_each(function()
     game, spawn = newGame({ [LOTUS] = 100 * GOLD, [CLOTH] = 1000 * GOLD }), 0
     game.tracker:placeSeen("none")
+  end)
+
+  it("puts what brought most without them first on a zone's page", function()
+    local function kill(npcID, link)
+      open("Creature", npcID, nil, link)
+    end
+    game.farm("Westfall", {}, 60)
+    for _ = 1, 3 do
+      kill(BANDIT, LOTUS)
+    end
+    kill(1, LOTUS)
+    game.stop()
+    game.farm("Westfall", {}, 60)
+    kill(1, CLOTH)
+    game.stop()
+
+    local mobs = game.tracker:zonePage("Westfall").mobs
+    assert.are.same({ BANDIT, 1 }, { mobs[1].npcID, mobs[2].npcID })
+    assert.are.equal(1100 * GOLD, mobs[2].value)
   end)
 
   it("leave out those with a price to check, and count them once it is accepted", function()

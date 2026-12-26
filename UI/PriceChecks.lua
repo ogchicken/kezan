@@ -120,7 +120,7 @@ function ns.zonePriceCheckText(row)
       .. " after the others. Each session's detail names the item."
   end
   return ("%s here %s a price to check, which its detail names. GPH, net GPH and Today leave %s out until"
-    .. " then."):format(
+    .. " you accept it; Total doesn't."):format(
     ns.countText(row.toCheck, "session"), row.toCheck == 1 and "has" or "have", row.toCheck == 1 and "it" or "them")
 end
 

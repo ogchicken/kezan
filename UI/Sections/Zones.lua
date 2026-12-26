@@ -87,7 +87,7 @@ local COLUMNS = {
   },
   {
     heading = "Total", width = 56, justify = "RIGHT",
-    text = function(row) return ns.wholeMoneyText(row.total) end,
+    text = function(row) return ns.wholeMoneyText(row.total) .. (row.toCheck > 0 and ns.CHECK_MARK or "") end,
     sortValue = function(row) return row.total end,
   },
   {
@@ -231,8 +231,9 @@ local function initRow(row, entry)
       GameTooltip:AddDoubleLine("GPH", ns.signedMoneyText(self.entry.gph), 1, 0.82, 0, 1, 1, 1)
       GameTooltip:AddDoubleLine("Net GPH", ns.signedMoneyText(self.entry.netGph), 1, 0.82, 0, 1, 1, 1)
       if self.entry.isShort then
-        GameTooltip:AddLine((SHORT_MARK .. " Under %d minutes in all: too little to rank, so it comes after the"
-          .. " others."):format(ns.Records.MIN_SECONDS / 60), 1, 1, 1, true)
+        GameTooltip:AddLine((SHORT_MARK .. " Under %d minutes %s: too little to rank, so it comes after the"
+          .. " others."):format(ns.Records.MIN_SECONDS / 60,
+          self.entry.toCheck > 0 and "without what is to check" or "in all"), 1, 1, 1, true)
       end
       if self.entry.toCheck > 0 then
         GameTooltip:AddLine(ns.zonePriceCheckText(self.entry), 1, 0.6, 0.2, true)

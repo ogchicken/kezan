@@ -286,10 +286,9 @@ end
 
 -- A stored session changed in its place: what it added to is worked out again
 -- when next asked for. Not what the sessions looted (lootIndex), which nothing
--- changes, nor, but for a zone corrected, the values at stop
--- (Tracker:priceHistory), which a session keeps for good.
-local function sessionEdited(self, isZone)
-  self.kept = { loot = self.kept.loot, prices = not isZone and self.kept.prices or nil }
+-- changes.
+local function sessionEdited(self)
+  self.kept = { loot = self.kept.loot }
 end
 
 local function newIndex()
@@ -336,8 +335,8 @@ function Tracker:acceptPrice(itemID, copper)
   self.saved.acceptedPrices = self.saved.acceptedPrices or {}
   self.saved.acceptedPrices[itemID] = math.max(copper, self.saved.acceptedPrices[itemID] or 0)
   for _, stored in ipairs(self.saved.history) do
-    if stored.doubtful then
-      ns.PriceDoubt.accept(stored.items, itemID, copper)
+    if stored.doubtful or stored.stopValues then
+      ns.PriceDoubt.accept(stored, itemID, copper)
       ns.PriceDoubt.mark(stored)
     end
   end
@@ -1290,7 +1289,7 @@ function Tracker:setZone(zone, key, here)
   end
   look(here)
   session.startZone = known or typed
-  sessionEdited(self, true)
+  sessionEdited(self)
   return true, session.startZone, known ~= nil
 end
 
@@ -1713,7 +1712,7 @@ function Tracker:refunded(itemID, copper, owner)
   end
   local purchase = session and not isStopped and ns.Purchases.refund(session, itemID, copper)
   if purchase then
-    ns.SessionChart.addSpending(session, purchase.at, -copper)
+    ns.SessionChart.takeSpending(session, purchase.at, copper)
   end
 end
 
@@ -1743,8 +1742,10 @@ function Tracker:leaveOutPurchase(key, purchase, isLeftOut, id)
   if key then
     ns.Repricing.respend(session)
     sessionEdited(self)
+  elseif isLeftOut then
+    ns.SessionChart.takeSpending(session, own.at, own.copper)
   else
-    ns.SessionChart.addSpending(session, own.at, isLeftOut and -own.copper or own.copper)
+    ns.SessionChart.addSpending(session, own.at, own.copper)
   end
   return true
 end
@@ -2222,23 +2223,25 @@ end
 
 -- What a unit of the item a search row shows is worth now: the lowest of
 -- its versions' item values and the highest, in copper, both nil when none
--- has a price. Nil and "loading" while one of them can't be known. link: the
--- client's own link of the item, for a row with none.
+-- has a price; then true when the price of one of them should be checked. Nil
+-- and "loading" while one of them can't be known. link: the client's own link
+-- of the item, for a row with none.
 function Tracker:searchValue(row, link)
-  local lowest, highest
+  local lowest, highest, isToCheck
   local versions = #row.versions > 0 and row.versions or { { link = row.link or link } }
   for _, version in ipairs(versions) do
-    local copper, known, pricing
+    local copper, known, pricing, doubt
     if version.link then
-      copper, known, pricing = self:itemValueKnown(version.link, nil, true)
+      copper, known, pricing, doubt = self:itemValueKnown(version.link, nil, true)
     end
     if not known then
       return nil, "loading"
     elseif pricing ~= ns.Valuation.UNPRICED then
       lowest, highest = math.min(lowest or copper, copper), math.max(highest or copper, copper)
+      isToCheck = isToCheck or doubt ~= nil or nil
     end
   end
-  return lowest, highest
+  return lowest, highest, isToCheck
 end
 
 -- What the tracker knows of the item with this item ID: { itemID,

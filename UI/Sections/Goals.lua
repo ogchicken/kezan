@@ -178,9 +178,10 @@ end)
 
 -- A goal's plan as two lines, "Farms: 6h in Felwood or 9h in
 -- Winterspring" and "Weeks: raids cost you 180g a week · about 3 weeks",
--- or nil for a goal with none, as a reached one.
-function planLines(entry)
-  local farms = Goals.farmsText(entry)
+-- or nil for a goal with none, as a reached one. isShort: for a card, whose
+-- tooltip has what the farms' rates rest on.
+function planLines(entry, isShort)
+  local farms = Goals.farmsText(entry, isShort)
   if not farms then
     return nil
   end
@@ -430,7 +431,7 @@ local function initCard(card, entry)
     card.left:SetText(("%s, %s left"):format(scopeText(entry), ns.shortMoneyText(entry.remaining)))
   end
   card.pin:SetText(entry.pinned and "Unpin" or "Pin")
-  local farms, weeks = planLines(entry)
+  local farms, weeks = planLines(entry, true)
   card.farms:SetText(farms or "")
   card.weeks:SetText(weeks or "")
 end

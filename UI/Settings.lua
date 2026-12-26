@@ -471,7 +471,7 @@ end
 -- frame is hidden. isExtra: whether a new save starts without them.
 local function addFrameRows(category, frameShownInitializer, variable, group, name, tooltip, isExtra)
   local setting = Settings.RegisterProxySetting(category, variable,
-    Settings.VarType.Boolean, name, isExtra and Settings.Default.False or Settings.Default.True,
+    Settings.VarType.Boolean, name, not isExtra,
     function()
       return ns.areFrameRowsShown(group)
     end,
@@ -734,8 +734,8 @@ ns.on("ADDON_LOADED", function(loadedName)
     "Reals: the Tarnished Undermine Reals the session gained, less those spent, and about what they are"
       .. " worth. They count in the total. Shown only while the session has any.")
   addFrameRows(category, frameShownInitializer, FRAME_WATCHED_VARIABLE, "watched", "Show the watched item",
-    "Watched: the first item you watch with /kz watch, the kills since it last dropped and how often a"
-      .. " streak that long happens. Shown only while an item is watched.")
+    "Watched: the first item you watch with /kz watch, the kills since it last dropped, beside your"
+      .. " average. Shown only while an item is watched.")
   addFrameRows(category, frameShownInitializer, FRAME_DUNGEON_HOUR_VARIABLE, "dungeonHour",
     "Show dungeons entered this hour",
     "How many copies of a dungeon this character entered in the last 60 minutes, beside Blizzard's limit"

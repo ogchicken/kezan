@@ -429,7 +429,8 @@ local CHAT_BYTES = 255
 -- active, total 92g, net GPH 87g, top drop [Black Lotus] 40g". detail: a
 -- session detail as the tracker gives it; the current session's reads "so
 -- far". It goes by its note, else its start zone. A session stored before
--- net GPH was counted gives its GPH, and one of less than a minute "—".
+-- net GPH was counted gives its GPH, and one of less than a minute "—". One
+-- that rests on a price to check says so: ", 1 price to check".
 -- Names are plain text, not links. The note, which the player wrote, is cut
 -- where the line would be too long.
 function SessionText.reportLine(detail)
@@ -444,6 +445,10 @@ function SessionText.reportLine(detail)
   end
   if detail.topDropLink then
     figures = ("%s, top drop [%s] %s"):format(figures, itemName(detail.topDropLink), wholeText(detail.topDropValue))
+  end
+  if detail.doubtfulItems then
+    figures = ("%s, %d %s to check"):format(figures, #detail.doubtfulItems,
+      #detail.doubtfulItems == 1 and "price" or "prices")
   end
   local start = "Kezan: "
   local name = detail.note or detail.startZone or "Unknown zone"

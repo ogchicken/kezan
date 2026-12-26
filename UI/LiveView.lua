@@ -371,10 +371,13 @@ end
 function LiveView:update(figures)
   -- With no session there is nothing to say there: the chart says so.
   local hasSession = figures.state ~= "none"
-  self.gph:SetText(hasSession and ns.shortMoneyText(figures.netGph) or "")
-  self.gph:SetTone(ns.moneyTone(figures.netGph, "title"))
+  -- Marked while they rest on a price to check, as in the compact layout.
+  local isToCheck = hasSession and ns.tracker:isDoubtful()
+  self.gph:SetText(hasSession and ns.shortMoneyText(figures.netGph) .. (isToCheck and ns.CHECK_MARK or "") or "")
+  self.gph:SetTone(isToCheck and "warning" or ns.moneyTone(figures.netGph, "title"))
   self.gphLabel:SetShown(hasSession)
   self.total:SetText(hasSession and ns.shortMoneyText(figures.total) or "")
+  self.total:SetTone(isToCheck and "warning" or "value")
   self.totalLabel:SetShown(hasSession)
   if figures.state == "running" and GetTime() - (self.chartReadAt or 0) >= CHART_SECONDS then
     self:refreshChart()

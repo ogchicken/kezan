@@ -92,6 +92,34 @@ describe("a session's purchases", function()
     assert.are.equal(801000, tracker:frameFigures().spent)
   end)
 
+  it("leave the chart of the times they were made at when one item's are left out", function()
+    local tracker, clock = newTracker()
+    tracker:start("Westfall")
+    clock.set(300)
+    tracker:spent("merchant", 100000, nil, MOUNT)
+    clock.set(3000)
+    tracker:spent("merchant", 100000, nil, MOUNT)
+    clock.set(3600)
+
+    tracker:leaveOutPurchase(nil, tracker:currentDetail().purchases[1], true)
+
+    assert.are.equal(0, tracker:frameFigures().net)
+    for _, point in ipairs(tracker:sessionChart().points) do
+      assert.are.equal(0, point.gph)
+    end
+  end)
+
+  it("are told apart by their cost when their item is unknown", function()
+    local tracker = newTracker()
+    tracker:start("Westfall")
+    tracker:spent("merchant", 5000)
+    tracker:spent("merchant", 200)
+
+    tracker:leaveOutPurchase(nil, tracker:currentDetail().purchases[2], true)
+
+    assert.are.equal(5000, tracker:frameFigures().spent)
+  end)
+
   it("can be left out of a stopped session, whose net figures and records follow", function()
     local tracker, clock = newTracker()
     tracker:start("Westfall")
@@ -184,6 +212,19 @@ describe("a purchase given back to the merchant", function()
 
     assert.are.equal(300, tracker:frameFigures().spent)
     assert.are.equal(1, #tracker:currentDetail().purchases)
+  end)
+
+  it("is the one that counts when another of the item was left out", function()
+    local tracker = newTracker()
+    tracker:start("Westfall")
+    tracker:spent("merchant", 5000, nil, RECIPE)
+    tracker:leaveOutPurchase(nil, tracker:currentDetail().purchases[1], true)
+    tracker:spent("merchant", 5000, nil, RECIPE)
+
+    tracker:refunded(RECIPE, 5000)
+
+    assert.are.equal(0, tracker:frameFigures().spent)
+    assert.is_true(tracker:currentDetail().purchases[1].leftOut)
   end)
 
   it("changes nothing when the session didn't buy it", function()

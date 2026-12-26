@@ -54,7 +54,7 @@ end
 -- it with the others, for either reason;
 -- bestGph the best GPH of a session long enough to set a record
 -- (Records.MIN_SECONDS), below 0 when every one lost gold, nil when none
--- was, isShort whether its sessions together last less than that,
+-- was, isShort whether the sessions its GPH counts last less than that together,
 -- lastPlayedAt the newest start, netGph the net gold of its sessions that
 -- have it over their active time (nil when none has, as sessions stored
 -- before spending was counted), deaths the player's deaths in its
@@ -96,7 +96,7 @@ function ZoneStats.rows(history, character)
   for _, row in ipairs(rows) do
     local sums = row.toCheck < row.sessions and row.sure or row.all
     row.gph = gphOf(sums.total, sums.activeTime)
-    row.isShort = row.activeTime < ns.Records.MIN_SECONDS
+    row.isShort = sums.activeTime < ns.Records.MIN_SECONDS
     row.isUnranked = row.isShort or row.toCheck == row.sessions
     row.netGph = sums.hasNet and gphOf(sums.net, sums.netTime) or nil
     row.sure, row.all = nil, nil

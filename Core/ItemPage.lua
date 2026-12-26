@@ -21,7 +21,8 @@ local ItemPage = {}
 -- character, startZone, startedAt, quantity, unitValue, current } each: id
 -- the session's (StoredSession.id), quantity the
 -- units the session holds, unitValue its value per unit at stop
--- (PriceHistory.unitValue; nil when unknown), and current true, with no
+-- (PriceHistory.unitValue; nil when unknown), isToCheck true when that is
+-- one to check (PriceHistory.isToCheck), and current true, with no
 -- key or unitValue, for a session still going, first; aside is true too
 -- for one of `setAside`, optional and kept as `current` is
 -- (Core/SetAside.lua), after its character's current one. total is how many
@@ -57,6 +58,7 @@ function ItemPage.sessions(stored, current, itemID, limit, setAside)
         key = ns.StoredSession.key(session), id = ns.StoredSession.id(session), character = session.character,
         startZone = session.startZone, startedAt = session.startedAt, quantity = quantity,
         unitValue = ns.PriceHistory.unitValue(session, itemID),
+        isToCheck = ns.PriceHistory.isToCheck(session, itemID) or nil,
       })
     end
   end

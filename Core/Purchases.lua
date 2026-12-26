@@ -82,7 +82,9 @@ end
 -- the session's own, or nil when it has none such or it already is as asked.
 function Purchases.leaveOut(session, listed, isLeftOut)
   for _, purchase in ipairs(session.purchases or {}) do
-    if purchase.at == listed.at and purchase.itemID == listed.itemID and (purchase.leftOut or false) ~= isLeftOut then
+    if purchase.at == listed.at and purchase.itemID == listed.itemID and (purchase.leftOut or false) ~= isLeftOut
+      -- Two of an unknown item in one second are told apart by what they cost.
+      and (listed.itemID or purchase.copper == listed.copper) then
       purchase.leftOut = isLeftOut or nil
       addSpending(session, purchase.run, isLeftOut and -purchase.copper or purchase.copper)
       return purchase
@@ -94,22 +96,29 @@ end
 -- The merchant gave back `copper` for an item the session bought: it comes
 -- off that purchase and the session's spending. Returns the purchase as it
 -- was counted, { copper, at }, or nil when the session holds no such
--- purchase, whose money is then none of its costs.
+-- purchase, whose money is then none of its costs. One left out of the costs
+-- is taken only when there is no other.
 function Purchases.refund(session, itemID, copper)
+  local place
   for index, purchase in ipairs(session.purchases or {}) do
-    if itemID and purchase.itemID == itemID and purchase.copper >= copper then
-      purchase.copper = purchase.copper - copper
-      if purchase.copper == 0 then
-        table.remove(session.purchases, index)
-      end
-      if purchase.leftOut then
-        return nil
-      end
-      addSpending(session, purchase.run, -copper)
-      return { copper = copper, at = purchase.at }
+    if itemID and purchase.itemID == itemID and purchase.copper >= copper
+      and (not place or session.purchases[place].leftOut and not purchase.leftOut) then
+      place = index
     end
   end
-  return nil
+  if not place then
+    return nil
+  end
+  local purchase = session.purchases[place]
+  purchase.copper = purchase.copper - copper
+  if purchase.copper == 0 then
+    table.remove(session.purchases, place)
+  end
+  if purchase.leftOut then
+    return nil
+  end
+  addSpending(session, purchase.run, -copper)
+  return { copper = copper, at = purchase.at }
 end
 
 function Purchases.copy(purchases)

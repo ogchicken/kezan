@@ -161,10 +161,14 @@ function PriceDoubt.mark(stored)
 end
 
 -- The player accepts `copper` a unit, an AH value (PriceDoubt.price), for the
--- item with this ID: a session's entries of it lose their doubt, but for one
--- priced above that by far.
-function PriceDoubt.accept(items, itemID, copper)
-  for link, entry in pairs(items or {}) do
+-- item with this ID: a stored session's entries of it lose their doubt, and so
+-- does its value at stop, but for one priced above that by far.
+function PriceDoubt.accept(stored, itemID, copper)
+  local atStop = stored.stopValues and stored.stopValues[itemID]
+  if atStop and atStop.value <= atStop.quantity * copper * PriceDoubt.EARLIER_TIMES then
+    atStop.doubtful = nil
+  end
+  for link, entry in pairs(stored.items or {}) do
     if entry.doubt and ns.ItemLinks.itemID(link) == itemID
       and PriceDoubt.price(entry) <= copper * PriceDoubt.EARLIER_TIMES then
       entry.doubt = nil

@@ -85,13 +85,14 @@ local function itemText(row)
 end
 
 -- A search row's item value now, "from" the lowest where its versions'
--- differ, "—" while unknown or with no price.
+-- differ, "—" while unknown or with no price. Marked when its price should be
+-- checked, which the item's page says.
 local function valueText(row)
-  local lowest, highest = ns.tracker:searchValue(row, linkOf(row))
+  local lowest, highest, isToCheck = ns.tracker:searchValue(row, linkOf(row))
   if not lowest then
     return "—"
   end
-  return (lowest < highest and "from " or "") .. ns.shortMoneyText(lowest)
+  return (lowest < highest and "from " or "") .. ns.shortMoneyText(lowest) .. (isToCheck and ns.CHECK_MARK or "")
 end
 
 -- The search's columns, as UI/ListView.lua's.

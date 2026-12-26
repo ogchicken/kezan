@@ -47,30 +47,53 @@ function PriceHistory.unitValue(stored, itemID)
   return ns.StoredSession.stopValuesKnown(stored) and unitValuesAtStop(stored)[itemID] or nil
 end
 
+-- Whether the item's value at stop in a stored session was one to check
+-- (Core/PriceDoubt.lua), which the player hasn't accepted.
+function PriceHistory.isToCheck(stored, itemID)
+  if stored.stopValues then
+    return stored.stopValues[itemID] ~= nil and stored.stopValues[itemID].doubtful == true
+  end
+  for link, entry in pairs(stored.doubtful and stored.items or {}) do
+    if entry.doubt and ns.HistoryIndex.itemID(link) == itemID then
+      return true
+    end
+  end
+  return false
+end
+
+-- Adds a session's value of an item to its list in `index`.
+local function addValue(index, stored, itemID, value)
+  local list = index[itemID] or {}
+  index[itemID] = list
+  -- As a rule at the end; a clock set back stopped one before the others.
+  local place = #list + 1
+  while place > 1 and list[place - 1].stoppedAt > stored.stoppedAt do
+    place = place - 1
+  end
+  table.insert(list, place, {
+    stoppedAt = stored.stoppedAt, value = value, character = stored.character, startZone = stored.startZone,
+  })
+  if #list > PriceHistory.LIMIT then
+    table.remove(list, 1)
+  end
+end
+
 -- Adds a stored session's values to `index`, an index of a history by item
 -- ID (Core/HistoryIndex.lua): { [itemID] = { { stoppedAt, value, character,
 -- startZone }, ... } }, the latest PriceHistory.LIMIT, oldest stop first,
 -- value being the item's value per unit at stop (see unitValuesAtStop);
 -- sessions stopped in the same second keep the order the history keeps them
 -- in. One whose values at stop are unknown adds none. Every character's
--- sessions are in it: item values are account-wide.
+-- sessions are in it: item values are account-wide. A value to check
+-- (PriceHistory.isToCheck) is not in it.
 function PriceHistory.add(index, stored)
   if not ns.StoredSession.stopValuesKnown(stored) then
     return
   end
+  local mayBeToCheck = stored.doubtful or stored.stopValues
   for itemID, value in pairs(unitValuesAtStop(stored)) do
-    local list = index[itemID] or {}
-    index[itemID] = list
-    -- As a rule at the end; a clock set back stopped one before the others.
-    local place = #list + 1
-    while place > 1 and list[place - 1].stoppedAt > stored.stoppedAt do
-      place = place - 1
-    end
-    table.insert(list, place, {
-      stoppedAt = stored.stoppedAt, value = value, character = stored.character, startZone = stored.startZone,
-    })
-    if #list > PriceHistory.LIMIT then
-      table.remove(list, 1)
+    if not (mayBeToCheck and PriceHistory.isToCheck(stored, itemID)) then
+      addValue(index, stored, itemID, value)
     end
   end
 end

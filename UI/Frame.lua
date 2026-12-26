@@ -118,7 +118,7 @@ local ROWS = {
     label = "Reals", group = "reals",
     available = function(f) return f ~= nil and ns.Currency.hasReals(f) end,
     text = function(f) return ns.Currency.hasReals(f) and ns.realsText(f) or "" end,
-    about = "The Reals the session brought, at the value you gave one. The total counts them.",
+    about = "The Reals the session brought, at your crate rate or the value you gave one. The total counts them.",
   },
   {
     label = "Total", copper = function(f) return f.total end,
@@ -139,7 +139,7 @@ local ROWS = {
   },
   {
     label = "GPH w/o top drop", group = "withoutTop", copper = function(f) return f.gphWithoutTop end, isRate = true,
-    about = "GPH without the item worth most, so that one lucky drop doesn't hide what the farm pays.",
+    about = "GPH without its most valuable single drop, so that one lucky drop doesn't hide what the farm pays.",
   },
   -- Costs: spending and consumables used, so that Total less Costs is
   -- net gold.
@@ -348,7 +348,8 @@ local function updateTopLine(figures)
 end
 
 -- Fills the compact layout's second line: the total and GPH, net GPH while
--- the costs rows are shown, shortened to fit.
+-- the costs rows are shown, shortened to fit. Marked while they rest on a
+-- price to check, which its tooltip and the main window name.
 local function updateCompact(figures)
   local isNet = isGroupShown("costs")
   local rate = figures.gph
@@ -356,10 +357,11 @@ local function updateCompact(figures)
     rate = figures.netGph
   end
   compact.totalValue:SetText(ns.shortMoneyText(figures.total))
-  compact.totalValue:SetTone(ns.moneyTone(figures.total))
+  local isToCheck = ns.tracker:isDoubtful()
+  compact.totalValue:SetTone(isToCheck and "warning" or ns.moneyTone(figures.total))
   compact.gphLabel:SetText(isNet and "Net GPH" or "GPH")
-  compact.gphValue:SetText(ns.shortMoneyText(rate))
-  compact.gphValue:SetTone(ns.moneyTone(rate))
+  compact.gphValue:SetText(ns.shortMoneyText(rate) .. (isToCheck and ns.CHECK_MARK or ""))
+  compact.gphValue:SetTone(isToCheck and "warning" or ns.moneyTone(rate))
 end
 
 -- The free bag slots and the bags' worth, while their setting is on

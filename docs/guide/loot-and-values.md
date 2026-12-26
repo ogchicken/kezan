@@ -122,6 +122,8 @@ Net worth counts such an item at its vendor value until you accept the price, an
 
 Right-click the item. "Accept its price" says it is true, once for all your characters. Or give it a rule there, such as its vendor value; a stopped session takes the rule when you re-price it.
 
+Sessions stopped before 0.8.0 were never checked. If one has an absurd price, re-price or delete it.
+
 ### Items without a price
 
 When your price source has no price for an item that could be sold at auction, the item takes its vendor value, or 0. The frame's line under the title and the session's detail then say how many, such as "2 without a price", in orange.

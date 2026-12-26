@@ -20,7 +20,7 @@ A session survives a reload, still running, and a logout, coming back paused. If
 
 Once you have 3 earlier sessions of 10 minutes or more in a start zone, a session's detail and `/kz stop` say how its net GPH stands against their median, such as "+12% on your usual 54g here (9 sessions)".
 
-The sessions of all your characters count, raid nights don't. The line in the detail turns green or red from 5 earlier sessions on; with fewer it is a rough guide.
+The sessions of all your characters count; raid nights, and sessions with a [price to check](loot-and-values.md#prices-to-check), don't. The line in the detail turns green or red from 5 earlier sessions on; with fewer it is a rough guide.
 
 Sessions from before you had a price addon count your loot at vendor value, so the first one after looks far better than your usual, and like a record. [Re-price](#re-pricing) the older ones to compare like with like.
 

@@ -147,6 +147,24 @@ function SessionChart.addSpending(session, seconds, copper)
   slice.paid = slice.paid + copper
 end
 
+-- Spending taken back: `copper` of what was paid from active time `seconds`
+-- on, as a purchase left out may have been made in several goes. No slice
+-- is left with less than nothing paid.
+function SessionChart.takeSpending(session, seconds, copper)
+  local chart = SessionChart.ensure(session)
+  local last = 0
+  for index in pairs(chart.slices) do
+    last = math.max(last, index)
+  end
+  for index = math.floor(seconds / chart.step), last do
+    local slice = chart.slices[index]
+    if slice then
+      local taken = math.min(copper, slice.paid)
+      slice.paid, copper = slice.paid - taken, copper - taken
+    end
+  end
+end
+
 -- Consumables used: `quantity` units of the item session.consumed holds
 -- under `link`, those whose cost is already spending left out.
 function SessionChart.addUsed(session, seconds, link, quantity)

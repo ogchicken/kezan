@@ -219,7 +219,7 @@ The active time from one dungeon run's entry to the next run's: the run, the way
 The copies of a dungeon a character entered in the last 60 minutes, shown beside Blizzard's limit of 5. Never how many are left, as Blizzard hasn't said how it counts.
 
 **your usual here**:
-The median net GPH of the player's stopped sessions, of every character, that started in the same start zone before this one, each of 10 minutes of active time or more, raid nights left out. Shown from 3 such sessions, and coloured from 5.
+The median net GPH of the player's stopped sessions, of every character, that started in the same start zone before this one, each of 10 minutes of active time or more, raid nights and sessions with a doubtful price left out. Shown from 3 such sessions, and coloured from 5.
 _Avoid_: average
 
 **patch marker**:

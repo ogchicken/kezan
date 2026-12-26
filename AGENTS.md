@@ -63,7 +63,7 @@ Read `CODING_STANDARDS.md` before reviewing a change.
 
 ## Releases
 
-0.8.0 is the first public release. `CHANGELOG.md` is for players: 3 to 8 plain lines a version, with no milestone, ticket or branch; the whole file becomes the release's page. What came before is in `docs/HISTORY.md`.
+0.8.0 is the first public release. `CHANGELOG.md` is for players: 3 to 8 plain lines a version (the first release may have more), with no milestone, ticket or branch; the whole file becomes the release's page. What came before is in `docs/HISTORY.md`.
 The version stands in `Kezan.toc` and in the changelog's newest entry, and `.github/check-version.sh` fails when they or the tag differ.
 Read `docs/RELEASING.md` before changing the version, the packaging or a workflow. Only the owner tags a release.
 

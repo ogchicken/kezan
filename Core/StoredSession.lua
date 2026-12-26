@@ -24,8 +24,8 @@
 --   otherGold = { [category] = <copper> } or nil: what quests and trades
 --     brought, in none of the figures (see Core/OtherGold.lua),
 --   note = <text or nil>, repricedAt = <s or nil>,
---   stopValues = { [itemID] = { value, quantity } } or nil: the looted
---     items' values at stop, kept from the first re-pricing on (see
+--   stopValues = { [itemID] = { value, quantity, doubtful } } or nil: the looted
+--     items' values at stop, doubtful true for one that was to be checked, kept from the first re-pricing on (see
 --     Core/Repricing.lua); a session re-priced before they were kept
 --     (milestone 3) has repricedAt and none, its values at stop unknown
 --     (StoredSession.stopValuesKnown),
