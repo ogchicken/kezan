@@ -93,9 +93,9 @@ local function ruled(rule, facts)
   return 0, Valuation.UNPRICED, detail
 end
 
--- The AH value from the price source, net of the AH cut, its pricing and
--- its detail, or nil when the source has none. At the buying price no cut
--- is taken: the buyer pays the whole price.
+-- The AH value from the price source, net of the AH cut, its pricing, its
+-- detail and the price as the source gave it, or nil when the source has
+-- none. At the buying price no cut is taken: the buyer pays the whole price.
 local function ahValue(link, context)
   local answer, ageDays, ageUnsupported, isAgeMissing = context.priceSource.ahValue(link)
   local copper = wholeCopper(answer)
@@ -114,7 +114,7 @@ local function ahValue(link, context)
   if context.buyingPrice then
     return copper, pricing, detail
   end
-  return netOfCut(copper, context.ahCut), pricing, detail
+  return netOfCut(copper, context.ahCut), pricing, detail, copper
 end
 
 -- The item's vendor value, or 0 and unpriced when it has none.
@@ -331,10 +331,11 @@ end
 -- - rule: the kind of its item rule, or nil;
 -- - vendor: its vendor value in copper, nil when a merchant pays nothing;
 -- - auction: nil when it is bound or soulbound, or has no AH value, else
---   { copper, pricing, source, ageDays }: its AH value net of the AH cut,
---   a grey's too, though itemValue never takes that. A fixed price takes
---   the AH value's place, with no cut taken, its pricing "fixed"; a
---   realised rule takes its percent of it;
+--   { copper, pricing, source, ageDays, price }: its AH value net of the AH
+--   cut, a grey's too, though itemValue never takes that, and the price the
+--   source gave. A fixed price takes the AH value's place, with no cut
+--   taken, its pricing "fixed" and no `price`; a realised rule takes its
+--   percent of it;
 -- - disenchant: nil when the disenchant table doesn't cover it, else
 --   { copper, materialsUnknown, pricing, ageDays, unpriced }, bound or not;
 --   materialsUnknown as itemValue's detail; pricing and ageDays the worst of
@@ -370,12 +371,14 @@ function Valuation.routes(link, valuationContext)
     if rule and rule.kind == ns.ItemRules.FIXED then
       routes.auction = { copper = rule.copper, pricing = Valuation.FIXED }
     elseif context.priceSource then
-      local copper, pricing, detail = ahValue(link, context)
+      local copper, pricing, detail, price = ahValue(link, context)
       if copper and rule and rule.kind == ns.ItemRules.REALISED then
         copper = math.floor(copper * (rule.percent or 100) / 100)
       end
       if copper then
-        routes.auction = { copper = copper, pricing = pricing, source = detail.source, ageDays = detail.ageDays }
+        routes.auction = {
+          copper = copper, pricing = pricing, source = detail.source, ageDays = detail.ageDays, price = price,
+        }
       end
     end
   end

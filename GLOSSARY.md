@@ -351,14 +351,17 @@ An item with neither an AH value nor a vendor value. It counts at zero and is li
 ### Bags
 
 **bag plan**:
-What to do with each stack in the bags, one answer a stack with its reason: Auction, Disenchant, Vendor, Look (check it yourself), No price, Keep, or Loading while the game hasn't told. In doubt the answer is Look or No price, never Vendor. Kezan advises and never acts on it (ADR 0009).
+What to do with each stack in the bags, one answer a stack with its reason: Auction, Disenchant, Vendor, Look (check it yourself), No price, Keep, or Loading while the game hasn't told. In doubt the answer is Look or No price, never Vendor. Soulbound gear is Look unless it is grey. Kezan advises and never acts on it (ADR 0009).
 _Avoid_: item rule (it changes a value)
 
 **keep list**:
 The items the player always keeps, by item ID, shared by the player's characters. Apart from the item rules, as it changes no value.
 
 **chance needed**:
-How often an auction of an item has to sell for posting it to beat the best other way, given the deposit an unsold one loses. Beside it stands the chance to sell: the player's own finished auctions of the item, blended with its sale rate.
+How often an auction of an item has to sell for posting it to beat the best other way, given the deposit an unsold one loses at the duration judged. Beside it stands the chance to sell: the player's own finished auctions of the item, blended with its sale rate.
+
+**doubtful price**:
+An AH value that may be far from what the item sells for, such as one seller's fancy. The bag plan answers it with Look and counts nothing for it. A stale price is another matter: it was true once.
 
 **finished auction**:
 An auction of the player's that sold or expired, counted as one whatever its units. One of a commodity can sell in part: it is still one finished auction, of which the share of its units that sold counts as sold. One the player cancelled is not finished, whatever sold of it before.

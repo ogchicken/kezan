@@ -376,7 +376,8 @@ local function addMerchantWarning(category)
     return container:GetData()
   end
   local gainInitializer = Settings.CreateDropdown(category, gainSetting, options,
-    "What a stack has to bring elsewhere, over what the merchant pays, to be named.")
+    "What a stack has to bring elsewhere, over what the merchant pays, to be named. Food, potions and other"
+      .. " supplies, and what your professions work with, have to bring 20 times that.")
   gainInitializer:SetParentInitializer(onInitializer, ns.isMerchantWarningOn)
 end
 

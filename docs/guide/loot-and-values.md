@@ -11,17 +11,21 @@ The Bag plan section sorts your bags by the best way to part with each stack. An
 - **Auction**: posting it brings clearly more than any other way;
 - **Disenchant**: worth more as materials, for a character who can disenchant;
 - **Vendor**: sell it to any merchant;
-- **Look**: check it yourself, as Kezan isn't sure or you may need it, such as trade goods, consumables and recipes a merchant would pay more for than the auction house;
+- **Look**: check it yourself, as Kezan isn't sure or you may need it, such as your soulbound gear, and trade goods, consumables and recipes a merchant would pay more for than the auction house;
 - **No price**: Kezan can't tell what it is worth;
-- **Keep**: not for sale, such as quest items, your equipment sets, tools, ammunition, bags, the hearthstone, containers you haven't opened, and what you chose to keep.
+- **Keep**: not for sale, such as quest items, your equipment sets, tools, ammunition, throwing knives, bags, the hearthstone, containers you haven't opened, and what you chose to keep.
 
 When Kezan is in doubt it says Look or No price, never Vendor.
 
 That includes anything the game doesn't tell it of a stack and, for uncommon or better items, a price that is old or of unknown age, those of the materials it disenchants into included.
 
-Uncommon or better gear you can't auction, because it is bound or your character is Self-Found, is yours to wear or sell, so it is never Vendor unless your item rule says so. A Self-Found character can't sell the materials of such gear either, so it gets no Disenchant answer: Kezan says it can disenchant the piece for its own use.
+Soulbound gear is yours to judge, since you may wear it for another role: unless it is grey it is never Vendor or Disenchant, but an enchanter reads what disenchanting it would pay. The same goes for any uncommon or better gear a Self-Found character finds. Your item rule still comes first. A Self-Found character can't sell the materials of such gear either, so it gets no Disenchant answer: Kezan says it can disenchant the piece for its own use.
 
-An auction counts after the auction house cut (5% until you choose one) and the deposits you are likely to lose, by how often your own auctions of the item sold and, with TradeSkillMaster loaded, its region sale rate. When it can't tell how often an item sells, it says how often it has to.
+An auction counts after the auction house cut (5% until you choose one) and the deposits you are likely to lose, by how often your own auctions of the item sold and, with TradeSkillMaster loaded, its region sale rate. When it can't tell how often an item sells, it says how often it has to, for an auction as long as the last you posted of the item, or of anything, or for 24 hours.
+
+A grey goes to a merchant whatever it is listed for, until something shows that greys like it sell: one of your own auctions, or TradeSkillMaster's sale rate. A price that looks far off reads "Check the price" and counts for nothing in what your bags are worth.
+
+Without a price addon Kezan can't say what the auction house pays; the top of the page says which addons it reads.
 
 Hover a row for what each way pays. Right-click one to always keep the item, on all your characters.
 
@@ -30,6 +34,8 @@ Hover a row for what each way pays. Right-click one to always keep the item, on 
 A small panel beside the merchant's window names what in your bags is worth clearly more at the auction house or disenchanted, 50s a stack or more unless you choose another amount, the most first. It names six items at most, and says how many more the Bag plan has.
 
 It also names Bind on Equip items of rare quality or better that have no auction price, and warns of what can't be undone: buying back a Bind on Equip item makes it soulbound, and a grey worth posting goes with Sell All Junk and can't be bought back.
+
+What you would use up yourself, such as food, potions, bandages, reagents and what your professions work with, is named only when a stack gains 20 times that amount, so that the panel stays away when you only repair. Right-click an item in the Bag plan to keep it always, and the panel never names it.
 
 It stops no sale. Its close button hides it until the next visit.
 
@@ -45,9 +51,9 @@ Click the line for the Bag plan.
 
 ### On item tooltips
 
-A line under the value says the best way to part with the item, such as "Best: vendor" or "Best: auction, if it sells more than 9 times in 20 (you: 9 of 10)".
+A line under the value says the best way to part with the item, such as "Best: vendor" or "Best: auction for 24 hours, if it sells more than 9 times in 20 (you sold 9 of 10)".
 
-Where one of your auctions sold in part, as a stack of a commodity can, it gives the share that sold: "you: 30% of 1". An auction you cancelled doesn't count here, whatever sold of it before.
+Where one of your auctions sold in part, as a stack of a commodity can, it gives the share that sold: "you sold 30% of 1". An auction you cancelled doesn't count here, whatever sold of it before.
 
 For an item nobody has yet, such as a link you clicked in chat or one in a loot window, it reads "With one of these, best: vendor". In Kezan's own window it is about what you have of the item in your bags now: "In your bags, best: vendor".
 
