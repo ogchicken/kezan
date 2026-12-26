@@ -12,11 +12,10 @@ Kezan shows what your farming earns in World of Warcraft: Forever, says what to 
 - **Your farms compared**: zones, dungeons, mobs and gathering nodes, with drop chances, and dry streaks for the items you watch.
 - **Raid nights**: every boss pull, and what the night cost you.
 - **The long view**: session history, a gold ledger, the net worth of all your characters, gold goals and personal records.
+- **It asks before it believes a price**: one absurd auction makes no record and no best farm until you accept it.
 - **Four designs** for its windows, changed with a click.
 - **Prices** from Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever or AuctionMaster, and vendor values without any of them.
 - **It never acts for you**: Kezan sells, posts, buys, moves and deletes nothing.
 - Kezan's text is in English only for now.
-
-<!-- LINES TO ADD: what changed for players in 0.8.0, one line each. Remove this comment: CI fails while it is here. -->
 
 Something wrong? `/kz info` gives what a [bug report](https://github.com/ogchicken/kezan/issues) needs.

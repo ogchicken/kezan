@@ -178,6 +178,7 @@ local units, copperBy, counts = map("string", "number"), map("string", "number")
 local item = record({ quantity = "number", itemValue = "number" }, {
   pricing = "string", source = "string", ageDays = "number", rule = "string", fromPurchase = "number",
   slowSeller = "boolean", saleRate = "number", soldPerDay = "number", buyingPrice = "boolean", rulePercent = "number",
+  belowVendor = "boolean", doubt = "string", noPrice = "boolean",
 })
 local used = map("string", record({ quantity = "number" }, { fromPurchase = "number" }))
 local income = record({ coin = "number", items = units })
@@ -201,6 +202,9 @@ local run = record({
   name = "string", difficultyID = "number", endedAt = "number", ended = "string", partial = "string",
   continues = "boolean", byHand = "boolean", aside = "boolean", since = "number", running = "boolean",
 })
+local purchase = record({ copper = "number", at = "number" }, {
+  itemID = "number", run = "number", leftOut = "boolean",
+})
 local currency = record({}, {
   net = "number", earned = "number", seen = "number", run = "number", value = "number", cratesOpened = "number",
   byEncounter = map("number", record({}, { name = "string", n = "number" })),
@@ -214,7 +218,7 @@ local SESSION_FIELDS = {
   mobs = map("number", mob), objects = map("number", object), sources = map("string", income),
   timeBuckets = map("number", bucket), timeBucketsSince = "number", kind = "string", instance = "string",
   pulls = list(pull), runs = filled(run), runsFull = "boolean", currencies = map("number", currency),
-  unreadableLines = "number",
+  unreadableLines = "number", purchases = list(purchase),
 }
 
 local storedSession = record({
@@ -225,7 +229,7 @@ local storedSession = record({
   spent = "number", consumedValue = "number", net = "number", netGph = "number", topDropValue = "number",
   gphWithoutTop = "number", repricedAt = "number", killsPerHour = "number", valuePerKill = "number",
   costsPerKill = "number", netPerKill = "number", reals = "number", realsEarned = "number", realsPerHour = "number",
-  realsValue = "number", realValue = "number", stopRealsValue = "number",
+  realsValue = "number", realValue = "number", stopRealsValue = "number", doubtful = "boolean",
   stopValues = map("number", record({ value = "number", quantity = "number" })),
 }))
 
@@ -237,7 +241,10 @@ local currentSession = where(record({
 }, with(SESSION_FIELDS, {
   runStartedAt = "number", lastSavedAt = "number", lootCount = "number",
   lootOrder = units, bought = counts, gaveItems = "table", lootedGuids = "table",
-  timeline = record({ since = "number", minutes = map("number", record({ coin = "number", items = units })) }),
+  pausedAt = "number", uncountedSaid = "boolean",
+  timeline = record({
+    since = "number", minutes = map("number", record({ coin = "number", items = units }, { reals = "number" })),
+  }),
   chart = record({ since = "number", step = "number", slices = map("number", slice) }),
   lastDropSource = map("string", "table"), lastMobKill = record({ npcID = "number", at = "number" }),
   lastBossKill = record({ at = "number" }, { encounterID = "number", name = "string" }),
@@ -405,13 +412,17 @@ local TREE = { fields = {
   itemRules = mapOf("number", one(itemRule)),
   keepItems = mapOf("number", ON_OR_OFF),
   mobNames = mapOf("number", TEXT),
+  acceptedPrices = mapOf("number", NUMBER),
   realRate = one(record({ crates = "number", value = "number" })),
-  frame = { fields = WINDOW }, mainWindow = { fields = with(WINDOW, { height = NUMBER }) },
+  frame = { fields = with(WINDOW, { scale = NUMBER, layout = TEXT }) },
+  mainWindow = { fields = with(WINDOW, { height = NUMBER, scale = NUMBER }) },
   minimapButton = { fields = { angle = NUMBER, shown = ON_OR_OFF } },
   -- The settings.
   priceSource = TEXT, stalePrices = TEXT, gearValue = TEXT, consumableValue = TEXT, design = TEXT,
   tsmPriceString = TEXT, ahCut = NUMBER, slowSellerThreshold = NUMBER, valuableDropThreshold = NUMBER,
-  realPrice = NUMBER, merchantWarningGain = NUMBER,
+  realPrice = NUMBER, merchantWarningGain = NUMBER, uncountedReminder = ON_OR_OFF,
+  -- What was said once.
+  toWelcome = ON_OR_OFF, priceAddonTold = ON_OR_OFF, uncountedSaid = ON_OR_OFF,
 } }
 
 -- Whether a save is this version's to read and write: `version`, its own
