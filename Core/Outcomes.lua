@@ -82,8 +82,8 @@ local TAKEN_OFF_SECONDS = 60
 -- - savedState: the table the in-game layer stores as KezanDB. The outcomes
 --   keep their state in savedState.outcomes, made on first use.
 -- - clock: now() in whole seconds of the wall clock.
--- - sessions(character, itemID): as the sales' port
---   (Tracker:sessionsThatLooted).
+-- - sessions(character, itemID, after): as the sales' port, but only those
+--   with an id above `after` when it is given (Tracker:sessionsThatLooted).
 -- - taken(itemID): units of each session's loot at the auction house or
 --   sold there, of every item when itemID is nil (Sales:unitsTaken).
 function Outcomes.new(ports)
@@ -455,19 +455,21 @@ end
 -- How many of the units the character holds are this session's, up to
 -- `left`: the oldest loot leaves first, so what is held is the newest
 -- sessions'. The current one isn't always the newest: it may have been set
--- aside while another ran (Core/SetAside.lua).
+-- aside while another ran (Core/SetAside.lua). taken(): the units taken, of
+-- every item, asked for only when a newer session looted this one.
 local function heldOf(self, input, itemID, left, taken)
   local held = input.held and input.held.items[itemID] or 0
   if held == 0 or left == 0 then
     return 0
   end
-  local takenOfItem, gone = taken[itemID] or {}, self:unitsGone(itemID)
-  for _, session in ipairs(self.ports.sessions(input.character, itemID) or {}) do
-    local id = ns.StoredSession.id(session)
-    if id > ns.StoredSession.id(input) then
-      local key = ns.Sales.sessionKey(input.character, id)
-      held = held - math.max(0, session.quantity - (takenOfItem[key] or 0) - (gone[key] or 0))
-    end
+  local newer = self.ports.sessions(input.character, itemID, ns.StoredSession.id(input)) or {}
+  if #newer == 0 then
+    return math.min(left, held)
+  end
+  local takenOfItem, gone = taken()[itemID] or {}, self:unitsGone(itemID)
+  for _, session in ipairs(newer) do
+    local key = ns.Sales.sessionKey(input.character, ns.StoredSession.id(session))
+    held = held - math.max(0, session.quantity - (takenOfItem[key] or 0) - (gone[key] or 0))
   end
   return math.max(0, math.min(left, held))
 end
@@ -506,7 +508,11 @@ function Outcomes:sessionFigures(input)
   end
   local saved = self:saved()
   local recorded = recordedOf(saved, ns.Sales.sessionKey(input.character, ns.StoredSession.id(input)))
-  local taken = self.ports.taken()
+  local takenOfAll
+  local function taken()
+    takenOfAll = takenOfAll or self.ports.taken()
+    return takenOfAll
+  end
   local figures = {
     looted = 0, parts = {}, items = {}, soldCopper = 0, vendoredCopper = 0, vendoredUnpriced = 0,
     destroyedValue = 0, inAccountBank = 0, since = saved.since,

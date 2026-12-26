@@ -63,39 +63,65 @@ function ItemPage.sessions(stored, current, itemID, limit, setAside)
   return { rows = rows, total = total, units = units }
 end
 
--- The units of the item that `sessions` (as Kills.withCurrent gives them)
--- hold and that no mob's or node's drops account for: { units, fishing,
+-- The units of the item with this ID in { [link] = <units> }.
+local function unitsOf(items, itemID)
+  local units = 0
+  for link, quantity in pairs(items or {}) do
+    if ns.HistoryIndex.itemID(link) == itemID then
+      units = units + quantity
+    end
+  end
+  return units
+end
+
+-- Adds to `elsewhere` the units of the item that a session (as
+-- Kills.withCurrent gives it) holds and that no mob's or node's drops account
+-- for.
+local function addElsewhere(elsewhere, session, itemID)
+  local held = ns.Items.quantity(session.items, itemID)
+  if held <= 0 then
+    return
+  end
+  local credited = 0
+  for _, tallies in ipairs({ session.mobs or {}, session.objects or {} }) do
+    for _, tally in pairs(tallies) do
+      credited = credited + unitsOf(tally.items, itemID)
+    end
+  end
+  elsewhere.units = elsewhere.units + math.max(0, held - credited)
+  for _, kind in ipairs({ "fishing", "pickpocket" }) do
+    local source = session.sources and session.sources[kind]
+    elsewhere[kind] = elsewhere[kind] + unitsOf(source and source.items, itemID)
+  end
+end
+
+-- What sessions say of where one item came from, with none added yet: {
+-- drops, elsewhere }. The tracker keeps the history's of the item shown
+-- between reads (Core/HistoryIndex.lua).
+function ItemPage.newOrigins()
+  return { drops = ns.DropTables.newItemTotals(), elsewhere = { units = 0, fishing = 0, pickpocket = 0 } }
+end
+
+-- Adds a session, as Kills.withCurrent gives it, to the origins of the item
+-- with this ID.
+function ItemPage.addOrigins(origins, session, itemID)
+  ns.DropTables.addItem(origins.drops, session, itemID)
+  addElsewhere(origins.elsewhere, session, itemID)
+end
+
+-- Where the item came from by its origins, which stay as they are, and by
+-- `sessions`: what gave it (DropTables.ofItem), and the units those sessions
+-- hold that no mob's or node's drops account for, { units, fishing,
 -- pickpocket }, those the income sources tell apart named. The rest are
 -- won rolls, opened items' contents, corpses someone else killed, and
 -- loot from before kills were counted.
-function ItemPage.elsewhere(sessions, itemID)
-  local elsewhere = { units = 0, fishing = 0, pickpocket = 0 }
+function ItemPage.origins(origins, sessions, itemID)
+  local kept = origins.elsewhere
+  local elsewhere = { units = kept.units, fishing = kept.fishing, pickpocket = kept.pickpocket }
   for _, session in ipairs(sessions) do
-    local held = ns.Items.quantity(session.items, itemID)
-    if held > 0 then
-      local function unitsOf(items)
-        local units = 0
-        for link, quantity in pairs(items or {}) do
-          if ns.ItemLinks.itemID(link) == itemID then
-            units = units + quantity
-          end
-        end
-        return units
-      end
-      local credited = 0
-      for _, tallies in ipairs({ session.mobs or {}, session.objects or {} }) do
-        for _, tally in pairs(tallies) do
-          credited = credited + unitsOf(tally.items)
-        end
-      end
-      elsewhere.units = elsewhere.units + math.max(0, held - credited)
-      for _, kind in ipairs({ "fishing", "pickpocket" }) do
-        local source = session.sources and session.sources[kind]
-        elsewhere[kind] = elsewhere[kind] + unitsOf(source and source.items)
-      end
-    end
+    addElsewhere(elsewhere, session, itemID)
   end
-  return elsewhere
+  return ns.DropTables.ofItem(origins.drops, sessions, itemID), elsewhere
 end
 
 -- Who holds the item: { rows, accountBank, count, value }. report: the net

@@ -50,8 +50,8 @@ ns.on("ADDON_LOADED", function(loadedName)
   ns.outcomes = ns.Outcomes.new({
     savedState = KezanDB,
     clock = { now = ns.now },
-    sessions = function(character, itemID)
-      return ns.tracker:sessionsThatLooted(character, itemID)
+    sessions = function(character, itemID, after)
+      return ns.tracker:sessionsThatLooted(character, itemID, after)
     end,
     taken = function(itemID)
       return ns.sales:unitsTaken(itemID)

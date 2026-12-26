@@ -2153,7 +2153,15 @@ function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
     addOutcome(byItem[itemID], archived)
     byItem[itemID].lost = (byItem[itemID].lost or 0) + lostOf(archived, archived.listed)
   end
-  for _, posting in ipairs(saved.postings) do
+  local function isPartOf(posting)
+    for _, share in ipairs(posting.shares or {}) do
+      if share.session == key then
+        return true
+      end
+    end
+    return false
+  end
+  local function add(posting)
     local parts, lostLeft = awaited(self, posting, now)
     local over = unitsIn(parts)
     eachShare(posting, function(share, outcome)
@@ -2169,6 +2177,12 @@ function Sales:sessionFigures(character, id, items, stopValues, repricedAt)
         total.lostKept = (total.lostKept or 0) + lost
       end
     end)
+  end
+  -- The Session page asks every other second: most postings are of others.
+  for _, posting in ipairs(saved.postings) do
+    if isPartOf(posting) then
+      add(posting)
+    end
   end
   if next(byItem) == nil then
     return nil

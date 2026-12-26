@@ -151,9 +151,11 @@ local function heldItems()
   return list, report, accountBank
 end
 
+-- What was sold, as tracker:readItems takes it, with the sales' totals by item
+-- ID it is from.
 local function soldItems()
-  local list = {}
-  for _, row in ipairs(ns.sales and ns.sales:itemTotalsByID() or {}) do
+  local list, totals = {}, ns.sales and ns.sales:itemTotalsByID() or {}
+  for _, row in ipairs(totals) do
     if row.itemID then
       table.insert(list, { itemID = row.itemID, link = row.link, name = row.name })
     end
@@ -163,11 +165,16 @@ local function soldItems()
       end
     end
   end
-  return list
+  return list, totals
 end
 
+-- Has the tracker read the items again. Returns what an item's page shows of
+-- them too: the net worth report, the account bank and the sales' totals.
 local function readItems()
-  ns.tracker:readItems(heldItems(), soldItems(), ns.itemInfo)
+  local held, report, accountBank = heldItems()
+  local sold, totals = soldItems()
+  ns.tracker:readItems(held, sold, ns.itemInfo)
+  return report, accountBank, totals
 end
 
 -- The row of the item meant by a typed name (ItemIndex.meant), with the
@@ -210,7 +217,7 @@ local rebuild -- defined below
 local function fillPage(retainScroll, heldOnly)
   local item = shownItem
   -- Its versions are from the sales and what is held too.
-  readItems()
+  local report, accountBank, totals = readItems()
   local limit = item.expanded.sessions and math.huge or SHOWN_SESSIONS
   if not heldOnly or not shownPage then
     local _, link = ns.itemInfo(item.itemID)
@@ -220,9 +227,8 @@ local function fillPage(retainScroll, heldOnly)
     shownPage.versions = ns.tracker:itemVersions(item.itemID, item.link)
   end
   local page = shownPage
-  local _, report, accountBank = heldItems()
   local held = report and ns.ItemPage.held(report, accountBank, item.itemID, ns.heldItemValue) or nil
-  local sold = ns.ItemPage.sold(ns.sales and ns.sales:itemTotalsByID() or {}, item.itemID)
+  local sold = ns.ItemPage.sold(totals, item.itemID)
   -- With several versions the title is the client's name for them all.
   local clientName = ns.itemInfo(item.itemID)
   local only = page.versions[1]

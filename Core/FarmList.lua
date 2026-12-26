@@ -122,21 +122,15 @@ end
 -- MIN_RANKED), best (the item worth most of what it gave this session, {
 -- link, quantity, value }, nil when it gave none), waiting (the watched
 -- items that wait on it, { itemID, link, kills }) }.
--- stopped and unstopped: FarmList.totals of the history and of the sessions
--- that have not stopped, this one among them; watched: KezanDB.watched.
+-- stopped and unstopped: what the history and the sessions that have not
+-- stopped, this one among them, say of every mob and node, of every
+-- character: { mobs, nodes }, a list of { npcID, kills, value } and one of {
+-- objectID, opened, value }; watched: KezanDB.watched.
 function FarmList.rows(session, stopped, unstopped, watched)
   local list = {}
   addKind(list, "mob", ns.Kills.mobList(session), stopped.mobs, unstopped.mobs, watched)
   addKind(list, "node", ns.Kills.nodeList(session), stopped.nodes, unstopped.nodes, watched)
   return list
-end
-
--- What `sessions` say of every mob and node, of every character: { mobs,
--- nodes }, Kills.mobRows and DropTables.nodeRows. The history's are kept
--- between reads (Tracker:farmList): in a long one they take a while to add
--- up, and the list is read again as the player loots.
-function FarmList.totals(sessions)
-  return { mobs = ns.Kills.mobRows(sessions), nodes = ns.DropTables.nodeRows(sessions) }
 end
 
 ns.FarmList = FarmList

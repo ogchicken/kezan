@@ -89,6 +89,8 @@ ns.on("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
     ns.print(ns.SetAside.loginText(nil, nil, stopped))
   end
   ns.watchDungeonSession()
+  -- Behind the loading screen, not at the first loot or tooltip.
+  tracker:readHistory()
 end)
 
 -- The last event before the client writes the saved variables, on logout,
