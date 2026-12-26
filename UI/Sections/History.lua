@@ -64,6 +64,8 @@
 --     where Back returned.
 --   ns.openLinkedSession(key) opens the detail of the stopped session with
 --     this key from a row of another view, where Back returns.
+--   ns.shownStoredSession() is the detail of the stopped session on screen, or
+--     nil.
 --   ns.openOwnSession(id) does so for the logged-in character's session
 --     with this id (StoredSession.id) wherever it is by now: the current
 --     one in the Session section, a stopped one here. No view shows one set
@@ -553,6 +555,10 @@ ns.onChange(function(changes)
     rereadDetail()
   end
 end)
+
+function ns.shownStoredSession()
+  return detailView ~= nil and detailView:IsVisible() and shownDetail or nil
+end
 
 function ns.openSessionDetail(detail, from)
   local sameSession = shownDetail ~= nil and shownDetail.key == detail.key

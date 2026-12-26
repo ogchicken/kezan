@@ -83,6 +83,7 @@ UI\Design.lua
 UI\Lettering.lua
 UI\Widgets.lua
 UI\Dialog.lua
+UI\CopyBox.lua
 Game\Changes.lua
 Game\Lifecycle.lua
 Game\Chat.lua
@@ -107,6 +108,10 @@ Game\Bags.lua
 Game\DungeonRuns.lua
 UI\Commands.lua
 UI\SetAside.lua
+UI\Uncounted.lua
+UI\Zone.lua
+UI\Welcome.lua
+UI\Info.lua
 UI\AhCut.lua
 UI\Report.lua
 Game\AfkPause.lua

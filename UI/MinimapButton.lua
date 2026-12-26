@@ -116,6 +116,11 @@ end
 function ns.fillKezanTooltip(tooltip)
   tooltip:SetText("Kezan")
   local tracker = ns.tracker
+  if not tracker then
+    -- Kezan didn't start; /kz says why.
+    tooltip:AddLine("Not started. Type /kz to see why.", 1, 1, 1)
+    return
+  end
   ns.refreshTracker()
   local figures = tracker:frameFigures()
   local stateLabel = STATE_LABELS[figures.state]

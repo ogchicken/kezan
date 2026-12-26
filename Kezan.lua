@@ -123,27 +123,29 @@ local clock = {
   end,
 }
 
-local lootStrings = {
-  LOOT_ITEM_SELF = LOOT_ITEM_SELF,
-  LOOT_ITEM_SELF_MULTIPLE = LOOT_ITEM_SELF_MULTIPLE,
-  YOU_LOOT_MONEY = YOU_LOOT_MONEY,
-  YOU_LOOT_MONEY_GUILD = YOU_LOOT_MONEY_GUILD,
-  YOU_LOOT_MONEY_MOD = YOU_LOOT_MONEY_MOD,
-  LOOT_MONEY_SPLIT = LOOT_MONEY_SPLIT,
-  LOOT_MONEY_SPLIT_GUILD = LOOT_MONEY_SPLIT_GUILD,
-  LOOT_MONEY_SPLIT_MOD = LOOT_MONEY_SPLIT_MOD,
-  GOLD_AMOUNT = GOLD_AMOUNT,
-  SILVER_AMOUNT = SILVER_AMOUNT,
-  COPPER_AMOUNT = COPPER_AMOUNT,
-}
-
--- The client's lines on dungeons (Tracker:systemLine). Neither is in
--- Blizzard's UI source, which carries no strings, so one that is missing
--- is left out, and the tracker then never recognises it.
+-- A text of the client's own, or nil when this client doesn't have it, as
+-- after a patch renamed it: what goes by it is then not recognised, and
+-- everything else is.
 local function clientString(value)
-  return type(value) == "string" and value or nil
+  return type(value) == "string" and value ~= "" and value or nil
 end
 
+local lootStrings = {
+  LOOT_ITEM_SELF = clientString(LOOT_ITEM_SELF),
+  LOOT_ITEM_SELF_MULTIPLE = clientString(LOOT_ITEM_SELF_MULTIPLE),
+  YOU_LOOT_MONEY = clientString(YOU_LOOT_MONEY),
+  YOU_LOOT_MONEY_GUILD = clientString(YOU_LOOT_MONEY_GUILD),
+  YOU_LOOT_MONEY_MOD = clientString(YOU_LOOT_MONEY_MOD),
+  LOOT_MONEY_SPLIT = clientString(LOOT_MONEY_SPLIT),
+  LOOT_MONEY_SPLIT_GUILD = clientString(LOOT_MONEY_SPLIT_GUILD),
+  LOOT_MONEY_SPLIT_MOD = clientString(LOOT_MONEY_SPLIT_MOD),
+  GOLD_AMOUNT = clientString(GOLD_AMOUNT),
+  SILVER_AMOUNT = clientString(SILVER_AMOUNT),
+  COPPER_AMOUNT = clientString(COPPER_AMOUNT),
+  ERR_QUEST_REWARD_MONEY_S = clientString(ERR_QUEST_REWARD_MONEY_S),
+}
+
+-- The client's lines on dungeons (Tracker:systemLine).
 local dungeonStrings = {
   reset = clientString(INSTANCE_RESET_SUCCESS),
   refused = clientString(TRANSFER_ABORT_TOO_MANY_INSTANCES),
@@ -297,7 +299,8 @@ ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
     return
   end
-  KezanDB = KezanDB or { schemaVersion = DB_SCHEMA_VERSION }
+  -- toWelcome: a new player is still to be welcomed (UI/Welcome.lua).
+  KezanDB = KezanDB or { schemaVersion = DB_SCHEMA_VERSION, toWelcome = true }
   ns.db = KezanDB
   ns.Design.load()
   ns.tracker = ns.Tracker.new({
@@ -328,21 +331,35 @@ ns.on("PLAYER_ENTERING_WORLD", function()
 end)
 
 -- Slash commands. ns.addCommand(name, help, run) adds `/kz <name>`, help
--- being what `/kz` alone lists for it; run(rest) gets the rest of the line
--- after the name, trimmed, or "" when there is none. `/kz` alone, or
--- `/kz help`, prints the version and the commands in HELP_ORDER's order,
--- whatever the file load order; a command not in it comes after, in the
--- order added.
+-- being what `/kz help` lists for it; run(rest) gets the rest of the line
+-- after the name, trimmed, or "" when there is none. `/kz` alone opens the
+-- main window. `/kz help` lists the everyday commands and `/kz help all` the
+-- rest, in HELP_ORDER's order, whatever the file load order; a command not
+-- in it comes after, in the order added.
 local commands = {}
 
--- The session commands, then the windows', then the settings', with
--- /kz tsm, for some players only, last.
+-- The everyday commands, then the rest; within each, a session's first.
 local HELP_ORDER = {
-  "start", "pause", "resume", "stop", "aside", "back", "discard", "note", "raid", "run", "last", "report",
-  "watch", "unwatch",
-  "show", "hide", "open", "design", "reset",
-  "goal", "value", "cut", "alert", "real", "tsm",
+  "start", "pause", "resume", "stop", "note", "last",
+  "open", "show", "hide", "settings",
+  "aside", "back", "discard", "zone", "raid", "run", "report",
+  "watch", "unwatch", "goal",
+  "value", "cut", "alert", "real", "tsm",
+  "design", "reset", "info",
 }
+
+-- The groups help shows, each from the command `first` up to the next one's.
+local HELP_GROUPS = {
+  { label = "Your session", first = "start", isEveryday = true },
+  { label = "What you see", first = "open", isEveryday = true },
+  { label = "More for sessions", first = "aside" },
+  { label = "What you are after", first = "watch" },
+  { label = "What items are worth", first = "value" },
+  { label = "Kezan itself", first = "design" },
+}
+
+-- Other words for a command.
+local ALIASES = { config = "settings", options = "settings" }
 
 local helpPlaces = {}
 for place, name in ipairs(HELP_ORDER) do
@@ -357,7 +374,20 @@ local function helpPlace(command)
   return helpPlaces[command.name] or #HELP_ORDER + command.added
 end
 
-local function printHelp()
+-- The group a command is in: the last whose first command it doesn't come
+-- before.
+local function helpGroup(command)
+  local group
+  for _, candidate in ipairs(HELP_GROUPS) do
+    if helpPlaces[candidate.first] <= helpPlace(command) then
+      group = candidate
+    end
+  end
+  return group
+end
+
+-- Prints the everyday commands, or, with isRest true, the others.
+local function printHelp(isRest)
   local sorted = {}
   for index, command in ipairs(commands) do
     sorted[index] = command
@@ -365,29 +395,68 @@ local function printHelp()
   table.sort(sorted, function(a, b)
     return helpPlace(a) < helpPlace(b)
   end)
-  ns.print(ns.version .. ". Commands:")
-  for _, command in ipairs(sorted) do
-    print(("  /kz %s: %s"):format(command.name, command.help))
+  if isRest then
+    ns.print(ns.version .. ". The other commands; /kz help has the everyday ones.")
+  else
+    ns.print(ns.version .. ". /kz opens the window. The everyday commands:")
   end
+  local shown
+  for _, command in ipairs(sorted) do
+    local group = helpGroup(command)
+    if (group.isEveryday or false) ~= isRest then
+      if group ~= shown then
+        shown = group
+        print(("|cffffd100%s|r"):format(group.label))
+      end
+      print(("  /kz %s: %s"):format(command.name, command.help))
+    end
+  end
+  if not isRest then
+    print("/kz help all lists the rest.")
+  end
+end
+
+-- The command called `name`, or by one of its other words; nil for none.
+local function findCommand(name)
+  for _, command in ipairs(commands) do
+    if command.name == (ALIASES[name] or name) then
+      return command
+    end
+  end
+  return nil
+end
+
+-- One line for a command that isn't there, with the one it was likely meant to
+-- be.
+local function sayUnknown(name)
+  local words = { "help" }
+  for _, word in ipairs(HELP_ORDER) do
+    table.insert(words, word)
+  end
+  for word in pairs(ALIASES) do
+    table.insert(words, word)
+  end
+  local meant = ns.Spelling.nearest(name, words)
+  -- Typed text can hold a link, which a chat line would show as one.
+  ns.print(("There is no /kz %s. %s"):format((name:gsub("|", "||")),
+    meant and ("Did you mean /kz %s?"):format(ALIASES[meant] or meant) or "/kz help lists the commands."))
 end
 
 SLASH_KEZAN1 = "/kezan"
 SLASH_KEZAN2 = "/kz"
 SlashCmdList.KEZAN = function(message)
   local name, rest = message:match("^%s*(%S*)%s*(.-)%s*$")
-  name = name:lower()
-  if name == "" or name == "help" then
-    printHelp()
-    return
+  name = ns.Letters.lower(name)
+  -- /kz info works all the same, for the report of what went wrong.
+  if not ns.tracker and name ~= "info" then
+    ns.print(ns.notStarted or "Kezan could not start. Please report the first error, with what /kz info shows.")
+  elseif name == "" then
+    ns.toggleMainWindow()
+  elseif name == "help" then
+    printHelp(rest:lower() == "all")
+  elseif findCommand(name) then
+    findCommand(name).run(rest)
+  else
+    sayUnknown(name)
   end
-  for _, command in ipairs(commands) do
-    if command.name == name then
-      if ns.tracker then
-        command.run(rest)
-      end
-      return
-    end
-  end
-  ns.print(("Unknown command %q."):format(name))
-  printHelp()
 end

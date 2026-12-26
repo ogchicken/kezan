@@ -167,6 +167,18 @@ local function readItems()
   ns.tracker:readItems(heldItems(), soldItems(), ns.itemInfo)
 end
 
+-- The row of the item meant by a typed name (ItemIndex.meant), with the
+-- item's link once the client has it; or nil and a reason.
+function ns.itemNamed(name)
+  readItems()
+  local result = ns.tracker:searchItems(name, SHOWN_ITEMS)
+  local row, reason = ns.ItemIndex.meant(result.rows, name, result.more)
+  if not row then
+    return nil, reason
+  end
+  return { itemID = row.itemID, name = row.name, link = linkOf(row) }
+end
+
 -- Fills the list from the search box; startAtTop drops the scroll
 -- position, for a new search.
 local function fillList(startAtTop)

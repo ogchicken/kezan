@@ -38,7 +38,14 @@ local BUTTON_GAP = 6
 -- A label that changes gets this much of a row's 224 units.
 local LABEL_WIDTH = 145
 
-local DEFAULT_LAYOUT = { shown = true, point = "RIGHT", relativePoint = "RIGHT", x = -120, y = 120 }
+-- Where the frame is until the player moves it: left of the minimap and the
+-- objective tracker, below the buffs and debuffs. The game's own layout
+-- (EditModePresetLayouts.lua) puts those at fixed distances from the
+-- screen's top right corner, so this is one too, and clears them at any
+-- screen size and scale: the tracker's text begins 370 in from the edge, and
+-- the debuffs' first row ends 205 down. On the narrowest screen, 1365 wide, the
+-- target's frame ends the room at the left of it, 383 in.
+local DEFAULT_LAYOUT = { shown = true, point = "TOPRIGHT", relativePoint = "TOPRIGHT", x = -390, y = -215 }
 
 -- The compact layout: its padding, and its small buttons, along the
 -- right of the top line. The live layout has the same top line.
@@ -805,13 +812,24 @@ local function anchorTopLeft()
   savePosition()
 end
 
+-- Whether the frame is where Kezan put it. From there a wider layout grows to
+-- the left, away from the objective tracker.
+local function isAtDefault()
+  local saved = frameLayout()
+  return saved.point == DEFAULT_LAYOUT.point and saved.relativePoint == DEFAULT_LAYOUT.relativePoint
+    and saved.x == DEFAULT_LAYOUT.x and saved.y == DEFAULT_LAYOUT.y
+end
+
 -- Switches the frame's layout, "full", "compact" or "live", for the settings,
--- keeping its top left corner in place. The choice is saved. Call it
+-- keeping its top left corner in place, or its top right one while it is at
+-- its default place. The choice is saved. Call it
 -- after ADDON_LOADED.
 function ns.setFrameLayout(layout)
   frameLayout().layout = (layout == COMPACT or layout == LIVE) and layout or nil
   if frame then
-    anchorTopLeft()
+    if not isAtDefault() then
+      anchorTopLeft()
+    end
     applyLayout()
     if frame:IsShown() then
       update()
@@ -855,11 +873,11 @@ ns.on("ADDON_LOADED", function(loadedName)
   ns.setFrameShown(ns.isFrameShown())
 end)
 
-ns.addCommand("show", "show the frame", function()
+ns.addCommand("show", "show the small frame on screen", function()
   ns.setFrameShown(true)
 end)
 
-ns.addCommand("hide", "hide the frame", function()
+ns.addCommand("hide", "hide it", function()
   ns.setFrameShown(false)
   ns.print("Frame hidden. /kz show brings it back.")
 end)

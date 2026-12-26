@@ -216,6 +216,9 @@ local function sayPaused(current, aside)
 end
 
 function ns.sayRaidUncounted()
+  if not ns.isUncountedReminderOn() then
+    return
+  end
   ns.print(("Nothing counts in this raid: your %s is paused. /kz resume counts it in that one; %s, then /kz start,"
     .. " starts a new raid night."):format(SetAside.name(ns.tracker:currentSession()),
     ns.canSetAside() and "/kz aside" or "/kz stop"))
@@ -243,7 +246,9 @@ function ns.sayDungeonSession(did, stopped)
   if did == "taken" then
     sayTaken(current, aside)
   elseif did == "uncounted" then
-    sayPaused(current, aside)
+    if ns.isUncountedReminderOn() then
+      sayPaused(current, aside)
+    end
   elseif did == "stays" then
     sayStays(current, aside)
   elseif did == "aside" or did == "continued" then

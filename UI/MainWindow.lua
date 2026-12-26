@@ -9,7 +9,7 @@
 -- and changes with it at once.
 --
 -- The window is built on first open, not at load. Its position is saved in
--- KezanDB.mainWindow. /kz open toggles it. The grip in its bottom right
+-- KezanDB.mainWindow. /kz, or /kz open, toggles it. The grip in its bottom right
 -- corner drags it taller, never narrower or wider, since a design lays its
 -- tables out for one width; the height is saved too, and Reset positions puts
 -- it back to the design's.
@@ -433,7 +433,7 @@ function ns.resetPositions()
   ns.print("The frame and the main window are back in their default places.")
 end
 
-ns.addCommand("open", "open or close Kezan's main window", ns.toggleMainWindow)
+ns.addCommand("open", "open or close the main window, as /kz alone does", ns.toggleMainWindow)
 ns.addCommand("reset", "put the frame and the main window back in their default places, and the main window"
   .. " to its default height", function()
   ns.resetPositions()
