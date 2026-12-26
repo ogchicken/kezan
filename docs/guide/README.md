@@ -2,7 +2,7 @@
 
 Kezan tells you how much gold a farming session earns per hour: the coin you loot plus what the items you loot are worth, and what is left after what the session costs you. Then it says what to do with that loot, and tells you what it actually sold for.
 
-New to it? Type `/kz start` where you farm and `/kz stop` when you are done, then `/kz open` for the main window.
+New to it? Type `/kz start` where you farm and `/kz stop` when you are done, then `/kz` for the main window.
 
 - [Sessions](sessions.md): starting and stopping, kills, loot sources, dry streaks, raid nights, dungeon runs, setting a session aside, Reals and re-pricing.
 - [The frame and the main window](windows.md): every row of the frame, the valuable-drop alert and each section of the main window.

@@ -90,7 +90,6 @@ local _, ns = ...
 
 local ListView = ns.ListView
 local HEADING_HEIGHT = ListView.HEADING_HEIGHT
-local BUTTON_WIDTH = 80
 local BUTTON_HEIGHT = 24
 local LINE_HEIGHT = 16
 local INPUT_HEIGHT = 20
@@ -514,9 +513,9 @@ local function buildTabs(view)
 end
 
 -- The copy box, over the whole of `host`, and above it, so that it takes
--- the mouse. It is there to be copied, not changed. A child of the main
--- window, it needs no name of its own: the edit box takes Escape while
--- it has focus, and the main window's Escape closes both otherwise.
+-- the mouse; its field is UI/CopyBox.lua's. A child of the main window, it
+-- needs no name of its own: the edit box takes Escape while it has focus, and
+-- the main window's Escape closes both otherwise.
 local function buildCopyBox(view, host)
   local copyBox = CreateFrame("Frame", nil, host)
   copyBox:SetPoint("TOPLEFT", -COPY_EDGE, COPY_EDGE)
@@ -526,40 +525,18 @@ local function buildCopyBox(view, host)
   copyBox:Hide()
   ns.panel(copyBox, "popup")
 
-  local close = ns.button(copyBox, "normal", "Close", function()
+  local function close()
     copyBox:Hide()
-  end)
-  close:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-  close:SetPoint("TOPRIGHT", -COPY_PADDING, -COPY_PADDING)
-
-  local title = ns.text(copyBox, "heading")
-  title:SetPoint("LEFT", copyBox, "TOPLEFT", COPY_PADDING, -COPY_PADDING - BUTTON_HEIGHT / 2)
+  end
+  local title, below = ns.copyHeading(copyBox, close)
   title:SetText("Copy this session")
   local hint = ns.text(copyBox, "dim")
   hint:SetPoint("LEFT", title, "RIGHT", SECTION_GAP, 0)
-  hint:SetText("Ctrl+C copies the selected text; Escape closes.")
-
-  local field = CreateFrame("Frame", nil, copyBox)
-  field:SetPoint("TOPLEFT", COPY_PADDING, -COPY_PADDING - BUTTON_HEIGHT - SECTION_GAP)
+  hint:SetText(ns.COPY_HINT)
+  local field = ns.copyField(copyBox, close)
+  field:SetPoint("TOPLEFT", COPY_PADDING, -below)
   field:SetPoint("BOTTOMRIGHT", -COPY_PADDING, COPY_PADDING)
-  ns.panel(field, "well")
-
-  local editBox = CreateFrame("Frame", nil, copyBox, "ScrollingEditBoxTemplate")
-  editBox:SetPoint("TOPLEFT", field, "TOPLEFT", 6, -6)
-  editBox:SetPoint("BOTTOMRIGHT", field, "BOTTOMRIGHT", -6, 6)
-  -- Any change, typed or the template's newline on Enter, is undone.
-  editBox:RegisterCallback("OnTextChanged", function(_, box)
-    if view.copyText and box:GetText() ~= view.copyText then
-      editBox:SetText(view.copyText)
-      box:HighlightText()
-    end
-  end, copyBox)
-  -- The template clears the focus on Escape too.
-  editBox:RegisterCallback("OnEscapePressed", function()
-    copyBox:Hide()
-  end, copyBox)
-  ns.typedText(editBox:GetEditBox(), editBox)
-  view.copyBox, view.copyEditBox = copyBox, editBox
+  view.copyBox, view.copyField = copyBox, field
 end
 
 -- Every cell of a table as it would read, row by row: what is on screen.
@@ -731,11 +708,8 @@ end
 -- Opens the copy box on the detail shown, its text selected and the edit
 -- box focused, so that Ctrl+C copies it at once.
 function View:copy()
-  self.copyText = ns.sessionCopyText(self.detail)
   self.copyBox:Show()
-  self.copyEditBox:SetText(self.copyText)
-  self.copyEditBox:SetFocus()
-  self.copyEditBox:GetEditBox():HighlightText()
+  self.copyField:setText(ns.sessionCopyText(self.detail))
 end
 
 ns.SessionDetail = {}

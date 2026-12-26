@@ -74,7 +74,7 @@ end
 -- What each figure is called, and its amount in copper or its text.
 local FIGURES = {
   rawGold = { label = "Raw gold", copper = function(d) return d.rawGold end },
-  items = { label = "Looted items", copper = function(d) return d.lootedItemValue end },
+  items = { label = "Looted item value", copper = function(d) return d.lootedItemValue end },
   total = { label = "Total", copper = function(d) return d.total end },
   spent = { label = "Spending", copper = function(d) return d.spent end },
   consumed = { label = "Consumables used", copper = function(d) return d.consumedValue end },
@@ -207,7 +207,7 @@ end
 local function newHeadline(parent, state)
   local headline = { gph = newText(parent, "headline"), label = newText(parent, "dim") }
   headline.label:SetPoint("BOTTOMLEFT", headline.gph, "BOTTOMRIGHT", 7, 3)
-  headline.label:SetText("net an hour")
+  headline.label:SetText("net GPH")
   headline.usual = newText(parent, "value")
   headline.who = newText(parent, "dim", "RIGHT")
   headline.hover = CreateFrame("Frame", nil, parent)
@@ -341,7 +341,7 @@ local function newHaulLine(parent, state)
   line.split = newSplit(line)
   function line:show()
     self.safe:SetText("|cffffd100Safe|r  " .. short("safe", state))
-    self.ah:SetText(("|cffffd100%s|r  %s"):format(self.ahLabel or "Needs the AH", short("ah", state)))
+    self.ah:SetText("|cffffd100Needs the AH|r  " .. short("ah", state))
     self.split:SetHaul(state.haul)
   end
   return line
@@ -362,7 +362,6 @@ function LAYOUTS.cards(frame, state)
     newCard(frame, "rate", state), newCard(frame, "kills", state)
   local haul = newHaulLine(frame, state)
   ns.panel(haul, "card")
-  haul.ahLabel = "Needs the auction house"
   haul.safe:SetPoint("LEFT", haul, "TOPLEFT", CARD_PADDING, -13)
   haul.ah:SetPoint("RIGHT", haul, "TOPRIGHT", -CARD_PADDING, -13)
   haul.days = newText(haul, "dim", "CENTER")
@@ -379,10 +378,10 @@ function LAYOUTS.cards(frame, state)
     net.label:SetText("Net gold")
     net.figure:SetText(short("net", state))
     net.more:SetText(("after %s costs"):format(short("costs", state)))
-    items.label:SetText("Looted items")
+    items.label:SetText("Looted item value")
     items.figure:SetText(short("items", state))
     items.more:SetText(("and %s raw gold"):format(short("rawGold", state)))
-    rate.label:SetText("GPH before costs")
+    rate.label:SetText("GPH")
     rate.figure:SetText(short("gph", state))
     rate.more:SetText(("%s w/o top drop"):format(short("withoutTop", state)))
     kills.label:SetText(killsLabel(state.detail))
@@ -562,15 +561,15 @@ function LAYOUTS.gauge(frame, state)
     net.label:SetText("Net gold")
     net.figure:SetText(short("net", state))
     net.more:SetText(short("costs", state) .. " costs")
-    items.label:SetText("Looted items")
+    items.label:SetText("Looted item value")
     items.figure:SetText(short("items", state))
     items.more:SetText(short("rawGold", state) .. " raw gold")
-    rate.label:SetText("Before costs")
+    rate.label:SetText("GPH")
     rate.figure:SetText(short("gph", state))
-    rate.more:SetText("an hour")
-    top.label:SetText("W/o top drop")
+    rate.more:SetText("before costs")
+    top.label:SetText("GPH w/o top drop")
     top.figure:SetText(short("withoutTop", state))
-    top.more:SetText("an hour")
+    top.more:SetText("before costs")
     kills.label:SetText((detail.nodes or 0) > 0 and "Kills, nodes" or "Kills")
     kills.figure:SetText((detail.nodes or 0) > 0 and ("%d, %d"):format(detail.kills, detail.nodes)
       or countOf(detail.kills))

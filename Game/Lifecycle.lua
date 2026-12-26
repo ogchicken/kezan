@@ -38,7 +38,7 @@ local function sayAtLogin(pausedId, stopped)
   local current = ns.tracker:currentSession()
   -- The player may have been quicker than the line.
   local isPaused = current ~= nil and ns.tracker:currentId() == pausedId and current.state == "paused"
-  local parts = { ns.SetAside.loginText(isPaused, ns.tracker:sessionAside(), stopped) }
+  local parts = { ns.SetAside.loginText(isPaused and current or nil, ns.tracker:sessionAside(), stopped) }
   for _, text in ipairs(loginTexts) do
     table.insert(parts, (text()))
   end
@@ -86,7 +86,7 @@ ns.on("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
       sayAtLogin(isPaused and pausedId or nil, stopped)
     end)
   elseif stopped then
-    ns.print(ns.SetAside.loginText(false, nil, stopped))
+    ns.print(ns.SetAside.loginText(nil, nil, stopped))
   end
   ns.watchDungeonSession()
 end)

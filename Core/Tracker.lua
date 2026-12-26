@@ -60,12 +60,21 @@ function Tracker.new(ports)
   end
   tracker.lines = ns.LootLines.new(ports.lootStrings)
   local dungeonStrings = ports.dungeonStrings or {}
-  tracker.resetPattern = dungeonStrings.reset and ns.LootLines.patternFor(dungeonStrings.reset)
+  tracker.resetLine = ns.LootLines.readerOf(dungeonStrings.reset)
   tracker.refusedLine = dungeonStrings.refused
   -- Loot read in windows, waiting for its chat lines (Core/Kills.lua).
   tracker.pendingLoot = {}
+  tracker.openedLoot = ns.OpenedLoot.new()
+  -- The corpses looted since nothing counts (Core/Uncounted.lua).
+  tracker.uncounted = ns.Uncounted.none()
   tracker:playAs(ports.character)
   return tracker
+end
+
+-- The names of the client's loot and coin strings that are gone, without
+-- which some loot is never counted (LootLines:missing); empty as a rule.
+function Tracker:missingLootStrings()
+  return self.lines:missing()
 end
 
 -- Takes `character`, a key, as the one logged in: when the tracker is
@@ -88,6 +97,7 @@ end
 function Tracker:setCurrentSession(session)
   -- What was said of the one before (Tracker:placeSeen).
   self.pausedIn = nil
+  self.uncounted = ns.Uncounted.none()
   self.saved.currentSessions[self.character] = session
   ns.StoredSession.keepCurrentId(self.saved, self.character, session)
 end
@@ -753,10 +763,9 @@ end
 -- unknown), or nil for an ordinary session.
 function Tracker:start(zone, kind, instance)
   local current = self:currentSession()
-  if current and current.state == PAUSED then
-    return nil, "A session is already paused. Resume or stop it first."
-  elseif current then
-    return nil, "A session is already running."
+  if current then
+    local aside = self:sessionAside()
+    return nil, ns.SetAside.startRefusal(current, aside == nil or ns.SetAside.isWaiting(aside))
   end
   local now = self:now()
   self:setCurrentSession({
@@ -799,6 +808,8 @@ function Tracker:pause()
   local now = self:now()
   session.accumulatedSeconds = activeTime(session, now)
   session.state = PAUSED
+  ns.Uncounted.paused(session, now)
+  self.uncounted = ns.Uncounted.none()
   ns.Runs.paused(session)
   return true
 end
@@ -813,6 +824,7 @@ function Tracker:resume()
   session.runStartedAt = self:now()
   session.state = RUNNING
   session.autoPaused, session.autoPausedAt = nil, nil
+  ns.Uncounted.resumed(session)
   if self.placeKnown and not self.dungeon and not self.leftDungeon then
     -- A dungeon's session resumed outside, as after a login there, is one
     -- like any other from then on.
@@ -1184,6 +1196,52 @@ function Tracker:setStoredNote(key, text)
   return true, stored.note
 end
 
+-- Corrects the start zone of the current session or, with `key`, of the
+-- stopped session with that key, as when it began on the way to the farm.
+-- The history, the zones and the usuals follow, as all of them go by that
+-- one name; its key and everything counted stay the same. `zone`: a name as
+-- typed. One Kezan knows, from another session or as `here`, the zone the
+-- player is in, is taken in any capitals. True, the name as kept and whether
+-- it was known; or nil and a reason. A raid night goes by its raid, so it
+-- has no zone to correct.
+function Tracker:setZone(zone, key, here)
+  local session = self:currentSession()
+  if key ~= nil then
+    session = findStored(self.saved.history, key)
+    if not session then
+      return nil, "That session is not in the history."
+    end
+  elseif not session then
+    return nil, withAside(self, "There is no session to give a zone.")
+  end
+  if ns.Raid.isRaidNight(session) then
+    return nil, "A raid night goes by its raid, not by a zone."
+  end
+  local typed = ns.SessionNote.normalize(zone)
+  if not typed then
+    return nil, "Give the zone's name after /kz zone."
+  end
+  local known
+  local function look(name)
+    local isIt = type(name) == "string" and ns.Letters.lower(name) == ns.Letters.lower(typed)
+    if isIt and (name == typed or not known) then
+      known = name
+    end
+  end
+  for _, sessions in ipairs({ self.saved.history, self.saved.currentSessions, self.saved.setAside or {} }) do
+    for _, other in pairs(sessions) do
+      if other ~= session then
+        look(other.startZone)
+      end
+    end
+  end
+  look(here)
+  session.startZone = known or typed
+  -- An item's price history keeps the zone of each session.
+  self.priceIndex = nil
+  return true, session.startZone, known ~= nil
+end
+
 -- Re-prices the stopped session with this key at today's item values (see
 -- Core/Repricing.lua): its looted items and consumables used take the
 -- values the current session's would, and it keeps the time as
@@ -1270,9 +1328,14 @@ function Tracker:gameLoaded(kind)
       session.runStartedAt = self:now()
     else
       session.state = PAUSED
+      session.pausedAt = savedAt
     end
   end
+  if kind ~= "reload" then
+    self.saved.uncountedSaid = nil
+  end
   if current and kind ~= "reload" then
+    current.uncountedSaid = nil
     ns.Runs.loggedIn(current, activeTime(current, self:now()), loggedOutAt)
   end
   if current then
@@ -1283,6 +1346,17 @@ function Tracker:gameLoaded(kind)
     ns.SessionTime.ensure(current)
     ns.SessionChart.ensure(current)
   end
+end
+
+-- Adds coin the player looted at `now` to the running session's raw gold.
+local function addCoin(tracker, session, copper, now)
+  local seconds = activeTime(session, now)
+  session.rawGold = session.rawGold + copper
+  ns.Timeline.addCoin(session, seconds, copper)
+  ns.SessionTime.addCoin(session, seconds, copper)
+  ns.SessionChart.addCoin(session, seconds, copper)
+  ns.Kills.creditCoin(session, tracker.pendingLoot, copper, now)
+  ns.Runs.addCoin(session, copper, now)
 end
 
 -- kind: "coin" (CHAT_MSG_MONEY) or "loot" (CHAT_MSG_LOOT); text: the raw
@@ -1317,17 +1391,21 @@ function Tracker:chatLine(kind, text)
     -- share of split coin comes from a groupmate's loot: an item the
     -- player opened is expected never to split its coin (ADR 0004; to be
     -- checked in game, #79).
-    if copper and (share or not self.windowFromOldStock) then
-      session.rawGold = session.rawGold + copper
-      ns.Timeline.addCoin(session, seconds, copper)
-      ns.SessionTime.addCoin(session, seconds, copper)
-      ns.SessionChart.addCoin(session, seconds, copper)
-      ns.Kills.creditCoin(session, self.pendingLoot, copper, now)
-      ns.Runs.addCoin(session, copper, now)
+    if copper and not share then
+      -- The coin of such a window can come after it closed, and coin of an
+      -- opened item can have been told already (Core/OpenedLoot.lua).
+      local isOld = self.openedLoot:isOldStock(nil, now)
+      if isOld or self.windowFromOldStock or self.openedLoot:isToldAgain(copper, now) then
+        copper = nil
+      end
     end
-  elseif kind == "loot" and not self.windowFromOldStock then
+    if copper then
+      addCoin(self, session, copper, now)
+    end
+  elseif kind == "loot" then
     local link, quantity = self.lines:ownDrop(text)
-    if link then
+    local isOld = link and self.openedLoot:isOldStock(link, now)
+    if link and not isOld and not self.windowFromOldStock then
       session.items = session.items or {}
       local held, pending = ns.Items.add(session.items, link, quantity, self:valuationContext())
       -- The order items were last looted in, for the Session section's
@@ -1403,13 +1481,15 @@ end
 -- SKINNING, HERBALISM, MINING, FISHING or GATHERING). sources: { guid,
 -- link, coin, quantity } per source of each slot. Each kill also goes in
 -- the session's quarter hours (Core/SessionTime.lua) and the streaks of
--- watched items (Core/Watch.lua). With no session running it is
--- ignored.
+-- watched items (Core/Watch.lua). With no session running nothing counts:
+-- returns "paused" or "none" when the player is to be told so now, which
+-- Tracker:uncountedText words (Core/Uncounted.lua).
 function Tracker:lootSources(how, sources)
   local session = self:runningSession()
   if not session then
-    return
+    return ns.Uncounted.windowRead(self.saved, self:currentSession(), self.uncounted, how, sources)
   end
+  self.openedLoot:read(sources)
   local now = self:now()
   local seconds = activeTime(session, now)
   local kills = ns.Kills.read(session, self.pendingLoot, how, sources, now, seconds)
@@ -1425,12 +1505,38 @@ end
 
 -- A notice that a loot window opened whose sources the game hid, as
 -- inside instances: its loot counts, but no kill can be told from it,
--- nor whether it was a boss's corpse (Watch.bossCorpse).
+-- nor whether it was a boss's corpse (Watch.bossCorpse). With no session
+-- running, returns what Tracker:lootSources does.
 function Tracker:hiddenLootWindow()
   local session = self:runningSession()
+  if not session then
+    return ns.Uncounted.windowRead(self.saved, self:currentSession(), self.uncounted)
+  end
+  ns.Kills.hiddenWindow(session)
+  ns.Watch.bossCorpse(session, {}, self:now())
+end
+
+-- What to tell the player whose loot doesn't count now (Core/Uncounted.lua).
+function Tracker:uncountedText()
+  local session = self:currentSession()
   if session then
-    ns.Kills.hiddenWindow(session)
-    ns.Watch.bossCorpse(session, {}, self:now())
+    return ns.Uncounted.pausedText(session, self:now())
+  end
+  return ns.Uncounted.noneText(self:sessionAside())
+end
+
+-- Whether the player is told of loot that doesn't count, on until they turn
+-- it off (account-wide).
+function Tracker:uncountedReminder()
+  return self.saved.uncountedReminder ~= false
+end
+
+function Tracker:setUncountedReminder(on)
+  -- Kept as false while off, so that no value means on.
+  if on then
+    self.saved.uncountedReminder = nil
+  else
+    self.saved.uncountedReminder = false
   end
 end
 
@@ -1448,7 +1554,9 @@ end
 -- (Currency.takeCrate). An unknown item removes nothing and its contents
 -- count. Only one loot window is open at a time, so a new one replaces
 -- the last. A crate's window, counted or not, teaches the crate rate
--- (Currency.learnCrate).
+-- (Currency.learnCrate). What a window from old stock was seen to hold
+-- doesn't count either when its line comes just after the window closed
+-- (Core/OpenedLoot.lua).
 --
 -- The window is not saved: a reload or logout closes it.
 --
@@ -1463,6 +1571,7 @@ function Tracker:lootWindowOpened(itemID, link)
     self:readCurrencies()
     local removed, held = ns.Items.remove(session.items, itemID, link)
     self.windowFromOldStock = not removed and not ns.Currency.takeCrate(session, itemID)
+    self.openedLoot:opened(self.windowFromOldStock)
     if removed then
       ns.Timeline.removeItem(session, held)
       ns.SessionTime.removeItem(session, held)
@@ -1479,6 +1588,7 @@ end
 -- crate's window gives the crate rate what it held.
 function Tracker:lootWindowClosed()
   self.windowFromOldStock = nil
+  self.openedLoot:closed(self:now())
   if self.crateWindow then
     ns.Currency.learnCrate(self.saved, self.crateWindow)
     self.crateWindow = nil
@@ -2328,6 +2438,9 @@ function Tracker:instanceEntered(instanceType, name, nextReset)
       return nil
     end
     self.pausedIn = raid
+    if session.state == PAUSED then
+      session.uncountedSaid = true
+    end
     return did or "uncounted"
   end
   return did, stopped
@@ -2401,6 +2514,7 @@ function Tracker:placeSeen(instanceType, instanceID, name, difficultyID)
   if isEntered and did ~= "continued" and current and current.state == PAUSED then
     local isSaid = enteredBefore and self.pausedIn == instanceID
     did, self.pausedIn = not isSaid and "uncounted" or nil, instanceID
+    current.uncountedSaid = true
   end
   if aside then
     -- It counts nothing in this copy, so a run it holds of it is partial.
@@ -2433,15 +2547,17 @@ end
 -- A line of the game's own, a system message or an error, its text
 -- already checked not to be secret. Returns "reset" and the dungeon's
 -- name when it says one was reset, which ends its run; "refused" when it
--- refuses an entry, too many dungeons entered; else nil.
+-- refuses an entry, too many dungeons entered; "coin" when it told the coin
+-- of an item the player opened, which then counts (Core/OpenedLoot.lua);
+-- else nil.
 function Tracker:systemLine(text)
   if self.refusedLine and text == self.refusedLine then
     ns.DungeonHour.refused(self.saved, self.character, self:now())
     return "refused"
   end
-  local name = self.resetPattern and text:match(self.resetPattern)
+  local name = self.resetLine and self.resetLine(text)
   if not name then
-    return nil
+    return self:moneyReceived(text) and "coin" or nil
   end
   if self.dungeon and self.dungeon.name == name then
     self.resetAhead = { name = name, at = self:now() }
@@ -2449,6 +2565,19 @@ function Tracker:systemLine(text)
     self:dungeonReset(name)
   end
   return "reset", name
+end
+
+-- Counts the coin a line of money received tells, when it is what an opened
+-- item held; quest money uses the same line and is no loot. True when it did.
+function Tracker:moneyReceived(text)
+  local session = self:runningSession()
+  local copper = session and self.lines:receivedCopper(text)
+  local now = self:now()
+  if not copper or not self.openedLoot:isReceived(copper, now) then
+    return false
+  end
+  addCoin(self, session, copper, now)
+  return true
 end
 
 -- The player says a new run has begun (see Runs.startNew): "split" or

@@ -12,7 +12,9 @@
 -- - the game's line that a dungeon was reset (CHAT_MSG_SYSTEM), and its
 --   refusal of an entry when too many were entered this hour, looked for
 --   among the system lines and the red errors (UI_ERROR_MESSAGE), as
---   Blizzard doesn't say which it is (tracker:systemLine).
+--   Blizzard doesn't say which it is (tracker:systemLine). The tracker
+--   reads the coin of an opened item from those lines too, should the
+--   game tell it there (Core/OpenedLoot.lua).
 -- Blizzard's generated API documentation for the Forever build
 -- (1.60.1.71542) says a system line can be secret while chat is locked
 -- down, so every value is checked first; one that is secret is unknown.
@@ -75,8 +77,8 @@ end)
 
 local function readLine(text)
   text = readable(text, "string")
-  if text and ns.tracker then
-    ns.tracker:systemLine(text)
+  if text and ns.tracker and ns.tracker:systemLine(text) == "coin" then
+    ns.changed("farm")
   end
 end
 

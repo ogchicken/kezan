@@ -15,6 +15,8 @@ Choose one with the coin in the main window's corner, in the settings under Desi
 
 The small movable window with the running session's figures and its Start, Pause, Resume and Stop buttons; Stop asks first. Kezan's icon in its top right corner opens Kezan as the minimap button does: left-click opens or closes the main window, right-click the settings.
 
+It starts at the top right, left of the minimap and the quest tracker; drag it where you like, and it stays there.
+
 Its rows are active time, raw gold, looted item value, **Reals** (while the session has gained or spent any: how many, and about what they are worth, such as "13 (about 17g)"), total and GPH, then:
 
 - **Last 10 min**: GPH over the last 10 minutes of active time, so you see how the farm goes now;
@@ -53,7 +55,7 @@ A drop whose item hasn't loaded yet waits up to 10 seconds for its value; if the
 
 ## The main window
 
-It opens from the minimap button, the addon compartment, the icon in the frame's corner or `/kz open`. Drag it by any free part of it, and the grip in its bottom right corner to make it taller, for longer lists; `/kz reset` puts both back. Its title says what you are looking at. Its sections are below, in the order the window lists them.
+It opens from the minimap button, the addon compartment, the icon in the frame's corner or `/kz`. Drag it by any free part of it, and the grip in its bottom right corner to make it taller, for longer lists; `/kz reset` puts both back. Its title says what you are looking at. Its sections are below, in the order the window lists them.
 
 An item has its own icon, and a mob or a farm that of the item it earned you most by.
 

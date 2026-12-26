@@ -21,7 +21,7 @@
 -- - holdings: what a character holds (Game/Inventory.lua);
 -- - sessions: which session is current, set aside or in the history, or
 --   anything but what is counted of one: whether it runs, its note, its
---   runs, a re-price, a raid mark, money told after it stopped
+--   zone, its runs, a re-price, a raid mark, money told after it stopped
 --   (Game/Money.lua). The tracker's own calls are hooked here too, so that
 --   a session Kezan swaps, stops or starts by itself is told like one the
 --   player did;
@@ -76,8 +76,8 @@ local FARM_CALLS = {
 -- Those that change which session is where, or what is kept of one. Every
 -- start, stop, discard and swap goes through the first two.
 local SESSION_CALLS = {
-  "setCurrentSession", "setSessionAside", "pause", "resume", "setNote", "setStoredNote", "markRaidNight",
-  "markStoredRaidNight", "placeSeen", "dungeonReset", "startNewRun", "joinRun", "splitRun", "reprice",
+  "setCurrentSession", "setSessionAside", "pause", "resume", "setNote", "setStoredNote", "setZone",
+  "markRaidNight", "markStoredRaidNight", "placeSeen", "dungeonReset", "startNewRun", "joinRun", "splitRun", "reprice",
   "deleteSession", "deleteSessions", "leaveOutPurchase", "acceptPrice",
 }
 

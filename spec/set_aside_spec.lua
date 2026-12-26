@@ -429,6 +429,14 @@ describe("what the player is told", function()
       reason(game.tracker:stop()))
   end)
 
+  it("leaves only /kz stop to make room for another once the slot is taken", function()
+    game.tracker:start("Felwood")
+    game.tracker:aside()
+    game.tracker:start("Winterspring")
+    assert.are.equal("Your Winterspring session is already running. /kz stop ends it, so that another can start.",
+      reason(game.tracker:start()))
+  end)
+
   it("leaves it where it is when another is stopped or discarded", function()
     game.tracker:start("Felwood")
     game.tracker:aside()
@@ -447,13 +455,17 @@ describe("the line at login", function()
 
   it("is one, or none when nothing needs the player", function()
     assert.is_nil(loginText(false, nil, nil))
-    assert.are.equal("Your session is paused, as you logged out. /kz resume continues it; /kz stop keeps it in"
-      .. " the history.", loginText(true))
+    local paused = { startZone = "Winterspring" }
+    assert.are.equal("Your Winterspring session is paused, as you logged out. /kz resume goes on with it; /kz stop,"
+      .. " then /kz start, begins a new one.", loginText(paused))
+    assert.are.equal("Your session is paused, as you logged out. /kz resume goes on with it; /kz stop,"
+      .. " then /kz start, begins a new one.", loginText({}))
     assert.are.equal("Your Felwood session is set aside: /kz back returns to it.", loginText(false, aside))
-    assert.are.equal("Your session is paused, as you logged out. /kz resume continues it; /kz stop keeps it in"
-      .. " the history. Your Felwood session is set aside: /kz back stops the other and returns to it."
+    assert.are.equal("Your Winterspring session is paused, as you logged out. /kz resume goes on with it; /kz stop,"
+      .. " then /kz start, begins a new one. Your Felwood session is set aside: /kz back stops the other and returns"
+      .. " to it."
       .. " Your Zul'Farrak session is stopped and in the history, as you left the dungeon over an hour ago.",
-      loginText(true, aside, stopped))
+      loginText(paused, aside, stopped))
   end)
 end)
 

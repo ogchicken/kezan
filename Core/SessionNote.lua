@@ -63,7 +63,7 @@ function SessionNote.normalize(text)
 end
 
 local function contains(text, query)
-  return text ~= nil and text:lower():find(query, 1, true) ~= nil
+  return text ~= nil and ns.Letters.lower(text):find(query, 1, true) ~= nil
 end
 
 -- Whether a history row (see Core/StoredSession.lua) matches the history
@@ -73,7 +73,7 @@ end
 -- character's name as the list shows it; its key when left out. An empty
 -- or nil query matches every row.
 function SessionNote.matches(row, query, character)
-  query = trimmed(query or ""):lower()
+  query = ns.Letters.lower(trimmed(query or ""))
   if query == "" then
     return true
   end

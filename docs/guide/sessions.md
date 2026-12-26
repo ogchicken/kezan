@@ -6,6 +6,8 @@ How a session counts your gold, and what it keeps of your farm, your raid nights
 
 Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't.
 
+If you forget, Kezan says so in chat at the third corpse or node you loot: once a pause, with how long the session has been paused and how to go on, or once a login when you have no session. "Remind me when loot isn't counted" in the settings turns that off.
+
 Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs. An item you sold to a vendor and buy back is no cost.
 
 Bought a mount or a recipe on the way? Click it under Vendor purchases in the session's Spending tab to leave it out of the costs; net gold, net GPH, records and goals follow. Click it again to count it. It works while the session runs and after it stopped, for its 8 largest purchases.
@@ -20,13 +22,19 @@ Once you have 3 earlier sessions of 10 minutes or more in a start zone, a sessio
 
 The sessions of all your characters count, raid nights don't. The line in the detail turns green or red from 5 earlier sessions on; with fewer it is a rough guide.
 
+## Correcting the zone
+
+A session counts for the zone it started in, so one you began in the city on the way counts for the city. `/kz zone Winterspring` puts it right, for the stopped session you have open in the main window, else the current one, else the last one stopped.
+
+The history, the zones, your usual here and your records follow. A raid night goes by its raid, so its zone stays.
+
 ## Other gold
 
 Money from quests, and from trades less what you gave, shows as "quests 3g 20s · trades 15g (not in GPH)" in a session's detail, its copied text and `/kz stop`. You didn't farm it, so it is in no total.
 
 ## Notes
 
-`/kz note Felwood herbs` gives the session a short note (60 characters at most), and `/kz note` alone clears it. A note you are typing stays with its session, even if that one stops or is set aside meanwhile.
+`/kz note Felwood herbs` gives the session a short note (60 characters at most); `/kz note` alone shows it and `/kz note clear` clears it. A note you are typing stays with its session, even if that one stops or is set aside meanwhile.
 
 You can also type one in the note box of any session's detail. The history shows each note under its start zone, and its filter box searches notes, start zones and characters.
 
@@ -48,7 +56,7 @@ The Sources tab of a session's detail lists each source with its value, its shar
 
 ## Dry streaks
 
-Type `/kz watch` and shift-click an item, such as a pattern you farm for, and Kezan counts the kills since it last dropped, while a session runs.
+Type `/kz watch` and shift-click an item, such as a pattern you farm for, or type its name or item ID, and Kezan counts the kills since it last dropped, while a session runs.
 
 It counts kills of the mobs whose drop tables hold the item; if there are none, of the last mob or boss the session killed; and if there is none either, it starts at the first drop. It says which. Loot from no known source within three minutes of a boss kill is that boss's, so for a dungeon boss's drop it counts boss kills.
 
@@ -113,11 +121,11 @@ Two settings, both off unless you turn them on, set your session aside for you:
 
 If you already have a session set aside and enter a raid or a dungeon while in another you started, Kezan leaves both alone and says so: no raid night starts, and the dungeon counts in the session you are in while that one runs.
 
-While it is paused, by you, by a login, or as a raid night is when you leave the raid, nothing counts in the dungeon. Kezan says that too, with or without the dungeon setting, and what to type: `/kz resume` counts the dungeon in the paused session, and `/kz stop`, then `/kz start`, gives it one of its own.
+While it is paused, by you, by a login, or as a raid night is when you leave the raid, nothing counts in the dungeon. Kezan says that too, with or without the dungeon setting, unless you turned off the reminder that loot isn't counted, and what to type: `/kz resume` counts the dungeon in the paused session, and `/kz stop`, then `/kz start`, gives it one of its own.
 
 The one exception is a raid night you left for a break and set aside. It comes back when you enter the same raid within the 12 hours; once it is too old for that, it stops and makes room for the next.
 
-Entering a raid also says that nothing counts there when the session you are in stays paused, as a raid night you paused yourself does.
+Entering a raid also says, with that reminder on, that nothing counts there when the session you are in stays paused, as a raid night you paused yourself does.
 
 ## Reals
 

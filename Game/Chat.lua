@@ -74,5 +74,17 @@ local function chatAdapter(kind)
   end
 end
 
+-- A patch can take away one of the client's own texts Kezan reads these lines
+-- by. The rest still counts, and the player is told at each login that this
+-- doesn't.
+ns.addLoginText(function()
+  local missing = ns.tracker:missingLootStrings()
+  if #missing == 0 then
+    return nil
+  end
+  return ("Some loot doesn't count: this version of the game no longer has the text Kezan reads it by (%s). Look for"
+    .. " a newer Kezan."):format(table.concat(missing, ", "))
+end)
+
 ns.on("CHAT_MSG_MONEY", chatAdapter("coin"))
 ns.on("CHAT_MSG_LOOT", chatAdapter("loot"))

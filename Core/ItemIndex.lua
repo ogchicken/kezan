@@ -247,7 +247,7 @@ local function itemMatch(item, query)
   local best, matches = nil, {}
   item.lowerNames = item.lowerNames or {}
   for name in pairs(item.names) do
-    local lower = item.lowerNames[name] or name:lower()
+    local lower = item.lowerNames[name] or ns.Letters.lower(name)
     item.lowerNames[name] = lower
     local match = nameMatch(lower, query)
     matches[name] = match
@@ -347,7 +347,7 @@ end
 -- many the index knows; unnamed the item IDs whose name is still unknown,
 -- which only their ID finds.
 function ItemIndex:search(text, limit)
-  local query = (text or ""):match("^%s*(.-)%s*$"):lower()
+  local query = ns.Letters.lower((text or ""):match("^%s*(.-)%s*$"))
   local found, unnamed = {}, {}
   local merged = mergedItems(self)
   for _, item in ipairs(merged) do
@@ -378,6 +378,31 @@ function ItemIndex:search(text, limit)
     rows[index].match = nil
   end
   return { rows = rows, more = #found - #rows, items = #merged, unnamed = unnamed }
+end
+
+local MIN_PART = 3
+
+-- The one row among `rows`, a search's or any { itemID, name }, that the
+-- player means by `name`: the one of that name, in any capitals, else the
+-- only one there is, if MIN_PART characters were typed. Nil and a reason when
+-- none is, or several could be.
+-- `more`, optional: how many rows were left out.
+function ItemIndex.meant(rows, name, more)
+  local wanted, named = ns.Letters.lower(name), {}
+  for _, row in ipairs(rows) do
+    if row.name and ns.Letters.lower(row.name) == wanted then
+      return row
+    end
+    table.insert(named, row.name or ("item %d"):format(row.itemID))
+  end
+  local count = #rows + (more or 0)
+  if count == 1 and #wanted >= MIN_PART then
+    return rows[1]
+  elseif count <= 1 then
+    return nil, ("No item Kezan knows is called %s. Shift-click one, or give its item ID."):format(name)
+  end
+  local shown = table.concat(named, ", ", 1, math.min(3, #named))
+  return nil, ("%d items could be meant, such as %s. Give the whole name, or shift-click one."):format(count, shown)
 end
 
 -- The stored sessions that looted the item, oldest first; empty when none

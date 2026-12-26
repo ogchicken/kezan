@@ -24,6 +24,8 @@
 # The session core: plain Lua 5.1, no WoW global (ADR 0003). The specs load
 # these lines, in this order, outside the game.
 Core\SavedData.lua
+Core\Letters.lua
+Core\Spelling.lua
 Core\Characters.lua
 Core\LootLines.lua
 Core\ItemLinks.lua
@@ -38,6 +40,7 @@ Core\ValuableDrop.lua
 Core\PriceDoubt.lua
 Core\Valuation.lua
 Core\Items.lua
+Core\OpenedLoot.lua
 Core\Sources.lua
 Core\Kills.lua
 Core\Currency.lua
@@ -58,6 +61,7 @@ Core\Runs.lua
 Core\DungeonHour.lua
 Core\DungeonStats.lua
 Core\SetAside.lua
+Core\Uncounted.lua
 Core\SessionText.lua
 Core\PatchMarkers.lua
 Core\Compare.lua
@@ -89,6 +93,7 @@ UI\Design.lua
 UI\Lettering.lua
 UI\Widgets.lua
 UI\Dialog.lua
+UI\CopyBox.lua
 Game\Changes.lua
 Game\Lifecycle.lua
 Game\Chat.lua
@@ -113,6 +118,10 @@ Game\Bags.lua
 Game\DungeonRuns.lua
 UI\Commands.lua
 UI\SetAside.lua
+UI\Uncounted.lua
+UI\Zone.lua
+UI\Welcome.lua
+UI\Info.lua
 UI\AhCut.lua
 UI\Report.lua
 Game\AfkPause.lua

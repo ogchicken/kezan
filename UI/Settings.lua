@@ -8,7 +8,8 @@
 --   optional rows and its lock, greyed while the frame is hidden; and a
 --   button that resets the frame's and the main window's positions;
 -- - Sessions: AFK auto-pause, raid night auto-start, a session of its own
---   for each dungeon and following what becomes of the loot;
+--   for each dungeon, the reminder that loot isn't counted and following
+--   what becomes of the loot;
 -- - Alerts: the valuable-drop alert and its threshold, and the line at
 --   login on what waits in the mail;
 -- - Bags: the warning before vendoring and its least gain, the full-bags
@@ -18,8 +19,8 @@
 -- All are proxy settings: the tracker, Integrations/TsmPrices.lua,
 -- UI/Tooltip.lua, Game/Bags.lua, UI/MerchantWarning.lua, UI/FullBags.lua,
 -- UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua, Game/Outcomes.lua,
--- Game/Reminders.lua, UI/Raid.lua, UI/SetAside.lua and UI/MinimapButton.lua
--- keep the values, so the panel never holds a copy that could disagree with
+-- Game/Reminders.lua, UI/Raid.lua, UI/SetAside.lua, UI/Uncounted.lua and
+-- UI/MinimapButton.lua keep the values, so the panel never holds a copy that could disagree with
 -- /kz tsm, cut, show, hide and alert.
 
 local addonName, ns = ...
@@ -35,6 +36,7 @@ local SLOW_SELLER_THRESHOLD_VARIABLE = "KEZAN_SLOW_SELLER_THRESHOLD"
 local CONSUMABLE_VALUE_VARIABLE = "KEZAN_CONSUMABLE_VALUE"
 local RAID_AUTO_START_VARIABLE = "KEZAN_RAID_AUTO_START"
 local DUNGEON_ASIDE_VARIABLE = "KEZAN_DUNGEON_ASIDE"
+local UNCOUNTED_REMINDER_VARIABLE = "KEZAN_UNCOUNTED_REMINDER"
 local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
 local MOB_TOOLTIPS_SHOWN_VARIABLE = "KEZAN_MOB_TOOLTIPS_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
@@ -551,6 +553,17 @@ local function addDungeonAside(category)
       .. " session running or paused.")
 end
 
+-- The checkbox of the reminder that loot isn't counted, kept by the tracker
+-- (UI/Uncounted.lua).
+local function addUncountedReminder(category)
+  local setting = Settings.RegisterProxySetting(category, UNCOUNTED_REMINDER_VARIABLE,
+    Settings.VarType.Boolean, "Remind me when loot isn't counted", Settings.Default.True,
+    ns.isUncountedReminderOn, ns.setUncountedReminder)
+  Settings.CreateCheckbox(category, setting,
+    "Says so in chat at the third corpse or node you loot while your session is paused, once a pause, or with no"
+      .. " session, once a login; and when you enter a dungeon or a raid with your session paused.")
+end
+
 -- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,
 -- kept by UI/MinimapButton.lua; showing the button again never moves it.
 local function addMinimapButtonShown(category)
@@ -629,7 +642,7 @@ end
 local category -- registered at ADDON_LOADED
 
 -- Opens Kezan's category in the game's Settings, for the main window's
--- Settings button and the minimap button. Opening the Settings panel is
+-- Settings button, the minimap button and /kz settings. Opening the Settings panel is
 -- restricted in combat (C_SettingsUtil.OpenSettingsPanel), so in combat
 -- it says so instead. Call it after ADDON_LOADED.
 function ns.openSettings()
@@ -639,6 +652,8 @@ function ns.openSettings()
   end
   Settings.OpenToCategory(category:GetID())
 end
+
+ns.addCommand("settings", "open Kezan's settings", ns.openSettings)
 
 -- After Kezan.lua, UI/Frame.lua and UI/MinimapButton.lua have handled
 -- ADDON_LOADED: this file loads after them, so its handler runs after
@@ -693,6 +708,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   addAfkPause(category)
   addRaidAutoStart(category)
   addDungeonAside(category)
+  addUncountedReminder(category)
   addFollowLoot(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Alerts"))

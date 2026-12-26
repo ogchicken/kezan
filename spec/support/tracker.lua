@@ -19,6 +19,7 @@ support.enUSLootStrings = {
   GOLD_AMOUNT = "%d Gold",
   SILVER_AMOUNT = "%d Silver",
   COPPER_AMOUNT = "%d Copper",
+  ERR_QUEST_REWARD_MONEY_S = "Received %s.",
 }
 
 -- The enUS values of the client's lines on a dungeon that was reset

@@ -3,13 +3,14 @@ local support = require("spec.support.tracker")
 describe("starting and stopping a session", function()
   it("refuses to start a second session while one is running", function()
     local tracker = support.newTracker()
-    tracker:start()
+    tracker:start("Winterspring")
     tracker:chatLine("coin", "You loot 5 Silver")
 
     local ok, reason = tracker:start()
 
     assert.is_nil(ok)
-    assert.are.equal("A session is already running.", reason)
+    assert.are.equal("Your Winterspring session is already running. /kz stop ends it, and /kz aside sets it aside,"
+      .. " so that another can start.", reason)
     assert.are.equal(500, tracker:frameFigures().rawGold)
   end)
 

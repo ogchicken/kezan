@@ -301,9 +301,9 @@ function Characters.byFullName(savedState, name)
   if names[wanted] then
     return names[wanted]
   end
-  wanted = wanted:lower()
+  wanted = ns.Letters.lower(wanted)
   for fullName, key in pairs(names) do
-    if fullName:lower() == wanted then
+    if ns.Letters.lower(fullName) == wanted then
       return key
     end
   end
