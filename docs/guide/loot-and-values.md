@@ -75,7 +75,7 @@ Kezan checks what you do against your bags, so a sale the merchant refuses or a 
 
 ### At login
 
-A few seconds after you log in, Kezan says in one line what needs you, and nothing when nothing does: a session that logging out paused, one that is set aside, how many auctions ended since you last checked each character's mail, whose mail with items or gold runs out within 5 days, and the gold goals reached meanwhile.
+A few seconds after you log in, Kezan says in one line what needs you, and nothing when nothing does: a session that logging out paused, with its zone, one that is set aside, how many auctions ended since you last checked each character's mail, whose mail with items or gold runs out within 5 days, and the gold goals reached meanwhile.
 
 It knows each mailbox as you last saw it, at most the 100 mails the game shows. Characters left out of net worth are left out here too. A setting turns off the part about the mail.
 
@@ -86,6 +86,13 @@ A stopped session's detail says what its loot is worth at today's item values, b
 Every session's detail and copied text also say what part of its haul is safe and what part needs the auction house, such as "Haul 120g: 46g safe (coin and vendor) · 74g needs the AH · about 3 days to sell at region rates (slowest: Runecloth)".
 
 Safe is the raw gold and the items valued at their vendor value; AH values, fixed prices and disenchant values need the AH. The days show when TradeSkillMaster is loaded: the units of the slowest item over its region sales per day.
+
+## In other languages
+
+Kezan's own texts are in English. It counts your loot by the lines the game writes in chat, in whatever language the game is set to.
+
+- In Korean the game writes the same line for an item you loot and one a quest or a vendor gives you, so Kezan counts both as loot. Pause the session before you hand in a quest or buy something you don't want counted.
+- If the game no longer has a line Kezan needs, as after a patch, Kezan says at login what it can't count.
 
 ## Item values
 

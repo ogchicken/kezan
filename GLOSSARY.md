@@ -174,7 +174,7 @@ The experience the player gains while a session runs, divided by its active time
 Of a start zone's sessions, the highest GPH any one of them reached.
 
 **start zone**:
-The zone a session started in, by the client's zone name; inside an instance, the instance. A session keeps it even when the player moves on.
+The zone a session started in, by the client's zone name; inside an instance, the instance. A session keeps it even when the player moves on; `/kz zone` corrects it, except a raid night's, which goes by its raid.
 
 **history**:
 Every stopped session, kept with its character and every item, its item values frozen at stop unless the player re-prices it. A discarded session is never in it.
@@ -263,7 +263,7 @@ _Avoid_: ETA (the recent net GPH's estimate)
 ### Windows
 
 **main window**:
-Kezan's own window, opened from its minimap button, the addon compartment, the icon in the GPH frame's corner or `/kz open`. A sidebar picks its sections, top to bottom: Session (the current session, live), Bag plan (what to do with what is in the bags), History (the history and each session detail), Zones (the history by start zone, and each zone page), Dungeons (the dungeon runs by dungeon), Mobs (the history by mob, and each mob's drop table), Nodes (node yields), Items (the item search and each item page), Raids (the raid nights by raid week), Sales (the AH postings and what they sold for), Ledger (income and spending by money category), Net worth (each character's net worth), Goals (the gold goals and their plans), Records (the personal records) and Item rules (the item rules).
+Kezan's own window, opened from its minimap button, the addon compartment, the icon in the GPH frame's corner or `/kz`. A sidebar picks its sections, top to bottom: Session (the current session, live), Bag plan (what to do with what is in the bags), History (the history and each session detail), Zones (the history by start zone, and each zone page), Dungeons (the dungeon runs by dungeon), Mobs (the history by mob, and each mob's drop table), Nodes (node yields), Items (the item search and each item page), Raids (the raid nights by raid week), Sales (the AH postings and what they sold for), Ledger (income and spending by money category), Net worth (each character's net worth), Goals (the gold goals and their plans), Records (the personal records) and Item rules (the item rules).
 _Avoid_: menu
 
 **zone page**:
