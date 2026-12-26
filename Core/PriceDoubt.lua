@@ -95,29 +95,60 @@ local function auctionValue(entry)
   return PriceDoubt.price(entry)
 end
 
--- What the stopped sessions say of the item whose entry of the loot index
--- (Core/LootIndex.lua) this is, nil when none knows it: the highest of its AH
--- values in the latest EARLIER_KEPT sessions that have one, its versions
--- together, and how many those are; nil when none has.
-function PriceDoubt.earlier(known, itemID)
-  local highest, count = nil, 0
-  for index = known and known.count or 0, 1, -1 do
-    local inSession
-    for _, entry in ipairs(ns.LootIndex.entries(known.sessions[index], itemID, known.links[index])) do
-      local value = auctionValue(entry)
-      inSession = value and math.max(inSession or 0, value) or inSession
-    end
-    if inSession then
-      highest, count = math.max(highest or 0, inSession), count + 1
-      if count == PriceDoubt.EARLIER_KEPT then
-        break
-      end
+-- The highest of the AH values a stored session has of an item, `links` being its
+-- links of it in the loot index (Core/LootIndex.lua); nil when it has none.
+function PriceDoubt.valueIn(stored, links)
+  local highest
+  for index = 1, stored.items and ns.LootIndex.linkCount(links) or 0 do
+    local entry = stored.items[ns.LootIndex.linkAt(links, index)]
+    local value = entry and auctionValue(entry)
+    if value and (not highest or value > highest) then
+      highest = value
     end
   end
-  if not highest then
+  return highest
+end
+
+-- The latest AH values the stopped sessions have of an item, from its entry of
+-- the loot index: those of the latest EARLIER_KEPT sessions that have one, the
+-- newest first, with `highest` of them, 0 for none, and `read`, how many of the
+-- entry's sessions were looked at. Kept there, as every refresh asks: only the
+-- sessions stopped since are looked at the next time.
+local function latestValues(entry)
+  local kept = entry.earlier
+  if kept and kept.read == entry.count then
+    return kept
+  end
+  local values = { read = entry.count, highest = 0 }
+  local function add(value)
+    if value and #values < PriceDoubt.EARLIER_KEPT then
+      table.insert(values, value)
+      values.highest = math.max(values.highest, value)
+    end
+  end
+  for place = entry.count, (kept and kept.read or 0) + 1, -1 do
+    if #values == PriceDoubt.EARLIER_KEPT then
+      break
+    end
+    add(PriceDoubt.valueIn(entry.sessions[place], entry.links[place]))
+  end
+  for _, value in ipairs(kept or {}) do
+    add(value)
+  end
+  entry.earlier = values
+  return values
+end
+
+-- What the stopped sessions say of the item whose entry of the loot index this
+-- is, nil when none knows it: the highest of its AH values in the latest
+-- EARLIER_KEPT sessions that have one, its versions together, and how many
+-- those are; nil when none has.
+function PriceDoubt.earlier(entry)
+  local values = entry and latestValues(entry)
+  if not values or #values == 0 then
     return nil
   end
-  return highest, count
+  return values.highest, #values
 end
 
 -- Whether a session with these `items`, by link, and this total is doubtful.

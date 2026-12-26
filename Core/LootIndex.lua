@@ -20,7 +20,9 @@
 -- - quantities: how many each looted, 0 for one that only used or opened it;
 -- - links: the item's link in each, or a list of them where it has several:
 --   those looted, then those only used or opened, the one seen last at the end;
--- - summary: what Core/ItemIndex.lua made of these, until they change.
+-- - summary: what Core/ItemIndex.lua made of these, until they change;
+-- - earlier: the item's latest AH values, as Core/PriceDoubt.lua found them. The
+--   one thing kept here that an edit can change: LootIndex.revalued.
 
 local _, ns = ...
 
@@ -99,9 +101,17 @@ end
 -- Takes the sessions of `gone`, { [stored] = true }, out of an item's lists.
 -- True while one is left.
 local function takeOut(entry, gone)
-  local kept, count = 0, entry.count
+  local kept, count, earlier = 0, entry.count, entry.earlier
+  local read = earlier and earlier.read or 0
   for place = 1, count do
     local stored = entry.sessions[place]
+    if gone[stored] and earlier and place <= read then
+      -- One that gave no AH value leaves the others as they are.
+      earlier.read = earlier.read - 1
+      if ns.PriceDoubt.valueIn(stored, entry.links[place]) then
+        earlier = nil
+      end
+    end
     if not gone[stored] then
       kept = kept + 1
       if kept < place then
@@ -113,7 +123,7 @@ local function takeOut(entry, gone)
   for place = kept + 1, count do
     entry.sessions[place], entry.quantities[place], entry.links[place] = nil, nil, nil
   end
-  entry.count, entry.summary = kept, nil
+  entry.count, entry.summary, entry.earlier = kept, nil, earlier
   return kept > 0
 end
 
@@ -139,25 +149,34 @@ function LootIndex.remove(index, gone)
   index.changes = index.changes + 1
 end
 
--- What a stored session keeps of the item with this ID, an entry of its items
--- (Core/Items.lua) for each link it looted: `links`, one of an index's, or,
--- without, found among all it looted.
-function LootIndex.entries(stored, itemID, links)
-  local items, list = stored.items or {}, {}
-  if type(links) == "string" then
-    list[1] = items[links]
-  elseif links then
-    for _, link in ipairs(links) do
-      table.insert(list, items[link])
-    end
-  else
-    for link, item in pairs(items) do
-      if ns.HistoryIndex.itemID(link) == itemID then
-        table.insert(list, item)
-      end
+-- What the item with this ID was worth in a session has changed.
+function LootIndex.revalued(index, itemID)
+  local entry = index.byItem[itemID]
+  if entry then
+    entry.earlier = nil
+  end
+end
+
+-- A session's links of one item as the index has them, one or a list: how many
+-- there are, and each. Asked of every session that knows an item, so nothing is
+-- made for it.
+function LootIndex.linkCount(links)
+  return type(links) == "table" and #links or 1
+end
+
+function LootIndex.linkAt(links, place)
+  return type(links) == "table" and links[place] or links
+end
+
+-- The links under which a stored session looted the item with this ID, a list.
+function LootIndex.linksIn(stored, itemID)
+  local links = {}
+  for link in pairs(stored.items or {}) do
+    if ns.HistoryIndex.itemID(link) == itemID then
+      table.insert(links, link)
     end
   end
-  return list
+  return links
 end
 
 ns.LootIndex = LootIndex

@@ -34,7 +34,8 @@ end
 
 -- What the index holds of `history` (KezanDB's history), brought up to its
 -- newest session or, with `count`, to its first `count` alone. The caller
--- changes nothing in it.
+-- changes nothing of that, though it may keep beside it what it makes of it, as
+-- the loot index says where.
 function HistoryIndex:read(history, count)
   count = count or #history
   local data, read = self.data, self.count
@@ -60,15 +61,19 @@ function HistoryIndex:leave(history, gone)
   if not data then
     return
   end
-  local canRemove = self.remove and history[read] == self.last
-  forget(self)
-  if canRemove then
-    local count, last = 0, nil
-    for position = 1, read do
-      if not gone[history[position]] then
-        count, last = count + 1, history[position]
-      end
+  local count, last = 0, nil
+  for position = 1, read do
+    if not gone[history[position]] then
+      count, last = count + 1, history[position]
     end
+  end
+  local isWhole = history[read] == self.last
+  if isWhole and count == read then
+    -- None of them was read yet.
+    return
+  end
+  forget(self)
+  if isWhole and self.remove then
     self.remove(data, gone)
     self.data, self.count, self.last = data, count, last
   end

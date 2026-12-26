@@ -202,6 +202,43 @@ describe("a session with a doubtful price", function()
     assert.are.equal(1000 * GOLD, game.tracker:priceHistory(2589)[1].value)
   end)
 
+  -- Two versions of one item, whose values count together: the dear one is far
+  -- over what the sessions said before, whichever is re-priced first.
+  it("is judged by the values from before its re-pricing, not by what that just wrote", function()
+    for suffix = 1, 20 do
+      local function version(id, name)
+        return ("|cff1eff00|Hitem:15210:::::::%d::60:::::::::|h[Raider Shortsword %s]|h|r"):format(id, name)
+      end
+      local owl, bear = version(suffix, "of the Owl"), version(suffix + 40, "of the Bear")
+      local facts = { itemID = 15210, quality = 2, soulbound = false, vendorValue = 500 }
+      local clock = support.fakeClock(0)
+      local prices = support.fakePriceSource({
+        [owl] = { copper = 1 * GOLD, ageDays = 0 }, [bear] = { copper = 1 * GOLD, ageDays = 0 },
+      })
+      local tracker = support.newTracker({
+        clock = clock, priceSource = prices, itemFacts = support.fakeItemFacts({ [owl] = facts, [bear] = facts }),
+      })
+      local key
+      for session = 1, 2 do
+        tracker:start("Westfall")
+        tracker:chatLine("loot", "You receive loot: " .. owl)
+        tracker:chatLine("loot", "You receive loot: " .. bear)
+        clock.set(session * 3600)
+        key = tracker:stop().key
+      end
+      prices.set(owl, 9 * GOLD, 0)
+      prices.set(bear, 80 * GOLD, 0)
+
+      local doubts = {}
+      for _, item in ipairs(tracker:reprice(key).items) do
+        doubts[item.link] = item.doubt
+      end
+      assert.are.same({ [bear] = "earlier" }, doubts)
+      -- From now on the owl's counts.
+      assert.are.same({ highest = 9 * GOLD, count = 2 }, tracker:earlierValues(15210))
+    end
+  end)
+
   it("ranks its zone after the others while it has no other session", function()
     local game = newGame({ [LOTUS] = 1 * GOLD, [CLOTH] = 1000 * GOLD })
     game.session("Westfall", { [CLOTH] = 1 })

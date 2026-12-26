@@ -23,14 +23,17 @@ function PriceHistory.unitValue(stored, itemID, links)
   if not ns.StoredSession.stopValuesKnown(stored) then
     return nil
   end
-  local entries = ns.LootIndex.entries(stored, itemID, links)
   local atStop = stored.stopValues and stored.stopValues[itemID]
-  if entries[1] and atStop and atStop.quantity and atStop.quantity > 0 then
-    return math.floor(atStop.value / atStop.quantity + 0.5)
+  local sum, quantity, isHeld = 0, 0, false
+  links = links or ns.LootIndex.linksIn(stored, itemID)
+  for index = 1, ns.LootIndex.linkCount(links) do
+    local entry = stored.items and stored.items[ns.LootIndex.linkAt(links, index)]
+    if entry then
+      sum, quantity, isHeld = sum + entry.quantity * entry.itemValue, quantity + entry.quantity, true
+    end
   end
-  local sum, quantity = 0, 0
-  for _, entry in ipairs(entries) do
-    sum, quantity = sum + entry.quantity * entry.itemValue, quantity + entry.quantity
+  if isHeld and atStop and atStop.quantity and atStop.quantity > 0 then
+    return math.floor(atStop.value / atStop.quantity + 0.5)
   end
   return quantity > 0 and math.floor(sum / quantity + 0.5) or nil
 end
