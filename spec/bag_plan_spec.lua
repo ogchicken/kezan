@@ -448,7 +448,8 @@ describe("the bag plan's answer", function()
       assert.are.equal(16000, plan.worth)
       assert.are.equal("Check the price: 8550000c at auction", BagPlan.reasonText(row, copper))
       assert.are.equal("Check the auction price first: 8550000c looks doubtful", BagPlan.tooltipText(row, copper))
-      assert.are.equal("Check that price before you go by it: it is over 10 times what it was worth in your sessions before.",
+      assert.are.equal("Check that price before you go by it: "
+        .. "it is over 10 times what it was worth in your sessions before.",
         BagPlan.detailLines(row, copper)[3])
       local list = BagPlan.warnings(plan, 5000, 6)
       assert.are.same({ "doubtful" }, { list[1].kind, list[1].gain })

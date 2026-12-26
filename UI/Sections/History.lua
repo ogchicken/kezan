@@ -263,8 +263,7 @@ local function showDetail(detail, keepScroll)
   sessionDetail:show(detail, keepScroll)
   playedText:SetText(("%s, %s"):format(ns.characterText(detail.character),
     ns.playedText(detail.startedAt, detail.stoppedAt)))
-  ns.setMainWindowTitle("history", ("%s, %s"):format(ns.startZoneText(detail.startZone),
-    ns.activeTimeText(detail.activeTime)))
+  ns.setMainWindowTitle("history", ns.startZoneText(detail.startZone), nil, nil, ns.activeTimeText(detail.activeTime))
   ns.placeActions(actions)
 end
 
@@ -493,7 +492,9 @@ local function initCard(card, entry)
     ns.activeTimeText(entry.activeTime), ns.characterText(entry.character)))
   card.note:SetText(entry.note or "")
   card.rate:SetText(("%s|cff999999 net GPH|r"):format(ns.shortMoneyText(entry.netGph)))
+  card.rate:SetTone(ns.moneyTone(entry.netGph))
   card.net:SetText(("%s net"):format(ns.shortMoneyText(entry.net)))
+  card.net:SetTone(ns.moneyTone(entry.net, "dim"))
   local standing, tone = standingText(entry)
   card.standing:SetText(standing)
   card.standing:SetTone(tone)

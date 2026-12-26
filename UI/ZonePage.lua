@@ -33,7 +33,7 @@ local function figureLines(page)
   end
   return {
     {
-      figures = { { "Sessions", sessions }, { "GPH", ns.signedMoneyText(figures.gph) } },
+      figures = { { "Sessions", sessions }, { "GPH", ns.shortMoneyText(figures.gph) } },
       tooltip = figures.toCheck > 0 and function(tooltip)
         tooltip:SetText("GPH")
         tooltip:AddLine(ns.zonePriceCheckText(figures), 1, 1, 1, true)
@@ -41,18 +41,18 @@ local function figureLines(page)
     },
     {
       figures = {
-        { "Active time", ns.activeTimeText(figures.activeTime) }, { "Net GPH", ns.signedMoneyText(figures.netGph) },
+        { "Active time", ns.activeTimeText(figures.activeTime) }, { "Net GPH", ns.shortMoneyText(figures.netGph) },
       },
     },
     {
       figures = {
-        { "Total", ns.signedMoneyText(figures.total) }, { "Best GPH", ns.signedMoneyText(figures.bestGph) },
+        { "Total", ns.shortMoneyText(figures.total) }, { "Best GPH", ns.shortMoneyText(figures.bestGph) },
       },
     },
     {
       figures = {
         { "Deaths", tostring(figures.deaths) },
-        { "GPH today", ns.signedMoneyText(today and today.todayGph) },
+        { "GPH today", ns.shortMoneyText(today and today.todayGph) },
       },
       tooltip = function(tooltip)
         tooltip:SetText("GPH today")

@@ -311,10 +311,11 @@ end
 
 -- A history row: what the history list shows of a stored session, with
 -- its key. startZone is nil when it wasn't known, net and netGph when the
--- session was stored before spending was counted, kind for an ordinary
+-- session was stored before spending was counted, gph and netGph under a
+-- minute of active time (Money.withoutEarlyRates), kind for an ordinary
 -- session, note when it has none, doubtful when no price needs a check.
 function StoredSession.historyRow(stored)
-  return {
+  return ns.Money.withoutEarlyRates({
     key = StoredSession.key(stored),
     character = stored.character,
     startZone = stored.startZone,
@@ -327,7 +328,7 @@ function StoredSession.historyRow(stored)
     kind = stored.kind,
     note = stored.note,
     doubtful = stored.doubtful,
-  }
+  })
 end
 
 -- The link of the item a stored session earned most by, nil when it looted
@@ -361,8 +362,9 @@ end
 -- nil when it has none), a raid night's `kind`, `deaths` and `raid` (see
 -- Raid.addToDetail), its dungeon `runs` (Runs.summary; nil when it has
 -- none), and its Reals figures and `realsByBoss` (see
--- Currency.addToDetail). New tables throughout, so a caller can't change
--- the history through it.
+-- Currency.addToDetail). Under a minute of active time it has no rates per
+-- hour (Money.withoutEarlyRates). New tables throughout, so a caller can't
+-- change the history through it.
 function StoredSession.detail(stored)
   local topDropValue, gphWithoutTop, topDropLink = StoredSession.topDrop(stored)
   local detail = {
@@ -409,7 +411,7 @@ function StoredSession.detail(stored)
   addPriceNotes(detail, stored)
   ns.Raid.addToDetail(detail, stored)
   ns.Currency.addToDetail(detail, stored)
-  return detail
+  return ns.Money.withoutEarlyRates(detail)
 end
 
 -- The current session's detail, shaped as a stored session's (see

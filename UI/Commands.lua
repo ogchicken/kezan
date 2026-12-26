@@ -57,8 +57,8 @@ local function saySummary(stopped, isLate, isLeaving)
   local name = isLate and "Your " .. ns.SetAside.name(stopped) or "Session"
   ns.print(("%s stopped after %s of active time."):format(name, ns.activeTimeText(stopped.activeTime)))
   local figures = {
-    { "Raw gold", GetMoneyString(stopped.rawGold) },
-    { "Looted item value", GetMoneyString(stopped.lootedItemValue) },
+    { "Raw gold", ns.signedMoneyText(stopped.rawGold) },
+    { "Looted item value", ns.signedMoneyText(stopped.lootedItemValue) },
     { "Total", ns.signedMoneyText(stopped.total) },
     { "GPH", ns.signedMoneyText(stopped.gph) },
     { "Net GPH", ns.signedMoneyText(stopped.netGph) },

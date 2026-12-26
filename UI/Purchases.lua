@@ -69,11 +69,11 @@ function ns.showPurchaseTooltip(owner, element)
     tooltip:AddLine(" ")
     if purchase.leftOut then
       tooltip:AddLine(("You left this purchase, %s, out of the session's costs."):format(
-        GetMoneyString(purchase.copper)), 1, 1, 1, true)
+        ns.signedMoneyText(purchase.copper)), 1, 1, 1, true)
       tooltip:AddLine("Click to count it again.", 0.6, 0.6, 0.6, true)
     else
       tooltip:AddLine(("Bought during the session for %s, part of its vendor purchases."):format(
-        GetMoneyString(purchase.copper)), 1, 1, 1, true)
+        ns.signedMoneyText(purchase.copper)), 1, 1, 1, true)
       tooltip:AddLine("Click to leave it out of the session's costs.", 0.6, 0.6, 0.6, true)
     end
   end

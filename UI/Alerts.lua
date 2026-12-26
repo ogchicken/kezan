@@ -27,7 +27,7 @@ local WAIT_SECONDS = 10
 
 local function announce(link, quantity, value)
   local item = quantity > 1 and ("%s x%d"):format(link, quantity) or link
-  local text = ("Valuable drop: %s, worth %s"):format(item, GetMoneyString(value))
+  local text = ("Valuable drop: %s, worth %s"):format(item, ns.signedMoneyText(value))
   if SOUNDKIT and SOUNDKIT.RAID_WARNING then
     pcall(PlaySound, SOUNDKIT.RAID_WARNING)
   end
@@ -93,9 +93,9 @@ end
 local function printAlert()
   local on, threshold = ns.valuableDrops()
   if on then
-    ns.print(("Valuable-drop alert on, for drops worth %s or more."):format(GetMoneyString(threshold)))
+    ns.print(("Valuable-drop alert on, for drops worth %s or more."):format(ns.signedMoneyText(threshold)))
   else
-    ns.print(("Valuable-drop alert off. Its threshold is %s."):format(GetMoneyString(threshold)))
+    ns.print(("Valuable-drop alert off. Its threshold is %s."):format(ns.signedMoneyText(threshold)))
   end
 end
 

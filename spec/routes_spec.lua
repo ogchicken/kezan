@@ -56,7 +56,7 @@ describe("an item's ways to be parted with", function()
     local routes = routesOf(CLOTH, { ages = { [CLOTH] = 2 } })
 
     assert.are.equal(13, routes.vendor)
-    assert.are.same({ copper = 95, price = 100, pricing = "ah", source = "auctionator", ageDays = 2 },
+    assert.are.same({ copper = 95, pricing = "ah", source = "auctionator", ageDays = 2 },
       routes.auction)
     assert.is_nil(routes.disenchant)
     assert.are.same({ 0.2, 40 }, { routes.saleRate, routes.soldPerDay })

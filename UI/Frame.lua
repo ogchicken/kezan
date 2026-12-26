@@ -3,11 +3,18 @@
 -- for confirmation first; /kz stop doesn't. Under its title, a line says
 -- how its number is priced: the price source, the AH cut and how many of
 -- the session's items have a stale price, in the stale colour when any
--- do or when there is no price source. Its position, whether it is shown,
--- whether it is locked in place and which optional rows it shows are
--- saved in KezanDB.frame. /kz show and /kz hide, and the settings toggle,
+-- do or when there is no price source. Its position, its scale, whether it
+-- is shown, whether it is locked in place and which optional rows it shows
+-- are saved in KezanDB.frame. /kz show and /kz hide, and the settings toggle,
 -- all go through ns.setFrameShown; the settings' row toggles go through
--- ns.setFrameRowsShown. The frame's height follows the rows shown.
+-- ns.setFrameRowsShown.
+--
+-- The frame's height follows what it shows, and it grows and shrinks at its
+-- foot: it is placed by a top corner, which stays where it is. With no
+-- session it is small, as it has no figures: its title, Start, what warns
+-- about prices, and what matters with no session too, the pinned goal, a
+-- session set aside and the dungeon's copies this hour. Hovering a row says
+-- what it is.
 --
 -- It has three layouts (#54), saved in KezanDB.frame too: Full, the rows
 -- and buttons above; Compact, two lines, one with the state, the active
@@ -15,8 +22,7 @@
 -- the costs rows are shown); and Live, Compact's top line over the farm as
 -- it goes, a chart and the lists of UI/LiveView.lua. Hovering the compact
 -- frame, or the live one's headline, shows every row in a tooltip. The
--- settings switch layouts through ns.setFrameLayout; the frame keeps its
--- top left corner where it was.
+-- settings switch layouts through ns.setFrameLayout.
 --
 -- In its top right corner, in every layout, Kezan's icon opens Kezan as
 -- the minimap button does (ns.onKezanClick): left-click toggles the main
@@ -46,6 +52,11 @@ local LABEL_WIDTH = 145
 -- the debuffs' first row ends 205 down. On the narrowest screen, 1365 wide, the
 -- target's frame ends the room at the left of it, 383 in.
 local DEFAULT_LAYOUT = { shown = true, point = "TOPRIGHT", relativePoint = "TOPRIGHT", x = -390, y = -215 }
+
+-- A new save starts with the figures a farm is judged by. The total's two
+-- parts are in its tooltip, and the two other rates are for those who ask;
+-- the settings have all of them. A save from before keeps the rows it has.
+DEFAULT_LAYOUT.hideParts, DEFAULT_LAYOUT.hideRecent, DEFAULT_LAYOUT.hideWithoutTop = true, true, true
 
 -- The compact layout: its padding, and its small buttons, along the
 -- right of the top line. The live layout has the same top line.
@@ -83,52 +94,78 @@ local BUTTON_LABELS = {
 -- The buttons that get a session going, in gold.
 local MAIN_BUTTONS = { start = true, resume = true }
 
--- The figures shown, one row each, top to bottom: label and how the
--- frame figures read. A row with a `group` is shown only while that group
--- is (see ns.setFrameRowsShown), and one with `available` only while
--- available(figures) is true, given the figures last shown (nil before
--- the first). Every row's text is read, shown or not. A row with
--- `labelText` has a label that changes, cut short to `labelWidth` or else
--- LABEL_WIDTH, and one with `tooltip` has a tooltip of its own in the full layout, which
--- tooltip(GameTooltip) adds its lines to. The compact and live layouts show
--- only rows with `compact` set, under the rest; their tooltip shows them
--- all.
+-- The figures shown, one row each, top to bottom: label, and the figure's
+-- copper(figures) or its text(figures), from the frame figures. A row with a
+-- `group` is shown only while that group is (see ns.setFrameRowsShown), and
+-- one with `available` only while available(figures) is true, given the
+-- figures last shown (nil before the first). With no session a row is left
+-- out, unless it is `withoutSession`: every other figure would be 0. Every
+-- row's text is read, shown or not. A row with `labelText` has a label that
+-- changes, cut short to `labelWidth` or else LABEL_WIDTH. Hovering a row says
+-- its amount in full and what it is, `about`, or what its tooltip(GameTooltip,
+-- figures) adds. The compact and live layouts show only rows with `compact`
+-- set, under the rest; their tooltip shows them all.
 local ROWS = {
-  { label = "Active time", text = function(f) return ns.activeTimeText(f.activeTime) end },
-  { label = "Raw gold", text = function(f) return GetMoneyString(f.rawGold) end },
-  { label = "Looted item value", text = function(f) return GetMoneyString(f.lootedItemValue) end },
+  {
+    label = "Active time", text = function(f) return ns.activeTimeText(f.activeTime) end,
+    about = "How long the session has run, pauses left out. Every figure per hour goes by it.",
+  },
+  {
+    label = "Raw gold", group = "parts", copper = function(f) return f.rawGold end,
+    about = "The coin you looted.",
+  },
+  {
+    label = "Looted item value", group = "parts", copper = function(f) return f.lootedItemValue end,
+    about = "The items you looted, at Kezan's item values.",
+  },
   -- Reals (UI/Reals.lua), in the total, only while the session has any.
   {
     label = "Reals", group = "reals",
     available = function(f) return f ~= nil and ns.Currency.hasReals(f) end,
     text = function(f) return ns.Currency.hasReals(f) and ns.realsText(f) or "" end,
+    about = "The Reals the session brought, at the value you gave one. The total counts them.",
   },
-  { label = "Total", text = function(f) return ns.signedMoneyText(f.total) end },
-  { label = "GPH", text = function(f) return ns.signedMoneyText(f.gph) end },
+  {
+    label = "Total", copper = function(f) return f.total end,
+    about = "Everything the session brought, before costs.",
+    tooltip = function(tooltip, f)
+      tooltip:AddDoubleLine("Raw gold", ns.signedMoneyText(f.rawGold), 1, 0.82, 0, 1, 1, 1)
+      tooltip:AddDoubleLine("Looted item value", ns.signedMoneyText(f.lootedItemValue), 1, 0.82, 0, 1, 1, 1)
+    end,
+  },
+  {
+    label = "GPH", copper = function(f) return f.gph end, isRate = true,
+    about = "Gold per hour: the total over the active time, before costs.",
+  },
   -- The recent rate: GPH over the last 10 minutes of active time.
   {
-    label = "Last 10 min", group = "recent",
-    text = function(f) return ns.signedMoneyText(f.recentGph) end,
+    label = "Last 10 min", group = "recent", copper = function(f) return f.recentGph end, isRate = true,
+    about = "GPH over the last 10 minutes of active time: how the farm goes now.",
   },
   {
-    label = "GPH w/o top drop", group = "withoutTop",
-    text = function(f) return ns.signedMoneyText(f.gphWithoutTop) end,
+    label = "GPH w/o top drop", group = "withoutTop", copper = function(f) return f.gphWithoutTop end, isRate = true,
+    about = "GPH without the item worth most, so that one lucky drop doesn't hide what the farm pays.",
   },
   -- Costs: spending and consumables used, so that Total less Costs is
   -- net gold.
   {
-    label = "Costs", group = "costs",
-    text = function(f) return GetMoneyString(f.spent + f.consumedValue) end,
+    label = "Costs", group = "costs", copper = function(f) return f.spent + f.consumedValue end,
+    about = "What you spent and the consumables you used, taken off the total for net gold.",
+    tooltip = function(tooltip, f)
+      tooltip:AddDoubleLine("Spending", ns.signedMoneyText(f.spent), 1, 0.82, 0, 1, 1, 1)
+      tooltip:AddDoubleLine("Consumables used", ns.signedMoneyText(f.consumedValue), 1, 0.82, 0, 1, 1, 1)
+    end,
   },
   {
-    label = "Net GPH", group = "costs",
-    text = function(f) return ns.signedMoneyText(f.netGph) end,
+    label = "Net GPH", group = "costs", copper = function(f) return f.netGph end, isRate = true,
+    about = "Gold per hour after costs: what the farm really pays.",
   },
   -- XP per hour (Game/Experience.lua), below the level cap only.
   {
     label = "XP per hour", group = "xp",
     available = function() return ns.isGainingExperience() end,
     text = function(f) return ns.experienceText(f.activeTime) end,
+    about = "The experience gained over the active time, and how long the next level takes at that rate.",
   },
   -- The first watched item's dry streak (UI/Watch.lua), only while an item
   -- is watched; cut short to the frame's width.
@@ -136,11 +173,12 @@ local ROWS = {
     label = "Watched", group = "watched", fitted = true,
     available = function() return ns.tracker ~= nil and ns.tracker:hasWatched() end,
     text = function() return ns.watchedFrameText() end,
+    about = "The first item you watch, and how long you have gone without it. Mobs, Nodes and Items have the rest.",
   },
   -- The copies of a dungeon entered this hour (UI/Runs.lua), only in a
   -- dungeon and up to an hour after.
   {
-    label = "Dungeons this hour", group = "dungeonHour",
+    label = "Dungeons this hour", group = "dungeonHour", withoutSession = true,
     labelText = function() return ns.dungeonHourLabel() end,
     available = function() return ns.tracker ~= nil and ns.tracker:dungeonHour() ~= nil end,
     text = function() return ns.dungeonHourText() end,
@@ -149,13 +187,21 @@ local ROWS = {
   -- The session set aside (UI/SetAside.lua), only while there is one. It
   -- has no setting and is in every layout, so that it isn't forgotten.
   {
-    label = "Set aside", compact = true, labelWidth = 130,
+    label = "Set aside", compact = true, labelWidth = 130, withoutSession = true,
     labelText = function() return ns.setAsideLabel() end,
     available = function() return ns.tracker ~= nil and ns.tracker:sessionAside() ~= nil end,
     text = function() return ns.setAsideText() end,
     tooltip = function(tooltip) ns.addSetAsideLines(tooltip) end,
   },
 }
+
+-- A row's figure as text, short.
+local function textOf(row, figures)
+  if row.copper then
+    return ns.shortMoneyText(row.copper(figures))
+  end
+  return row.text(figures)
+end
 
 -- A row's label now: its own, or what labelText() gives when it has one.
 local function labelOf(row)
@@ -165,6 +211,7 @@ end
 -- The optional row groups, each with the KezanDB.frame key that hides it.
 -- The costs rows keep the key they had when the row was called Spent.
 local ROW_GROUPS = {
+  parts = "hideParts",
   costs = "hideSpending",
   withoutTop = "hideWithoutTop",
   recent = "hideRecent",
@@ -175,13 +222,14 @@ local ROW_GROUPS = {
 }
 
 -- KezanDB.frame: { shown, point, relativePoint, x, y, and hideSpending
--- (the costs rows), hideWithoutTop, hideRecent, hideExperience,
--- hideReals, hideWatched and hideDungeonHour, true when those rows are
--- hidden, locked, true when the frame can't be dragged, and layout,
--- "compact" or "live" for those layouts }. An optional table, filled with defaults on first
--- use; no schema change. A table saved before the row toggles, the lock
--- or the layouts has none of those keys, so every row shows, the frame
--- moves and its layout is Full.
+-- (the costs rows), hideParts (raw gold and looted item value),
+-- hideWithoutTop, hideRecent, hideExperience, hideReals, hideWatched and
+-- hideDungeonHour, true when those rows are hidden, locked, true when the
+-- frame can't be dragged, layout, "compact" or "live" for those layouts, and
+-- scale, absent for 1 (UI/Windows.lua) }. An optional table, filled with
+-- defaults on first use; no schema change. A table saved before the row
+-- toggles, the lock, the layouts or the scale has none of those keys, so
+-- every row shows, the frame moves, its layout is Full and its scale is 1.
 local function frameLayout()
   return ns.savedTable("frame", DEFAULT_LAYOUT)
 end
@@ -206,6 +254,9 @@ local liveView
 local confirmingStop = false
 -- The figures last shown, for the compact layout's tooltip.
 local lastFigures
+-- What the regions were last laid out for: whether there was a session, and
+-- whether the priced-by line warned.
+local laidOutFor = {}
 
 local function isCompact()
   return frameLayout().layout == COMPACT
@@ -253,22 +304,33 @@ end
 -- The priced-by line's colour: grey, as a note, unless it warns.
 local PRICED_BY_COLOR = { r = 0.6, g = 0.6, b = 0.6 }
 
--- Fills the priced-by line, in the stale colour when it warns.
+-- True while the frame is laid out only to learn how high it is with a
+-- session (heightWithSession).
+local isMeasuring = false
+
+local function hasSession()
+  return isMeasuring or lastFigures ~= nil and lastFigures.state ~= "none"
+end
+
+-- Fills the priced-by line, in the stale colour when it warns, and returns
+-- whether it does.
 local function updatePricedBy()
   local text, isWarning = ns.pricedByText()
   local color = isWarning and ns.PRICING_COLORS.stale or PRICED_BY_COLOR
   pricedBy.text:SetText(text)
   pricedBy.text:SetTextColor(color.r, color.g, color.b)
+  return isWarning == true
 end
 
 local function isGroupShown(group)
   return group == nil or not frameLayout()[ROW_GROUPS[group]]
 end
 
--- Whether a row applies now, whatever the layout: its group is shown and
--- it is available.
+-- Whether a row applies now, whatever the layout: its group is shown, it is
+-- available, and there is a session or it needs none.
 local function isRowOn(row)
   return isGroupShown(row.group) and (row.available == nil or row.available(lastFigures))
+    and (row.withoutSession or hasSession())
 end
 
 -- Whether a row is shown in the layout shown.
@@ -292,14 +354,16 @@ end
 -- Fills the compact layout's second line: the total and GPH, net GPH while
 -- the costs rows are shown, shortened to fit.
 local function updateCompact(figures)
-  compact.totalValue:SetText(ns.shortMoneyText(figures.total))
-  if isGroupShown("costs") then
-    compact.gphLabel:SetText("Net GPH")
-    compact.gphValue:SetText(ns.shortMoneyText(figures.netGph))
-  else
-    compact.gphLabel:SetText("GPH")
-    compact.gphValue:SetText(ns.shortMoneyText(figures.gph))
+  local isNet = isGroupShown("costs")
+  local rate = figures.gph
+  if isNet then
+    rate = figures.netGph
   end
+  compact.totalValue:SetText(ns.shortMoneyText(figures.total))
+  compact.totalValue:SetTone(ns.moneyTone(figures.total))
+  compact.gphLabel:SetText(isNet and "Net GPH" or "GPH")
+  compact.gphValue:SetText(ns.shortMoneyText(rate))
+  compact.gphValue:SetTone(ns.moneyTone(rate))
 end
 
 -- The free bag slots and the bags' worth, while their setting is on
@@ -324,7 +388,7 @@ local function showFiguresTooltip(owner)
   GameTooltip:AddLine(text, color.r, color.g, color.b, true)
   for _, row in ipairs(ROWS) do
     if isRowOn(row) then
-      GameTooltip:AddDoubleLine(labelOf(row), row.text(lastFigures), 1, 0.82, 0, 1, 1, 1)
+      GameTooltip:AddDoubleLine(labelOf(row), textOf(row, lastFigures), 1, 0.82, 0, 1, 1, 1)
     end
   end
   addBagsLine()
@@ -382,7 +446,7 @@ local function updateGoalLine(laidOut)
   goalLine.shown = shown
 end
 
-local layOutRows
+local layOutRows, applyLayout
 
 local function update()
   local tracker = ns.tracker
@@ -394,7 +458,11 @@ local function update()
   ns.refreshTracker()
   local figures = tracker:frameFigures()
   lastFigures = figures
-  updatePricedBy()
+  local isWarning = updatePricedBy()
+  if laidOutFor.session ~= hasSession() or laidOutFor.warning ~= isWarning then
+    laidOutFor.warning = isWarning
+    applyLayout()
+  end
   if tracker:currentId() ~= confirmingStop then
     -- The session asked about was stopped some other way, such as
     -- /kz stop, maybe with another started since: the question is not
@@ -407,7 +475,10 @@ local function update()
     if isRowShown(row) ~= rowTexts[index].shown then
       layOutRows()
     end
-    rowTexts[index].value:SetText(row.text(figures))
+    rowTexts[index].value:SetText(textOf(row, figures))
+    if row.copper then
+      rowTexts[index].value:SetTone(ns.moneyTone(row.copper(figures)))
+    end
     if row.labelText then
       rowTexts[index].label:SetText(labelOf(row))
     end
@@ -459,26 +530,30 @@ end
 -- Places the rows shown one under another, hides the rest, and sizes the
 -- frame to fit them: in Full, below the title row and the priced-by line
 -- and above the buttons; in Compact, below its two lines; in Live, below
--- the live view.
+-- the live view. With no session, Full has no priced-by line unless it warns,
+-- and the other two have their top line alone.
 function layOutRows()
   local isSmall = hasTopLine()
   local padding = isSmall and COMPACT_PADDING or PADDING
   local shown = 0
   -- The first row's top, and what is under the last row.
-  local rowsTop, foot = PADDING + 2 * ROW_HEIGHT + 4, 6 + BUTTON_HEIGHT + PADDING
+  local hasPricedBy = hasSession() or laidOutFor.warning == true
+  local rowsTop, foot = PADDING + (hasPricedBy and 2 or 1) * ROW_HEIGHT + 4, 6 + BUTTON_HEIGHT + PADDING
   if isSmall then
-    rowsTop = COMPACT_PADDING + COMPACT_BUTTON_HEIGHT + 2 + (isLive() and ns.LiveView.HEIGHT + 4 or ROW_HEIGHT)
+    rowsTop = COMPACT_PADDING + COMPACT_BUTTON_HEIGHT + 2
+    if hasSession() then
+      rowsTop = rowsTop + (isLive() and ns.LiveView.HEIGHT + 4 or ROW_HEIGHT)
+    end
     foot = COMPACT_PADDING
   end
+  pricedBy:SetShown(hasPricedBy and not isSmall)
   for index, row in ipairs(ROWS) do
     local texts = rowTexts[index]
     local isShown = isRowShown(row)
     texts.shown = isShown
     texts.label:SetShown(isShown)
     texts.value:SetShown(isShown)
-    if texts.hover then
-      texts.hover:SetShown(isShown)
-    end
+    texts.hover:SetShown(isShown)
     if isShown then
       local top = -rowsTop - ROW_HEIGHT * shown
       shown = shown + 1
@@ -492,7 +567,8 @@ end
 
 -- Shows the regions of the layout chosen, hides the others', sizes the
 -- frame and the open button for it, and lays the rows out for it.
-local function applyLayout()
+function applyLayout()
+  laidOutFor.session = hasSession()
   local isCompactShown, isSmall = isCompact(), hasTopLine()
   local width = isCompactShown and COMPACT_WIDTH or WIDTH
   if isLive() then
@@ -511,9 +587,9 @@ local function applyLayout()
     region:SetShown(isSmall)
   end
   for _, region in ipairs(compactRegions) do
-    region:SetShown(isCompactShown)
+    region:SetShown(isCompactShown and hasSession())
   end
-  liveView.frame:SetShown(isLive())
+  liveView.frame:SetShown(isLive() and hasSession())
   warning:ClearAllPoints()
   if isSmall then
     warning:SetPoint("LEFT", compact.time, "RIGHT", 4, 0)
@@ -526,20 +602,36 @@ local function applyLayout()
   layOutRows()
 end
 
-local function savePosition()
-  local point, _, relativePoint, x, y = frame:GetPoint()
-  local saved = frameLayout()
-  saved.point, saved.relativePoint, saved.x, saved.y = point, relativePoint, x, y
-end
-
 local function isLocked()
   return frameLayout().locked == true
 end
 
-local function placeAtSaved()
+-- Puts the frame at its saved place and in its saved scale. One saved by
+-- another point than a top corner, as Kezan 0.7 and earlier did, was saved for
+-- the frame with its rows: `height` is that height, in the frame's units.
+local function placeAtSaved(height)
   local saved = frameLayout()
-  frame:ClearAllPoints()
-  frame:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
+  local scale = ns.savedScale(saved)
+  if saved.point ~= "TOPLEFT" and saved.point ~= "TOPRIGHT" then
+    ns.placeByTopCorner(saved, frame:GetWidth() * scale, height * scale)
+  end
+  ns.placeWindow(frame, saved, scale)
+end
+
+-- How high the frame is while a session runs: what it is now, or would be.
+local function heightWithSession()
+  isMeasuring = true
+  layOutRows()
+  local height = frame:GetHeight()
+  isMeasuring = false
+  layOutRows()
+  return height
+end
+
+-- Saves where the frame was dragged to.
+local function savePosition()
+  ns.savePlace(frame, frameLayout())
+  placeAtSaved(frame:GetHeight())
 end
 
 -- The priced-by line's tooltip: the line in full, should it be cut short,
@@ -581,6 +673,27 @@ local function showPricedByTooltip(owner)
   GameTooltip:Show()
 end
 
+-- A row's tooltip: its amount in full, what it is made of and what it is.
+local function showRowTooltip(owner, row)
+  GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+  GameTooltip:SetText(labelOf(row))
+  if row.copper and lastFigures then
+    local copper = row.copper(lastFigures)
+    if copper then
+      GameTooltip:AddLine(ns.signedMoneyText(copper), 1, 1, 1)
+    elseif row.isRate then
+      GameTooltip:AddLine("From a minute of active time on.", 1, 1, 1, true)
+    end
+  end
+  if row.tooltip then
+    row.tooltip(GameTooltip, lastFigures)
+  end
+  if row.about then
+    GameTooltip:AddLine(row.about, 0.6, 0.6, 0.6, true)
+  end
+  GameTooltip:Show()
+end
+
 -- The region over a row that shows its tooltip. Hover only, as the
 -- priced-by line's.
 local function rowHover(row, label, value)
@@ -590,10 +703,7 @@ local function rowHover(row, label, value)
   hover:SetMouseMotionEnabled(true)
   hover:SetMouseClickEnabled(false)
   hover:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(labelOf(row))
-    row.tooltip(GameTooltip)
-    GameTooltip:Show()
+    showRowTooltip(self, row)
   end)
   hover:SetScript("OnLeave", function()
     GameTooltip:Hide()
@@ -682,7 +792,7 @@ local function build()
     GameTooltip:Hide()
   end)
 
-  fullRegions = { title, stateText, pricedBy }
+  fullRegions = { title, stateText }
 
   -- The compact layout's top line, the state and the active time, level
   -- with its buttons, and its second line, the total on the left and GPH
@@ -724,7 +834,7 @@ local function build()
       label:SetJustifyH("LEFT")
       label:SetWordWrap(false)
     end
-    rowTexts[index] = { label = label, value = value, hover = row.tooltip and rowHover(row, label, value) }
+    rowTexts[index] = { label = label, value = value, hover = rowHover(row, label, value) }
   end
 
   for name, label in pairs(BUTTON_LABELS) do
@@ -772,7 +882,7 @@ local function build()
   end)
   frame:SetScript("OnShow", update)
 
-  placeAtSaved()
+  placeAtSaved(heightWithSession())
   frame:Hide()
 end
 
@@ -791,7 +901,8 @@ function ns.isFrameShown()
 end
 
 -- Shows or hides a group of the frame's optional rows, for the settings:
--- "costs" (Costs and Net GPH), "withoutTop" (GPH w/o top drop), "recent"
+-- "costs" (Costs and Net GPH), "parts" (Raw gold and Looted item value),
+-- "withoutTop" (GPH w/o top drop), "recent"
 -- (Last 10 min), "xp" (XP per hour), "reals" (Reals), "watched"
 -- (Watched) or "dungeonHour" (the dungeon's copies this hour). The choice
 -- is saved. Call it after ADDON_LOADED.
@@ -808,36 +919,11 @@ function ns.areFrameRowsShown(group)
   return isGroupShown(group)
 end
 
--- Keeps the frame's top left corner where it is while its height
--- changes, by anchoring it there, and saves it so.
-local function anchorTopLeft()
-  local left, top = frame:GetLeft(), frame:GetTop()
-  if not left or not top then
-    return
-  end
-  frame:ClearAllPoints()
-  frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
-  savePosition()
-end
-
--- Whether the frame is where Kezan put it. From there a wider layout grows to
--- the left, away from the objective tracker.
-local function isAtDefault()
-  local saved = frameLayout()
-  return saved.point == DEFAULT_LAYOUT.point and saved.relativePoint == DEFAULT_LAYOUT.relativePoint
-    and saved.x == DEFAULT_LAYOUT.x and saved.y == DEFAULT_LAYOUT.y
-end
-
--- Switches the frame's layout, "full", "compact" or "live", for the settings,
--- keeping its top left corner in place, or its top right one while it is at
--- its default place. The choice is saved. Call it
--- after ADDON_LOADED.
+-- Switches the frame's layout, "full", "compact" or "live", for the settings.
+-- The choice is saved. Call it after ADDON_LOADED.
 function ns.setFrameLayout(layout)
   frameLayout().layout = (layout == COMPACT or layout == LIVE) and layout or nil
   if frame then
-    if not isAtDefault() then
-      anchorTopLeft()
-    end
     applyLayout()
     if frame:IsShown() then
       update()
@@ -862,14 +948,28 @@ function ns.isFrameLocked()
   return isLocked()
 end
 
--- Puts the frame back at its default place, locked or not, and saves it
--- there. Call it after ADDON_LOADED.
+-- Sizes the frame, for the settings: percent, 100 for its own size. The
+-- choice is saved. Call it after ADDON_LOADED.
+function ns.setFrameScale(percent)
+  ns.saveScale(frameLayout(), percent)
+  if frame then
+    placeAtSaved(heightWithSession())
+  end
+end
+
+-- The frame's scale, as a share. Call it after ADDON_LOADED.
+function ns.frameScale()
+  return ns.savedScale(frameLayout())
+end
+
+-- Puts the frame back at its default place and scale, locked or not, and
+-- saves it there. Call it after ADDON_LOADED.
 function ns.resetFramePosition()
   local saved = frameLayout()
   saved.point, saved.relativePoint = DEFAULT_LAYOUT.point, DEFAULT_LAYOUT.relativePoint
-  saved.x, saved.y = DEFAULT_LAYOUT.x, DEFAULT_LAYOUT.y
+  saved.x, saved.y, saved.scale = DEFAULT_LAYOUT.x, DEFAULT_LAYOUT.y, nil
   if frame then
-    placeAtSaved()
+    placeAtSaved(heightWithSession())
   end
 end
 

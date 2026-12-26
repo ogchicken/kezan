@@ -120,10 +120,11 @@ end)
 
 -- XP per hour over `activeTime`, the current session's active time in
 -- seconds, and the seconds to the next level at that rate; nil for either
--- while no XP has been gained. Nil and nil with no session.
+-- while no XP has been gained, and under a minute, as every rate per hour
+-- (Core/Money.lua). Nil and nil with no session.
 function ns.experienceRate(activeTime)
   local entry = sessionExperience()
-  if not entry or entry.gained <= 0 or activeTime <= 0 then
+  if not entry or entry.gained <= 0 or activeTime < ns.Money.RATE_SECONDS then
     return nil, nil
   end
   local perHour = entry.gained * 3600 / activeTime

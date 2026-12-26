@@ -162,6 +162,8 @@ describe("loot that counts nowhere", function()
 
   it("leaves nothing of itself in the history", function()
     tracker:start("Winterspring")
+    loot()
+    wait(60)
     tracker:pause()
     lootMany(3)
     tracker:stop()

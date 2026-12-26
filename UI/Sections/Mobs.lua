@@ -117,7 +117,7 @@ local KILL_COLUMNS = {
   },
   {
     heading = "Loot value", width = 100, justify = "RIGHT",
-    text = function(e) return e.heading and "Loot value" or GetMoneyString(e.value) end,
+    text = function(e) return e.heading and "Loot value" or ns.shortMoneyText(e.value) end,
     barValue = function(e) return e.value end,
   },
   {
@@ -126,7 +126,7 @@ local KILL_COLUMNS = {
       if e.heading then
         return "Value/node"
       end
-      return GetMoneyString(e.valuePerKill or e.valuePerNode or 0)
+      return ns.shortMoneyText(e.valuePerKill or e.valuePerNode or 0)
     end,
   },
 }
@@ -141,22 +141,22 @@ local function showKillTooltip(row)
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   if shown.npcID then
     GameTooltip:SetText(ns.mobName(shown.npcID))
-    GameTooltip:AddLine(("%s, %s per kill"):format(killsText(shown.kills), GetMoneyString(shown.valuePerKill)),
+    GameTooltip:AddLine(("%s, %s per kill"):format(killsText(shown.kills), ns.signedMoneyText(shown.valuePerKill)),
       1, 1, 1)
   else
     GameTooltip:SetText(nodeName(shown))
-    GameTooltip:AddLine(("Opened %d, %s each"):format(shown.count, GetMoneyString(shown.valuePerNode)), 1, 1, 1)
+    GameTooltip:AddLine(("Opened %d, %s each"):format(shown.count, ns.signedMoneyText(shown.valuePerNode)), 1, 1, 1)
   end
   for index = 1, math.min(TOOLTIP_DROPS, #shown.drops) do
     local drop = shown.drops[index]
-    GameTooltip:AddDoubleLine(("%s x%d"):format(drop.link, drop.quantity), GetMoneyString(drop.value),
+    GameTooltip:AddDoubleLine(("%s x%d"):format(drop.link, drop.quantity), ns.signedMoneyText(drop.value),
       1, 1, 1, 1, 1, 1)
   end
   if #shown.drops > TOOLTIP_DROPS then
     GameTooltip:AddLine(("and %d more"):format(#shown.drops - TOOLTIP_DROPS), 0.6, 0.6, 0.6)
   end
   if shown.coin > 0 then
-    GameTooltip:AddDoubleLine("Coin", GetMoneyString(shown.coin), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Coin", ns.signedMoneyText(shown.coin), 1, 1, 1, 1, 1, 1)
   end
   GameTooltip:Show()
 end
@@ -240,7 +240,7 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tool
   end
   local total, dropsText = mobTotal(npcID)
   if total.kills > 0 then
-    tooltip:AddLine(("Kezan: %s per kill (%s)"):format(GetMoneyString(total.valuePerKill), killsText(total.kills)))
+    tooltip:AddLine(("Kezan: %s per kill (%s)"):format(ns.signedMoneyText(total.valuePerKill), killsText(total.kills)))
     if dropsText then
       tooltip:AddLine(dropsText, 1, 1, 1, true)
     end
@@ -373,7 +373,7 @@ local function initRow(row, entry)
       local shown = self.entry
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(ns.mobName(shown.npcID))
-      GameTooltip:AddLine(("Loot worth %s over %s"):format(GetMoneyString(shown.value), killsText(shown.kills)),
+      GameTooltip:AddLine(("Loot worth %s over %s"):format(ns.signedMoneyText(shown.value), killsText(shown.kills)),
         1, 1, 1)
       if shown.netPerKill then
         GameTooltip:AddLine(("%s per kill net of costs: each session's spending and consumables used, shared"
@@ -383,7 +383,7 @@ local function initRow(row, entry)
           1, 1, 1, true)
       end
       GameTooltip:AddLine(("Best in %s, %s per kill"):format(ns.startZoneText(shown.bestZone),
-        GetMoneyString(shown.bestValuePerKill)), 1, 1, 1)
+        ns.signedMoneyText(shown.bestValuePerKill)), 1, 1, 1)
       GameTooltip:AddLine(" ")
       GameTooltip:AddLine("Click for its drop table.", 0.6, 0.6, 0.6)
       GameTooltip:Show()

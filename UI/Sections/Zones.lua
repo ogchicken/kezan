@@ -71,27 +71,27 @@ end
 -- lowest first on its first click; the others sort highest first.
 local COLUMNS = {
   {
-    heading = "Zone", width = 110, justify = "LEFT", ascendingFirst = true,
+    heading = "Zone", width = 108, justify = "LEFT", ascendingFirst = true,
     text = function(row) return ns.startZoneText(row.zone) end,
     sortValue = function(row) return ns.startZoneText(row.zone) end,
   },
   {
-    heading = "Sessions", width = 48, justify = "RIGHT",
+    heading = "Sessions", width = 44, justify = "RIGHT",
     text = function(row) return tostring(row.sessions) end,
     sortValue = function(row) return row.sessions end,
   },
   {
-    heading = "Active", width = 52, justify = "RIGHT",
+    heading = "Active", width = 48, justify = "RIGHT",
     text = function(row) return ns.activeTimeText(row.activeTime) end,
     sortValue = function(row) return row.activeTime end,
   },
   {
-    heading = "Total", width = 54, justify = "RIGHT",
+    heading = "Total", width = 56, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.total) end,
     sortValue = function(row) return row.total end,
   },
   {
-    heading = "GPH", width = 48, justify = "RIGHT",
+    heading = "GPH", width = 52, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.gph) .. (row.isUnranked and SHORT_MARK or "") end,
     sortValue = ranked(function(row) return row.gph end),
     barValue = ranked(function(row) return row.gph end),
@@ -102,19 +102,19 @@ local COLUMNS = {
     sortValue = ranked(function(row) return row.bestGph end),
   },
   {
-    heading = "Net GPH", width = 50, justify = "RIGHT",
+    heading = "Net GPH", width = 52, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.netGph) end,
     -- A zone with no net GPH, its sessions from before spending was
     -- counted, comes last.
     sortValue = ranked(function(row) return row.netGph end),
   },
   {
-    heading = "Today", width = 46, justify = "RIGHT",
+    heading = "Today", width = 52, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.todayGph) end,
     sortValue = ranked(function(row) return row.todayGph end),
   },
   {
-    heading = "Deaths", width = 42, justify = "RIGHT",
+    heading = "Deaths", width = 38, justify = "RIGHT",
     text = function(row) return tostring(row.deaths) end,
     sortValue = function(row) return row.deaths end,
   },

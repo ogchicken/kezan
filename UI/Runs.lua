@@ -99,19 +99,19 @@ function ns.addRunLines(tooltip, run)
   local function line(label, text)
     tooltip:AddDoubleLine(label, text, 1, 0.82, 0, 1, 1, 1)
   end
-  line("Coin", GetMoneyString(run.coin))
-  line("Items", GetMoneyString(run.itemValue))
+  line("Coin", ns.signedMoneyText(run.coin))
+  line("Items", ns.signedMoneyText(run.itemValue))
   if run.reals ~= 0 then
     line("Reals", ("%d, about %s"):format(run.reals, ns.signedMoneyText(run.realsValue)))
   end
   if run.spent > 0 then
-    line("Spent inside", GetMoneyString(run.spent))
+    line("Spent inside", ns.signedMoneyText(run.spent))
   end
   if run.consumedValue > 0 then
-    line("Consumables used", GetMoneyString(run.consumedValue))
+    line("Consumables used", ns.signedMoneyText(run.consumedValue))
   end
   if run.repairShare > 0 then
-    line("Share of the repairs between runs", GetMoneyString(run.repairShare))
+    line("Share of the repairs between runs", ns.signedMoneyText(run.repairShare))
   end
   line("Net", ns.signedMoneyText(run.net))
   line("Deaths", tostring(run.deaths))
@@ -244,7 +244,7 @@ local function showRunTooltip(owner)
     GameTooltip:AddLine("Everything the session counted outside its dungeon runs.", 1, 1, 1, true)
     if row.between.repairsShared > 0 then
       GameTooltip:AddLine(("The repairs paid there, %s, are shared out over the runs."):format(
-        GetMoneyString(row.between.repairsShared)), 1, 1, 1, true)
+        ns.signedMoneyText(row.between.repairsShared)), 1, 1, 1, true)
     end
     if row.detail.runs.full then
       GameTooltip:AddLine(("A session keeps its first %d entries. Later ones count here."):format(Runs.MAX_RECORDS),

@@ -32,6 +32,8 @@
 --     and gives the rest their room, in every row there is.
 --   place(columns) is where a table's columns are: for each, by its index,
 --     { x, width }, or nil for one left out.
+--   isLeftOut(columns, index) is whether a column is left out in the design
+--     chosen, for a row that then has to say it elsewhere.
 --   scrollList(parent, y, initRow, rowHeight, isCards) makes a ScrollBox list
 --     view with its scroll bar, shown while there is more than fits, filling
 --     `parent` from `y` below its top, and returns the ScrollBox. isCards: its
@@ -110,6 +112,10 @@ function ListView.place(columns)
   end
   columns.placedFor, columns.places = design, places
   return places
+end
+
+function ListView.isLeftOut(columns, index)
+  return ListView.place(columns)[index] == nil
 end
 
 local function placeCells(cells, columns)

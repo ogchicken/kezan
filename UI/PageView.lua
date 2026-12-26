@@ -182,6 +182,7 @@ local function fillRow(row, line)
   row.line = line
   fillCells(row, line)
   row.text:SetText(line.heading or line.text or "")
+  row.text:SetRole(line.heading and "heading" or "value")
   row.text:SetTone(line.heading and "title" or line.grey and "dim" or "value")
   local inset, half = ns.design().table.inset, listWidth() / 2
   row.rule:SetShown(line.text ~= nil or line.figures ~= nil)

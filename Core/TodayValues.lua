@@ -142,15 +142,19 @@ end
 -- change, faller, riser, unknown }. The totals are raw gold, the value of
 -- its Reals (Currency.thenAndNow) and looted item value, then and now,
 -- raw gold counting the same in both; the GPHs those over the session's
--- active time; change the share the total changed, nil when it
--- was 0 then; faller and riser the items that lost and gained the session
--- most (see fallerAndRiser); unknown how many items' values can't be known
--- now, kept at their values from stop. A session whose values at stop are
+-- active time, nil under a minute of it (Money.RATE_SECONDS); change the
+-- share the total changed, nil when it was 0 then; faller and
+-- riser the items that lost and gained the session most (see
+-- fallerAndRiser); unknown how many items' values can't be known now, kept
+-- at their values from stop. A session whose values at stop are
 -- unknown has no thenTotal, thenGph, change, faller or riser.
 function TodayValues.session(stored, valueNow, realValue)
   local items, unknown = itemsThenAndNow(stored, valueNow)
   local realsThen, realsNow = ns.Currency.thenAndNow(stored, realValue)
   local thenTotal, nowTotal = stored.rawGold + realsThen, stored.rawGold + realsNow
+  local function gphOf(total)
+    return stored.activeTime >= ns.Money.RATE_SECONDS and ns.Money.perHour(total, stored.activeTime) or nil
+  end
   for _, item in pairs(items) do
     thenTotal = thenTotal + item.thenValue
     nowTotal = nowTotal + item.nowValue
@@ -158,7 +162,7 @@ function TodayValues.session(stored, valueNow, realValue)
   if not ns.StoredSession.stopValuesKnown(stored) then
     return {
       nowTotal = nowTotal,
-      nowGph = ns.Money.perHour(nowTotal, stored.activeTime),
+      nowGph = gphOf(nowTotal),
       unknown = unknown,
     }
   end
@@ -166,8 +170,8 @@ function TodayValues.session(stored, valueNow, realValue)
   return {
     thenTotal = thenTotal,
     nowTotal = nowTotal,
-    thenGph = ns.Money.perHour(thenTotal, stored.activeTime),
-    nowGph = ns.Money.perHour(nowTotal, stored.activeTime),
+    thenGph = gphOf(thenTotal),
+    nowGph = gphOf(nowTotal),
     change = changeOf(thenTotal, nowTotal),
     faller = faller,
     riser = riser,

@@ -5,7 +5,10 @@
 -- A point of the chart is the session's net gold over the 10 minutes of
 -- active time before it, per hour: the recent rate (Core/Timeline.lua), but
 -- with Reals counted and costs taken off, so that it can be read against
--- your usual here, which is a net GPH (Core/Compare.lua).
+-- your usual here, which is a net GPH (Core/Compare.lua). Once a twelfth of
+-- the chart's time is more than 10 minutes, from 2 hours on, a point is that
+-- twelfth: over a long session every single drop would be a tooth of its
+-- own, and what the player looks for is how the hours went.
 --
 -- What it is drawn from is kept on the current session, so that it survives
 -- a reload, and never in the history (see Core/StoredSession.lua):
@@ -36,9 +39,11 @@ local SessionChart = {}
 SessionChart.FIRST_STEP = 60
 SessionChart.MAX_SLICES = 120
 
--- The active time a point looks back over. With slices that don't divide
+-- The active time a point looks back over, and the share of the chart's time
+-- it is when that is more, in whole minutes. With slices that don't divide
 -- it, it is as many whole ones as cover it.
 SessionChart.WINDOW_SECONDS = 600
+SessionChart.WINDOW_SHARE = 1 / 12
 
 -- The first point comes after this much active time: a rate over less says
 -- little, and one lucky drop would make it huge.
@@ -51,6 +56,10 @@ SessionChart.MAX_TOP = 4
 
 -- The least quality of an item the chart marks (Enum.ItemQuality): uncommon.
 SessionChart.MARKED_QUALITY = 2
+
+-- The most items it marks: over hours of farming a dot for each would hide
+-- the line and say nothing.
+SessionChart.MOST_MARKS = 8
 
 -- Begins the session's chart if it has none, at the active time it had at
 -- its last pause or reload, as Timeline.ensure does and for the same reason.
@@ -197,8 +206,13 @@ function SessionChart.gphAt(points, at)
   return before.gph
 end
 
--- The chart of a session at active time `seconds`: { from, to, points,
--- marks }, from and to the active time it spans; points, { at, gph }, in
+local function windowOf(span)
+  return math.max(SessionChart.WINDOW_SECONDS, math.floor(span * SessionChart.WINDOW_SHARE / 60 + 0.5) * 60)
+end
+
+-- The chart of a session at active time `seconds`: { from, to, window,
+-- points, marks }, from and to the active time it spans, and window how much
+-- of it a point looks back over; points, { at, gph }, in
 -- order, one at the end of each slice and one now, after one at `from` that
 -- holds the first's rate, as that is the average since; marks, { at, gph,
 -- link, quantity, quality, value }, in order, the best item of each slice
@@ -212,7 +226,8 @@ function SessionChart.read(session, seconds, qualityOf)
   end
   local step, since = chart.step, chart.since
   local first, last = math.floor(since / step), math.floor(seconds / step)
-  local across = math.ceil(SessionChart.WINDOW_SECONDS / step)
+  local window = windowOf(seconds - since)
+  local across = math.ceil(window / step)
   local realValue = ns.Currency.valueEach(session)
   local net, points, marks = {}, {}, {}
   local sum = 0
@@ -241,7 +256,7 @@ function SessionChart.read(session, seconds, qualityOf)
   for _, mark in ipairs(marks) do
     mark.gph = SessionChart.gphAt(points, mark.at)
   end
-  return { from = since, to = seconds, points = points, marks = marks }
+  return { from = since, to = seconds, window = window, points = points, marks = marks }
 end
 
 -- The net GPH at the top of the chart, 1 copper or more, and whether a
@@ -262,6 +277,47 @@ function SessionChart.top(chart, usual)
   return highest, false
 end
 
+-- The line as it is drawn: `points` with each rate brought to between 0 and
+-- `top`, so that what lies along it, its shading, is worked out from the same
+-- line the eye sees and not from peaks and losses that aren't on it.
+function SessionChart.drawn(points, top)
+  local drawn = {}
+  for index, point in ipairs(points) do
+    drawn[index] = { at = point.at, gph = math.max(0, math.min(top, point.gph)) }
+  end
+  return drawn
+end
+
+local function isMoreNotable(a, b)
+  if a.quality ~= b.quality then
+    return a.quality > b.quality
+  end
+  return a.value > b.value
+end
+
+-- The notable ones of the marks, in order: all of up to MOST_MARKS, and of
+-- more the best that many, by quality and then by value. One no better than
+-- the best left out goes with it, so that among many alike none is singled
+-- out for having come first.
+function SessionChart.notable(marks)
+  if #marks <= SessionChart.MOST_MARKS then
+    return marks
+  end
+  local ranked = {}
+  for index, mark in ipairs(marks) do
+    ranked[index] = mark
+  end
+  table.sort(ranked, isMoreNotable)
+  local bestLeftOut = ranked[SessionChart.MOST_MARKS + 1]
+  local kept = {}
+  for _, mark in ipairs(marks) do
+    if isMoreNotable(mark, bestLeftOut) then
+      table.insert(kept, mark)
+    end
+  end
+  return kept
+end
+
 -- The marks at least `apart` seconds from each other, in order: of two
 -- closer, the one of higher quality, then of higher value, then the earlier.
 function SessionChart.spaced(marks, apart)
@@ -270,7 +326,7 @@ function SessionChart.spaced(marks, apart)
     local before = kept[#kept]
     if not before or mark.at - before.at >= apart then
       table.insert(kept, mark)
-    elseif mark.quality > before.quality or (mark.quality == before.quality and mark.value > before.value) then
+    elseif isMoreNotable(mark, before) then
       kept[#kept] = mark
     end
   end

@@ -72,14 +72,14 @@ local SCOPES = {
 local COLUMNS = {
   { heading = "Category", width = 140, justify = "LEFT", text = function(row) return row.label end },
   {
-    heading = "Income", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.gained) end,
+    heading = "Income", width = 120, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.gained) end,
     barValue = function(row) return row.category and row.gained end,
   },
   {
-    heading = "Spending", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.spent) end,
+    heading = "Spending", width = 120, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.spent) end,
     barValue = function(row) return row.category and row.spent end,
   },
-  { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return ns.signedMoneyText(row.net) end },
+  { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.net) end },
 }
 local NET_COLUMN = #COLUMNS
 
@@ -125,36 +125,43 @@ local function filter()
   return chosen
 end
 
-local function showExplanation(row)
-  local text = CATEGORY_EXPLANATION[row.category]
-  if text then
-    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    GameTooltip:SetText(CATEGORY_TEXT[row.category])
-    GameTooltip:AddLine(text, 1, 1, 1, true)
-    GameTooltip:Show()
+-- A row's sums in full, and what falls in its category where the name
+-- doesn't say.
+local function showTooltip(frame)
+  local row = frame.shown
+  GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+  GameTooltip:SetText(row.label)
+  GameTooltip:AddDoubleLine("Income", ns.signedMoneyText(row.gained), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Spending", ns.signedMoneyText(row.spent), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Net", ns.signedMoneyText(row.net), 1, 0.82, 0, 1, 1, 1)
+  local explanation = CATEGORY_EXPLANATION[row.category]
+  if explanation then
+    GameTooltip:AddLine(explanation, 1, 1, 1, true)
   end
+  GameTooltip:Show()
 end
 
--- One cell per column across a row at `y` below the pane's top, for a
--- category or, when it is nil, the total.
-local function newRow(y, category)
-  local row = CreateFrame("Frame", nil, pane)
-  row:SetPoint("TOPLEFT", 0, y)
-  row:SetPoint("TOPRIGHT", 0, y)
-  row:SetHeight(ROW_HEIGHT)
-  if CATEGORY_EXPLANATION[category] then
-    row.category = category
-    row:EnableMouse(true)
-    row:SetScript("OnEnter", showExplanation)
-    row:SetScript("OnLeave", function()
-      GameTooltip:Hide()
-    end)
-  end
-  return ListView.cells(row, COLUMNS)
+-- One cell per column across a row at `y` below the pane's top.
+local function newRow(y)
+  local frame = CreateFrame("Frame", nil, pane)
+  frame:SetPoint("TOPLEFT", 0, y)
+  frame:SetPoint("TOPRIGHT", 0, y)
+  frame:SetHeight(ROW_HEIGHT)
+  -- Hover only, so that the window can still be dragged by it.
+  frame:SetMouseMotionEnabled(true)
+  frame:SetMouseClickEnabled(false)
+  frame:SetScript("OnEnter", showTooltip)
+  frame:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  local row = ListView.cells(frame, COLUMNS)
+  row.frame = frame
+  return row
 end
 
 -- Shows a summary row, its texts in the tone named and a loss as one.
 local function fillRow(cells, row, tone)
+  cells.frame.shown = row
   ListView.fill(cells, COLUMNS, row)
   for _, cell in ipairs(cells) do
     cell:SetTone(tone)
@@ -207,8 +214,8 @@ local function build()
   y = y - HEADING_HEIGHT
 
   categoryRows = {}
-  for index, category in ipairs(ns.Ledger.CATEGORIES) do
-    categoryRows[index] = newRow(y - (index - 1) * ROW_HEIGHT, category)
+  for index = 1, #ns.Ledger.CATEGORIES do
+    categoryRows[index] = newRow(y - (index - 1) * ROW_HEIGHT)
   end
   y = y - #ns.Ledger.CATEGORIES * ROW_HEIGHT
 

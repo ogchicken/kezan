@@ -939,8 +939,8 @@ function BagPlan.warnings(plan, minGain, most)
   return list, more
 end
 
--- The plan as the player reads it. `money` formats copper: the client's
--- GetMoneyString, or one that shortens.
+-- The plan as the player reads it. `money` formats copper: one of the
+-- in-game layer's money texts (UI/Text.lua).
 
 -- A chance an auction needs as a count: how many times, in how many. It is
 -- never rounded down to one that loses: below a quarter it is rounded up to

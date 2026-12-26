@@ -33,7 +33,7 @@ end
 function ns.addPriceCheckLines(tooltip, item)
   if item.doubt then
     tooltip:AddLine(("Check this price: %s each is %s. It may be one absurd listing."):format(
-      GetMoneyString(item.itemValue), ns.PriceDoubt.text(item.doubt)), WARNING.r, WARNING.g, WARNING.b, true)
+      ns.signedMoneyText(item.itemValue), ns.PriceDoubt.text(item.doubt)), WARNING.r, WARNING.g, WARNING.b, true)
     tooltip:AddLine("Until you accept it, or give the item a rule and re-price a stopped session, the session"
       .. " sets no record and isn't a best farm.", 1, 1, 1, true)
   end
@@ -48,7 +48,7 @@ function ns.addAcceptPriceButton(rootDescription, itemID, link, value)
     rootDescription:CreateButton(("Accept its price (%s each)"):format(ns.wholeMoneyText(value)), function()
       ns.tracker:acceptPrice(itemID, value)
       ns.print(("%s: %s each is a price you accept. Kezan won't ask about it again."):format(
-        link or ns.itemInfo(itemID) or ("Item %d"):format(itemID), GetMoneyString(value)))
+        link or ns.itemInfo(itemID) or ("Item %d"):format(itemID), ns.signedMoneyText(value)))
     end)
   end
 end
@@ -57,7 +57,7 @@ end
 -- times what it was worth in your sessions before".
 local function doubtText(detail)
   local first = detail.doubtfulItems[1]
-  local text = ("%s at %s each is %s"):format(first.link, GetMoneyString(first.itemValue),
+  local text = ("%s at %s each is %s"):format(first.link, ns.signedMoneyText(first.itemValue),
     ns.PriceDoubt.text(first.doubt))
   local more = #detail.doubtfulItems - 1
   if more > 0 then

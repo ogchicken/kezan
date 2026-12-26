@@ -26,7 +26,7 @@
 --   Bosses and Pulls, Mobs & nodes).
 --   Looted items are listed by value; the current session's can be listed
 --   newest looted first instead, as two buttons choose, and are until the
---   player picks By value. The two buttons sit at the right of the tab row,
+--   player picks Value. The two buttons sit at the right of the tab row,
 --   or on a row of their own under it when the tabs leave no room.
 -- It reads nothing but the tracker's calls.
 --
@@ -136,6 +136,11 @@ local SOLD_NOTE = " |cff999999(%d sold)|r"
 local cells, headings = ListView.cells, ListView.headings
 local scrollList, emptyText = ListView.scrollList, ListView.emptyText
 
+-- The note after an item whose value rests on little, where the design has no
+-- room for the Priced column (UI/ListView.lua, `optional`).
+local PRICING_NOTES = { stale = " |cffff9933(stale price)|r", unpriced = " |cff999999(no price)|r" }
+local isPricedLeftOut -- defined below, from the columns
+
 -- An item cell: the item's link, with how many were bought during the
 -- session for a consumable used, or how many sold for a looted item; a
 -- money category's label.
@@ -143,13 +148,14 @@ local function itemCellText(item)
   if not item.link then
     return item.label
   end
+  local text = item.link .. (isPricedLeftOut() and PRICING_NOTES[item.pricing] or "")
   if item.fromPurchase and item.fromPurchase > 0 then
-    return item.link .. BOUGHT_NOTE:format(item.fromPurchase)
+    return text .. BOUGHT_NOTE:format(item.fromPurchase)
   end
   if item.sold then
-    return item.link .. SOLD_NOTE:format(item.sold)
+    return text .. SOLD_NOTE:format(item.sold)
   end
-  return item.link
+  return text
 end
 
 -- The item columns, left to right, as UI/ListView.lua's, reading an element
@@ -171,11 +177,11 @@ local ITEM_COLUMNS = {
   },
   {
     heading = "Each", width = 92, justify = "RIGHT",
-    text = function(item) return item.itemValue and GetMoneyString(item.itemValue) or "" end,
+    text = function(item) return item.itemValue and ns.shortMoneyText(item.itemValue) or "" end,
   },
   {
     heading = "Value", width = 92, justify = "RIGHT",
-    text = function(item) return GetMoneyString(item.value) end,
+    text = function(item) return ns.shortMoneyText(item.value) end,
   },
   {
     heading = "Priced", width = 94, justify = "RIGHT", optional = true,
@@ -183,6 +189,11 @@ local ITEM_COLUMNS = {
   },
 }
 local PRICED_COLUMN = #ITEM_COLUMNS
+local VALUE_COLUMN = PRICED_COLUMN - 1
+
+function isPricedLeftOut()
+  return ListView.isLeftOut(ITEM_COLUMNS, PRICED_COLUMN)
+end
 
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
@@ -299,6 +310,7 @@ local function initItemRow(row, item)
   ListView.fill(row.cells, ITEM_COLUMNS, item)
   local color = item.doubt and PRICING_COLORS.stale or PRICING_COLORS[item.pricing] or PRICING_COLORS.ah
   row.cells[PRICED_COLUMN]:SetTextColor(color.r, color.g, color.b)
+  row.cells[VALUE_COLUMN]:SetTone(isPricedLeftOut() and item.pricing == "stale" and "warning" or "value")
 end
 
 -- A row initializer for a tab with columns of its own and no initRow:
@@ -471,8 +483,9 @@ local function tableWidth()
   return ns.paneWidth() - ns.SessionFigures.railRoom()
 end
 
--- How the current session's items can be ordered.
-local ORDERS = { { id = "newest", label = "Newest first" }, { id = "value", label = "By value" } }
+-- How the current session's items can be ordered. A word each, so that they
+-- stay beside the tabs and the table keeps a row more.
+local ORDERS = { { id = "newest", label = "Newest" }, { id = "value", label = "Value" } }
 
 -- One button per tab, and per tab its table: its headings over a
 -- ScrollBox, and what it says when empty. Placed by View:show.
@@ -505,7 +518,7 @@ local function buildTabs(view)
   end
 
   -- How the current session's items are ordered: "newest" until the
-  -- player picks By value, until the UI reloads.
+  -- player picks Value, until the UI reloads.
   view.orderRow = ns.choiceRow(view.frame, ORDERS, BUTTON_HEIGHT, function(id)
     view.itemOrder = id
     view:show(view.detail)

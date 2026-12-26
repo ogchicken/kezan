@@ -52,11 +52,11 @@ local asideLine -- the line of the session set aside: a frame with `text`
 local buttons = {}
 
 -- The buttons of a session, left to right: in the title bar, beside the first
--- figure, and in the window's foot, where the one pressed most comes first.
+-- figure, and in the window's foot, where those pressed most come first.
 local TITLE_BUTTONS = { "copy", "aside", "discard" }
 local HERO_BUTTONS = { "pause", "resume", "stop" }
 local ALL_BUTTONS = { "copy", "aside", "discard", "pause", "resume", "stop" }
-local FOOT_BUTTONS = { "stop", "pause", "resume", "copy", "aside", "discard" }
+local FOOT_BUTTONS = { "pause", "resume", "stop", "copy", "aside", "discard" }
 
 local update -- defined below
 
@@ -71,13 +71,14 @@ local function askStop()
   })
 end
 
--- The buttons: label, width and what each does. A session command prints
--- what happened, or the tracker's reason (UI/Commands.lua).
+-- The buttons: label, width and what each does. As on the frame, only one
+-- that gets a session going is gold. A session command prints what happened,
+-- or the tracker's reason (UI/Commands.lua).
 local BUTTONS = {
   pause = { label = "Pause", width = 70, run = function() ns.sessionCommands.pause() end },
-  resume = { label = "Resume", width = 70, run = function() ns.sessionCommands.resume() end },
+  resume = { label = "Resume", width = 70, kind = "main", run = function() ns.sessionCommands.resume() end },
   aside = { label = "Set aside", width = 76, run = function() ns.setSessionAside() end },
-  stop = { label = "Stop", width = 64, kind = "main", run = askStop },
+  stop = { label = "Stop", width = 64, run = askStop },
   discard = { label = "Discard", width = 68, run = function() ns.confirmDiscardSession() end },
   copy = { label = "Copy", width = 56, run = function() sessionDetail:copy() end },
 }
@@ -150,8 +151,8 @@ function update()
   sessionDetail.frame:SetShown(detail ~= nil)
   if detail then
     local state = STATE[detail.state]
-    ns.setMainWindowTitle("session", ("%s, %s"):format(ns.startZoneText(detail.startZone),
-      ns.activeTimeText(detail.activeTime)), state.text, state.tone)
+    ns.setMainWindowTitle("session", ns.startZoneText(detail.startZone), state.text, state.tone,
+      ns.activeTimeText(detail.activeTime))
     -- What of its loot was posted and sold so far (UI/Sections/Sales.lua),
     -- and what else became of it (UI/Outcomes.lua).
     ns.addSalesToDetail(detail)

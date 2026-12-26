@@ -101,6 +101,7 @@ function ns.ask(question)
   dialog.title:SetText(question.title)
   dialog.text:SetText(question.text)
   dialog.accept:SetText(question.accept)
+  ns.scaleWithMainWindow(dialog)
   dialog:Show()
   dialog:SetHeight(PADDING + dialog.title:GetStringHeight() + GAP + dialog.text:GetStringHeight() + 2 * GAP
     + BUTTON_HEIGHT + PADDING)

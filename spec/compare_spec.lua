@@ -111,6 +111,13 @@ describe("your usual here", function()
     end
   end)
 
+  it("says what is usual from the first second, when a session has no rate yet", function()
+    local history = { session(50), session(50), session(50) }
+    local usual = Compare.usual(history, session(nil, { activeTime = 4 }))
+    assert.is_true(usual.tooShort)
+    assert.are.equal("Your usual here: 50g/h (3 sessions)", Compare.line(usual, moneyText))
+  end)
+
   it("has a tone from 5 sessions on, and none for no difference", function()
     local history = { session(50), session(50), session(50), session(50) }
     assert.is_nil(Compare.usual(history, session(60)).tone)
