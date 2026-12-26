@@ -174,7 +174,9 @@ local function update()
     text = ("%s    Worth about %s, what you keep left out"):format(text, ns.shortMoneyText(plan.worth))
   end
   figures:SetText(text)
-  intro:SetText(ns.tracker and ns.priceSourceNotice() or INTRO)
+  local notice = ns.tracker and ns.priceSourceNotice()
+  intro:SetText(notice or INTRO)
+  intro:SetTone(notice and "value" or "dim")
 end
 
 local function build()

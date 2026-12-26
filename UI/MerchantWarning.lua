@@ -104,7 +104,7 @@ local function build()
     panel:Hide()
   end)
 
-  noticeText = ns.text(panel, "dim")
+  noticeText = ns.text(panel, "value")
   noticeText:SetPoint("TOPLEFT", PADDING, -PADDING - TITLE_HEIGHT)
   noticeText:SetWidth(WIDTH - 2 * PADDING)
   noticeText:SetJustifyH("LEFT")

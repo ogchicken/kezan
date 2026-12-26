@@ -193,12 +193,12 @@ end
 -- The arithmetic of posting.
 
 -- The least an auction has to gain over the best other way to be worth the
--- posting, in copper, for a character of this level: 1 silver up to level
--- 17, 4 at level 35 and 12 at level 60, as what a minute of farming brings
--- grows about with the square of the level. 1 silver when the level isn't
--- known.
+-- posting, in copper, for a character of this level: 1 silver up to level 34
+-- and when the level isn't known, then growing with its square, as what a
+-- minute of farming brings does, to 3 silver at level 60. Not more: half of a
+-- real seller's posts gained less than 8 silver a stack.
 function BagPlan.leastMargin(level)
-  return math.max(100, math.floor((level or 0) ^ 2 / 3))
+  return math.max(100, math.floor((level or 0) ^ 2 / 12))
 end
 
 -- How often an auction has to sell for posting to pay, from 0 to 1, or nil
@@ -534,8 +534,9 @@ local function isNameable(row, context)
   if not paidBy(row, row.answer) then
     return false
   elseif row.answer == VENDOR then
-    -- answerOf left no doubt that matters.
-    return true
+    -- answerOf left no doubt that matters to a sale. A grey listed for
+    -- clearly more, that nothing shows to sell, may be sold, not deleted.
+    return row.reason ~= "unproven"
   end
   local materials = context.canDisenchant ~= false and row.materials
   return not (row.answer == AUCTION and doubtOf(row.auction) == OLD
@@ -1263,7 +1264,7 @@ function BagPlan.detailLines(row, money)
       add("Less the deposits it is likely to lose, posting it brings about %s.", money(auction.worth))
     end
   end
-  -- A bound item can't be given to an enchanter.
+  -- A bound item can't be given to an enchanter, so only one who can reads it.
   if row.disenchant and (row.canDisenchant or row.bound == false) then
     add(row.canDisenchant and "Disenchanting gives materials worth about %s%s"
       or "An enchanter could make materials worth about %s of it%s", money(row.disenchant), materialsText(row))
@@ -1282,7 +1283,7 @@ function BagPlan.warningLines(warning, money)
   if warning.kind == "unpriced" then
     table.insert(lines, "No auction price: look it up before you sell it.")
   elseif warning.kind == "doubtful" then
-    table.insert(lines, ("Auction: %s, a doubtful price. Check it before you sell, vendor: %s"):format(
+    table.insert(lines, ("Auction: %s, vendor: %s. The first looks doubtful: check it."):format(
       money(row.auction.net), row.vendor and money(row.vendor) or "nothing"))
   else
     local vendor = ", vendor: " .. (row.vendor and money(row.vendor) or "nothing")
@@ -1310,7 +1311,7 @@ function BagPlan.warningLines(warning, money)
     table.insert(lines, "Binds when equipped: buying it back makes it soulbound.")
   end
   if row.ownUse then
-    table.insert(lines, "Yours to use? Right-click it in the bag plan to keep it always.")
+    table.insert(lines, "Yours to use? Right-click it in the bag plan to keep it.")
   end
   return lines
 end
@@ -1334,8 +1335,8 @@ function BagPlan.tooltipText(row, money, whose)
     return ("%s the auction price first: %s looks doubtful"):format(whose and whose .. ", check" or "Check",
       money(auction.net))
   elseif row.answer == VENDOR and row.reason == "rarely" then
-    return ("%svendor. Auction pays %s%s"):format(best, conditionText(auction) or "only if it sells",
-      weighedText(auction))
+    return ("%svendor. Auction for %d hours pays %s%s"):format(best, auction.hours,
+      conditionText(auction) or "only if it sells", weighedText(auction))
   elseif row.answer == VENDOR then
     return best .. "vendor"
   elseif mayDisenchant(row)

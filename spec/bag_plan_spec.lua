@@ -452,7 +452,7 @@ describe("the bag plan's answer", function()
         BagPlan.detailLines(row, copper)[3])
       local list = BagPlan.warnings(plan, 5000, 6)
       assert.are.same({ "doubtful" }, { list[1].kind, list[1].gain })
-      assert.are.same({ "Auction: 8550000c, a doubtful price. Check it before you sell, vendor: 16000c",
+      assert.are.same({ "Auction: 8550000c, vendor: 16000c. The first looks doubtful: check it.",
         "Binds when equipped: buying it back makes it soulbound." }, BagPlan.warningLines(list[1], copper))
     end)
 
@@ -477,7 +477,7 @@ describe("the bag plan's answer", function()
       for _, options in ipairs({ { price = 500000 }, { price = 500000, rate = 0.01 },
         { price = 500000, record = { sold = 0, finished = 3, deposits = {} } } }) do
         local row = grey(options)
-        assert.are.same({ "vendor", "unproven", 2500, true }, { row.answer, row.reason, row.value, row.nameable })
+        assert.are.same({ "vendor", "unproven", 2500, false }, { row.answer, row.reason, row.value, row.nameable })
         assert.are.equal("Best: vendor", BagPlan.tooltipText(row, copper))
         assert.are.equal("Nothing shows that it sells: a grey's price can be one listing nobody buys.",
           BagPlan.detailLines(row, copper)[3])
@@ -498,10 +498,10 @@ describe("the bag plan's answer", function()
   describe("rules 9 and 10, post or vendor", function()
     it("wants more for the posting the higher the character's level", function()
       local margins = {}
-      for _, level in ipairs({ 1, 14, 17, 20, 35, 60 }) do
+      for _, level in ipairs({ 1, 14, 34, 40, 50, 60 }) do
         table.insert(margins, BagPlan.leastMargin(level))
       end
-      assert.are.same({ 100, 100, 100, 133, 408, 1200 }, margins)
+      assert.are.same({ 100, 100, 100, 133, 208, 300 }, margins)
       assert.are.equal(100, BagPlan.leastMargin(nil))
       -- Five light leather: 3s 30c for what a merchant buys at 75c.
       local function leather(level)
@@ -1486,7 +1486,7 @@ describe("the warning before vendoring", function()
     local flask = item({ classID = CONSUMABLE, vendorValue = 0 })
     local list = BagPlan.warnings(planOf({ { flask, { price = 200000, rate = 1 } } }), 5000, 6)
     assert.are.same({ "Auction: about 190000c, vendor: nothing",
-      "Yours to use? Right-click it in the bag plan to keep it always." }, BagPlan.warningLines(list[1], copper))
+      "Yours to use? Right-click it in the bag plan to keep it." }, BagPlan.warningLines(list[1], copper))
   end)
 
   it("names only unbound Bind on Equip items of rare quality or better with no AH value", function()
@@ -1553,6 +1553,7 @@ end)
 
 describe("the bag plan's words", function()
   local BEST = "Best: auction for 24 hours, "
+  local VENDOR_BEST = "Best: vendor. Auction for 24 hours pays "
 
   it("give a chance as times in a number", function()
     local cases = {
@@ -1591,7 +1592,7 @@ describe("the bag plan's words", function()
       return BagPlan.tooltipText(judged(...), copper)
     end
     local record = { sold = 3, finished = 10, deposits = {} }
-    assert.are.equal("Best: vendor. Auction pays if it sells more than 1 time in 2 (you sold 3 of 10)",
+    assert.are.equal(VENDOR_BEST .. "if it sells more than 1 time in 2 (you sold 3 of 10)",
       advice(nil, { price = 29000, record = record }))
     assert.are.equal(BEST .. "if it sells more than 1 time in 2", advice(nil, { price = 29000 }))
     record = { sold = 9, finished = 10, deposits = {} }
@@ -1662,7 +1663,7 @@ describe("the bag plan's words", function()
       "You sold 50% of 4 auctions",
       "You sold 50% of 4 finished auctions of it, counting what sold of each.",
     }, { texts(2, 4, 110000) })
-    assert.are.same({ "Best: vendor. Auction pays if it sells more than 1 time in 2 (you sold under 1% of 5)",
+    assert.are.same({ VENDOR_BEST .. "if it sells more than 1 time in 2 (you sold under 1% of 5)",
       "Sells too rarely at auction (you sold under 1% of 5)" }, { (texts(0.02, 5, 29000)),
       (select(2, texts(0.02, 5, 29000))) })
     -- 0.29 x 100 is a little under 29 for a number.
@@ -1699,7 +1700,7 @@ describe("the bag plan's words", function()
       (texts(0, 3, 110000)))
     assert.are.equal(BEST .. "if it sells more than 1 time in 2 (you sold 9 of 10)", (texts(9, 10, 29000, 0.01)))
     local tooltip, reason = texts(5, 10, 29000, 0.01)
-    assert.are.equal("Best: vendor. Auction pays if it sells more than 1 time in 2 (you sold 5 of 10, TSM: 1% sell)",
+    assert.are.equal(VENDOR_BEST .. "if it sells more than 1 time in 2 (you sold 5 of 10, TSM: 1% sell)",
       tooltip)
     assert.are.equal("Sells too rarely at auction (TSM: 1% sell)", reason)
     -- Often enough, for too little.
