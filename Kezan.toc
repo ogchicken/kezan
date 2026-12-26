@@ -23,6 +23,7 @@
 
 # The session core: plain Lua 5.1, no WoW global (ADR 0003). The specs load
 # these lines, in this order, outside the game.
+Core\SavedData.lua
 Core\Characters.lua
 Core\LootLines.lua
 Core\ItemLinks.lua

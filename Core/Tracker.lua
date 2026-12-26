@@ -1060,6 +1060,29 @@ function Tracker:deleteSession(key)
   return true
 end
 
+-- Removes the stopped sessions with these keys, a list, from the history at
+-- once, as Tracker:deleteSession does one. How many it removed: a key no
+-- session has counts for nothing.
+function Tracker:deleteSessions(keys)
+  local isNamed = {}
+  for _, key in ipairs(keys) do
+    isNamed[key] = true
+  end
+  local history = self.saved.history
+  local count, kept = #history, 0
+  for index = 1, count do
+    local stored = history[index]
+    if not isNamed[ns.StoredSession.key(stored)] then
+      kept = kept + 1
+      history[kept] = stored
+    end
+  end
+  for index = kept + 1, count do
+    history[index] = nil
+  end
+  return count - kept
+end
+
 -- Gives the stopped session with this key a note, or clears it, as
 -- Tracker:setNote. Its key stays the same. True and the note as kept, or
 -- nil and a reason when no session has that key.

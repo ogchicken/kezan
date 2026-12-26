@@ -27,7 +27,7 @@ When Blizzard's Auctions tab or another addon has the client list the player's a
 
 ## Listings and mail awaited
 
-A posting with units neither sold nor back is a listing only while its auction can still be up: until the end the owned auctions gave, else until its duration has run from when it was posted (2, 8 or 24 hours by the index the auction house was asked for, 24 when unknown). A look at the owned auctions before that end changes nothing; one that shows the auction still up a minute or more after it means that the end isn't known, and the posting stays a listing for an hour from that look. After that it is awaiting mail: its auction has ended, sold, expired or cancelled, and its mail has not been taken. The units of an auction the player cancelled await mail from the cancel on, while the posting's other auctions stay listed, unless the owned auctions still show it more than 30 seconds later; and so do the units of a commodity's auction that its returned mail didn't hold, which sold, their money still to come. So no unit is both. Listings count in net worth; postings awaiting mail do not, since what they became is in the mail, which Syndicator may already count. The Sales section shows the two apart.
+A posting with units neither sold nor back is a listing only while its auction can still be up: until the end the owned auctions gave, else until its duration has run from when it was posted (2, 8 or 24 hours by the index the auction house was asked for, 24 when unknown). A look at the owned auctions before that end changes nothing; one that shows the auction still up a minute or more after it means that the end isn't known, and the posting stays a listing for an hour from that look. After that it is awaiting mail: its auction has ended, sold, expired or cancelled, and its mail has not been taken. The units of an auction the player cancelled await mail from the cancel on, while the posting's other auctions stay listed, unless the owned auctions still show it more than 30 seconds later; and so do the units of a commodity's auction that its returned mail didn't hold, which sold, their money still to come. So no unit is both. Listings count in net worth; postings awaiting mail did not until 26 December 2026, when the last amendment changed it. The Sales section shows the two apart.
 
 ## Session figures
 
@@ -195,7 +195,7 @@ The ledger's categories go the same way (ADR 0006): one change that is the money
 **Mail taken unseen.** A posting whose mail was taken where Kezan wasn't loaded, or missed, would await it for 90 days. Now its units are lost track of from the first look at the character's whole inbox, 2 hours or more after the auction's end, that shows no mail for them: a sale's money comes an hour after it sold. With no such look, they are from 31 days after the end, as a mail lasts 30. This is worked out when asked, from the last whole look (`KezanDB.sales.inbox`) and the first one well after the posting's end, kept with it (`unseenAt`), and no units are moved for it. So:
 
 - the login line, the Sales section's awaiting mail and a session's figures leave them out, the last two saying how many are lost track of;
-- net worth never counted them, as they are no listing;
+- net worth doesn't count them, as nothing says what they became;
 - the bag plan's record of finished auctions leaves them out, as nothing says how they ended;
 - what became of a session's loot has them unaccounted, never still held, so that no unit in the bags is two sessions';
 - they stay tied to their session until the posting is pruned, as their mail can still turn up, and then settles the posting as ever.
@@ -214,3 +214,15 @@ A mail in the inbox that could be of several postings keeps as many units awaite
 - that the mails that didn't fit in the inbox come up in an update of their own, after those taken have gone.
 
 Where one of these is otherwise, the rules still hold: they allow both, and prefer neither where they can't tell. But one mail at mixed prices would be a sale that settles nothing.
+
+## Amendment, 26 December 2026: net worth counts what ended until its mail is seen
+
+Net worth left out postings awaiting mail, so it fell by an auction's whole value the moment it ended and rose again when the player next opened the mailbox: by hundreds of gold for a day, and into the day's snapshot, though nothing was lost. A note in the tooltip was considered, but the snapshots and the change over 7 and 30 days would have stayed wrong.
+
+Units whose auction is over now count at their item value, as they did while listed, until Kezan sees their mail; they are a group of their own, "Ended". No unit counts twice:
+
+- once the inbox shows a mail for them, the mail counts instead: a sale's money as mail gold, a return as the items that wait in the mailbox;
+- where Syndicator gives a character's mail, the items that came back are in its mail group, and Kezan adds none of its own;
+- units lost track of count nowhere, as before.
+
+What it can get wrong: a sold auction counts at the item's value until its mail is seen, not at what it brought, so net worth can move a little then. An auction whose mail was taken on another computer counts until Kezan next sees the whole mailbox, or for 31 days.

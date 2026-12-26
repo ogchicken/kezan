@@ -320,7 +320,7 @@ local function killsLabel(detail)
     return "Kills"
   end
   local text = ns.countText(detail.kills, "kill")
-  return detail.nodes > 0 and ("%s, %s"):format(text, ns.countText(detail.nodes, "node")) or text
+  return (detail.nodes or 0) > 0 and ("%s, %s"):format(text, ns.countText(detail.nodes, "node")) or text
 end
 
 local function deathsText(detail)

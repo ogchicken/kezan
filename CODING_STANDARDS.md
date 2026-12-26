@@ -8,7 +8,7 @@ Forever runs the Mainline API (Interface 16001). Use `C_Item.GetItemInfo`, `C_Co
 
 ## Register only events that exist
 
-Registering an event the client does not have raises an error. A new event goes in only after it has been seen to fire on the Forever client, and the pull request says so.
+Registering an event the client does not have raises an error. A new event goes in only after it has been seen to fire on the Forever client, and the pull request says so. A patch can still take one away: `ns.on` then notes it in `ns.missingEvents` and the file runs on, so register through `ns.on`, not on a frame of your own.
 
 ## Check for a secret value before using it
 
@@ -37,3 +37,5 @@ Every call into a price addon (Auctionator, TradeSkillMaster, Goldwright, AHledg
 ## Saved variables are migrated, not reset
 
 `KezanDB` carries a schema version, still 1. Changes to its shape so far have been additive: a new field or table is optional, and every reader treats it as missing on data saved before it, as a "stored before …" spec shows. A change that cannot be read that way, such as a renamed or reshaped field, raises the schema version and adds a migration step from the previous one. Neither ever wipes a player's session history.
+
+A new table or field that a reader can't do without goes into the shapes of `Core/SavedData.lua` too, which moves a damaged record to `KezanDB.unreadable` at load; a field a stored record may lack is optional there, or players lose sight of their older records. A version that meets a higher schema version than its own stays off and writes nothing. `KezanDB` has to stay the only saved variable: the client writes back only those the TOC names, so an older version would drop another one. A time that is saved, or compared with a saved one, comes from `ns.now()`, never `time()`: the player's computer can be wrong by a year.

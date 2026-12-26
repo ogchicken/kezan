@@ -3,8 +3,8 @@
 -- every character Kezan or Syndicator knows, totalled per faction and
 -- overall, then every character in a ScrollBox list, the richest first:
 -- its gold, the value of its bags, its bank and, when Kezan has them, its
--- mail (its items from Syndicator, its gold as Kezan last saw the inbox)
--- and its AH listings (from the sales store), its
+-- mail (its items from Syndicator, its gold as Kezan last saw the inbox,
+-- and its auctions that ended) and its AH listings (from the sales store), its
 -- net worth, and how that changed over 7 and 30 days. Totals per faction
 -- are kept apart: each faction has its own auction house, and a total
 -- that lumped them together would mislead. The account bank, where the
@@ -47,7 +47,14 @@ local FACTION_TEXT = { Alliance = "Alliance", Horde = "Horde" }
 
 -- How each group, and the gold, reads.
 local GROUP_TEXT = {
-  gold = "Gold", bags = "Bags", bank = "Bank", mail = "Mail", listings = "Listings", mailGold = "Mail gold",
+  gold = "Gold", bags = "Bags", bank = "Bank", mail = "Mail", listings = "Listings", ended = "Ended",
+  mailGold = "Mail gold",
+}
+-- And in a tooltip, where there is room to say more.
+local GROUP_LONG_TEXT = { ended = "Auctions ended, in the mail" }
+-- And in what a change leaves out.
+local GROUP_NOTE_TEXT = {
+  bags = "bags", bank = "bank", mail = "mail", listings = "listings", ended = "ended auctions", mailGold = "mail gold",
 }
 
 local function factionText(faction)
@@ -107,12 +114,43 @@ local function changeText(copper, inFull)
   return text(0)
 end
 
+-- "bank", or "bank and mail gold".
+local function groupList(groups)
+  local names = {}
+  for index, group in ipairs(groups) do
+    names[index] = GROUP_NOTE_TEXT[group]
+  end
+  local last = table.remove(names)
+  return names[1] and table.concat(names, ", ") .. " and " .. last or last
+end
+
+-- What a change leaves out, as "bank not seen then", or nil when nothing
+-- (NetWorth:comparable's notes). `isTotal`: of several characters, not all of
+-- which it need be true of.
+local function noteText(notes, isTotal)
+  if not notes then
+    return nil
+  end
+  local parts, where = {}, isTotal and " for some characters" or ""
+  if notes.lacked[1] then
+    table.insert(parts, ("%s not seen then%s"):format(groupList(notes.lacked), where))
+  end
+  if notes.gone[1] then
+    table.insert(parts, ("%s not seen now%s"):format(groupList(notes.gone), where))
+  end
+  if notes.unsure then
+    table.insert(parts, "may count a bank or mail first seen since")
+  end
+  return parts[1] and table.concat(parts, "; ") or nil
+end
+
 -- How a change over `days` reads in a tooltip, from `figures`, a row or
 -- totals of the report: "Last 7 days +210g: gold +140g · goods +70g, of
 -- which price moves -30g", or the change alone when the snapshot from
 -- then has no items, or while some items are still loading (figures'
 -- loading). `characters`, for totals: how many characters they add up,
--- to say when the change leaves some out, having no snapshot from then.
+-- to say when the change leaves some out, having no snapshot from then. What
+-- wasn't seen then is no gain, and the line says that it is left out.
 local function changeLine(figures, days, characters)
   local label = ("|cffffd100Last %d days|r"):format(days)
   local change = figures.change[days]
@@ -132,7 +170,8 @@ local function changeLine(figures, days, characters)
   if characters and counted and counted < characters then
     text = ("%s  |cff999999(%d of %d characters)|r"):format(text, counted, characters)
   end
-  return text
+  local note = noteText(figures.notes[days], characters ~= nil and characters > 1)
+  return note and ("%s  |cff999999(%s)|r"):format(text, note) or text
 end
 
 local function addChangeLines(figures, characters)
@@ -149,14 +188,14 @@ local function groupCell(group)
   end
 end
 
--- The Mail cell: the mail's items and its gold, "—" when Kezan has
--- neither.
+-- The Mail cell: the mail's items, its gold and the auctions that ended, "—"
+-- when there is none of them.
 local function mailCell(entry)
-  local items, gold = entry.groups.mail, entry.mailGold
-  if not items and not gold then
-    return "—"
+  local copper
+  for _, part in ipairs({ entry.groups.mail or false, entry.groups.ended or false, entry.mailGold or false }) do
+    copper = part and (copper or 0) + part.value or copper
   end
-  return ns.wholeMoneyText((items and items.value or 0) + (gold and gold.value or 0))
+  return copper and ns.wholeMoneyText(copper) or "—"
 end
 
 -- The list's columns, left to right, as UI/ListView.lua's, and `shownIf`: a
@@ -217,8 +256,8 @@ local function showRowTooltip(row)
   for _, group in ipairs(ns.NetWorth.GROUPS) do
     local valued = entry.groups[group]
     if valued then
-      local seen = seenText(valued)
-      local label = seen == "" and GROUP_TEXT[group] or ("%s (%s)"):format(GROUP_TEXT[group], seen)
+      local seen, name = seenText(valued), GROUP_LONG_TEXT[group] or GROUP_TEXT[group]
+      local label = seen == "" and name or ("%s (%s)"):format(name, seen)
       GameTooltip:AddDoubleLine(label, GetMoneyString(valued.value), nil, nil, nil, 1, 1, 1)
     elseif group == "bank" then
       GameTooltip:AddLine("Bank: not seen yet. Open the bank on this character to count it.", 0.6, 0.6, 0.6)
@@ -228,6 +267,9 @@ local function showRowTooltip(row)
     local label = ("Mail gold (seen %s%s)"):format(agoText(entry.mailGold.seenAt),
       entry.mailGold.partial and ", not all mails" or "")
     GameTooltip:AddDoubleLine(label, GetMoneyString(entry.mailGold.value), nil, nil, nil, 1, 1, 1)
+  elseif entry.mailGoldOver then
+    GameTooltip:AddLine(("Mail gold: last seen %s. Mail lasts %d days, so it no longer counts."):format(
+      agoText(entry.mailGoldOver), ns.NetWorth.MAIL_DAYS), 0.6, 0.6, 0.6, true)
   end
   GameTooltip:AddDoubleLine("Net worth", GetMoneyString(entry.worth), nil, nil, nil, 1, 1, 1)
   addChangeLines(entry)
@@ -519,8 +561,8 @@ end
 
 -- The figures of the detail: a label and a value each, in two columns.
 local DETAIL_FIGURES = {
-  { "gold", "bags", "bank", "mail", "mailGold", "listings" },
-  { "worth", "change7", "change30", "oldest" },
+  { "gold", "bags", "bank", "mail", "mailGold" },
+  { "listings", "ended", "worth", "change7", "change30", "oldest" },
 }
 local FIGURE_LABELS = {
   worth = "Net worth", change7 = "7 days", change30 = "30 days", oldest = "Oldest",

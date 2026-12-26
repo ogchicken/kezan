@@ -911,6 +911,11 @@ describe("estimated versus sold", function()
       silkCameBack(sales, "cancelled", 1)
       assert.are.same({ 2, 3, 3 }, { shares[2].sold, shares[2].expired, shares[2].cancelled })
       assert.are.same({ 10, 0, 0 }, { shares[1].sold, shares[1].expired, shares[1].cancelled })
+
+      -- One that lost a counter since is given all of them again.
+      shares[1].expired = nil
+      support.newSales({ savedState = savedState }):saved()
+      assert.are.same({ 10, 0, 0 }, { shares[1].sold, shares[1].expired, shares[1].cancelled })
     end)
   end)
 
@@ -931,6 +936,38 @@ describe("estimated versus sold", function()
       local awaiting = sales:awaitingMail(MAIN)
       assert.are.equal(1, #awaiting)
       assert.are.same({ 20, postedAt + 8 * HOUR }, { awaiting[1].quantity, awaiting[1].endsAt })
+    end)
+
+    it("gives the units over whose mail Kezan hasn't seen, for net worth", function()
+      local sales, _, ports = newSales()
+      local postedAt = ports.clock.now()
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 2 }))
+      assert.are.same({}, sales:endedUnseen(MAIN, {}))
+
+      ports.clock.set(postedAt + 9 * HOUR)
+      local ended = sales:endedUnseen(MAIN, {})
+      assert.are.same({ SILK_ID, 20 }, { ended[1].itemID, ended[1].quantity })
+      assert.are.same({}, sales:endedUnseen("Other-Realm", {}))
+
+      -- Its mail in the inbox: the gold or the units there count instead.
+      local mail = { kind = "expired", itemID = SILK_ID, name = "Silk Cloth", units = 20, at = ports.clock.now() }
+      assert.are.same({}, sales:endedUnseen(MAIN, { mail }))
+
+      -- A look at the whole inbox well after its end that shows no mail of it:
+      -- lost track of.
+      ports.clock.set(postedAt + 11 * HOUR)
+      sales:inboxSeen(MAIN, {}, false)
+      assert.are.same({}, sales:endedUnseen(MAIN, {}))
+    end)
+
+    it("gives none longer ago than a mail is kept", function()
+      local sales, _, ports = newSales()
+      local postedAt = ports.clock.now()
+      support.postNow(sales, support.post(MAIN, SILK_ID, "Silk Cloth", 20, 60, { duration = 2 }))
+
+      ports.clock.set(postedAt + 40 * 24 * HOUR)
+
+      assert.are.same({}, sales:endedUnseen(MAIN, {}))
     end)
 
     it("gives each duration its hours, and the longest when it is unknown", function()

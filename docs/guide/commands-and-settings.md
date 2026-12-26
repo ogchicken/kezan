@@ -40,3 +40,11 @@ Options > AddOns > Kezan. The first is the [design](windows.md#the-four-designs)
 - **Alerts**: whether valuable drops alert you, and from what value; and whether the line at login says what waits in the mail (on).
 - **Bags**: whether Kezan warns at a merchant, and from what gain a stack; whether it names the stack worth least when your bags are full; and whether your free slots and bags' worth show (all on).
 - **Display**: whether item tooltips show Kezan's lines (value, sales speed, your values at stop, this session's count) and what to do with the item, whether mob tooltips show value per kill and the items worth most per kill, and whether the minimap button is shown.
+
+## When something is wrong with the saved data
+
+Kezan checks what it saved each time you log in, and never deletes what it can't use.
+
+- **"... of your saved data could not be read"**: part of it is damaged, such as by an edit by hand or a fault in Kezan. Kezan put those records aside in the same file, where they count in no figure, and everything else works as before. It says so once.
+- **"Your saved data was written by a newer version of Kezan than this one"**: you went back to an older version. Kezan stays off and changes nothing until you update it; `/kz` says the same.
+- **"Could not start"**, with a reason: Kezan stays off for this login. Your data is kept. Please report the text.

@@ -683,12 +683,12 @@ describe("net worth", function()
 
       assert.are.same({
         { faction = "Alliance", money = 200, mailGold = 0, worth = 1200, characters = 1, change = {}, split = {},
-          counted = {}, loading = {} },
+          counted = {}, loading = {}, notes = {} },
         { faction = "Horde", money = 100, mailGold = 0, worth = 2100, characters = 1, change = {}, split = {},
-          counted = {}, loading = {} },
+          counted = {}, loading = {}, notes = {} },
       }, report.factions)
       assert.are.same({ money = 600, mailGold = 0, worth = 3600, characters = 3, change = {}, split = {}, counted = {},
-        loading = {} }, report.total)
+        loading = {}, notes = {} }, report.total)
       assert.are.same({ MAIN, ALT, "Mystery-" }, {
         report.characters[1].character, report.characters[2].character, report.characters[3].character,
       })
@@ -735,7 +735,8 @@ describe("net worth", function()
 
       assert.are.same({ [MAIN] = { ["2026-12-03"] = 2100, ["2026-12-04"] = 2200 } }, savedState.netWorth)
       assert.are.same({ [MAIN] = { ["2026-12-03"] = { gold = 100, items = items } } }, savedState.netWorthDetail)
-      assert.are.same({ worth = 2100, gold = 100, items = items }, netWorth:baseSnapshot(MAIN, TODAY, 7))
+      assert.are.same({ worth = 2100, gold = 100, items = items, day = "2026-12-03" },
+        netWorth:baseSnapshot(MAIN, TODAY, 7))
     end)
 
     it("keeps a day's snapshot over one in the old shape", function()
@@ -762,7 +763,9 @@ describe("net worth", function()
 
       assert.are.same({ [MAIN] = { [TODAY] = 2005 } }, savedState.netWorth)
       assert.are.same({
-        [MAIN] = { [TODAY] = { gold = 5, items = { [SILK] = { count = 1, value = 2000 } } } },
+        [MAIN] = { [TODAY] = {
+          gold = 5, items = { [SILK] = { count = 1, value = 2000 } }, groups = { bags = 2000 },
+        } },
       }, savedState.netWorthDetail)
     end)
 
@@ -785,6 +788,7 @@ describe("net worth", function()
         gold = 70,
         items = { [SILK] = { count = 6, value = 6 * 2000 },
           [DAGGER] = { count = 2, value = 400 + 50000, bound = 1, boundValue = 400 } },
+        groups = { bags = 4400, bank = 56000, listings = 2000 },
       }, savedState.netWorthDetail[MAIN][TODAY])
     end)
 
@@ -835,6 +839,21 @@ describe("net worth", function()
       assert.are.same({ [MAIN] = { ["2026-09-11"] = { gold = 2 } } }, savedState.netWorthDetail)
     end)
 
+    it("drops none while the clock can't be trusted, so that one login a year ahead loses nothing", function()
+      local sure = false
+      local savedState = { netWorth = { [MAIN] = { ["2025-12-09"] = 1, ["2025-12-10"] = { worth = 2 } } } }
+      local netWorth = support.loadCore().NetWorth.new({ savedState = savedState, mayPrune = function()
+        return sure
+      end })
+
+      netWorth:prune(TODAY)
+      assert.are.same({ [MAIN] = { ["2025-12-09"] = 1, ["2025-12-10"] = 2 } }, savedState.netWorth)
+
+      sure = true
+      netWorth:prune(TODAY)
+      assert.are.same({}, savedState.netWorth)
+    end)
+
     it("drops the items of snapshots more than 31 days old, keeping their net worth and gold", function()
       local savedState = {}
       local netWorth = newNetWorth(savedState)
@@ -869,7 +888,7 @@ describe("net worth", function()
       netWorth:keepSnapshots(report, TODAY)
 
       assert.are.same({ [MAIN] = { [TODAY] = 5 } }, savedState.netWorth)
-      assert.are.same({ [MAIN] = { [TODAY] = { gold = 5, items = {} } } }, savedState.netWorthDetail)
+      assert.are.same({ [MAIN] = { [TODAY] = { gold = 5, items = {}, groups = {} } } }, savedState.netWorthDetail)
     end)
   end)
 
@@ -1099,6 +1118,269 @@ describe("net worth", function()
       assert.are.equal(100, report.total.change[7])
       assert.are.same({ gold = 100, goods = 0, priceMoves = 0, newGoods = 0 }, report.total.split[7])
       assert.are.same({}, report.factions)
+    end)
+  end)
+
+  describe("what was seen for the first time since a snapshot", function()
+    local DAY = 86400
+    local WEEK_AGO = "2026-12-03"
+    local netWorth, itemValue, NetWorth, savedState
+
+    before_each(function()
+      savedState = {}
+      local _
+      netWorth, itemValue, _, NetWorth = newNetWorth(savedState)
+    end)
+
+    -- MAIN's report on `day` with `money`, its snapshot kept, as the in-game
+    -- layer asks for it. `extra`: more of the report's input.
+    local function onDay(day, money, extra)
+      local input = { known = { { character = MAIN, money = money, faction = "Horde" } }, itemValue = itemValue,
+        today = day }
+      for key, value in pairs(extra or {}) do
+        input[key] = value
+      end
+      local report = netWorth:report(input)
+      netWorth:keepSnapshots(report, day)
+      return byCharacter(report)[MAIN], report
+    end
+
+    local function bags(stacks)
+      netWorth:seen(MAIN, "bags", holding(NetWorth, stacks), NOW)
+    end
+
+    local function bank(stacks)
+      netWorth:seen(MAIN, "bank", holding(NetWorth, stacks), NOW)
+    end
+
+    it("counts a bank opened for the first time as no gain, in no figure of the change", function()
+      bags({ { PEACEBLOOM, 10 } })
+      onDay(WEEK_AGO, 1000)
+      bank({ { DAGGER, 2 } })
+      onDay("2026-12-05", 1000)
+
+      local main, report = onDay(TODAY, 1200)
+
+      assert.are.equal(1200 + 1000 + 100000, main.worth)
+      assert.are.equal(200, main.change[7])
+      assert.are.same({ gold = 200, goods = 0, priceMoves = 0, newGoods = 0 }, main.split[7])
+      assert.are.same({ lacked = { "bank" }, gone = {} }, main.notes[7])
+      assert.are.equal(200, report.total.change[7])
+      assert.are.equal(200, report.factions[1].change[7])
+      assert.are.same({ lacked = { "bank" }, gone = {} }, report.total.notes[7])
+      assert.are.same({ gold = 200, goods = 0, priceMoves = 0, newGoods = 0 }, report.factions[1].split[7])
+    end)
+
+    it("counts what left the bank for the bags since as no gain, and what left it for good as a loss", function()
+      bags({})
+      onDay(WEEK_AGO, 1000)
+      bank({ { DAGGER, 2 }, { SILK, 5 } })
+      onDay("2026-12-05", 1000)
+      bank({})
+      bags({ { DAGGER, 2 } })
+
+      local main = onDay(TODAY, 1000)
+
+      assert.are.equal(-10000, main.change[7])
+      assert.are.same({ gold = 0, goods = -10000, priceMoves = 0, newGoods = -10000 }, main.split[7])
+    end)
+
+    it("adds a group first seen later in the day to that day's snapshot, the rest of it standing", function()
+      bags({ { PEACEBLOOM, 10 } })
+      onDay(WEEK_AGO, 1000)
+      onDay(TODAY, 1000)
+      bags({ { PEACEBLOOM, 20 } })
+      bank({ { SILK, 1 }, { PEACEBLOOM, 1 } })
+
+      local main = onDay(TODAY, 5000)
+
+      assert.are.equal(4000 + 1000, main.change[7])
+      assert.are.equal(1000 + 1000 + 2100, savedState.netWorth[MAIN][TODAY])
+      assert.are.same({
+        gold = 1000, groups = { bags = 1000, bank = 2100 },
+        items = { [PEACEBLOOM] = { count = 11, value = 1100 }, [SILK] = { count = 1, value = 2000 } },
+        firstSeen = { bank = {
+          value = 2100, items = { [PEACEBLOOM] = { count = 1, value = 100 }, [SILK] = { count = 1, value = 2000 } },
+        } },
+      }, savedState.netWorthDetail[MAIN][TODAY])
+    end)
+
+    it("leaves such a group out of the change until its items have loaded", function()
+      bags({})
+      onDay(WEEK_AGO, 1000)
+      onDay(TODAY, 1000)
+      bank({ { 99999, 1 }, { SILK, 1 } })
+
+      local main = onDay(TODAY, 1300)
+
+      assert.are.equal(300, main.change[7])
+      assert.are.same({ lacked = { "bank" }, gone = {} }, main.notes[7])
+      assert.is_nil(savedState.netWorthDetail[MAIN][TODAY].groups.bank)
+    end)
+
+    it("counts mail gold seen at the first mailbox as no gain, taken or not", function()
+      onDay(WEEK_AGO, 1000)
+      onDay(TODAY, 1000)
+      netWorth:seenMailGold(MAIN, 80000, NOW)
+
+      local before = onDay(TODAY, 1000)
+      assert.are.equal(0, before.change[7])
+      assert.are.same({ lacked = { "mailGold" }, gone = {} }, before.notes[7])
+
+      netWorth:mailGoldTaken(MAIN, 80000)
+      local after = onDay(TODAY, 81000)
+      assert.are.equal(0, after.change[7])
+      assert.are.same({ gold = 0, goods = 0, priceMoves = 0, newGoods = 0 }, after.split[7])
+    end)
+
+    it("counts a first listing against the bags it left: listings are always known", function()
+      bags({ { SILK, 1 } })
+      onDay(WEEK_AGO, 1000, { listings = function() return nil end, ended = function() return {} end })
+      bags({})
+
+      local main = onDay(TODAY, 1000, {
+        listings = function() return holding(NetWorth, { { SILK, 1 } }) end, ended = function() return {} end,
+      })
+
+      assert.are.equal(0, main.change[7])
+      assert.are.same({ lacked = {}, gone = {} }, main.notes[7])
+    end)
+
+    it("leaves mail items Syndicator no longer gives out of the snapshot, with no split", function()
+      local function record(mail)
+        return { { name = MAIN, money = 1000, mail = mail } }
+      end
+      onDay(WEEK_AGO, 1000, { syndicator = record(holding(NetWorth, { { SILK, 2 } })) })
+
+      -- Syndicator still there: the mail was taken, or ran out.
+      assert.are.equal(-4000, onDay(TODAY, 1000, { syndicator = record(nil) }).change[7])
+      local main = onDay(TODAY, 1000)
+      assert.are.equal(0, main.change[7])
+      assert.is_nil(main.split[7])
+      assert.are.same({ lacked = {}, gone = { "mail" } }, main.notes[7])
+    end)
+
+    it("gives no change for a character newly known, and totals the others'", function()
+      onDay(WEEK_AGO, 1000)
+      local report = netWorth:report({
+        known = { { character = MAIN, money = 1500 }, { character = ALT, money = 90000 } }, itemValue = itemValue,
+        today = TODAY,
+      })
+
+      assert.is_nil(byCharacter(report)[ALT].change[7])
+      assert.are.equal(500, report.total.change[7])
+      assert.are.equal(1, report.total.counted[7])
+    end)
+
+    it("reads a snapshot stored before groups were kept as counting all, and says it can't be sure", function()
+      savedState.netWorth = { [MAIN] = { [WEEK_AGO] = 1000 } }
+      savedState.netWorthDetail = { [MAIN] = { [WEEK_AGO] = { gold = 1000, items = {} } } }
+      bank({ { SILK, 1 } })
+
+      local main, report = onDay(TODAY, 1000)
+
+      assert.are.equal(2000, main.change[7])
+      assert.are.same({ gold = 0, goods = 2000, priceMoves = 0, newGoods = 2000 }, main.split[7])
+      assert.are.same({ lacked = {}, gone = {}, unsure = true }, main.notes[7])
+      assert.is_true(report.total.notes[7].unsure)
+      assert.is_nil(savedState.netWorthDetail[MAIN][TODAY].firstSeen)
+    end)
+
+    it("is sure of such a snapshot where neither a bank nor a mailbox was ever seen", function()
+      savedState.netWorth = { [MAIN] = { [WEEK_AGO] = 1000 } }
+      bags({})
+
+      assert.is_nil(onDay(TODAY, 1000).notes[7].unsure)
+    end)
+
+    it("keeps what a group was first seen worth, and drops its items with the snapshot's", function()
+      bags({})
+      onDay("2026-11-01", 1000)
+      bank({ { SILK, 1 } })
+      onDay("2026-11-05", 1000)
+
+      local main = onDay(TODAY, 1500)
+
+      assert.are.same({ bank = { value = 2000 } }, savedState.netWorthDetail[MAIN]["2026-11-05"].firstSeen)
+      assert.are.equal(500, main.change[30])
+    end)
+
+    describe("and mail gold that has run out", function()
+      it("counts for 30 days after it was seen, and then no more", function()
+        netWorth:seenMailGold(MAIN, 80000, NOW)
+
+        local still = onDay(TODAY, 1000, { now = NOW + 30 * DAY })
+        assert.are.equal(81000, still.worth)
+        assert.is_nil(still.mailGoldOver)
+
+        local over, report = onDay(TODAY, 1000, { now = NOW + 30 * DAY + 1 })
+        assert.are.equal(1000, over.worth)
+        assert.is_nil(over.mailGold)
+        assert.are.equal(NOW, over.mailGoldOver)
+        assert.are.equal(0, report.total.mailGold)
+        assert.are.equal(80000, savedState.inventory.characters[MAIN].mailGold.copper)
+      end)
+
+      it("is no loss, as what became of it isn't known, nor a gain when the mailbox is seen again", function()
+        netWorth:seenMailGold(MAIN, 80000, NOW)
+        onDay(WEEK_AGO, 1000, { now = NOW + 24 * DAY })
+
+        local over = onDay(TODAY, 1100, { now = NOW + 31 * DAY })
+        assert.are.equal(100, over.change[7])
+        assert.are.same({ lacked = {}, gone = { "mailGold" } }, over.notes[7])
+
+        netWorth:seenMailGold(MAIN, 50000, NOW + 38 * DAY)
+        local again = onDay("2026-12-22", 1100, { now = NOW + 38 * DAY })
+        assert.are.equal(0, again.change[7])
+        assert.are.same({ lacked = { "mailGold" }, gone = {} }, again.notes[7])
+      end)
+    end)
+  end)
+
+  describe("ended auctions", function()
+    local function silk(units)
+      return { { itemID = SILK, quantity = units } }
+    end
+
+    local function reportWith(netWorth, itemValue, unseen, syndicator)
+      return netWorth:report({
+        known = { { character = MAIN, money = 0 } }, syndicator = syndicator, itemValue = itemValue,
+        ended = function() return unseen end,
+      })
+    end
+
+    it("count at their item value until their mail is seen, so that net worth doesn't dip", function()
+      local netWorth, itemValue = newNetWorth()
+
+      local report = reportWith(netWorth, itemValue, silk(3))
+
+      local main = report.characters[1]
+      assert.are.equal(6000, main.worth)
+      assert.are.equal(6000, main.groups.ended.value)
+      assert.are.equal("ended", main.items[1].group)
+      assert.is_true(report.hasMail)
+      assert.are.equal(0, reportWith(netWorth, itemValue, {}).characters[1].worth)
+    end)
+
+    it("count those that came back and wait in the mailbox, until they have run out", function()
+      local netWorth, itemValue = newNetWorth()
+      netWorth:seenMailGold(MAIN, 0, NOW, nil, nil, { { kind = "expired", itemID = SILK, name = "Silk", units = 2 } })
+
+      assert.are.equal(4000, reportWith(netWorth, itemValue, silk(0)).characters[1].worth)
+      local late = netWorth:report({
+        known = { { character = MAIN, money = 0 } }, itemValue = itemValue, now = NOW + 31 * 86400,
+        ended = function() return {} end,
+      })
+      assert.are.equal(0, late.characters[1].worth)
+    end)
+
+    it("are never counted beside the same units in Syndicator's mail", function()
+      local netWorth, itemValue, _, NetWorth = newNetWorth()
+      netWorth:seenMailGold(MAIN, 0, NOW, nil, nil, { { kind = "expired", itemID = SILK, name = "Silk", units = 2 } })
+      local syndicator = { { name = MAIN, mail = holding(NetWorth, { { SILK, 2 } }) } }
+
+      assert.are.equal(4000, reportWith(netWorth, itemValue, silk(2), syndicator).characters[1].worth)
+      assert.are.equal(10000, reportWith(netWorth, itemValue, silk(5), syndicator).characters[1].worth)
     end)
   end)
 end)

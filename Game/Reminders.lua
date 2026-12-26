@@ -50,12 +50,12 @@ local function readMailbox()
   for index = 1, numItems do
     mails[index] = mailAt(index)
   end
-  ns.Reminders.lookedAt(ns.db, ns.characterKey(), mails, openedAt, time())
+  ns.Reminders.lookedAt(ns.db, ns.characterKey(), mails, openedAt, ns.now())
 end
 
 ns.onWindow(function(window, isOpen)
   if window == "mail" then
-    openedAt = isOpen and time() or nil
+    openedAt = isOpen and ns.now() or nil
   end
 end)
 ns.on("MAIL_INBOX_UPDATE", readMailbox)
@@ -64,7 +64,7 @@ ns.addLoginText(function()
   if not ns.sales or not ns.isLoginReminderOn() then
     return nil
   end
-  local now = time()
+  local now = ns.now()
   local waiting = ns.Reminders.waiting(ns.db, ns.sales:awaitingMail(), ns.ledger:leftOut(), now)
   return ns.Reminders.line(waiting, now, ns.characterText)
 end)

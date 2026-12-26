@@ -220,7 +220,7 @@ local VIEWS = {
       },
       {
         heading = "Ends", width = 58, justify = "LEFT",
-        text = function(row) return ns.Reminders.endsText(row, time()) end,
+        text = function(row) return ns.Reminders.endsText(row, ns.now()) end,
       },
       {
         heading = "Seen listed", width = 66, justify = "LEFT",
@@ -309,7 +309,7 @@ local VIEWS = {
 
 -- When a listing's auction ends, in full, for its tooltip.
 local function endsLine(row)
-  local now = time()
+  local now = ns.now()
   local verb = now < row.endsAt and "Ends" or "Ended"
   if row.endIsUnknown then
     return "It was still up after its end, so when it ends isn't known."

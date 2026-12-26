@@ -78,7 +78,7 @@ local FARM_CALLS = {
 local SESSION_CALLS = {
   "setCurrentSession", "setSessionAside", "pause", "resume", "setNote", "setStoredNote", "markRaidNight",
   "markStoredRaidNight", "placeSeen", "dungeonReset", "startNewRun", "joinRun", "splitRun", "reprice",
-  "deleteSession",
+  "deleteSession", "deleteSessions",
 }
 
 local handlers = {}

@@ -82,7 +82,7 @@ function ns.nextWeeklyReset()
   if not ok or isSecret(seconds) or type(seconds) ~= "number" then
     return nil
   end
-  return time() + seconds
+  return ns.now() + seconds
 end
 
 -- Pulls and deaths.
@@ -291,7 +291,7 @@ end
 -- block's second line, or nil when it has no farming to go by or cost
 -- nothing.
 local function farmingText(detail)
-  local before = detail.current and time() or detail.stoppedAt
+  local before = detail.current and ns.now() or detail.stoppedAt
   local rate = ns.tracker:farmingRate(detail.character, before)
   local hours = ns.Raid.farmingHours(detail.raid.cost, rate)
   if not hours then

@@ -78,6 +78,7 @@ stds.wow = {
     "GetSendMailItem",
     "GetTradePlayerItemInfo",
     "GetZoneText",
+    "GetServerTime",
     "GetTime",
     "GetTimePreciseSec",
     "GOLD_AMOUNT",

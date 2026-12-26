@@ -284,7 +284,7 @@ function ns.watchDungeonSession()
   if aside and SetAside.isWaiting(aside) then
     -- Just past the hour. One that came back meanwhile and waits again has
     -- a later timer of its own, and this one finds it not over.
-    C_Timer.After(math.max(1, aside.aside.at + SetAside.WAIT_SECONDS + 2 - time()), finishDungeonSession)
+    C_Timer.After(math.max(1, aside.aside.at + SetAside.WAIT_SECONDS + 2 - ns.now()), finishDungeonSession)
   end
 end
 

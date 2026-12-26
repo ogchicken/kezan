@@ -23,7 +23,12 @@
 -- does, the list rebuilt; a refusal prints the tracker's reason. The
 -- dialog goes away whenever the detail view hides (Back, another section,
 -- Escape or the close button) or shows another session.
--- There is no "clear all".
+--
+-- "Delete old...", beside the list, deletes many at once: its menu has
+-- OLDER_THAN, each with how many of the sessions the list shows, by the
+-- scope and filter chosen, were started before then. It asks first as well,
+-- naming how many, whose and from before which day, and deletes just those
+-- it counted, whatever stops meanwhile. There is no "clear all".
 --
 -- Re-price asks for confirmation in a dialog, then asks the tracker to
 -- re-price the session at today's item values and settings (the Item
@@ -124,6 +129,14 @@ local LIST_COLUMNS = {
     barValue = function(row) return row.netGph end,
   },
 }
+-- The ages "Delete old..." offers, in days.
+local OLDER_THAN = {
+  { days = 30, label = "30 days" },
+  { days = 90, label = "90 days" },
+  { days = 180, label = "6 months" },
+  { days = 365, label = "a year" },
+}
+
 -- The note goes under this column, to the row's right end, past its picture.
 local ZONE_COLUMN, NOTE_INDENT = 3, 22
 
@@ -155,12 +168,15 @@ local scope = "all"
 local detailView, sessionDetail
 local playedText -- whose session it is and when, beside Back
 local actions = {} -- the detail's buttons, left to right
+local listActions = {} -- the list's
 -- The session detail on screen, nil while the list is shown.
 local shownDetail
 -- The section Back returns to, or nil for the list.
 local backSection
 -- The design the list was last built in: its rows are placed for that one.
 local builtIn
+-- The history rows the list shows.
+local shownRows = {}
 
 local function listShown()
   return ns.design().sessions or "table"
@@ -191,6 +207,10 @@ local function rebuildList(startAtTop)
     list.frame:SetShown(name == listShown())
   end
   builtIn = ns.design()
+  shownRows = rows
+  if listView:IsShown() then
+    ns.placeActions(listActions)
+  end
   local list = lists[listShown()]
   ListView.compare(LIST_COLUMNS, rows)
   list.scrollBox:SetDataProvider(CreateDataProvider(rows), not startAtTop and RETAIN_SCROLL or nil)
@@ -204,11 +224,12 @@ local function showList()
   backSection = nil
   detailView:Hide()
   listView:Show()
+  ns.setMainWindowTitle("history", nil)
+  ns.placeActions(listActions)
   -- The design may have been changed while the detail was shown.
   if builtIn ~= ns.design() then
     rebuildList(true)
   end
-  ns.setMainWindowTitle("history", nil)
 end
 
 -- Back: to the view a link to the detail was followed from (UI/Trail.lua),
@@ -284,6 +305,52 @@ local function askDelete()
       deleteSession(key)
     end,
   })
+end
+
+-- The start of the day `days` before today.
+local function dayStart(days)
+  local today = date("*t", ns.now())
+  return time({ year = today.year, month = today.month, day = today.day - days, hour = 0 })
+end
+
+-- The keys of the sessions the list shows that were started before `before`.
+local function shownBefore(before)
+  local keys = {}
+  for _, row in ipairs(shownRows) do
+    if row.startedAt < before then
+      table.insert(keys, row.key)
+    end
+  end
+  return keys
+end
+
+local function askDeleteOld(keys, before)
+  local whose = scope == "all" and "of all characters" or "of " .. ns.characterText(ns.tracker.character)
+  local filter = ns.SessionNote.normalize(filterBox:GetText())
+  local count = ns.countText(#keys, "session")
+  ns.ask({
+    id = "deleteOldSessions", accept = "Delete", title = ("Delete %s?"):format(count),
+    text = ("Those %s started before %s%s. They leave the history, Records and every table made from it, such as"
+      .. " Zones, Dungeons, Mobs and Items. Your sales, the ledger and net worth stay. This can't be undone."):format(
+      whose, ns.dayText(before), filter and (", as the filter \"%s\" finds them"):format(filter) or ""),
+    run = function()
+      ns.print(("%s deleted."):format(ns.countText(ns.tracker:deleteSessions(keys), "session")))
+    end,
+  })
+end
+
+local function openDeleteMenu(owner)
+  GameTooltip:Hide()
+  MenuUtil.CreateContextMenu(owner, function(_, rootDescription)
+    rootDescription:CreateTitle("Delete the sessions listed from more than")
+    for _, age in ipairs(OLDER_THAN) do
+      local before = dayStart(age.days)
+      local keys = shownBefore(before)
+      rootDescription:CreateButton(("%s ago (%s)"):format(age.label, ns.countText(#keys, "session")), function()
+        askDeleteOld(keys, before)
+      end):SetEnabled(#keys > 0)
+    end
+  end)
 end
 
 local function askReprice()
@@ -453,6 +520,14 @@ local function buildList()
     rebuildList(true)
   end)
   scopeRow:SetPoint("TOPLEFT")
+
+  local deleteOld = ns.button(listView, "normal", "Delete old...", openDeleteMenu)
+  deleteOld:SetSize(96, BUTTON_HEIGHT)
+  listActions = { deleteOld }
+  -- Another section, or the window closed, drops its question.
+  listView:SetScript("OnHide", function()
+    ns.withdrawQuestion("deleteOldSessions")
+  end)
 
   filterBox = ns.inputBox(listView, "SearchBoxTemplate")
   filterBox:SetSize(FILTER_WIDTH, FILTER_HEIGHT)
