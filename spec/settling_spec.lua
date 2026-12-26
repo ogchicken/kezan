@@ -1577,15 +1577,41 @@ describe("a posting nothing better was found for", function()
   end
 
   it("waits for new evidence, even when all there was to try was used up", function()
-    assert.are.same({ isDone = true, isToTry = false }, lookedAt(5, Settling.MOST_WORK))
+    assert.are.same({ isDone = true, isToTry = false }, lookedAt(5, Settling.SHARE_AGAIN))
   end)
 
   it("waits for it when less than a whole share was more than enough", function()
-    assert.are.same({ isDone = true, isToTry = false }, lookedAt(2, Settling.MOST_WORK * 1.5))
+    assert.are.same({ isDone = true, isToTry = false }, lookedAt(2, Settling.SHARE_AGAIN * 1.5))
   end)
 
   it("is tried again when less than a whole share was used up", function()
-    assert.are.same({ isDone = false, isToTry = true }, lookedAt(5, Settling.MOST_WORK * 1.5))
+    assert.are.same({ isDone = false, isToTry = true }, lookedAt(5, Settling.SHARE_AGAIN * 1.5))
+  end)
+end)
+
+describe("the mail of four auctions at one price, taken the day after", function()
+  it("all finds its auction, though most of the seatings tried fit less", function()
+    for index, posted in ipairs({ { 0.5, 15 }, { 4.5, 20 }, { 7.5, 5, true }, { 10, 10, true } }) do
+      local hours, quantity, isCancelled = unpack(posted)
+      at(hours * HOUR)
+      post(quantity, { index }, { duration = 3, auctionPrice = 60 * quantity, pricedBy = "unit" })
+      at(hours * HOUR + 600)
+      sales:auctionCancelled(isCancelled and index or nil)
+    end
+    for index, mail in ipairs({
+      { "sold", 6 }, { "sold", 2 }, { "sold", 14 }, { "sold", 13 }, { "cancelled", 2 }, { "sold", 2 }, { "sold", 6 },
+      { "cancelled", 5 },
+    }) do
+      local kind, units = unpack(mail)
+      at(40 * HOUR + index)
+      if kind == "sold" then
+        sold(units)
+      else
+        back(kind, units)
+      end
+    end
+    local totals = sales:itemTotals(MAIN)[1]
+    assert.are.same({ 43, 0, 7 }, { totals.sold, totals.expired, totals.cancelled })
   end)
 end)
 

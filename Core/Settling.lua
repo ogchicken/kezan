@@ -101,14 +101,15 @@ local MOST_MOVED = 5
 local MOST_SWAPPED = 3
 -- How much is tried at most, counted in postings measured and mails on them:
 -- for the mails taken at once, or seen at one look, however many they are
--- (MOST_WORK), in one search of them, and for the swaps after a take. A look at
--- the owned auctions can contradict several postings' mails, and may try as much
--- for up to MOST_AGAIN of them. So no evidence, however it contradicts itself,
--- holds the game up: when it runs out the best seating found stands.
-Settling.MOST_WORK = 8000
+-- (MOST_WORK), half of it in one search of them, and for the swaps after a take.
+-- A look at the owned auctions can contradict several postings' mails, and
+-- shares as much among up to MOST_AGAIN of them (SHARE_AGAIN). So no evidence,
+-- however it contradicts itself, holds the game up: when it runs out the best
+-- seating found stands.
+Settling.MOST_WORK = 32000
 local MOST_AGAIN = 4
+Settling.SHARE_AGAIN = Settling.MOST_WORK / MOST_AGAIN
 local LAST_WORK = 200
-local MOST_SEARCH = 4000
 local MOST_SWAPS = 1000
 
 local SOLD, EXPIRED, CANCELLED = "sold", "expired", "cancelled"
@@ -728,8 +729,8 @@ end
 -- there. Between equals the first in order is taken. Returns { strain, mails =
 -- { [seat] = <its mails> } }, or nil when it finds none.
 local function search(seats, waiting, limit, moves)
-  local work = seats[1] and seats[1].work or { left = 0 }
-  local best, stopAt = { strain = limit }, math.max(work.left - MOST_SEARCH, work.kept or 0)
+  local work = seats[1] and seats[1].work or { left = 0, most = 0 }
+  local best, stopAt = { strain = limit }, math.max(work.left - work.most, work.kept or 0)
   local placed, seatsFor, byEnd = {}, {}, {}
   local function isSpent()
     return work.left <= stopAt
@@ -1193,7 +1194,8 @@ end
 -- look at the inbox shows. What is asked of Settling.seat has to be done before
 -- the next, and nothing else that a seating goes by may change in between.
 function Settling.newGroup(count, isSeen)
-  return { seats = {}, left = Settling.MOST_WORK, count = math.max(count, 1), isSeen = isSeen, work = { left = 0 } }
+  return { seats = {}, left = Settling.MOST_WORK, count = math.max(count, 1), isSeen = isSeen,
+    work = { left = 0, most = Settling.MOST_WORK / 2 } }
 end
 
 -- What Settling.seat last gave for this group was not done: the seats are read
@@ -1274,10 +1276,10 @@ end
 
 -- A look at the owned auctions, or a cancel asked for: the postings it says
 -- something of go to Settling.seatAgain one after the other, and share the seats
--- and what may be tried (MOST_AGAIN).
+-- and what may be tried (SHARE_AGAIN each).
 function Settling.newLook()
   local group = Settling.newGroup(1)
-  group.left = MOST_AGAIN * Settling.MOST_WORK
+  group.work.most = Settling.SHARE_AGAIN / 2
   return { group = group, ofItem = {} }
 end
 
@@ -1301,10 +1303,10 @@ function Settling.seatAgain(postings, posting, known, change, look)
   -- Measured before its evidence came.
   own.strain, own.ends = nil, endOf(posting)
   local isGone = strainOf(own) >= GONE_WHILE_UP
-  if group.left < MOST_SEARCH or not (isGone or known.failed[posting]) then
+  if group.left < Settling.SHARE_AGAIN / 2 or not (isGone or known.failed[posting]) then
     return
   end
-  local hasShare = group.left % Settling.MOST_WORK == 0
+  local hasShare = group.left % Settling.SHARE_AGAIN == 0
   local hadFailed = known.failed[posting]
   known.failed[posting] = nil
   local strain, room = strainIn(seats)
@@ -1312,7 +1314,7 @@ function Settling.seatAgain(postings, posting, known, change, look)
   if known.tried[posting] == evidence then
     return
   end
-  group.count = math.ceil(group.left / Settling.MOST_WORK)
+  group.count = math.ceil(group.left / Settling.SHARE_AGAIN)
   local changes = withShare(group, function()
     local waiting = {}
     while own.mails[1] do
