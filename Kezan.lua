@@ -251,7 +251,8 @@ ns.characterKey = characterKey
 
 -- KezanDB[key], an optional table an in-game file keeps there: made on
 -- first use, with a default for each field it lacks, so it needs no schema
--- change. Call it after ADDON_LOADED.
+-- change. The default comes back whenever a field is nil, so one whose
+-- absence means something can have none. Call it after ADDON_LOADED.
 function ns.savedTable(key, defaults)
   local saved = ns.db[key]
   if not saved then
@@ -366,8 +367,15 @@ local movedNow = 0 -- how many records this login set aside
 -- A save made afresh. It starts with the faction auction houses' cut; one
 -- made before that keeps what it has: none until the player chooses.
 -- toWelcome: a new player is still to be welcomed (UI/Welcome.lua).
+-- frame: the GPH frame starts with the figures a farm is judged by. The
+-- total's two parts are in its tooltip, and two more rates are for those who
+-- ask; the settings show them. They are set here alone, never as a default of
+-- ns.savedTable, which would hide them again: a row shown has no field.
 local function newSave()
-  return { schemaVersion = DB_SCHEMA_VERSION, ahCut = ns.Valuation.DEFAULT_PLAN_CUT, toWelcome = true }
+  return {
+    schemaVersion = DB_SCHEMA_VERSION, ahCut = ns.Valuation.DEFAULT_PLAN_CUT, toWelcome = true,
+    frame = { hideParts = true, hideRecent = true, hideWithoutTop = true },
+  }
 end
 
 local function openSaved()

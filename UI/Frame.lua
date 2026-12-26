@@ -2,12 +2,12 @@
 -- tracker's frame figures and one button per command they offer. Stop asks
 -- for confirmation first; /kz stop doesn't. Under its title, a line says
 -- how its number is priced: the price source, the AH cut and how many of
--- the session's items have a stale price, in the stale colour when any
--- do or when there is no price source. Its position, its scale, whether it
--- is shown, whether it is locked in place and which optional rows it shows
--- are saved in KezanDB.frame. /kz show and /kz hide, and the settings toggle,
--- all go through ns.setFrameShown; the settings' row toggles go through
--- ns.setFrameRowsShown.
+-- the session's items have a price to check, no price or a stale one, in the
+-- stale colour when any do or when there is no price source. Its position,
+-- its scale, whether it is shown, whether it is locked in place and which
+-- optional rows it hides are saved in KezanDB.frame. /kz show and /kz hide,
+-- and the settings toggle, all go through ns.setFrameShown; the settings' row
+-- toggles go through ns.setFrameRowsShown.
 --
 -- The frame's height follows what it shows, and it grows and shrinks at its
 -- foot: it is placed by a top corner, which stays where it is. With no
@@ -52,11 +52,6 @@ local LABEL_WIDTH = 145
 -- the debuffs' first row ends 205 down. On the narrowest screen, 1365 wide, the
 -- target's frame ends the room at the left of it, 383 in.
 local DEFAULT_LAYOUT = { shown = true, point = "TOPRIGHT", relativePoint = "TOPRIGHT", x = -390, y = -215 }
-
--- A new save starts with the figures a farm is judged by. The total's two
--- parts are in its tooltip, and the two other rates are for those who ask;
--- the settings have all of them. A save from before keeps the rows it has.
-DEFAULT_LAYOUT.hideParts, DEFAULT_LAYOUT.hideRecent, DEFAULT_LAYOUT.hideWithoutTop = true, true, true
 
 -- The compact layout: its padding, and its small buttons, along the
 -- right of the top line. The live layout has the same top line.
@@ -230,6 +225,7 @@ local ROW_GROUPS = {
 -- defaults on first use; no schema change. A table saved before the row
 -- toggles, the lock, the layouts or the scale has none of those keys, so
 -- every row shows, the frame moves, its layout is Full and its scale is 1.
+-- A new save starts with some rows hidden (newSave, Kezan.lua).
 local function frameLayout()
   return ns.savedTable("frame", DEFAULT_LAYOUT)
 end
