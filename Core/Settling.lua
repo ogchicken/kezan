@@ -101,10 +101,12 @@ local MOST_MOVED = 5
 local MOST_SWAPPED = 3
 -- How much is tried at most, counted in postings measured and mails on them:
 -- for the mails taken at once, or seen at one look, however many they are
--- (MOST_WORK), in one search of them, and for the swaps after a take. So no
--- evidence, however it contradicts itself, holds the game up: when it runs out
--- the best seating found stands.
+-- (MOST_WORK), in one search of them, and for the swaps after a take. A look at
+-- the owned auctions can contradict several postings' mails, and may try as much
+-- for up to MOST_AGAIN of them. So no evidence, however it contradicts itself,
+-- holds the game up: when it runs out the best seating found stands.
 Settling.MOST_WORK = 8000
+local MOST_AGAIN = 4
 local LAST_WORK = 200
 local MOST_SEARCH = 4000
 local MOST_SWAPS = 1000
@@ -301,7 +303,7 @@ function Settling.over(posting, now)
     end
   end
   if isOne and posting.expired + posting.cancelled > 0 then
-    add(open, overAt or now, #parts == 0 and 1 or 0)
+    add(open, overAt or now, 1)
   end
   for _, cancel in ipairs(cancelsPending(posting)) do
     add(units, math.min(ends, cancel.at), 1, CANCELLED)
@@ -309,7 +311,7 @@ function Settling.over(posting, now)
   if now >= ends then
     add(open, ends, math.ceil(open / units))
   end
-  -- One auction is over once, however many mails it came back in: with the first.
+  -- What is one auction is over once, however many parts are: with the first.
   local first = isOne and parts[1]
   for _, part in ipairs(first and parts or {}) do
     first = part.at < first.at and part or first
@@ -355,9 +357,10 @@ function Settling.cancelAsked(posting, auctionID, now)
 end
 
 -- The owned auctions showed `shown` of a posting's auctions up now, isUp(id)
--- true for each: one asked to be cancelled well before was not cancelled.
+-- true for each: one asked to be cancelled well before was not cancelled. Returns
+-- whether there was one.
 function Settling.seenUp(posting, shown, isUp, now)
-  local kept, cancelled = {}, 0
+  local kept, cancelled, isFailed = {}, 0, false
   for index, cancel in ipairs(posting.cancels or {}) do
     local wasUp = isUp(cancel.id)
     if cancel.id == nil then
@@ -366,6 +369,8 @@ function Settling.seenUp(posting, shown, isUp, now)
     if not wasUp or now - cancel.at <= CANCEL_WINDOW then
       table.insert(kept, cancel)
       cancelled = cancelled + (wasUp and 1 or 0)
+    else
+      isFailed = true
     end
   end
   posting.cancels = kept[1] and kept or nil
@@ -377,6 +382,7 @@ function Settling.seenUp(posting, shown, isUp, now)
     table.insert(before, posting.seenUp)
   end
   posting.seenUp, posting.seenBefore = { at = now, auctions = up }, before[1] and before or nil
+  return isFailed
 end
 
 -- Notes when a posting's last unit was sold or came back: with the last of
@@ -748,8 +754,8 @@ local function search(seats, waiting, limit, moves)
   -- has room for it, as a sale to the auction whose return left its units.
   local function fill(strain, movesLeft)
     for _, seat in ipairs(seats) do
-      for _, other in ipairs(seat.room > 0 and strainOf(seat) > 0 and seats or {}) do
-        for index = other ~= seat and #other.mails or 0, 1, -1 do
+      for _, other in ipairs(seat.room > 0 and not isSpent() and strainOf(seat) > 0 and seats or {}) do
+        for index = other ~= seat and not isSpent() and #other.mails or 0, 1, -1 do
           local mail = other.mails[index]
           work.left = work.left - 1
           if not placed[mail] and unitsOf(mail) <= seat.room and canSit(seat, mail, other.posting) then
@@ -981,9 +987,9 @@ local function solve(seats, waiting, isSeen)
   local unsettled, since = seatsSince(math.huge)
   local lately = seatsSince(since)
   local all, work = firstAt < since and seatsSince(firstAt) or lately, seats[1].work
-  -- Fewer seats leave half of what may be tried for more of them.
+  -- Fewer seats leave an eighth of what may be tried for more of them.
   local function among(some, more, best)
-    work.kept = more and #more > #some and math.floor(work.left / 2) or 0
+    work.kept = more and #more > #some and math.floor(work.left / 8) or 0
     best = withMoves(some, waiting, least, MOST_MOVED, best)
     work.kept = 0
     return best
@@ -1266,34 +1272,50 @@ local function strainIn(seats)
   return strain, room
 end
 
--- New evidence that a posting's auctions were still up: the changes to make
--- when it can't have had the mails it has, else none. When an auction asked to be
--- cancelled was not, a cancelled mail there can be of another's cancel: it moves
--- when that is less against the evidence.
-function Settling.seatAgain(postings, posting)
-  local group, waiting = Settling.newGroup(1), {}
-  local seats = seatsOf(postings, posting, group)
-  return withShare(group, function()
-    local own, strain, room = group.seats[posting], nil, nil
+-- New evidence that the auctions of the postings in `list` were still up. Calls
+-- change(changes) with the changes to make for each that can't have had the mails
+-- it has. One with an auction asked to be cancelled that was not can have a
+-- cancelled mail of another's cancel: it moves when that is less against the
+-- evidence. Those left when what may be tried runs out (MOST_AGAIN) wait for the
+-- next look. `known`, kept from one call to the next: { failed = { [posting] =
+-- true }, those with such an auction (Settling.seenUp) not looked at yet, tried =
+-- { [posting] = <the evidence, summed up> }, those nothing better was found for,
+-- which wait until that changes }.
+function Settling.seatAgain(postings, list, known, change)
+  local group, ofItem = Settling.newGroup(1), {}
+  group.left = MOST_AGAIN * Settling.MOST_WORK
+  local function seatsFor(posting)
+    local item = ("%s %s"):format(tostring(posting.itemID), posting.name)
+    ofItem[item] = ofItem[item] or seatsOf(postings, posting, group)
+    return ofItem[item]
+  end
+  for _, posting in ipairs(list) do
+    local seats = seatsFor(posting)
+    local own = group.seats[posting]
     local isGone = strainOf(own) >= GONE_WHILE_UP
-    if not isGone and own.unseen > 0 then
-      strain, room = strainIn(seats)
-    end
-    for index = (isGone or strain) and #own.mails or 0, 1, -1 do
-      if isGone or own.mails[index].kind == CANCELLED then
-        table.insert(waiting, { mail = stand(own, index), from = posting })
+    if group.left >= MOST_SEARCH and (isGone or known.failed[posting]) then
+      known.failed[posting] = nil
+      local strain, room = strainIn(seats)
+      local evidence, isMoved = ("%s %s"):format(strain, room), false
+      group.count = math.ceil(group.left / Settling.MOST_WORK)
+      local changes = known.tried[posting] ~= evidence and withShare(group, function()
+        local waiting = {}
+        while own.mails[1] do
+          table.insert(waiting, { mail = stand(own), from = posting })
+        end
+        local mailsOf = solve(seats, waiting, true)
+        giveMails(seats, mailsOf)
+        local newStrain, newRoom = strainIn(seats)
+        isMoved = next(mailsOf) ~= nil and (isGone or newRoom == room and newStrain < strain)
+        return isMoved and changesOf(seats, inOneOrder(seats, mailsOf))
+      end)
+      if isMoved then
+        change(changes)
+      else
+        known.tried[posting], group.seats, ofItem = evidence, {}, {}
       end
     end
-    local mailsOf = waiting[1] and solve(seats, waiting) or {}
-    if strain then
-      giveMails(seats, mailsOf)
-      local newStrain, newRoom = strainIn(seats)
-      if newRoom ~= room or newStrain >= strain then
-        return changesOf(seats, {})
-      end
-    end
-    return changesOf(seats, inOneOrder(seats, mailsOf))
-  end)
+  end
 end
 
 -- The posting that has the mail `isIt` picks among those of the item `from`,
