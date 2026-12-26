@@ -235,6 +235,7 @@ describe("counting Reals", function()
   it("counts nothing with no currency port", function()
     local tracker = newTracker(10, { noPort = true })
     tracker:start()
+    tracker:chatLine("coin", "You loot 1 Copper")
     tracker:readCurrencies()
 
     local stopped = tracker:stop()

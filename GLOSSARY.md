@@ -171,13 +171,13 @@ The mobs the current session killed and the nodes it opened, each with its count
 The experience the player gains while a session runs, divided by its active time in hours, and the time to the next level at that rate. Shown only below the level cap; the history doesn't keep it.
 
 **best GPH**:
-Of a start zone's sessions, the highest GPH any one of them reached.
+Of a start zone's sessions, the highest GPH any one of them reached in 15 minutes of active time or more, the time a session needs to set a personal record; none when no session there lasted that long. A zone whose sessions last less than that in all is marked with a `*` and listed after the others by any rate.
 
 **start zone**:
 The zone a session started in, by the client's zone name; inside an instance, the instance. A session keeps it even when the player moves on.
 
 **history**:
-Every stopped session, kept with its character and every item, its item values frozen at stop unless the player re-prices it. A discarded session is never in it.
+Every stopped session, kept with its character and every item, its item values frozen at stop unless the player re-prices it. A discarded session is never in it, nor is one that lasted under a minute with nothing looted, spent, killed or noted.
 
 **raid night**:
 A session played in a raid: one started inside a raid instance, started with `/kz start raid`, or marked as one by the player. It counts loot, spending and consumables used like any session, and its detail also shows its pulls, the player's deaths, the cost per boss and what the night cost in hours of the character's own farming: its costs over the character's farming rate at the night's end (or now, while it runs). Only a raid night keeps its pulls in the history. The Raids section lists stopped raid nights by raid week. An opt-in setting starts one on entering a raid from outside, and pauses it on leaving; going back into the same raid within 12 hours of leaving, in the same raid week, resumes it, and spending meanwhile, such as the repair after the raid, is its cost. Going back in later, or into another raid, stops it and starts a new one.
@@ -244,7 +244,7 @@ Of a haul, what a merchant pays: raw gold and the items valued at their vendor v
 _Avoid_: guaranteed gold
 
 **personal record**:
-The best a character, or every character, has done, worked out from the history and never stored: best GPH and net GPH, overall and per start zone, most kills in a session, biggest top drop, longest session, best value per kill in a session (over sessions with 20 kills of it or more) of the 10 mobs killed most that have one, and each gold goal reached after its adding, with the time it took and the active time farmed meanwhile (raid nights left out of that time). A re-priced session counts with its figures as re-priced. A session under 15 minutes of active time sets none; on a tie, the first session keeps it. Stopping a session that beats a record its character set before says so, at most three lines.
+The best a character, or every character, has done, worked out from the history and never stored: best GPH and net GPH, overall and per start zone, most kills in a session, biggest top drop, longest session, best value per kill in a session (over sessions with 20 kills of it or more) of the 10 mobs killed most that have one, and each gold goal reached after its adding, with the time it took and the active time farmed meanwhile (raid nights left out of that time). A re-priced session counts with its figures as re-priced. A session under 15 minutes of active time sets none; on a tie, the first session keeps it. Stopping a session that beats a record its character set before says so, by 1% or more, at most three lines: a GPH and net GPH beaten together share one, and a zone's record gives way to the overall one.
 _Avoid_: best (said of a zone's best GPH alone)
 
 ### Goals

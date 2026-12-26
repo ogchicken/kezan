@@ -286,10 +286,33 @@ describe("personal records", function()
         stored(10000, { gph = 50 * GOLD, netGph = 74 * GOLD }),
       })
 
-      assert.are.same({ "netGph", "zoneNetGph|Felwood" }, ids(list))
-      assert.are.equal(61 * GOLD, list[2].previous)
-      assert.are.equal("New record: best net GPH in Felwood, 74g/h (was 61g/h)",
-        ns.Records.beatenText(list[2], goldText, mobName))
+      assert.are.same({ "netGph" }, ids(list))
+      assert.are.equal(61 * GOLD, list[1].previous)
+      assert.are.equal("New record: best net GPH, 74g/h (was 61g/h)",
+        ns.Records.beatenText(list[1], goldText, mobName))
+    end)
+
+    it("says a zone's record when the overall one stands, GPH and net GPH in one line", function()
+      local list, ns = beaten({
+        stored(1000, { gph = 90 * GOLD, netGph = 90 * GOLD, startZone = "Tanaris" }),
+        stored(5000, { gph = 65 * GOLD, netGph = 61 * GOLD }),
+        stored(10000, { gph = 80 * GOLD, netGph = 74 * GOLD }),
+      })
+
+      assert.are.same({ "zoneGph|Felwood" }, ids(list))
+      assert.are.equal("New record: best GPH in Felwood, 80g/h (was 65g/h), and net GPH, 74g/h (was 61g/h)",
+        ns.Records.beatenText(list[1], goldText, mobName))
+    end)
+
+    it("says nothing for a gain under 1%", function()
+      assert.are.same({}, beaten({
+        stored(1000, { gph = 1000, netGph = -1000, activeTime = 200 * MINUTE }),
+        stored(100000, { gph = 1009, netGph = -991, activeTime = 201 * MINUTE }),
+      }))
+      assert.are.same({ "gph" }, ids((beaten({
+        stored(1000, { gph = 1000, netGph = -1000 }),
+        stored(100000, { gph = 1010, netGph = -990 }),
+      }))))
     end)
 
     it("says nothing for a record set for the first time, nor for one only equalled", function()
@@ -318,11 +341,16 @@ describe("personal records", function()
 
     it("says three lines at most", function()
       local list = beaten({
-        stored(1000, { gph = 10 * GOLD, netGph = 10 * GOLD, kills = 10 }),
-        stored(10000, { gph = 20 * GOLD, netGph = 20 * GOLD, kills = 20, activeTime = 2 * HOUR }),
+        stored(1000, {
+          gph = 10 * GOLD, netGph = 10 * GOLD, kills = 10, items = { [TOOTH] = { quantity = 9, itemValue = GOLD } },
+        }),
+        stored(10000, {
+          gph = 20 * GOLD, netGph = 20 * GOLD, kills = 20, activeTime = 2 * HOUR,
+          items = { [TOOTH] = { quantity = 1, itemValue = 2 * GOLD } },
+        }),
       })
 
-      assert.are.same({ "gph", "netGph", "kills" }, ids(list))
+      assert.are.same({ "gph", "kills", "topDrop" }, ids(list))
     end)
 
     it("compares with its own character's records alone", function()
@@ -332,7 +360,7 @@ describe("personal records", function()
         stored(10000, { gph = 60 * GOLD }),
       })
 
-      assert.are.same({ "gph", "zoneGph|Felwood" }, ids(list))
+      assert.are.same({ "gph" }, ids(list))
       assert.are.equal(40 * GOLD, list[1].previous)
     end)
 
@@ -346,7 +374,7 @@ describe("personal records", function()
 
       local list = ns.Records.beaten(history, ns.StoredSession.key(history[2]))
 
-      assert.are.same({ "gph", "zoneGph|Felwood" }, ids(list))
+      assert.are.same({ "gph" }, ids(list))
     end)
 
     it("names a mob's record and the kills and time records", function()
@@ -393,8 +421,9 @@ describe("personal records", function()
       local key = tracker:history()[1].key
       local list = tracker:recordsBeaten(key)
 
-      assert.are.same({ "gph", "netGph", "zoneGph|Felwood" }, ids(list))
+      assert.are.same({ "gph" }, ids(list))
       assert.are.equal(10 * GOLD, list[1].previous)
+      assert.are.equal(10 * GOLD, list[1].net.previous)
       assert.are.equal(20 * GOLD, tracker:records(MAIN)[1].value)
     end)
   end)

@@ -747,13 +747,19 @@ function Tracker:resume()
 end
 
 -- Keeps `session`, stopped at `now`, in the history, its item values
--- frozen as they are now, and returns its detail.
+-- frozen as they are now, and returns its detail. One with nothing in it
+-- (StoredSession.isWorthKeeping) isn't kept, and its detail says so:
+-- `notKept`, true.
 local function keepInHistory(tracker, session, now)
   ns.Runs.close(session, activeTime(session, now), now, "stopped")
   refreshSession(session, tracker:valuationContext(), tracker:consumedContext(), tracker:realValue())
   local stored = ns.StoredSession.new(session, figuresOf(session, now), tracker.character, now)
-  table.insert(tracker.saved.history, stored)
   local detail = ns.StoredSession.detail(stored)
+  if ns.StoredSession.isWorthKeeping(stored) then
+    table.insert(tracker.saved.history, stored)
+  else
+    detail.notKept = true
+  end
   detail.state = session.state
   return detail
 end
@@ -761,8 +767,8 @@ end
 -- Ends the session and keeps it in the history (see Core/StoredSession.lua),
 -- its item values frozen as they are now. Returns its session detail (see
 -- Tracker:sessionDetail), with `state` as it was at stop ("running" or
--- "paused"). `id`, optional: the session to stop, nothing if it is no
--- longer the current one.
+-- "paused"), and `notKept`, true, when it held nothing worth keeping. `id`,
+-- optional: the session to stop, nothing if it is no longer the current one.
 function Tracker:stop(id)
   local session, changed = self:currentSession(), notCurrent(self, id, "nothing was stopped")
   if changed then

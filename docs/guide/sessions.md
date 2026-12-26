@@ -8,7 +8,7 @@ Type `/kz start` where you farm, or press Start on the frame. Coin and items you
 
 Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs.
 
-`/kz stop` ends it, prints its figures one per line and opens its detail. `/kz discard` ends it without keeping it in the history, after asking.
+`/kz stop` ends it, prints its figures one per line and opens its detail. `/kz discard` ends it without keeping it in the history, after asking. A session you stop within a minute with nothing in it isn't kept either.
 
 A session survives a reload, still running, and a logout, coming back paused. If you turn on AFK auto-pause in the settings, a running session pauses within a few seconds of your going AFK; you resume it yourself.
 

@@ -234,6 +234,26 @@ function StoredSession.new(session, figures, character, now)
   return stored
 end
 
+-- A session with nothing in it that lasted less than this, in seconds of
+-- active time, isn't kept in the history.
+local MIN_KEPT_SECONDS = 60
+
+-- Whether there is something to keep of a session as StoredSession.new gives
+-- it: a minute of active time, or anything counted, seen or noted in it.
+-- One started by mistake has none.
+function StoredSession.isWorthKeeping(stored)
+  if stored.activeTime >= MIN_KEPT_SECONDS or stored.note or stored.otherGold or stored.currencies then
+    return true
+  end
+  for _, count in ipairs({ stored.rawGold, stored.unreadableLines, stored.spent, stored.kills, stored.nodes,
+    stored.hiddenLootWindows, stored.deaths or 0, stored.pulls and #stored.pulls or 0 }) do
+    if count > 0 then
+      return true
+    end
+  end
+  return next(stored.items) ~= nil or next(stored.consumed) ~= nil
+end
+
 -- The key of a stored session: an opaque string, built from its
 -- character, id and stop time, so that it names the same session whatever
 -- is deleted around it. Only the

@@ -89,7 +89,8 @@ end
 -- Stops the session, says what it earned (saySummary), a moment later when
 -- the category of some of its money isn't known yet, and opens the main
 -- window on its detail (UI/Sections/History.lua). Returns true, or prints
--- the tracker's reason and returns nil. /kz stop runs it, and so does a
+-- the tracker's reason and returns nil. A session with nothing in it isn't
+-- kept, and it says that instead. /kz stop runs it, and so does a
 -- confirmed Stop, with the id of the session it asked about
 -- (tracker:currentId): it stops no other.
 function ns.stopSessionAndShowDetail(id)
@@ -97,6 +98,10 @@ function ns.stopSessionAndShowDetail(id)
   if not stopped then
     ns.print(reason)
     return nil
+  elseif stopped.notKept then
+    ns.print(ns.notKeptText("Session"))
+    ns.offerSetAside()
+    return true
   end
   ns.whenMoneySettled(stopped.id, function(isLate, isLeaving)
     -- Read again for what was settled; as it stopped, if deleted since.

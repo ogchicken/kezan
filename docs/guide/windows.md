@@ -83,6 +83,8 @@ Copy shows the session as plain text, selected, for Ctrl+C and a paste into Disc
 
 The history by start zone, for this character or all characters: sessions, active time, total, GPH, best GPH, net GPH, Today (the GPH of those sessions at today's item values), and your deaths there outside raid nights.
 
+Best GPH counts sessions of 15 minutes or more. A zone you played less than that in all has a `*` beside its GPH and comes after the others by any rate, so a lucky two minutes doesn't lead the list.
+
 Click a heading to sort by it. Hover a row for when the zone was last played and the items that fell and rose most in value since.
 
 Click a row for the zone's page: its figures, its sessions, its best mobs and nodes, and its income by source. Each of those leads on, to a session, a drop table or an item's page, and Back retraces your way.
