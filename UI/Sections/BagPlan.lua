@@ -43,7 +43,7 @@ local ANSWERS = {
   [BagPlan.LOADING] = { label = "Loading", hint = "The game hasn't told Kezan yet" },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local figures, intro, scrollBox, emptyText
 
 function ns.priceSourceNotice()

@@ -352,7 +352,7 @@ local SCOPES = {
   { id = "all", label = "All characters" },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local scopeRow, viewRow -- the two choices
 local tables = {} -- by view id: { frame, scrollBox, emptyLine }
 local view = "listings"

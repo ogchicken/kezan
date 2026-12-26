@@ -83,7 +83,7 @@ local COLUMNS = {
 }
 local NET_COLUMN = #COLUMNS
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local periodRow, scopeRow -- the two choices
 local categoryRows, totalRow -- each a list of cells
 local countingSince -- the greyed line above the table

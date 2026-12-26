@@ -46,7 +46,7 @@ local STATE = {
   paused = { text = "Paused", tone = "warning" },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local bagsText, noSession, sessionDetail
 local asideLine -- the line of the session set aside: a frame with `text`
 local buttons = {}

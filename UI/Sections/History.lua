@@ -169,7 +169,7 @@ local SCOPES = {
   },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local listView, filterBox
 -- The two ways the list is shown, by their name in a design's `sessions`:
 -- { frame, scrollBox, empty }.
