@@ -107,24 +107,51 @@ function Watch.parseRate(text)
   return number
 end
 
--- Reads the arguments of /kz watch and /kz unwatch: an item link, as a
--- shift-click puts it in the chat box, then for /kz watch, optionally,
--- a typed rate. Returns the item ID, the link and the rate (nil when none
--- was typed), or nil and a reason.
+-- A typed rate at the end of a text, after white space.
+local RATES = { "^(.-)%s+(1%s*/%s*[%d%.]+)$", "^(.-)%s+(1%s+[iI][nN]%s+[%d%.]+)$" }
+
+-- Reads the arguments of /kz watch and /kz unwatch: an item, then for /kz
+-- watch, optionally, a typed rate. The item is a link, as a shift-click puts
+-- it in the chat box, an item ID, or a name, in brackets or not. Returns {
+-- itemID, link, name }, itemID and link for a link, itemID alone for an item
+-- ID and name alone for a name, and the rate (nil when none was typed), or
+-- nil and a reason.
 function Watch.parseCommand(text)
-  local link, rest = text:match("^%s*(|c[^|]*|H.-|h|r)%s*(.-)%s*$")
-  local itemID = link and ns.ItemLinks.itemID(link)
-  if not itemID then
-    return nil, "Shift-click an item after the command, such as [Pattern: Runecloth Bag]."
+  text = text:match("^%s*(.-)%s*$")
+  local link, rest = text:match("^(|c[^|]*|H.-|h|r)%s*(.-)$")
+  if link then
+    local itemID = ns.ItemLinks.itemID(link)
+    if not itemID then
+      return nil, "That link is not an item's."
+    end
+    local rate, reason
+    if rest ~= "" then
+      rate, reason = Watch.parseRate(rest)
+      if not rate then
+        return nil, reason
+      end
+    end
+    return { itemID = itemID, link = link }, rate
   end
-  if rest == "" then
-    return itemID, link, nil
+  local named, typed
+  for _, pattern in ipairs(RATES) do
+    if not named then
+      named, typed = text:match(pattern)
+    end
   end
-  local rate, reason = Watch.parseRate(rest)
-  if not rate then
-    return nil, reason
+  local rate, reason
+  if named then
+    rate, reason = Watch.parseRate(typed)
+    if not rate then
+      return nil, reason
+    end
   end
-  return itemID, link, rate
+  local name = (named or text):match("^%[(.-)%]$") or named or text
+  if name == "" then
+    return nil, "Shift-click an item after the command, or give its name or item ID."
+  end
+  local itemID = tonumber(name:match("^%d+$"))
+  return { itemID = itemID, name = not itemID and name or nil }, rate
 end
 
 -- Starts watching the item with this item ID and link at `now`, in
