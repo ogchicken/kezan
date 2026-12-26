@@ -73,7 +73,7 @@ end)
 if type(_G.BuybackItem) == "function" and C_MerchantFrame and C_MerchantFrame.GetBuybackItemID then
   hooksecurefunc("BuybackItem", function(index)
     local itemID = not isSecret(index) and C_MerchantFrame.GetBuybackItemID(index)
-    if itemID and not isSecret(itemID) then
+    if not isSecret(itemID) and itemID then
       watch:boughtBack(itemID)
     end
   end)

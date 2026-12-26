@@ -342,7 +342,7 @@ hookAfter("BuyMerchantItem", function(index, quantity)
   if not C_MerchantFrame or not C_MerchantFrame.GetItemInfo or not amount(index) then
     return
   end
-  local info = C_MerchantFrame.GetItemInfo(index)
+  local info = readable(C_MerchantFrame.GetItemInfo(index))
   local price, stack = info and amount(info.price), info and amount(info.stackCount) or 1
   local copper = price and price * (amount(quantity) or stack) / stack
   if copper and copper == math.floor(copper) then
@@ -363,7 +363,7 @@ end)
 
 if C_Container and C_Container.ContainerRefundItemPurchase and C_Container.GetContainerItemPurchaseInfo then
   hooksecurefunc(C_Container, "ContainerRefundItemPurchase", function(bag, slot, isEquipped)
-    local info = C_Container.GetContainerItemPurchaseInfo(bag or 0, slot, isEquipped and true or false)
+    local info = readable(C_Container.GetContainerItemPurchaseInfo(bag or 0, slot, isEquipped and true or false))
     local copper = info and amount(info.money)
     if copper then
       local itemID

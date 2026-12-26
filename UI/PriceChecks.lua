@@ -78,7 +78,8 @@ function ns.zonePriceCheckText(row)
     return "Every session here has a price to check, so its GPH may rest on one absurd listing, and it comes"
       .. " after the others. Each session's detail names the item."
   end
-  return ("%s here %s a price to check, which its detail names. GPH, net GPH and Today leave %s out until then."):format(
+  return ("%s here %s a price to check, which its detail names. GPH, net GPH and Today leave %s out until"
+    .. " then."):format(
     ns.countText(row.toCheck, "session"), row.toCheck == 1 and "has" or "have", row.toCheck == 1 and "it" or "them")
 end
 
