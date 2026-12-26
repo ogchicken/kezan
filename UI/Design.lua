@@ -277,7 +277,7 @@ ns.addCommand("design", "show the designs, or choose one, such as /kz design vau
   if (rest or "") == "" then
     ns.print("The designs, chosen with /kz design and a name:")
     for _, design in ipairs(LIST) do
-      ns.print(("  %s%s: %s"):format(design.label, design == chosen and " (chosen)" or "", design.about))
+      print(("  %s%s: %s"):format(design.label, design == chosen and " (chosen)" or "", design.about))
     end
     return
   end

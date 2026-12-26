@@ -99,6 +99,10 @@ function ns.feedMoneyText(copper)
   return moneyText(copper, KEEPS.feed)
 end
 
+-- What stands after an amount that rests on a price to check
+-- (UI/PriceChecks.lua).
+ns.CHECK_MARK = " ?"
+
 -- The tone (UI/Design.lua) an amount is read in: the design's for a loss, or
 -- `tone`, "value" unless given.
 function ns.moneyTone(copper, tone)
@@ -112,22 +116,28 @@ function ns.timestampText(seconds)
 end
 
 -- When a session was played, on one line: "2026-11-29 18:05 to 21:40",
--- "since 2026-11-29 18:05" for the current one, which has no stop, and the
--- days alone, "2026-11-29 to 2026-12-01", when it stopped a day or more
--- after it started.
+-- "2026-11-29 22:40 to 2026-11-30 01:15" when it stopped on another day,
+-- and "since 2026-11-29 18:05" for the current one, which has no stop.
 function ns.playedText(startedAt, stoppedAt)
   if not stoppedAt then
     return "since " .. ns.timestampText(startedAt)
-  elseif stoppedAt - startedAt < SECONDS_PER_DAY then
-    return ("%s to %s"):format(ns.timestampText(startedAt), date("%H:%M", stoppedAt))
   end
-  return ("%s to %s"):format(date("%Y-%m-%d", startedAt), date("%Y-%m-%d", stoppedAt))
+  local isSameDay = date("%Y-%m-%d", startedAt) == date("%Y-%m-%d", stoppedAt)
+  return ("%s to %s"):format(ns.timestampText(startedAt),
+    isSameDay and date("%H:%M", stoppedAt) or ns.timestampText(stoppedAt))
 end
 
 -- A count with its noun: "1 kill", "3 kills"; `plural` when the noun
 -- takes more than an s.
 function ns.countText(count, singular, plural)
   return ("%d %s"):format(count, count == 1 and singular or (plural or singular .. "s"))
+end
+
+-- An item with how many of it, for one line of limited width: "16x [Silk
+-- Cloth]", so that what a long name loses is never the count. One alone is its
+-- link, unless `always`.
+function ns.countedItemText(link, count, always)
+  return (always or count > 1) and ("%dx %s"):format(count, link) or link
 end
 
 -- A moment for a table cell: "29 Nov 18:05" in the current year, the date
@@ -241,6 +251,16 @@ ns.PRICING_COLORS = {
   unpriced = { r = 0.6, g = 0.6, b = 0.6 },
   disenchant = { r = 0.8, g = 0.6, b = 1 },
 }
+
+-- Says in the tooltip of a session's row that the session rests on a price
+-- to check, given its history row; nothing when it doesn't.
+function ns.addSessionCheckLine(tooltip, row)
+  local color = ns.PRICING_COLORS.stale
+  if row.doubtful then
+    tooltip:AddLine("It has a price to check, so its figures may rest on one absurd listing, and it sets no record."
+      .. " Its detail names the item.", color.r, color.g, color.b, true)
+  end
+end
 
 -- How the running session's number is priced, for the frame: "Auctionator
 -- · AH cut 5% · 3 stale", or "Vendor values only: no price addon", and

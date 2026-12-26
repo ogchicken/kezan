@@ -61,7 +61,7 @@ local function itemText(row)
   if not row.link then
     return ns.countText(row.count, "stack")
   end
-  return row.count > 1 and ("%s x%d"):format(row.link, row.count) or row.link
+  return ns.countedItemText(row.link, row.count)
 end
 
 -- The list's columns, left to right, as UI/ListView.lua's. An element is a

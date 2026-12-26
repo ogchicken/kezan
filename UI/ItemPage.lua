@@ -39,18 +39,32 @@ local EVERYONE = { scopeLabel = "All characters" }
 
 local MENU_HINT = "Right-click to keep it, value it or watch it."
 
+-- Why the item's value now should be checked, and what to do. A session's
+-- item has other words, ns.addPriceCheckLines: it can need a re-price.
+local function addCheckLines(tooltip, itemValue, doubt)
+  local color = ns.PRICING_COLORS.stale
+  tooltip:AddLine(("Check this price: %s each is %s. It may be one absurd listing."):format(
+    ns.signedMoneyText(itemValue), ns.PriceDoubt.text(doubt)), color.r, color.g, color.b, true)
+  tooltip:AddLine("Until you accept it, or give the item a rule, a session that rests on it sets no record"
+    .. " and isn't a best farm.", 1, 1, 1, true)
+end
+
 local function valueLine(version, itemID)
   local text, value = "", "loading"
+  local doubt = version.known and version.detail.doubt
   if version.known then
     text = ns.pricedText(version.pricing, version.detail)
     value = version.pricing == "unpriced" and "no price" or ns.shortMoneyText(version.itemValue)
   end
   return {
     text = version.link, cells = { text, value }, widths = { 130, 80 },
-    colors = { ns.PRICING_COLORS[version.pricing] },
+    colors = { doubt and ns.PRICING_COLORS.stale or ns.PRICING_COLORS[version.pricing] },
     link = version.link,
     tooltip = version.known and function(tooltip)
       tooltip:AddLine(ns.pricedExplanation(version.pricing, version.detail), 1, 1, 1, true)
+      if doubt then
+        addCheckLines(tooltip, version.itemValue, doubt)
+      end
       local sales = ns.salesText(version.detail)
       if sales and not ns.areTooltipValuesShown() then
         tooltip:AddLine(sales, 1, 1, 1, true)

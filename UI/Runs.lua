@@ -229,6 +229,7 @@ local COLUMNS = {
   {
     heading = "Net", width = 72, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText((row.run or row.between).net) end,
+    tone = function(row) return ns.moneyTone((row.run or row.between).net) end,
   },
   {
     heading = "Bosses", width = 44, justify = "RIGHT",

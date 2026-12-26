@@ -155,7 +155,7 @@ local function changeLine(figures, days, characters)
   local label = ("|cffffd100Last %d days|r"):format(days)
   local change = figures.change[days]
   if change == nil then
-    return ("%s  |cff999999no snapshot from then|r"):format(label)
+    return ("%s  |cff999999Kezan has no net worth from then|r"):format(label)
   end
   local split = figures.split[days]
   local text
