@@ -186,11 +186,18 @@ end
 -- (see fallerAndRiser). A session whose values at stop are unknown
 -- (StoredSession.stopValuesKnown) counts in the total now and the active
 -- time, so that Today covers the sessions GPH does, but not in the
--- faller and the riser.
+-- faller and the riser. For the same reason one with a price to check
+-- counts only where the zone has no other.
 function TodayValues.zones(history, character, valueNow, realValue)
-  local byZone = {}
+  local byZone, isSure = {}, {}
   for _, stored in ipairs(history) do
-    if character == nil or stored.character == character then
+    if (character == nil or stored.character == character) and not stored.doubtful then
+      isSure[stored.startZone or false] = true
+    end
+  end
+  for _, stored in ipairs(history) do
+    if (character == nil or stored.character == character)
+      and not (stored.doubtful and isSure[stored.startZone or false]) then
       local stopKnown = ns.StoredSession.stopValuesKnown(stored)
       local key = stored.startZone or false
       local zone = byZone[key]

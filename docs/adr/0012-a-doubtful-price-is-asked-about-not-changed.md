@@ -28,7 +28,7 @@ An odd price on one item of many says little of the session. A session is doubtf
 - Nothing is changed. The item keeps its value and the session its figures: Kezan can't know the true price, and a figure that silently differs from the price addon's would be worse than the odd one.
 - The player sees "Check price" on the item in the session, with the reason in its tooltip, one line in the session's detail, one in the chat when it stops, and a count in the line that says how the frame's number is priced.
 - Until it is settled, the session sets no personal record, isn't a zone's best GPH, and is left out of the rates made of several sessions: a zone's GPH and net GPH, the usual a session is compared with (nor is it compared itself), the farming rate, a goal's recent rate, farms and weeks. The totals of what was looted and earned still count it. A zone with no other session keeps its rate, after the others.
-- Today's prices leave a doubtful price out: the item keeps its value from stop.
+- Today's prices leave a doubtful price out: the item keeps its value from stop. A zone's Today covers the sessions its GPH does.
 - **The player accepts the price** in the item's right-click menu. It is kept in `KezanDB.acceptedPrices`, `{ [itemID] = <copper> }`, for every character, and settles every session that held the item in doubt.
 - **Or gives the item a rule**, from the same menu. The running session follows at once. A stopped one keeps its values, as every rule leaves it (`Core/Repricing.lua`), until the player re-prices it.
 
