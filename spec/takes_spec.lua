@@ -363,6 +363,84 @@ describe("a take that fails", function()
   end)
 end)
 
+describe("stacks alike in several returned mails", function()
+  -- The inbox holds mails of these stacks of 5, then of those left.
+  local function mailsOf(stacks)
+    local mails = {}
+    for index, count in ipairs(stacks) do
+      mails[index] = { kind = "expired", itemID = SILK_ID, name = NAME, units = 5 * count }
+    end
+    return mails
+  end
+  local count
+  local function show(stacks)
+    count = 0
+    for _, each in ipairs(stacks) do
+      count = count + each
+    end
+    sales:inboxChanged(function() return count end, MAIN, mailsOf(stacks))
+    sales:inboxSeen(MAIN, mailsOf(stacks), false)
+  end
+  -- Asks for `taken` stacks of a mail of `stacks`.
+  local function loot(name, stacks, taken)
+    for stack = 1, taken do
+      assert.is_true(sales:mailTaken(MAIN, {
+        kind = "expired", name = NAME, itemID = SILK_ID, quantity = 5, signature = "stack", inInbox = count,
+        mailUnits = 5 * stacks, mailTake = name, take = name .. " " .. stack, isFull = true,
+      }))
+    end
+  end
+  -- What was taken of each mail and what it held, the smallest first.
+  local function begun(posting)
+    local list = {}
+    for index, mail in ipairs(posting.mails) do
+      list[index] = ("%d of %d"):format(mail.units, mail.of)
+    end
+    table.sort(list)
+    return list
+  end
+
+  local posting
+  before_each(function()
+    posting = post({ 20 })[1]
+    wait(3 * 86400)
+  end)
+
+  it("are told by the mail that has gone, not by the last asked for", function()
+    show({ 2, 2 })
+    loot("both", 2, 2)
+    loot("one", 2, 1)
+    show({ 2 })
+    assert.are.same({ "10 of 10" }, begun(posting))
+    show({ 1 })
+    assert.are.same({ "10 of 10", "5 of 10" }, begun(posting))
+    -- One mail is left, with a stack.
+    assert.are.equal(5, sales:awaitingMail(MAIN)[1].quantity)
+  end)
+
+  it("are told when one of the mails was taken in part before", function()
+    show({ 2, 2 })
+    loot("first", 2, 1)
+    show({ 1, 2 })
+    loot("rest", 1, 1)
+    loot("other", 2, 1)
+    show({ 2 })
+    assert.are.same({ "10 of 10" }, begun(posting))
+    show({ 1 })
+    assert.are.same({ "10 of 10", "5 of 10" }, begun(posting))
+  end)
+
+  it("count all the same when the mails there don't add up", function()
+    show({ 2, 2 })
+    loot("both", 2, 2)
+    loot("one", 2, 1)
+    -- Two stacks fewer, but no mail has as many as one of them would.
+    count = 2
+    sales:inboxChanged(function() return count end, MAIN, mailsOf({ 3 }))
+    assert.are.equal(10, posting.expired)
+  end)
+end)
+
 describe("a mail of two stacks whose loot is asked for again", function()
   it("is one mail, not a second of as much that has no room", function()
     local posting = post({ 10 })[1]
@@ -411,6 +489,16 @@ describe("a sale whose invoice the client doesn't give at the take", function()
     ask(without(mail))
     ask(mail)
     pay(mail, mail)
+    assert.are.same({ 2, 10, 570 }, sold())
+  end)
+
+  it("is what the take of one like it before it said", function()
+    post({ 5, 5 })
+    local mail = saleIn(5)
+    inbox[mail.signature] = 2
+    ask(mail)
+    ask(without(mail))
+    leave(mail, mail)
     assert.are.same({ 2, 10, 570 }, sold())
   end)
 
