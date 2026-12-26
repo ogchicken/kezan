@@ -584,14 +584,16 @@ local function addLoot(byItem, stored)
     end
   end
   for itemID, quantity in pairs(quantities) do
-    byItem[itemID] = byItem[itemID] or {}
-    table.insert(byItem[itemID],
-      { character = stored.character, id = ns.StoredSession.id(stored), quantity = quantity })
+    local looted = byItem[itemID] or { sessions = {}, quantities = {} }
+    byItem[itemID] = looted
+    table.insert(looted.sessions, stored)
+    table.insert(looted.quantities, quantity)
   end
 end
 
--- What the stopped sessions looted, by item ID: { [itemID] = {
--- { character, id, quantity }, ... } }, in the history's order. A
+-- What the stopped sessions looted, by item ID: { [itemID] = { sessions,
+-- quantities } }, the stored sessions in the history's order and how many
+-- each looted, in two lists as a long history has tens of thousands. A
 -- stopped session's quantities never change. Items leaving the bags ask for
 -- it (Core/Outcomes.lua), and each arrow shot is one.
 local function lootIndex(self)
@@ -608,9 +610,11 @@ end
 function Tracker:sessionsThatLooted(character, itemID, after)
   local list = {}
   after = after or -math.huge
-  for _, session in ipairs(lootIndex(self)[itemID] or {}) do
-    if session.character == character and session.quantity > 0 and session.id > after then
-      table.insert(list, { id = session.id, quantity = session.quantity })
+  local looted = lootIndex(self)[itemID]
+  for index, stored in ipairs(looted and looted.sessions or {}) do
+    local id, quantity = ns.StoredSession.id(stored), looted.quantities[index]
+    if stored.character == character and quantity > 0 and id > after then
+      table.insert(list, { id = id, quantity = quantity })
     end
   end
   for _, sessions in ipairs({ self.saved.currentSessions, self.saved.setAside or {} }) do

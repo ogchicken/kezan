@@ -127,8 +127,7 @@ local function candidates(stored)
   end
   if type(stored.mobs) == "table" then
     for npcID, tally in pairs(stored.mobs) do
-      -- Only a mob that can set one is valued: the whole history is read at
-      -- each stop.
+      -- Only a mob that can set one is valued: a long history has thousands.
       local perKill = tally.kills >= Records.MOB_MIN_KILLS and ns.Kills.valuePerKill(stored, npcID)
       if perKill then
         add({ id = Records.MOB .. "|" .. npcID, group = "mobs", kind = Records.MOB, value = perKill,

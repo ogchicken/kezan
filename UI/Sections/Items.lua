@@ -20,7 +20,7 @@
 -- screen follows a session stopping, a value or a rule changing, the
 -- sales, what is held, item info arriving, the name of a mob and what the
 -- running session counts, as a kill that didn't drop the item changes its
--- chance: every few seconds at most, since it reads the whole history
+-- chance: every few seconds at most, since it is put together whole each time
 -- (Game/Changes.lua).
 --
 -- For other modules:

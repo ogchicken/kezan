@@ -49,8 +49,8 @@ local GATHER_SECONDS = 0.5
 local AT_ONCE = { values = true, kept = true, sessions = true, goals = true }
 
 -- The kinds told `first` seconds after the first of a burst, and then no
--- oftener than every `every` seconds: the pages that follow them read the
--- whole history. For a history so long that it takes a while, the wait is
+-- oftener than every `every` seconds: the pages that follow them are put
+-- together whole each time. With a history so long that it takes a while, the wait is
 -- REST times as long as the last telling of the kind took, so that
 -- following a farm takes about a hundredth of the game's time, but
 -- MAX_REST_SECONDS at most.

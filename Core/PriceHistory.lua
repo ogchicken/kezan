@@ -20,14 +20,12 @@ PriceHistory.LIMIT = 10
 -- for every item the session holds. One pass over the session's items,
 -- so that an index of a long history stays quick to build.
 local function unitValuesAtStop(stored)
-  local sums = {}
+  local sums, quantities = {}, {}
   for link, entry in pairs(stored.items or {}) do
     local itemID = ns.HistoryIndex.itemID(link)
     if itemID then
-      local sum = sums[itemID] or { value = 0, quantity = 0 }
-      sums[itemID] = sum
-      sum.value = sum.value + entry.quantity * entry.itemValue
-      sum.quantity = sum.quantity + entry.quantity
+      sums[itemID] = (sums[itemID] or 0) + entry.quantity * entry.itemValue
+      quantities[itemID] = (quantities[itemID] or 0) + entry.quantity
     end
   end
   local values = {}
@@ -35,8 +33,8 @@ local function unitValuesAtStop(stored)
     local atStop = stored.stopValues and stored.stopValues[itemID]
     if atStop and atStop.quantity and atStop.quantity > 0 then
       values[itemID] = math.floor(atStop.value / atStop.quantity + 0.5)
-    elseif sum.quantity > 0 then
-      values[itemID] = math.floor(sum.value / sum.quantity + 0.5)
+    elseif quantities[itemID] > 0 then
+      values[itemID] = math.floor(sum / quantities[itemID] + 0.5)
     end
   end
   return values
