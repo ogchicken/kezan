@@ -178,8 +178,10 @@ describe("a session with a doubtful price", function()
     assert.is_nil(game.tracker:reprice(key).doubtfulItems)
     assert.are.equal(0, #game.tracker:priceHistory(2589))
     assert.is_true(game.tracker:itemPage(2589, nil, 5).sessions.rows[1].isToCheck)
+    assert.is_nil(game.tracker:zoneTodayValues().Westfall.faller)
 
     game.tracker:acceptPrice(2589, 1000 * GOLD)
+    assert.are.equal(CLOTH, game.tracker:zoneTodayValues().Westfall.faller.link)
     assert.are.equal(1000 * GOLD, game.tracker:priceHistory(2589)[1].value)
   end)
 

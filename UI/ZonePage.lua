@@ -5,8 +5,9 @@
 --   GPH, net GPH, best GPH, GPH at today's prices, and when it was last
 --   played;
 -- - its latest sessions, each opening its detail;
--- - its best mobs and nodes, the ones worth most in all first, each
---   opening its drop table over the same sessions' character and time;
+-- - its best mobs and nodes, the ones worth most in all first (what has a
+--   price to check left out), each opening its drop table over the same
+--   sessions' character and time;
 -- - its income by source, each opening the page of the item it gave most
 --   value of.
 -- Each list shows its first few, and a line under it shows them all. Like
@@ -54,10 +55,14 @@ local function figureLines(page)
     },
     {
       figures = {
-        { "Total", ns.shortMoneyText(figures.total) }, { "Best GPH", ns.shortMoneyText(figures.bestGph) },
+        { "Total", ns.shortMoneyText(figures.total) .. (figures.toCheck > 0 and ns.CHECK_MARK or "") },
+        { "Best GPH", ns.shortMoneyText(figures.bestGph) },
       },
       tooltip = function(tooltip)
         tooltip:AddLine(ns.bestGphText(), 1, 1, 1, true)
+        if figures.toCheck > 0 then
+          tooltip:AddLine(ns.zonePriceCheckText(figures), 1, 1, 1, true)
+        end
       end,
     },
     {

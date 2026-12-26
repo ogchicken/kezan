@@ -250,8 +250,9 @@ local function newHeadline(parent, state)
   -- How high it is, with its chart or without.
   function headline:show()
     local detail, usual = state.detail, state.usual
-    self.gph:SetText(ns.shortMoneyText(detail.netGph))
-    self.gph:SetTone(ns.moneyTone(detail.netGph, "title"))
+    -- Marked while it rests on a price to check, which a line under it names.
+    self.gph:SetText(ns.shortMoneyText(detail.netGph) .. (detail.doubtfulItems and ns.CHECK_MARK or ""))
+    self.gph:SetTone(detail.doubtfulItems and "warning" or ns.moneyTone(detail.netGph, "title"))
     self.label:SetText(detail.activeTime < ns.Money.RATE_SECONDS and "net GPH, from the first minute on"
       or "net GPH")
     self.usual:SetText(usual and ns.Compare.line(usual, ns.shortMoneyText) or "")

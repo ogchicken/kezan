@@ -190,10 +190,12 @@ local ROWS = {
   },
 }
 
--- A row's figure as text, short.
+-- A row's figure as text, short: a rate is marked while the session has a
+-- price to check, which the line under the title says.
 local function textOf(row, figures)
   if row.copper then
-    return ns.shortMoneyText(row.copper(figures))
+    local isMarked = row.isRate and ns.tracker and ns.tracker:isDoubtful()
+    return ns.shortMoneyText(row.copper(figures)) .. (isMarked and ns.CHECK_MARK or "")
   end
   return row.text(figures)
 end

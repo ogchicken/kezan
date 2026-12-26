@@ -22,6 +22,8 @@
 
 ## Install
 
+This version is for patch 1.60.1 of World of Warcraft: Forever.
+
 Search for **Kezan** on [CurseForge](https://www.curseforge.com/wow/search?search=kezan) or [Wago Addons](https://addons.wago.io), or in the addon manager you use with them.
 
 If you don't find it there, or would rather do it by hand:

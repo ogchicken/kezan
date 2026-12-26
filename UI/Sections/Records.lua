@@ -104,12 +104,14 @@ local SCOPES = {
   {
     id = "character", label = "This character",
     character = function() return ns.tracker.character end,
-    empty = "No records on this character yet. A session of 15 minutes or more sets the first ones.",
+    empty = "No records on this character yet. A session of 15 minutes or more sets the first ones, unless it"
+      .. " has a price to check.",
   },
   {
     id = "all", label = "All characters",
     character = function() return nil end,
-    empty = "No records yet. A session of 15 minutes or more sets the first ones.",
+    empty = "No records yet. A session of 15 minutes or more sets the first ones, unless it"
+      .. " has a price to check.",
   },
 }
 

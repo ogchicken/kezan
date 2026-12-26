@@ -114,7 +114,7 @@ The cut is 5%, the faction auction houses', until you choose another or none, in
 
 ### Prices to check
 
-A single absurd auction, such as a cloth at 1000g, can make a session look like the best of your life. When an item's AH value is over 10 times the most it was worth in your earlier sessions, or, for an item you never had, over 10,000 times what a vendor pays, and it makes a quarter of the session's total or more, Kezan asks you to check it. The item says "Check price", and the session's detail and the chat name it.
+A single absurd auction, such as a cloth at 1000g, can make a session look like the best of your life. When an item's AH value is over 10 times the most it was worth in your earlier sessions, or, for an item you never had, over 10,000 times what a vendor pays, and it makes a quarter of the session's total or more, Kezan asks you to check it. The item says "Check price", and the session's detail and the chat name it. A "?" after an amount, as after the frame's net GPH, says it rests on such a price.
 
 Kezan doesn't change the value, but until you settle it the session sets no record and counts in no zone's GPH, nor in your goals' farms and ETA, nor in what a mob, a gathering node or a dungeon run is worth. When you have no other session with that mob, node or dungeon, its tooltip says the figure rests on a price to check.
 
@@ -146,4 +146,4 @@ Consumables used are valued at their buying price by default: what replacing the
 
 ### Item tooltips
 
-Item tooltips show Kezan's value, how it was found, what to do with the item, how fast the item sells, your own values at stop for it over the last 10 stopped sessions of any character that looted it, such as "Your values at stop (9 sessions): 18g to 14g (-22%)", and how many the current session has looted. A watched item's tooltip adds its dry streak.
+Item tooltips show Kezan's value, how it was found, what to do with the item, how fast the item sells, your own values at stop for it over the last 10 stopped sessions of any character that looted it, such as "Your values at stop (9 sessions): 18g to 14g (-22%)", [prices to check](#prices-to-check) left out, and how many the current session has looted. A watched item's tooltip adds its dry streak.

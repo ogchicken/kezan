@@ -36,7 +36,7 @@ An odd price on one item of many says little of the session. A session is doubtf
 - **The player accepts the price** in the item's right-click menu. It is kept in `KezanDB.acceptedPrices`, `{ [itemID] = <copper> }`, for every character, and settles every session that held the item in doubt. The price is the item's AH value before a percent rule takes its share, which is what is judged.
 - **Or gives the item a rule**, from the same menu. The running session follows at once. A stopped one keeps its values, as every rule leaves it (`Core/Repricing.lua`), until the player re-prices it.
 
-An item's `doubt` ("earlier" or "vendor") is kept with its price detail, and `doubtful` with a stored session. Both are optional: a session stored before has neither, and nothing in it is asked about.
+An item's `doubt` ("earlier" or "vendor") is kept with its price detail, and `doubtful` with a stored session. A session re-priced since keeps `doubtful` with the item's value at stop too (`stopValues`), so that your values at stop, and a zone's biggest faller, go on leaving it out until the price is accepted. All are optional: a session stored before has none, and nothing in it is asked about.
 
 The bag plan reads the same answer from `Valuation.routes`: an auction route has `doubt` when its price should be checked (ADR 0009).
 

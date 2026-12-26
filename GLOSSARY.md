@@ -322,7 +322,7 @@ An item rule that values an item at a percent, from 1 to 100, of the value it wo
 _Avoid_: discount
 
 **price history**:
-An item's own values per unit at stop, from the latest 10 stopped sessions of any character that looted it, oldest first. Item tooltips show its first and last value and the change between them, once 2 sessions hold the item. Worked out when read, never saved.
+An item's own values per unit at stop, from the latest 10 stopped sessions of any character that looted it, oldest first, doubtful prices left out until accepted. Item tooltips show its first and last value and the change between them, once 2 sessions hold the item. Worked out when read, never saved.
 _Avoid_: price trend (said of a price addon's data)
 
 **AH cut**:

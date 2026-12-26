@@ -348,7 +348,7 @@ local function sessionLine(row)
         end
         if row.isToCheck then
           local color = ns.PRICING_COLORS.stale
-          tooltip:AddLine("This price is one to check: it may have been one absurd listing.",
+          tooltip:AddLine("This price looked doubtful when the session stopped: it may have been one absurd listing.",
             color.r, color.g, color.b, true)
         end
       end

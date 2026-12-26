@@ -190,8 +190,9 @@ end
 -- (see fallerAndRiser). A session whose values at stop are unknown
 -- (StoredSession.stopValuesKnown) counts in the total now and the active
 -- time, so that Today covers the sessions GPH does, but not in the
--- faller and the riser. For the same reason one with a price to check
--- counts only where the zone has no other.
+-- faller and the riser, nor does an item whose value at stop was one to
+-- check (PriceHistory.isToCheck). For the same reason a session with a price
+-- to check counts only where the zone has no other.
 function TodayValues.zones(history, character, valueNow, realValue)
   local byZone, isSure = {}, {}
   for _, stored in ipairs(history) do
@@ -214,7 +215,7 @@ function TodayValues.zones(history, character, valueNow, realValue)
       zone.nowTotal = zone.nowTotal + stored.rawGold + realsNow
       zone.activeTime = zone.activeTime + stored.activeTime
       for itemID, item in pairs(items) do
-        if stopKnown then
+        if stopKnown and not ns.PriceHistory.isToCheck(stored, itemID) then
           local total = zone.items[itemID]
           if not total then
             total = { link = item.link, thenValue = 0, nowValue = 0 }

@@ -13,7 +13,8 @@
 -- show whole gold from 1 gold up (ns.wholeMoneyText), so that nine
 -- columns fit.
 --
--- A zone whose sessions last under 15 minutes in all (`isShort`) has a "*"
+-- A zone whose sessions, those its GPH counts, last under 15 minutes in all
+-- (`isShort`) has a "*"
 -- beside its GPH and comes after the others whichever rate the table is
 -- sorted by, since a few lucky minutes would lead it. So does a zone all of
 -- whose sessions have a price to check (`isUnranked`; Core/PriceDoubt.lua).
@@ -233,7 +234,8 @@ local function initRow(row, entry)
       if self.entry.isShort then
         GameTooltip:AddLine((SHORT_MARK .. " Under %d minutes %s: too little to rank, so it comes after the"
           .. " others."):format(ns.Records.MIN_SECONDS / 60,
-          self.entry.toCheck > 0 and "without what is to check" or "in all"), 1, 1, 1, true)
+          self.entry.toCheck > 0 and self.entry.toCheck < self.entry.sessions and "without what is to check"
+            or "in all"), 1, 1, 1, true)
       end
       if self.entry.toCheck > 0 then
         GameTooltip:AddLine(ns.zonePriceCheckText(self.entry), 1, 0.6, 0.2, true)

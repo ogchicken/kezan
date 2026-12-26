@@ -31,7 +31,7 @@ local function feedText()
   ns.refreshTracker()
   local figures = tracker:frameFigures()
   if figures.state == "running" then
-    return gphText(figures.gph)
+    return gphText(figures.gph) .. (tracker:isDoubtful() and ns.CHECK_MARK or "")
   elseif figures.state == "paused" then
     return "Paused"
   end
