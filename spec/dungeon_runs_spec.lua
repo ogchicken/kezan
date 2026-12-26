@@ -863,6 +863,7 @@ describe("dungeon runs", function()
 
   it("ends every open run at stop, and frees the stored session from later ones", function()
     game.enter(ZF)
+    game.coin(5)
     game.leave()
     game.enter(SM)
     local key = tracker:stop().key

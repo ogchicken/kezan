@@ -13,6 +13,14 @@
 -- show whole gold from 1 gold up (ns.wholeMoneyText), so that nine
 -- columns fit.
 --
+-- A zone whose sessions, those its GPH counts, last under 15 minutes in all
+-- (`isShort`) has a "*"
+-- beside its GPH and comes after the others whichever rate the table is
+-- sorted by, since a few lucky minutes would lead it. So does a zone all of
+-- whose sessions have a price to check (`isUnranked`; Core/PriceDoubt.lua).
+-- Best GPH is "—" for a
+-- zone with no session that long.
+--
 -- Net GPH is the net gold of the zone's sessions over their active time,
 -- those stored before spending was counted left out ("—" when every one
 -- was); Deaths the player's deaths in its sessions, raid nights left out
@@ -46,55 +54,69 @@ local _, ns = ...
 
 local BUTTON_HEIGHT = 24
 local SECTION_GAP = 10
+local SHORT_MARK = "*"
+
+-- A rate a zone is sorted by; none for one that isn't ranked, so that it
+-- comes last either way.
+local function ranked(rate)
+  return function(row)
+    if row.isUnranked then
+      return nil
+    end
+    return rate(row)
+  end
+end
+
 -- The table's columns, left to right, as UI/ListView.lua's, with sortValue:
 -- what the column sorts a zone row by. A column with ascendingFirst sorts
 -- lowest first on its first click; the others sort highest first.
 local COLUMNS = {
   {
-    heading = "Zone", width = 110, justify = "LEFT", ascendingFirst = true,
+    heading = "Zone", width = 108, justify = "LEFT", ascendingFirst = true,
     text = function(row) return ns.startZoneText(row.zone) end,
     sortValue = function(row) return ns.startZoneText(row.zone) end,
   },
   {
-    heading = "Sessions", width = 48, justify = "RIGHT",
+    heading = "Sessions", width = 44, justify = "RIGHT",
     text = function(row) return tostring(row.sessions) end,
     sortValue = function(row) return row.sessions end,
   },
   {
-    heading = "Active", width = 52, justify = "RIGHT",
+    heading = "Active", width = 48, justify = "RIGHT",
     text = function(row) return ns.activeTimeText(row.activeTime) end,
     sortValue = function(row) return row.activeTime end,
   },
   {
-    heading = "Total", width = 54, justify = "RIGHT",
-    text = function(row) return ns.wholeMoneyText(row.total) end,
+    heading = "Total", width = 56, justify = "RIGHT",
+    text = function(row) return ns.wholeMoneyText(row.total) .. (row.toCheck > 0 and ns.CHECK_MARK or "") end,
     sortValue = function(row) return row.total end,
   },
   {
-    heading = "GPH", width = 48, justify = "RIGHT",
-    text = function(row) return ns.wholeMoneyText(row.gph) end,
-    sortValue = function(row) return row.gph end,
-    barValue = function(row) return row.gph end,
+    heading = "GPH", width = 52, justify = "RIGHT",
+    text = function(row) return ns.wholeMoneyText(row.gph) .. (row.isUnranked and SHORT_MARK or "") end,
+    sortValue = ranked(function(row) return row.gph end),
+    barValue = ranked(function(row) return row.gph end),
   },
   {
     heading = "Best GPH", width = 52, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.bestGph) end,
-    sortValue = function(row) return row.bestGph end,
+    sortValue = ranked(function(row) return row.bestGph end),
   },
   {
-    heading = "Net GPH", width = 50, justify = "RIGHT",
+    heading = "Net GPH", width = 52, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.netGph) end,
+    tone = function(row) return ns.moneyTone(row.netGph) end,
     -- A zone with no net GPH, its sessions from before spending was
-    -- counted, sorts below any loss.
-    sortValue = function(row) return row.netGph or -math.huge end,
+    -- counted, comes last.
+    sortValue = ranked(function(row) return row.netGph end),
   },
   {
-    heading = "Today", width = 46, justify = "RIGHT",
+    heading = "Today", width = 52, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.todayGph) end,
-    sortValue = function(row) return row.todayGph or -1 end,
+    sortValue = ranked(function(row) return row.todayGph end),
   },
   {
-    heading = "Deaths", width = 42, justify = "RIGHT",
+    heading = "Deaths", width = 38, justify = "RIGHT",
     text = function(row) return tostring(row.deaths) end,
     sortValue = function(row) return row.deaths end,
   },
@@ -116,7 +138,7 @@ local SCOPES = {
   },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local zoneTable -- the SortableTable of zones, which keeps the sort order
 local scopeRow -- the choice of scope
 
@@ -209,6 +231,16 @@ local function initRow(row, entry)
       GameTooltip:AddLine("Last played " .. ns.timestampText(self.lastPlayedAt), 1, 1, 1)
       GameTooltip:AddDoubleLine("GPH", ns.signedMoneyText(self.entry.gph), 1, 0.82, 0, 1, 1, 1)
       GameTooltip:AddDoubleLine("Net GPH", ns.signedMoneyText(self.entry.netGph), 1, 0.82, 0, 1, 1, 1)
+      if self.entry.isShort then
+        GameTooltip:AddLine((SHORT_MARK .. " Under %d minutes %s: too little to rank, so it comes after the"
+          .. " others."):format(ns.Records.MIN_SECONDS / 60,
+          self.entry.toCheck > 0 and self.entry.toCheck < self.entry.sessions and "without what is to check"
+            or "in all"), 1, 1, 1, true)
+      end
+      if self.entry.toCheck > 0 then
+        GameTooltip:AddLine(ns.zonePriceCheckText(self.entry), 1, 0.6, 0.2, true)
+      end
+      GameTooltip:AddLine(ns.bestGphText(), 0.6, 0.6, 0.6, true)
       GameTooltip:AddLine("Net GPH: net gold, after spending and consumables used, per hour. Deaths leave"
         .. " out raid nights.", 0.6, 0.6, 0.6, true)
       GameTooltip:AddLine("Today: the GPH of these sessions at today's item values, not today's own GPH.",

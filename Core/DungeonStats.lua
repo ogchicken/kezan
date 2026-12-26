@@ -3,7 +3,7 @@
 -- sessions that hold it (Core/Runs.lua). Only the tracker calls it.
 --
 -- sessions: stored sessions, and current ones shaped alike as far as
--- Runs.summary reads them, each with its character and, when stored, its
+-- Runs.list reads them, each with its character and, when stored, its
 -- key's fields. Sessions from before runs were kept have none.
 
 local _, ns = ...
@@ -12,16 +12,17 @@ local DungeonStats = {}
 
 -- Every run of `character`'s sessions, or of every one's when it is nil,
 -- oldest first, each with its session's character, key (nil for one that
--- hasn't stopped), id and start, and isAside for one set aside.
+-- hasn't stopped), id and start, isAside for one set aside, and doubtful when
+-- the session's figures rest on a price to check (Core/PriceDoubt.lua).
 local function runsOf(sessions, character)
   local list = {}
   for _, session in ipairs(sessions) do
     if session.runs and (character == nil or session.character == character) then
-      for _, run in ipairs(ns.Runs.summary(session).list) do
+      for _, run in ipairs(ns.Runs.list(session) or {}) do
         run.character = session.character
         run.sessionKey = session.stoppedAt and ns.StoredSession.key(session) or nil
         run.sessionId, run.isAside = ns.StoredSession.id(session), session.isAside
-        run.sessionStartedAt = session.startedAt
+        run.sessionStartedAt, run.doubtful = session.startedAt, session.doubtful
         table.insert(list, run)
       end
     end
@@ -55,14 +56,16 @@ end
 
 -- The bosses killed in `list`, runs of one dungeon, most value a kill
 -- first, then by name: { encounterID, name, kills, value, valuePerKill,
--- reals }, value being what came in the two minutes after each kill.
+-- reals, toCheck }, value being what came in the two minutes after each kill,
+-- and toCheck how many of the kills are of a session with a price to check:
+-- the value per kill leaves those out, unless there are no others.
 local function bossesOf(list)
   local bosses = {}
   for _, run in ipairs(list) do
     for _, kill in ipairs(run.bosses) do
       local boss = ns.Runs.findBoss(bosses, kill.encounterID, kill.name)
       if not boss then
-        boss = { kills = 0, value = 0, reals = 0 }
+        boss = { kills = 0, value = 0, reals = 0, toCheck = 0, sureValue = 0 }
         table.insert(bosses, boss)
       end
       boss.encounterID = boss.encounterID or kill.encounterID
@@ -70,10 +73,18 @@ local function bossesOf(list)
       boss.kills = boss.kills + 1
       boss.value = boss.value + kill.value
       boss.reals = boss.reals + kill.reals
+      if run.doubtful then
+        boss.toCheck = boss.toCheck + 1
+      else
+        boss.sureValue = boss.sureValue + kill.value
+      end
     end
   end
   for _, boss in ipairs(bosses) do
-    boss.valuePerKill = math.floor(boss.value / boss.kills + 0.5)
+    local sureKills = boss.kills - boss.toCheck
+    boss.valuePerKill = sureKills > 0 and math.floor(boss.sureValue / sureKills + 0.5)
+      or math.floor(boss.value / boss.kills + 0.5)
+    boss.sureValue = nil
   end
   table.sort(bosses, function(a, b)
     if a.valuePerKill ~= b.valuePerKill then

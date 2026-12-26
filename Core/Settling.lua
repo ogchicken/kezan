@@ -21,9 +21,10 @@
 -- away.
 -- The order mail is taken in decides nothing but between equals.
 --
--- Never: more units of a posting than it has; a sale at another price; a
--- mail seen or taken before the posting was made, or taken longer after it than
--- an auction and its mail last. Of what is left, the strain says how far a
+-- Never: more units of a posting than it has; a sale at another price; a part
+-- of a sale of several postings on an item's auction, which sells whole; a mail
+-- seen or taken before the posting was made, or taken longer after it than an
+-- auction and its mail last. Of what is left, the strain says how far a
 -- seating goes against the evidence, the worst first (ADR 0007):
 -- - a mail known of before the owned auctions, or a cancel, showed the auction
 --   still up (GONE_WHILE_UP);
@@ -100,10 +101,12 @@ local MOST_MOVED = 5
 local MOST_SWAPPED = 3
 -- How much is tried at most, counted in postings measured and mails on them:
 -- for the mails taken at once, or seen at one look, however many they are
--- (MOST_WORK), in one search of them, and for the swaps after a take. So no
--- evidence, however it contradicts itself, holds the game up: when it runs out
--- the best seating found stands.
+-- (MOST_WORK), in one search of them, and for the swaps after a take. A look at
+-- the owned auctions can contradict several postings' mails, and may try as much
+-- for up to MOST_AGAIN of them. So no evidence, however it contradicts itself,
+-- holds the game up: when it runs out the best seating found stands.
 Settling.MOST_WORK = 8000
+local MOST_AGAIN = 4
 local LAST_WORK = 200
 local MOST_SEARCH = 4000
 local MOST_SWAPS = 1000
@@ -194,13 +197,24 @@ local function priceStrain(posting, mail)
   return byBuyout or paid and paid + (buyout and buyout ~= bid and BID_UP or 0) or nil
 end
 
+-- Whether a posting is a commodity's, whose buyer takes units, not auctions; one
+-- from before 0.6.0 can be when it made one auction.
+local function sellsUnits(posting)
+  return posting.pricedBy == "unit" or posting.pricedBy == nil and auctionUnits(posting) >= posting.quantity
+end
+
+-- Whether a mail is a part of a sale of units of several postings: of one
+-- being cut (whole), or cut before (isPart).
+local function isPartOf(mail)
+  return mail.whole ~= nil or mail.isPart == true
+end
+
 -- Whether a sale can be of some units of this posting and some of another's:
--- a commodity's, whose buyer takes units, not auctions. One buyer's units come
--- in one mail, of however many of the seller's auctions they were.
+-- a commodity's. One buyer's units come in one mail, of however many of the
+-- seller's auctions they were.
 local function canSplit(posting, mail)
   local total = posting.unitPrice * mail.units
-  return mail.kind == SOLD and mail.units > 1 and total == (mail.bid or mail.buyout)
-    and (posting.pricedBy == "unit" or posting.pricedBy == nil and auctionUnits(posting) >= posting.quantity)
+  return mail.kind == SOLD and mail.units > 1 and total == (mail.bid or mail.buyout) and sellsUnits(posting)
 end
 
 -- Cuts a sale in two, its money by units: `units` of it, and the rest.
@@ -254,7 +268,8 @@ local function cancelsPending(posting)
 end
 
 -- The units of a posting whose auctions are over and whose mail the player
--- has not taken: { units, at, auctions, kind } for each time some were over.
+-- has not taken: { units, at, auctions, kind } for each time some were over,
+-- auctions 0 for more of one that was over before.
 -- kind is "expired" or "cancelled" for units known not to have sold: what a
 -- mail begun still holds, and an auction the player cancelled. A commodity's
 -- one auction is over with its return: what its mail didn't hold sold, and
@@ -288,13 +303,21 @@ function Settling.over(posting, now)
     end
   end
   if isOne and posting.expired + posting.cancelled > 0 then
-    add(open, overAt or now, #parts == 0 and 1 or 0)
+    add(open, overAt or now, 1)
   end
   for _, cancel in ipairs(cancelsPending(posting)) do
     add(units, math.min(ends, cancel.at), 1, CANCELLED)
   end
   if now >= ends then
     add(open, ends, math.ceil(open / units))
+  end
+  -- What is one auction is over once, however many parts are: with the first.
+  local first = isOne and parts[1]
+  for _, part in ipairs(first and parts or {}) do
+    first = part.at < first.at and part or first
+  end
+  for _, part in ipairs(first and parts or {}) do
+    part.auctions = part == first and 1 or 0
   end
   return parts
 end
@@ -304,6 +327,19 @@ function Settling.overUnits(posting, now)
   local units = 0
   for _, part in ipairs(Settling.over(posting, now)) do
     units = units + part.units
+  end
+  return units
+end
+
+-- How many units of a posting are still in mails that brought them back, as
+-- far as those are known: begun, or seen in the inbox. Settling.over counts
+-- them too.
+function Settling.unitsInMail(posting)
+  local units = 0
+  for _, mail in ipairs(posting.mails or {}) do
+    if mail.kind ~= SOLD then
+      units = units + unitsOf(mail) - mail.units
+    end
   end
   return units
 end
@@ -321,9 +357,10 @@ function Settling.cancelAsked(posting, auctionID, now)
 end
 
 -- The owned auctions showed `shown` of a posting's auctions up now, isUp(id)
--- true for each: one asked to be cancelled well before was not cancelled.
+-- true for each: one asked to be cancelled well before was not cancelled. Returns
+-- whether there was one.
 function Settling.seenUp(posting, shown, isUp, now)
-  local kept, cancelled = {}, 0
+  local kept, cancelled, isFailed = {}, 0, false
   for index, cancel in ipairs(posting.cancels or {}) do
     local wasUp = isUp(cancel.id)
     if cancel.id == nil then
@@ -332,6 +369,8 @@ function Settling.seenUp(posting, shown, isUp, now)
     if not wasUp or now - cancel.at <= CANCEL_WINDOW then
       table.insert(kept, cancel)
       cancelled = cancelled + (wasUp and 1 or 0)
+    else
+      isFailed = true
     end
   end
   posting.cancels = kept[1] and kept or nil
@@ -343,6 +382,7 @@ function Settling.seenUp(posting, shown, isUp, now)
     table.insert(before, posting.seenUp)
   end
   posting.seenUp, posting.seenBefore = { at = now, auctions = up }, before[1] and before or nil
+  return isFailed
 end
 
 -- Notes when a posting's last unit was sold or came back: with the last of
@@ -356,12 +396,13 @@ local function markSettled(posting)
   end
 end
 
--- Counts a mail, { kind, units, of, at, last, name, isFull, bid, buyout,
+-- Counts a mail, { kind, units, of, at, last, name, isFull, isPart, bid, buyout,
 -- received }, on a posting. units: taken of it so far; of: held by it in all,
 -- nil when not known and for a sale; at: when Kezan first knew of it, seen in
 -- the inbox or taken; last: when it was last taken, if later; name: what a
 -- return calls its item; isFull: true for a return that held as many stacks as
--- a mail can; received: what a sale brought.
+-- a mail can; isPart: true for a part of a sale of units of several postings;
+-- received: what a sale brought.
 function Settling.putOn(posting, mail)
   posting.mails = posting.mails or {}
   table.insert(posting.mails, mail)
@@ -583,7 +624,7 @@ local function canSit(seat, mail, from)
   local posting = seat.posting
   local postedAt = posting.postedAt
   return mail.at >= postedAt and (mail.last or mail.at) - postedAt <= LONGEST_KEPT and isSameItem(mail, from, posting)
-    and (mail.kind ~= SOLD or priceStrain(posting, mail) ~= nil)
+    and (mail.kind ~= SOLD or priceStrain(posting, mail) ~= nil and (not isPartOf(mail) or sellsUnits(posting)))
     and (unitsOf(mail) <= posting.quantity or canSplit(posting, mail))
 end
 
@@ -673,6 +714,14 @@ local function leastStrain(seats, mail)
   return least
 end
 
+-- Whether two mails on a posting say the same, so that it makes no difference
+-- which of them moves.
+local function isAlike(a, b)
+  return a.kind == b.kind and unitsOf(a) == unitsOf(b) and a.at == b.at and a.bid == b.bid and a.buyout == b.buyout
+    and a.name == b.name and a.isFull == b.isFull and a.isPart == b.isPart
+    and math.abs((a.last or a.at) - (b.last or b.at)) <= Settling.AROUND_END
+end
+
 -- Looks for the seating of `waiting`, { mail, from } each (`from`: {
 -- character, itemID, name }, what the mail is of), on `seats` with the least
 -- strain more than they have, less than `limit`, moving up to `moves` mails
@@ -680,7 +729,7 @@ end
 -- { [seat] = <its mails> } }, or nil when it finds none.
 local function search(seats, waiting, limit, moves)
   local work = seats[1] and seats[1].work or { left = 0 }
-  local best, stopAt = { strain = limit }, work.left - math.min(MOST_SEARCH, work.left)
+  local best, stopAt = { strain = limit }, math.max(work.left - MOST_SEARCH, work.kept or 0)
   local placed, seatsFor, byEnd = {}, {}, {}
   local function isSpent()
     return work.left <= stopAt
@@ -705,8 +754,8 @@ local function search(seats, waiting, limit, moves)
   -- has room for it, as a sale to the auction whose return left its units.
   local function fill(strain, movesLeft)
     for _, seat in ipairs(seats) do
-      for _, other in ipairs(seat.room > 0 and strainOf(seat) > 0 and seats or {}) do
-        for index = other ~= seat and #other.mails or 0, 1, -1 do
+      for _, other in ipairs(seat.room > 0 and not isSpent() and strainOf(seat) > 0 and seats or {}) do
+        for index = other ~= seat and not isSpent() and #other.mails or 0, 1, -1 do
           local mail = other.mails[index]
           work.left = work.left - 1
           if not placed[mail] and unitsOf(mail) <= seat.room and canSit(seat, mail, other.posting) then
@@ -755,6 +804,11 @@ local function search(seats, waiting, limit, moves)
       work.left = work.left - #seats
     end
     local ordered = seatsFor[whole]
+    -- The rest of a sale cut in two is of a commodity's units, though the whole
+    -- can be of an item's auction.
+    local function canHave(seat)
+      return mail.whole == nil or sellsUnits(seat.posting)
+    end
 
     -- Seats the mail, tries the rest, and takes it off again. What the seat
     -- strained before its mails made way is `before`.
@@ -773,7 +827,7 @@ local function search(seats, waiting, limit, moves)
       if seat.room > 0 and seat.room < unitsOf(mail) and canSplit(seat.posting, mail) then
         first, rest = cut(mail, seat.room)
       end
-      if seat.room >= unitsOf(first) then
+      if seat.room >= unitsOf(first) and canHave(seat) then
         local before = strainOf(seat)
         if isMet and before == 0 then
           table.insert(later, order)
@@ -826,11 +880,21 @@ local function search(seats, waiting, limit, moves)
       end
     end
 
+    -- Whether one like the mail at `index` that can move too is before it, from
+    -- `first` on: what follows from this one's move follows from that one's.
+    local function hasTwin(mails, first, index)
+      for each = first, index - 1 do
+        if not placed[mails[each]] and isAlike(mails[each], mails[index]) then
+          return true
+        end
+      end
+      return false
+    end
     -- Others make way, for all of it or for a part.
     local function makeWay(order, first, movesAfter, before)
       local seat = ordered[order]
       for index = #seat.mails, first, -1 do
-        if not placed[seat.mails[index]] and not isSpent() then
+        if not placed[seat.mails[index]] and not isSpent() and not hasTwin(seat.mails, first, index) then
           work.left = work.left - 1
           local other = stand(seat, index)
           table.insert(waiting, { mail = other, from = seat.posting })
@@ -849,7 +913,9 @@ local function search(seats, waiting, limit, moves)
       end
     end
     for order = entry.after or 1, movesLeft > 0 and #ordered or 0 do
-      makeWay(order, 1, movesLeft - 1, strainOf(ordered[order]))
+      if canHave(ordered[order]) then
+        makeWay(order, 1, movesLeft - 1, strainOf(ordered[order]))
+      end
     end
 
     try(strain + UNSEATED, movesLeft)
@@ -887,8 +953,8 @@ end
 -- the seats that change, { [seat] = <its mails> }, and maybe of others.
 -- Postings that all went as they should are left alone while the others have
 -- a good place for it. Then those with mail since one of the others was made
--- are looked at with them, and when no place is found, those with mail since the
--- first that can have it was made. isSeen: the mail is only seen.
+-- are looked at with them, and when no good place is found, those with mail since
+-- the first that can have it was made. isSeen: the mail is only seen.
 local function solve(seats, waiting, isSeen)
   -- One no posting can have, whatever else is on it, moves none.
   local firstAt = math.huge
@@ -920,14 +986,24 @@ local function solve(seats, waiting, isSeen)
   end
   local unsettled, since = seatsSince(math.huge)
   local lately = seatsSince(since)
-  local best = withMoves(lately, waiting, least, MOST_MOVED, withMoves(unsettled, waiting, least, MOST_MOVED))
-  if not best and firstAt < since then
-    best = withMoves(seatsSince(firstAt), waiting, least, MOST_MOVED)
+  local all, work = firstAt < since and seatsSince(firstAt) or lately, seats[1].work
+  -- Fewer seats leave an eighth of what may be tried for more of them.
+  local function among(some, more, best)
+    work.kept = more and #more > #some and math.floor(work.left / 8) or 0
+    best = withMoves(some, waiting, least, MOST_MOVED, best)
+    work.kept = 0
+    return best
+  end
+  local best = among(unsettled, all)
+  if #lately > #unsettled then
+    best = among(lately, all, best)
+  end
+  if #all > #lately and (not best or best.strain > least + FITS_WELL) then
+    best = among(all, nil, best)
   end
   -- One mail is of no posting Kezan knows: the one that fits worst. For a mail
   -- taken there is always enough left to look for that.
-  local work = seats[1] and seats[1].work
-  if work and not isSeen then
+  if not isSeen then
     work.left = math.max(work.left, LAST_WORK + 4 * #lately)
   end
   best = best or search(lately, waiting, math.huge, 1)
@@ -1120,6 +1196,12 @@ function Settling.newGroup(count, isSeen)
   return { seats = {}, left = Settling.MOST_WORK, count = math.max(count, 1), isSeen = isSeen, work = { left = 0 } }
 end
 
+-- What Settling.seat last gave for this group was not done: the seats are read
+-- from the postings again.
+function Settling.seatsUnmoved(group)
+  group.seats = {}
+end
+
 -- Shares out what a group may still try: runs `seatIt` with the part of one
 -- more mail.
 local function withShare(group, seatIt)
@@ -1150,6 +1232,7 @@ local function changesOf(seats, mailsOf)
       is[mail] = true
       if not was[mail] then
         table.insert(changes.on, { posting = seat.posting, mail = mail, whole = mail.whole })
+        mail.isPart = isPartOf(mail) or nil
         mail.whole = nil
       end
     end
@@ -1180,21 +1263,77 @@ function Settling.seat(postings, from, mail, group)
   end)
 end
 
--- New evidence that a posting's auctions were still up: the changes to make
--- when it can't have had the mails it has, else none.
-function Settling.seatAgain(postings, posting)
-  local group, waiting = Settling.newGroup(1), {}
-  local seats = seatsOf(postings, posting, group)
-  return withShare(group, function()
-    for _, seat in ipairs(seats) do
-      if seat.posting == posting and strainOf(seat) >= GONE_WHILE_UP then
-        while seat.mails[1] do
-          table.insert(waiting, { mail = stand(seat), from = posting })
-        end
-      end
+-- The strain of these seats in all, and the units with no mail.
+local function strainIn(seats)
+  local strain, room = crossedStrain(seats), 0
+  for _, seat in ipairs(seats) do
+    strain, room = strain + strainOf(seat), room + seat.room
+  end
+  return strain, room
+end
+
+-- A look at the owned auctions, or a cancel asked for: the postings it says
+-- something of go to Settling.seatAgain one after the other, and share the seats
+-- and what may be tried (MOST_AGAIN).
+function Settling.newLook()
+  local group = Settling.newGroup(1)
+  group.left = MOST_AGAIN * Settling.MOST_WORK
+  return { group = group, ofItem = {} }
+end
+
+-- New evidence that auctions of `posting` were still up. Calls change(changes)
+-- with the changes to make when it can't have had the mails it has. One with an
+-- auction asked to be cancelled that was not can have a cancelled mail of
+-- another's cancel: it moves when that is less against the evidence. What `look`
+-- (Settling.newLook) has nothing left to try for waits for the next one. The
+-- evidence of one posting is seated before the next one's is noted: with two at
+-- odds at once, a move that helps the one can hide that the other got worse.
+-- `known`, kept from one look to the next: { failed = { [posting] = true }, those
+-- with such an auction (Settling.seenUp) not looked at yet, tried = { [posting] =
+-- <the evidence, summed up> }, those nothing better was found for with a whole
+-- mail's share to try, which wait until that changes }.
+function Settling.seatAgain(postings, posting, known, change, look)
+  local group = look.group
+  local item = ("%s %s"):format(tostring(posting.itemID), posting.name)
+  look.ofItem[item] = look.ofItem[item] or seatsOf(postings, posting, group)
+  local seats, own = look.ofItem[item], group.seats[posting]
+  -- Measured before its evidence came.
+  own.strain, own.ends = nil, endOf(posting)
+  local isGone = strainOf(own) >= GONE_WHILE_UP
+  if group.left < MOST_SEARCH or not (isGone or known.failed[posting]) then
+    return
+  end
+  -- With less than a whole mail's share to try, a later look tries again.
+  local hasShare = group.left % Settling.MOST_WORK == 0
+  local hadFailed = known.failed[posting]
+  known.failed[posting] = nil
+  local strain, room = strainIn(seats)
+  local evidence, isMoved = ("%s %s"):format(strain, room), false
+  if known.tried[posting] == evidence then
+    return
+  end
+  group.count = math.ceil(group.left / Settling.MOST_WORK)
+  local changes = withShare(group, function()
+    local waiting = {}
+    while own.mails[1] do
+      table.insert(waiting, { mail = stand(own), from = posting })
     end
-    return changesOf(seats, #waiting > 0 and inOneOrder(seats, solve(seats, waiting)) or {})
+    local mailsOf = solve(seats, waiting, true)
+    giveMails(seats, mailsOf)
+    local newStrain, newRoom = strainIn(seats)
+    isMoved = next(mailsOf) ~= nil and (isGone or newRoom == room and newStrain < strain)
+    return isMoved and changesOf(seats, inOneOrder(seats, mailsOf))
   end)
+  if isMoved then
+    change(changes)
+    return
+  end
+  group.seats, look.ofItem = {}, {}
+  if hasShare then
+    known.tried[posting] = evidence
+  else
+    known.failed[posting] = hadFailed
+  end
 end
 
 -- The posting that has the mail `isIt` picks among those of the item `from`,

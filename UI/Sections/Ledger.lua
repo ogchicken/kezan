@@ -8,7 +8,8 @@
 -- ledger has counted.
 --
 -- The table has a fixed row per category, in Ledger.CATEGORIES order, so
--- it needs no scrolling; a category with no money is greyed. It is
+-- it needs no scrolling; a category with no money is greyed. Hovering a
+-- category whose name doesn't say what falls in it tells. It is
 -- rebuilt whenever its pane is shown, a choice changes, and, while it is
 -- on screen, after every change of money.
 
@@ -35,6 +36,19 @@ local CATEGORY_TEXT = {
   other = "Other",
 }
 
+-- What falls in a category, for those whose name doesn't say it: all of
+-- MoneyContext's windows and notes but these (ADR 0006).
+local CATEGORY_EXPLANATION = {
+  merchant = "What you sell to vendors, and what you buy from them. An item bought back takes its sale off"
+    .. " the income, and a purchase given back its price off the spending.",
+  auction = "AH sales taken from the mail, against purchases, bids and deposits. A bid that was beaten comes"
+    .. " back here where Kezan can tell its mail, else under Mail.",
+  mail = "Money and cash on delivery from mail that isn't an AH sale, against postage and what you send.",
+  other = "Money that moved with none of the windows above open: resetting talents, bank tabs, stable slots,"
+    .. " the guild bank, guild charters, the barber, crafting orders and duel wagers, and any change Kezan"
+    .. " couldn't place.",
+}
+
 -- The periods, each with how many days before today it starts; All time
 -- has no start.
 local PERIODS = {
@@ -58,18 +72,18 @@ local SCOPES = {
 local COLUMNS = {
   { heading = "Category", width = 140, justify = "LEFT", text = function(row) return row.label end },
   {
-    heading = "Income", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.gained) end,
+    heading = "Income", width = 120, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.gained) end,
     barValue = function(row) return row.category and row.gained end,
   },
   {
-    heading = "Spending", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.spent) end,
+    heading = "Spending", width = 120, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.spent) end,
     barValue = function(row) return row.category and row.spent end,
   },
-  { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return ns.signedMoneyText(row.net) end },
+  { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.net) end },
 }
 local NET_COLUMN = #COLUMNS
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local periodRow, scopeRow -- the two choices
 local categoryRows, totalRow -- each a list of cells
 local countingSince -- the greyed line above the table
@@ -79,7 +93,7 @@ local scope = "all"
 -- The day `daysBack` days before today, as the ledger keys days. Noon
 -- keeps a daylight saving change from moving it to another day.
 local function dayBefore(daysBack)
-  local now = date("*t")
+  local now = date("*t", ns.now())
   return date("%Y-%m-%d", time({ year = now.year, month = now.month, day = now.day - daysBack, hour = 12 }))
 end
 
@@ -111,17 +125,43 @@ local function filter()
   return chosen
 end
 
+-- A row's sums in full, and what falls in its category where the name
+-- doesn't say.
+local function showTooltip(frame)
+  local row = frame.shown
+  GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+  GameTooltip:SetText(row.label)
+  GameTooltip:AddDoubleLine("Income", ns.signedMoneyText(row.gained), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Spending", ns.signedMoneyText(row.spent), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Net", ns.signedMoneyText(row.net), 1, 0.82, 0, 1, 1, 1)
+  local explanation = CATEGORY_EXPLANATION[row.category]
+  if explanation then
+    GameTooltip:AddLine(explanation, 1, 1, 1, true)
+  end
+  GameTooltip:Show()
+end
+
 -- One cell per column across a row at `y` below the pane's top.
 local function newRow(y)
-  local row = CreateFrame("Frame", nil, pane)
-  row:SetPoint("TOPLEFT", 0, y)
-  row:SetPoint("TOPRIGHT", 0, y)
-  row:SetHeight(ROW_HEIGHT)
-  return ListView.cells(row, COLUMNS)
+  local frame = CreateFrame("Frame", nil, pane)
+  frame:SetPoint("TOPLEFT", 0, y)
+  frame:SetPoint("TOPRIGHT", 0, y)
+  frame:SetHeight(ROW_HEIGHT)
+  -- Hover only, so that the window can still be dragged by it.
+  frame:SetMouseMotionEnabled(true)
+  frame:SetMouseClickEnabled(false)
+  frame:SetScript("OnEnter", showTooltip)
+  frame:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  local row = ListView.cells(frame, COLUMNS)
+  row.frame = frame
+  return row
 end
 
 -- Shows a summary row, its texts in the tone named and a loss as one.
 local function fillRow(cells, row, tone)
+  cells.frame.shown = row
   ListView.fill(cells, COLUMNS, row)
   for _, cell in ipairs(cells) do
     cell:SetTone(tone)

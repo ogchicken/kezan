@@ -97,7 +97,8 @@ describe("the goal planner", function()
       assert.are.equal(60 * GOLD, entry.farms[1].netGph)
       assert.are.equal(6 * HOUR, entry.farms[1].seconds)
       assert.are.equal(9 * HOUR, entry.farms[2].seconds)
-      assert.are.equal("6h in Felwood or 9h in Winterspring", Goals.farmsText(entry))
+      assert.are.equal("6h in Felwood (1 session, 2h) or 9h in Winterspring (1 session, 2h)", Goals.farmsText(entry))
+      assert.are.equal("6h in Felwood or 9h in Winterspring", Goals.farmsText(entry, true))
     end)
 
     it("adds up a zone's sessions, net gold over active time", function()
@@ -119,7 +120,8 @@ describe("the goal planner", function()
       })
 
       assert.are.same({ "Felwood", "Winterspring", "Tanaris" }, zonesOf(entry.farms))
-      assert.are.equal("6h in Felwood, 9h in Winterspring or 12h in Tanaris", Goals.farmsText(entry))
+      assert.are.equal("6h in Felwood (1 session, 1h), 9h in Winterspring (1 session, 1h) or 12h in Tanaris (1 session,"
+        .. " 1h)", Goals.farmsText(entry))
     end)
 
     it("leaves out sessions stopped more than 30 days ago", function()
@@ -270,15 +272,17 @@ describe("the goal planner", function()
       assert.are.equal("you farm 160g a week · about 2 weeks", Goals.weeksText(rounded, goldText))
     end)
 
-    it("takes a week's share over the days played, not four weeks, for a new player", function()
-      local yesterday, Goals = planOf({ farmed(MAIN, "Felwood", 300 * GOLD, 2 * HOUR, 1) })
+    it("has no weeks in a new player's first week, and then takes a week's share over the days played", function()
+      local yesterday, Goals = planOf({ farmed(MAIN, "Felwood", 300 * GOLD, 2 * HOUR, 6.9) })
+      local aWeek = planOf({ farmed(MAIN, "Felwood", 300 * GOLD, 2 * HOUR, 7) })
       local twoWeeks = planOf({
         farmed(MAIN, "Felwood", 300 * GOLD, 2 * HOUR, 14),
         farmed(MAIN, "Felwood", 300 * GOLD, 2 * HOUR, 1),
       })
 
-      assert.are.equal(300 * GOLD, yesterday.weekly.farmedPerWeek)
-      assert.are.equal("you farm 300g a week · about 1 week", Goals.weeksText(yesterday, goldText))
+      assert.is_nil(yesterday.weekly.weeks)
+      assert.are.equal("known a week after your first session", Goals.weeksText(yesterday, goldText))
+      assert.are.equal("you farm 300g a week · about 1 week", Goals.weeksText(aWeek, goldText))
       assert.are.equal(300 * GOLD, twoWeeks.weekly.farmedPerWeek)
     end)
 

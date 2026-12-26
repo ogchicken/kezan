@@ -318,12 +318,17 @@ ns.on("LOOT_READY", function()
   for guid in pairs(guids) do
     window.guids[guid] = true
   end
-  tracker:lootSources(window.how, sources)
+  local uncounted = tracker:lootSources(window.how, sources)
   -- Only a corpse's window can hide a kill: a window a cast opened, or an
   -- opened item's, holds none.
   if hidden and not window.hiddenReported and window.how == nil and not window.fromItem then
     window.hiddenReported = true
-    tracker:hiddenLootWindow()
+    uncounted = tracker:hiddenLootWindow() or uncounted
+  end
+  -- With no session running nothing counts, which the player is told at the
+  -- third window or so (Core/Uncounted.lua, UI/Uncounted.lua).
+  if uncounted then
+    ns.sayLootUncounted()
   end
 end)
 

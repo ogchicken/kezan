@@ -18,11 +18,11 @@ The junction is the project folder itself, not a copy, so a saved edit is in the
 
 To remove the link, run `cmd /c rmdir "C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\Kezan"`, which deletes only the junction. Never run `Remove-Item -Recurse` on it: Windows PowerShell 5.1 follows the junction and deletes the project's files.
 
-`/kezan` in game prints the version.
+The addon list and the main window's coin show the version.
 
 ## Tests and lint
 
-The session core (`Core/`) is plain Lua 5.1 that runs outside the game ([ADR 0003](adr/0003-session-logic-is-plain-lua-tested-with-busted.md)). busted runs its tests in `spec/`, and luacheck lints every file; a session-core file that reads a WoW global fails the lint. CI runs both on every pull request and on every push to `main`.
+The session core (`Core/`) is plain Lua 5.1 that runs outside the game ([ADR 0003](adr/0003-session-logic-is-plain-lua-tested-with-busted.md)). busted runs its tests in `spec/`, and luacheck lints every file; a session-core file that reads a WoW global fails the lint. CI runs both on every pull request and on every push to `main`, with a check that `Kezan.toc` and `CHANGELOG.md` name the same version (`sh .github/check-version.sh` in Git Bash).
 
 Run both from the repository root:
 
@@ -90,8 +90,9 @@ Every Lua file opens with a comment that says what it does. `Kezan.toc` lists th
 | `UI/Sections/` | The main window's sections, one file each, named after its section. |
 | `spec/` | busted tests of the session core, and their fakes in `spec/support/`. |
 | `Media/` | Kezan's icon, 128 px: `Kezan.tga` (the K coin in its frame) and `KezanCoin.tga` (the coin alone, for the minimap button). `Design/` has the drawings of the four designs. `source/` has the SVGs all of them are drawn from, which don't ship. |
-| `docs/` | The [player guide](guide/README.md), the [project plan](PROJECT_PLAN.md), [architectural decisions](adr/) and [conventions for agents](agents/). |
+| `docs/` | The [player guide](guide/README.md), the [project plan](PROJECT_PLAN.md), [architectural decisions](adr/), [conventions for agents](agents/), [how to release](RELEASING.md), the [store pages' texts](store/README.md), the README's pictures (`images/`, once taken), the [development history](HISTORY.md) before the first release, and [going back below 0.6.0](older-versions.md) with data of that time. |
 | `research/` | Dated research notes behind the plan. |
 | `.luacheckrc` | Lint rules, including the session core's and those of `Integrations/`. |
 | `.pkgmeta` | Release packaging: what the addon zip holds. |
-| `.github/workflows/` | CI: luacheck, busted and a test zip per pull request. Release: the zip, on a `v*` tag. |
+| `CHANGELOG.md` | What each released version brings, for players. |
+| `.github/` | `workflows/`: CI (the version check, luacheck, busted and a test zip per pull request) and the release, on a `v*` tag ([RELEASING.md](RELEASING.md)). `check-version.sh`: the TOC, the changelog and the tag agree. `ISSUE_TEMPLATE/`: the bug and idea forms. |

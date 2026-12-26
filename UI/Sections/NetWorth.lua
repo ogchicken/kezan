@@ -3,8 +3,8 @@
 -- every character Kezan or Syndicator knows, totalled per faction and
 -- overall, then every character in a ScrollBox list, the richest first:
 -- its gold, the value of its bags, its bank and, when Kezan has them, its
--- mail (its items from Syndicator, its gold as Kezan last saw the inbox)
--- and its AH listings (from the sales store), its
+-- mail (its items from Syndicator, its gold as Kezan last saw the inbox,
+-- and its auctions that ended) and its AH listings (from the sales store), its
 -- net worth, and how that changed over 7 and 30 days. Totals per faction
 -- are kept apart: each faction has its own auction house, and a total
 -- that lumped them together would mislead. The account bank, where the
@@ -47,7 +47,14 @@ local FACTION_TEXT = { Alliance = "Alliance", Horde = "Horde" }
 
 -- How each group, and the gold, reads.
 local GROUP_TEXT = {
-  gold = "Gold", bags = "Bags", bank = "Bank", mail = "Mail", listings = "Listings", mailGold = "Mail gold",
+  gold = "Gold", bags = "Bags", bank = "Bank", mail = "Mail", listings = "Listings", ended = "Ended",
+  mailGold = "Mail gold",
+}
+-- And in a tooltip, where there is room to say more.
+local GROUP_LONG_TEXT = { ended = "Auctions ended, in the mail" }
+-- And in what a change leaves out.
+local GROUP_NOTE_TEXT = {
+  bags = "bags", bank = "bank", mail = "mail", listings = "listings", ended = "ended auctions", mailGold = "mail gold",
 }
 
 local function factionText(faction)
@@ -107,17 +114,48 @@ local function changeText(copper, inFull)
   return text(0)
 end
 
+-- "bank", or "bank and mail gold".
+local function groupList(groups)
+  local names = {}
+  for index, group in ipairs(groups) do
+    names[index] = GROUP_NOTE_TEXT[group]
+  end
+  local last = table.remove(names)
+  return names[1] and table.concat(names, ", ") .. " and " .. last or last
+end
+
+-- What a change leaves out, as "bank not seen then", or nil when nothing
+-- (NetWorth:comparable's notes). `isTotal`: of several characters, not all of
+-- which it need be true of.
+local function noteText(notes, isTotal)
+  if not notes then
+    return nil
+  end
+  local parts, where = {}, isTotal and " for some characters" or ""
+  if notes.lacked[1] then
+    table.insert(parts, ("%s not seen then%s"):format(groupList(notes.lacked), where))
+  end
+  if notes.gone[1] then
+    table.insert(parts, ("%s not seen now%s"):format(groupList(notes.gone), where))
+  end
+  if notes.unsure then
+    table.insert(parts, "may count a bank or mail first seen since")
+  end
+  return parts[1] and table.concat(parts, "; ") or nil
+end
+
 -- How a change over `days` reads in a tooltip, from `figures`, a row or
 -- totals of the report: "Last 7 days +210g: gold +140g · goods +70g, of
 -- which price moves -30g", or the change alone when the snapshot from
 -- then has no items, or while some items are still loading (figures'
 -- loading). `characters`, for totals: how many characters they add up,
--- to say when the change leaves some out, having no snapshot from then.
+-- to say when the change leaves some out, having no snapshot from then. What
+-- wasn't seen then is no gain, and the line says that it is left out.
 local function changeLine(figures, days, characters)
   local label = ("|cffffd100Last %d days|r"):format(days)
   local change = figures.change[days]
   if change == nil then
-    return ("%s  |cff999999no snapshot from then|r"):format(label)
+    return ("%s  |cff999999Kezan has no net worth from then|r"):format(label)
   end
   local split = figures.split[days]
   local text
@@ -132,7 +170,8 @@ local function changeLine(figures, days, characters)
   if characters and counted and counted < characters then
     text = ("%s  |cff999999(%d of %d characters)|r"):format(text, counted, characters)
   end
-  return text
+  local note = noteText(figures.notes[days], characters ~= nil and characters > 1)
+  return note and ("%s  |cff999999(%s)|r"):format(text, note) or text
 end
 
 local function addChangeLines(figures, characters)
@@ -149,14 +188,14 @@ local function groupCell(group)
   end
 end
 
--- The Mail cell: the mail's items and its gold, "—" when Kezan has
--- neither.
+-- The Mail cell: the mail's items, its gold and the auctions that ended, "—"
+-- when there is none of them.
 local function mailCell(entry)
-  local items, gold = entry.groups.mail, entry.mailGold
-  if not items and not gold then
-    return "—"
+  local copper
+  for _, part in ipairs({ entry.groups.mail or false, entry.groups.ended or false, entry.mailGold or false }) do
+    copper = part and (copper or 0) + part.value or copper
   end
-  return ns.wholeMoneyText((items and items.value or 0) + (gold and gold.value or 0))
+  return copper and ns.wholeMoneyText(copper) or "—"
 end
 
 -- The list's columns, left to right, as UI/ListView.lua's, and `shownIf`: a
@@ -171,7 +210,7 @@ local COLUMNS = {
   },
   { heading = "Bags", width = 52, justify = "RIGHT", text = groupCell("bags") },
   { heading = "Bank", width = 52, justify = "RIGHT", text = groupCell("bank") },
-  { heading = "Mail", width = 48, justify = "RIGHT", text = mailCell, shownIf = "hasMail" },
+  { heading = "Mail", width = 52, justify = "RIGHT", text = mailCell, shownIf = "hasMail" },
   { heading = "Listings", width = 52, justify = "RIGHT", text = groupCell("listings"), shownIf = "hasListings" },
   {
     heading = "Net worth", width = 60, justify = "RIGHT",
@@ -199,7 +238,7 @@ local ITEM_COLUMNS = {
   },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local report -- the report shown, rebuilt with the section
 local shownCharacter -- the character whose detail is shown, or nil
 local listView, listBlock, scrollBox, noCharacters
@@ -213,13 +252,13 @@ local function showRowTooltip(row)
   local entry = row.entry
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:SetText(characterName(entry))
-  GameTooltip:AddDoubleLine("Gold", GetMoneyString(entry.money), nil, nil, nil, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Gold", ns.signedMoneyText(entry.money), nil, nil, nil, 1, 1, 1)
   for _, group in ipairs(ns.NetWorth.GROUPS) do
     local valued = entry.groups[group]
     if valued then
-      local seen = seenText(valued)
-      local label = seen == "" and GROUP_TEXT[group] or ("%s (%s)"):format(GROUP_TEXT[group], seen)
-      GameTooltip:AddDoubleLine(label, GetMoneyString(valued.value), nil, nil, nil, 1, 1, 1)
+      local seen, name = seenText(valued), GROUP_LONG_TEXT[group] or GROUP_TEXT[group]
+      local label = seen == "" and name or ("%s (%s)"):format(name, seen)
+      GameTooltip:AddDoubleLine(label, ns.signedMoneyText(valued.value), nil, nil, nil, 1, 1, 1)
     elseif group == "bank" then
       GameTooltip:AddLine("Bank: not seen yet. Open the bank on this character to count it.", 0.6, 0.6, 0.6)
     end
@@ -227,9 +266,12 @@ local function showRowTooltip(row)
   if entry.mailGold then
     local label = ("Mail gold (seen %s%s)"):format(agoText(entry.mailGold.seenAt),
       entry.mailGold.partial and ", not all mails" or "")
-    GameTooltip:AddDoubleLine(label, GetMoneyString(entry.mailGold.value), nil, nil, nil, 1, 1, 1)
+    GameTooltip:AddDoubleLine(label, ns.signedMoneyText(entry.mailGold.value), nil, nil, nil, 1, 1, 1)
+  elseif entry.mailGoldOver then
+    GameTooltip:AddLine(("Mail gold: last seen %s. Mail lasts %d days, so it no longer counts."):format(
+      agoText(entry.mailGoldOver), ns.NetWorth.MAIL_DAYS), 0.6, 0.6, 0.6, true)
   end
-  GameTooltip:AddDoubleLine("Net worth", GetMoneyString(entry.worth), nil, nil, nil, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Net worth", ns.signedMoneyText(entry.worth), nil, nil, nil, 1, 1, 1)
   addChangeLines(entry)
   GameTooltip:AddLine(oldestText(entry), 0.6, 0.6, 0.6)
   GameTooltip:AddLine("Click for its most valuable items.", 0.6, 0.6, 0.6)
@@ -316,7 +358,7 @@ local function itemElement(item, character)
   return {
     versions = isOfSeveral and item.versions or nil,
     itemID = item.itemID, link = link, count = item.count, value = item.value, group = item.group,
-    text = link or ("Item %d"):format(item.itemID),
+    text = link or ("Item %d"):format(item.itemID), doubt = item.doubt,
     known = {
       holding = not isOfSeveral and { count = item.count, bound = item.bound } or nil,
       inBags = item.group == "bags" and character == ns.characterKey(),
@@ -340,6 +382,7 @@ local function initItemRow(row, item)
         if self.item.versions then
           addVersions(tooltip, self.item.versions)
         end
+        ns.addHeldCheckLine(tooltip, self.item)
         tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
       end, self.item.known)
     end)
@@ -378,11 +421,11 @@ local function showTotalsTooltip(hover)
   end
   GameTooltip:SetOwner(hover, "ANCHOR_RIGHT")
   GameTooltip:SetText(hover.label)
-  GameTooltip:AddDoubleLine("Gold", GetMoneyString(totals.money), nil, nil, nil, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Gold", ns.signedMoneyText(totals.money), nil, nil, nil, 1, 1, 1)
   if totals.mailGold > 0 then
-    GameTooltip:AddDoubleLine("Mail gold", GetMoneyString(totals.mailGold), nil, nil, nil, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Mail gold", ns.signedMoneyText(totals.mailGold), nil, nil, nil, 1, 1, 1)
   end
-  GameTooltip:AddDoubleLine("Net worth", GetMoneyString(totals.worth), nil, nil, nil, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Net worth", ns.signedMoneyText(totals.worth), nil, nil, nil, 1, 1, 1)
   addChangeLines(totals, totals.characters)
   if not totals.faction and report.accountBank then
     GameTooltip:AddLine("Changes leave out the account bank.", 0.6, 0.6, 0.6)
@@ -433,13 +476,16 @@ local function characterCount(count)
   return ("%d characters"):format(count)
 end
 
+-- What it is worth and of how many characters, with how much of it is gold
+-- where that isn't all of it.
 local function worthLine(label, totals)
-  return {
-    label = label,
-    totals = totals,
-    value = ("%s  (%s gold, %s)"):format(
-      GetMoneyString(totals.worth), GetMoneyString(totals.money), characterCount(totals.characters)),
-  }
+  local value = ns.shortMoneyText(totals.worth)
+  if totals.worth ~= totals.money then
+    value = ("%s  (%s gold, %s)"):format(value, ns.shortMoneyText(totals.money), characterCount(totals.characters))
+  else
+    value = ("%s  (all gold, %s)"):format(value, characterCount(totals.characters))
+  end
+  return { label = label, totals = totals, value = value }
 end
 
 -- The Left out line's tooltip.
@@ -489,7 +535,7 @@ local function showTotals()
   if report.accountBank then
     table.insert(lines, {
       label = "Account bank",
-      value = ("%s  (seen %s)"):format(GetMoneyString(report.accountBank.value), agoText(report.accountBank.seenAt)),
+      value = ("%s  (seen %s)"):format(ns.shortMoneyText(report.accountBank.value), agoText(report.accountBank.seenAt)),
     })
   end
   table.insert(lines, worthLine("All characters", report.total))
@@ -519,8 +565,8 @@ end
 
 -- The figures of the detail: a label and a value each, in two columns.
 local DETAIL_FIGURES = {
-  { "gold", "bags", "bank", "mail", "mailGold", "listings" },
-  { "worth", "change7", "change30", "oldest" },
+  { "gold", "bags", "bank", "mail", "mailGold" },
+  { "listings", "ended", "worth", "change7", "change30", "oldest" },
 }
 local FIGURE_LABELS = {
   worth = "Net worth", change7 = "7 days", change30 = "30 days", oldest = "Oldest",
@@ -528,9 +574,9 @@ local FIGURE_LABELS = {
 
 local function figureText(entry, figure)
   if figure == "gold" then
-    return GetMoneyString(entry.money)
+    return ns.shortMoneyText(entry.money)
   elseif figure == "worth" then
-    return GetMoneyString(entry.worth)
+    return ns.shortMoneyText(entry.worth)
   elseif figure == "change7" then
     return changeText(entry.change[7], true)
   elseif figure == "change30" then
@@ -541,7 +587,7 @@ local function figureText(entry, figure)
     if not entry.mailGold then
       return "—"
     end
-    return ("%s  |cff999999seen %s%s|r"):format(GetMoneyString(entry.mailGold.value), agoText(entry.mailGold.seenAt),
+    return ("%s  |cff999999seen %s%s|r"):format(ns.shortMoneyText(entry.mailGold.value), agoText(entry.mailGold.seenAt),
       entry.mailGold.partial and ", not all mails" or "")
   end
   local valued = entry.groups[figure]
@@ -550,9 +596,9 @@ local function figureText(entry, figure)
   end
   local seen = seenText(valued)
   if seen == "" then
-    return GetMoneyString(valued.value)
+    return ns.shortMoneyText(valued.value)
   end
-  return ("%s  |cff999999%s|r"):format(GetMoneyString(valued.value), seen)
+  return ("%s  |cff999999%s|r"):format(ns.shortMoneyText(valued.value), seen)
 end
 
 local function findEntry(character)

@@ -234,6 +234,21 @@ describe("the zones at today's prices", function()
     assert.are.equal(8000, zones.Scholomance.nowTotal)
   end)
 
+  it("count an item that has not loaded now at its values from stop", function()
+    local tracker, clock, prices, itemFacts = newTracker()
+    farm(tracker, clock, "Felwood", 100, { { CRYSTAL, 1 }, { SILK, 10 } })
+    prices.set(CRYSTAL, 12000, 0)
+    farm(tracker, clock, "Felwood", 10000, { { CRYSTAL, 2 } })
+    itemFacts.load(CRYSTAL, nil)
+    prices.set(SILK, 50, 0)
+
+    -- 10000 and 2 x 12000 as at stop, and 10 x 50.
+    local zone = tracker:zoneTodayValues().Felwood
+    assert.are.equal(34500, zone.nowTotal)
+    assert.are.equal(SILK, zone.faller.link)
+    assert.is_nil(zone.riser)
+  end)
+
   it("add up an item over the zone's sessions for its faller and riser", function()
     local tracker, clock, prices = newTracker()
     farm(tracker, clock, "Felwood", 100, { { SILK, 50 } })
@@ -438,14 +453,28 @@ describe("an item's price history", function()
   it("gives the latest 10", function()
     local tracker, clock, prices = newTracker()
     for n = 1, 12 do
-      prices.set(SILK, n * 10, 0)
+      prices.set(SILK, n * 100, 0)
       farm(tracker, clock, "Felwood", n * 10000, { { SILK, 1 } })
     end
 
     local history = tracker:priceHistory(4306)
     assert.are.equal(10, #history)
-    assert.are.equal(30, history[1].value)
-    assert.are.equal(120, history[10].value)
+    assert.are.equal(300, history[1].value)
+    assert.are.equal(1200, history[10].value)
+  end)
+
+  it("keeps sessions stopped in the same second in the history's order", function()
+    local tracker, clock, prices = newTracker()
+    for n = 1, 4 do
+      prices.set(SILK, n * 100, 0)
+      farm(tracker, clock, "Felwood", 100, { { SILK, 1 } })
+    end
+
+    local values = {}
+    for index, stop in ipairs(tracker:priceHistory(4306)) do
+      values[index] = stop.value
+    end
+    assert.are.same({ 100, 200, 300, 400 }, values)
   end)
 
   it("takes a re-priced session's value at stop, and every character's sessions", function()
@@ -501,9 +530,14 @@ describe("an item's price history", function()
         items = { [link(4306, "")] = { quantity = 3, itemValue = 500 } } },
     }
 
-    local index = ns.PriceHistory.index(history)
-    assert.are.same({ 175, 30 }, { index[4306][1].value, index[4306][2].value })
-    assert.are.same({ 7 }, { index[14047][1].value, index[14047][2] })
+    local index = ns.LootIndex.new()
+    for _, stored in ipairs(history) do
+      ns.LootIndex.add(index, stored)
+    end
+    local values = ns.PriceHistory.of(index.byItem[4306], 4306)
+    assert.are.same({ 175, 30 }, { values[1].value, values[2].value })
+    values = ns.PriceHistory.of(index.byItem[14047], 14047)
+    assert.are.same({ 7 }, { values[1].value, values[2] })
   end)
 
   it("reads as one line from its first value to its last, with 2 values or more", function()

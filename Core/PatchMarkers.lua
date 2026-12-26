@@ -39,16 +39,21 @@ function PatchMarkers.sinceText(marker)
   return "Since " .. marker.label
 end
 
+-- Whether a session started at `since` or later; any one when `since` is
+-- nil. One with no start time counts as before.
+function PatchMarkers.isSince(session, since)
+  return since == nil or (session.startedAt ~= nil and session.startedAt >= since)
+end
+
 -- The sessions of a list, stored or as Kills.withCurrent gives them, that
--- started at `since` or later; every one when `since` is nil. One with no
--- start time counts as before.
+-- started at `since` or later (PatchMarkers.isSince).
 function PatchMarkers.sessionsSince(sessions, since)
   if since == nil then
     return sessions
   end
   local list = {}
   for _, session in ipairs(sessions) do
-    if session.startedAt and session.startedAt >= since then
+    if PatchMarkers.isSince(session, since) then
       table.insert(list, session)
     end
   end

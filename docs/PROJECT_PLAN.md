@@ -23,7 +23,7 @@ Kezan's position: open source (MIT) from day one, modular, and farmer-first. Sou
 - **TOC:** `## Interface: 16001`. The client also reads flavour-suffixed files (`Kezan_Forever.toc`, `Kezan_Camelot.toc`); a single `Kezan.toc` is used until a second client is supported. A `Kezan_Mainline.toc` would win over the plain file on Forever, so a Retail TOC needs a `Kezan_Forever.toc` beside it. `WOW_PROJECT_ID == WOW_PROJECT_CAMELOT` (18) identifies Forever in Lua.
 - **API:** modern only: `C_Container`, `C_Item`, `C_AddOns`, `Settings`. The old globals are gone.
 - **Restrictions:** the Midnight "secret values" rules apply; `COMBAT_LOG_EVENT_UNFILTERED` never fires for addons; registering a missing event raises an error. Full auction house scans were reported to be throttled during beta, so Kezan reads prices from Auctionator's or TSM's data rather than scanning itself.
-- **Distribution:** CurseForge (Forever flavour) first, then Wago. Addons install into the `_forever_` folder.
+- **Distribution:** CurseForge (Forever flavour), Wago Addons and GitHub releases, all from one pushed tag (`docs/RELEASING.md`). Addons install into the `_forever_` folder.
 
 ## 4. Price sources
 
@@ -119,6 +119,19 @@ Added 22 December 2026 from research of that day, kept outside the repository. K
 | What became of the loot | A session's detail has a line, and a tab with every part, that split the units looted into sold, listed, vendored (with the coin), traded, mailed, destroyed, used, still held and unaccounted, which always add up to what was looted; sales and outcomes share one tally, so no unit counts twice; an item counts as gone only once the bags lost it; no session figure changes (ADR 0007). |
 | Set a session aside | `/kz aside` puts the current session aside and `/kz back` brings it back in the state it was in, stopping the current one; one per character, kept across reloads and logouts; raid auto-start sets a session aside instead of refusing, and a setting, off by default, gives each five-player dungeon a session of its own and goes on with the first on leaving; a session set aside counts in mobs, nodes, dungeon runs, item pages, sales and goals, and nothing counts twice; the frame, the Session section and the login line name it (ADR 0011). |
 
+### 0.8.0: the first public release
+
+Added 26 December 2026. No version before it was released: milestones 1 to 6 and the four designs (versions 0.1.0 to 0.7.0) ran from this repository only, and `docs/HISTORY.md` has their history. A review of 0.7.0 that day found no Lua error, no blocked action and no broken store or Blizzard rule, but wrong or overconfident figures in some common cases, a rough first hour for a stranger, and nothing to release with. 0.8.0 puts those right and adds no farming feature.
+
+| Part | Acceptance |
+|---|---|
+| Figures to trust | A first look into a bank or a mailbox is no gain in net worth; one item at an absurd price sets no record and is marked; a zone's best and the records follow one least length; gear that is bound never reads "vendor", unless it is grey. |
+| A stranger's first hour | `/kz` opens the window and a typo prints one line; Kezan says when loot isn't counted because the session is paused or none runs; it says when the price addon has no prices yet, and when it could not start; `/kz info` opens a text for bug reports; newer saved data is never overwritten by an older Kezan. |
+| How it looks | Large sums have separators, no gauge or rate shows a figure it has no ground for, and the frame doesn't start on top of the quest tracker. |
+| The release | A tag that isn't the TOC's version stops the release; one tag uploads to CurseForge, Wago and GitHub; the changelog, README, troubleshooting page and issue forms are written for players. |
+
+Its in-game checks are listed in its pull request, and none is confirmed until the owner reports it. `docs/RELEASING.md` has the steps: a beta tag first, as the release workflow had never run. 1.0.0 waits until strangers have used Kezan for some weeks.
+
 ### Later (unordered)
 
 Crafting queues and plain AH prices in item tooltips. Both were ruled out because maintained addons do them well. Since 22 December 2026 that alone is no reason to leave something out, so they are open again: neither planned nor ruled out.
@@ -152,4 +165,4 @@ Desk research of 27 November 2026 (`research/2026-11-27-loot-and-money-events.md
    - **Vendor coin.** Is the buyback list filled by the time the bags change, and is its price for the whole stack? If not, the coin is worked out from the vendor value and marked "about".
    - **Trades.** Does `TRADE_ACCEPT_UPDATE` fire whoever accepts first? A trade Kezan misses shows as unaccounted.
    - **Deposits.** Is the deposit near 5, 20 and 60% of the vendor value for 2, 8 and 24 hours? Kezan uses these shares, marked "about", until the player has posted the item for that duration.
-   - **Conjured items.** Does the client have the `ITEM_CONJURED` string? Without it a conjured item reads Look, "Couldn't check it fully: look first", instead of Keep, and so does any other item no merchant buys, unless something else keeps it.
+   - **Conjured items.** Does the client have the `ITEM_CONJURED` string? Without it a conjured item reads Look, "Kezan couldn't check it: look first", instead of Keep, and so does any other item no merchant buys, unless something else keeps it.

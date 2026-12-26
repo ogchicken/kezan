@@ -88,7 +88,7 @@ local SCOPES = {
   },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local scrollBox, noNights
 local scopeRow -- the choice of scope
 local scope = "all"
@@ -141,7 +141,7 @@ local function showTooltip(owner)
     { "Consumables used", row.consumedValue }, { "Repairs", row.repairs },
     { "Other spending", row.otherSpending }, { "Total cost", row.cost },
   }) do
-    GameTooltip:AddDoubleLine(line[1], line[2] and GetMoneyString(line[2]) or "unknown", 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine(line[1], line[2] and ns.signedMoneyText(line[2]) or "unknown", 1, 0.82, 0, 1, 1, 1)
   end
   GameTooltip:AddDoubleLine("Deaths", row.deaths and tostring(row.deaths) or "unknown", 1, 0.82, 0, 1, 1, 1)
   if not row.nightList then

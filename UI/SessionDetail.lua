@@ -10,7 +10,8 @@
 -- - the detail blocks, each only when it has something to show, in
 --   BLOCK_ORDER's order: the Reals (UI/Reals.lua), the other gold
 --   (UI/OtherGold.lua), the warnings (lines that couldn't be read, here, and
---   hidden loot, UI/Sections/Mobs.lua), the sold line
+--   hidden loot, UI/Sections/Mobs.lua), the prices to check or missing
+--   (UI/PriceChecks.lua), the sold line
 --   (UI/Sections/Sales.lua), what became of the loot in one line
 --   (UI/Outcomes.lua), the line on today's prices (UI/TodayPrices.lua), the
 --   dungeon runs' medians (UI/Runs.lua), the raid night's figures
@@ -20,12 +21,13 @@
 -- - a row of tabs, each as wide as its label, wrapping to a second row when
 --   they would pass the pane's width, over a table in a ScrollBox that shows
 --   the tab chosen: every item looted, or the session's spending (each money
---   category, then each consumable used, most first), or a tab another file
+--   category, the largest purchases under theirs (UI/Purchases.lua), then
+--   each consumable used, most first), or a tab another file
 --   adds (What became of it, Sources, Over time, Runs, the raid night's
 --   Bosses and Pulls, Mobs & nodes).
 --   Looted items are listed by value; the current session's can be listed
 --   newest looted first instead, as two buttons choose, and are until the
---   player picks By value. The two buttons sit at the right of the tab row,
+--   player picks Value. The two buttons sit at the right of the tab row,
 --   or on a row of their own under it when the tabs leave no room.
 -- It reads nothing but the tracker's calls.
 --
@@ -89,7 +91,6 @@ local _, ns = ...
 
 local ListView = ns.ListView
 local HEADING_HEIGHT = ListView.HEADING_HEIGHT
-local BUTTON_WIDTH = 80
 local BUTTON_HEIGHT = 24
 local LINE_HEIGHT = 16
 local INPUT_HEIGHT = 20
@@ -136,31 +137,47 @@ local SOLD_NOTE = " |cff999999(%d sold)|r"
 local cells, headings = ListView.cells, ListView.headings
 local scrollList, emptyText = ListView.scrollList, ListView.emptyText
 
+-- What the Priced column says that a value can't be read without, as a note
+-- after the item where the design has no room for that column (UI/ListView.lua,
+-- `optional`).
+local PRICING_NOTES = { stale = " |cffff9933(stale price)|r", unpriced = " |cff999999(no price)|r" }
+local CHECK_NOTE = " |cffff9933(check price)|r"
+local LEFT_OUT_NOTE = " |cff999999(left out)|r"
+local isPricedLeftOut -- defined below, from the columns
+
+local function pricingNote(item)
+  if not isPricedLeftOut() then
+    return ""
+  end
+  return item.doubt and CHECK_NOTE or item.state and LEFT_OUT_NOTE or PRICING_NOTES[item.pricing] or ""
+end
+
 -- An item cell: the item's link, with how many were bought during the
 -- session for a consumable used, or how many sold for a looted item; a
--- money category's label.
+-- money category's or a purchase's label.
 local function itemCellText(item)
-  if not item.link then
-    return item.label
-  end
+  local text = (item.link or item.label) .. pricingNote(item)
   if item.fromPurchase and item.fromPurchase > 0 then
-    return item.link .. BOUGHT_NOTE:format(item.fromPurchase)
+    return text .. BOUGHT_NOTE:format(item.fromPurchase)
   end
   if item.sold then
-    return item.link .. SOLD_NOTE:format(item.sold)
+    return text .. SOLD_NOTE:format(item.sold)
   end
-  return item.link
+  return text
 end
 
 -- The item columns, left to right, as UI/ListView.lua's, reading an element
 -- of the table: a session detail's item (looted, or a consumable used),
 -- or a row with no item, { label, value }, such as a money category's,
--- which has no link, quantity or pricing.
+-- which has no link, quantity or pricing, or a purchase's, which has a state
+-- and an icon too (ns.purchaseRows).
 local ITEM_COLUMNS = {
   {
     heading = "Item", width = 190, justify = "LEFT",
     text = itemCellText,
-    icon = function(item) return item.link and ListView.itemIcon(item.link) or SPENDING_ICONS[item.category] end,
+    icon = function(item)
+      return item.link and ListView.itemIcon(item.link) or item.icon or SPENDING_ICONS[item.category]
+    end,
   },
   {
     heading = "Qty", width = 40, justify = "RIGHT",
@@ -168,23 +185,28 @@ local ITEM_COLUMNS = {
   },
   {
     heading = "Each", width = 92, justify = "RIGHT",
-    text = function(item) return item.itemValue and GetMoneyString(item.itemValue) or "" end,
+    text = function(item) return item.itemValue and ns.shortMoneyText(item.itemValue) or "" end,
   },
   {
     heading = "Value", width = 92, justify = "RIGHT",
-    text = function(item) return GetMoneyString(item.value) end,
+    text = function(item) return ns.shortMoneyText(item.value) end,
   },
   {
     heading = "Priced", width = 94, justify = "RIGHT", optional = true,
-    text = function(item) return item.pricing and ns.pricedText(item.pricing, item) or "" end,
+    text = function(item) return item.pricing and ns.pricedText(item.pricing, item) or item.state or "" end,
   },
 }
 local PRICED_COLUMN = #ITEM_COLUMNS
+local VALUE_COLUMN = PRICED_COLUMN - 1
+
+function isPricedLeftOut()
+  return ListView.isLeftOut(ITEM_COLUMNS, PRICED_COLUMN)
+end
 
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
 local BLOCK_ORDER = {
-  "reals", "otherGold", "unreadable", "hiddenLoot", "sold", "outcomes", "today", "runs", "raid", "note",
+  "reals", "otherGold", "unreadable", "hiddenLoot", "prices", "sold", "outcomes", "today", "runs", "raid", "note",
   "raidNight",
 }
 local TAB_ORDER = { "items", "outcomes", "spending", "sources", "overTime", "runs", "bosses", "pulls", "mobs" }
@@ -226,12 +248,19 @@ function ns.addSessionDetailTab(tab)
   table.insert(tabs, tab)
 end
 
--- The right-click menu of an item row (UI/Sections/Items.lua).
-local function openItemMenu(row)
+-- The right-click menu of an item row (UI/Sections/Items.lua). A purchase's
+-- opens at a left click too.
+local function rowClicked(row, button)
+  if row.item.purchase then
+    ns.openPurchaseMenu(row, row.item)
+    return
+  elseif button ~= "RightButton" then
+    return
+  end
   local link = row.item.link
   local itemID = link and ns.ItemLinks.itemID(link)
   if itemID then
-    ns.openItemMenu(row, itemID, link)
+    ns.openItemMenu(row, itemID, link, { doubtfulValue = row.item.doubt and ns.PriceDoubt.price(row.item) })
   end
 end
 
@@ -245,17 +274,21 @@ local function initItemRow(row, item)
   if not row.cells then
     row.cells = cells(row, ITEM_COLUMNS)
     ns.addRowHighlight(row)
-    row:RegisterForClicks("RightButtonUp")
-    row:SetScript("OnClick", openItemMenu)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", rowClicked)
     row:SetScript("OnEnter", function(self)
       local shown = self.item
-      if not shown.link then
+      if shown.purchase then
+        ns.showPurchaseTooltip(self, shown)
+        return
+      elseif not shown.link then
         return
       end
       local color = PRICING_COLORS[shown.pricing]
       ns.showItemTooltip(self, shown.link, function(tooltip)
         tooltip:AddLine(" ")
         tooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
+        ns.addPriceCheckLines(tooltip, shown)
         -- The item tooltip's own value lines may carry the same credit.
         local credit = ns.priceCredit(shown.pricing, shown)
         if credit and not ns.tooltipHasCredit(tooltip, credit) then
@@ -263,9 +296,10 @@ local function initItemRow(row, item)
         end
         if shown.fromPurchase and shown.fromPurchase > 0 then
           local one = shown.fromPurchase == 1
-          tooltip:AddLine(("%d of the %d used %s bought during the session. %s cost is in Vendor"
-            .. " purchases, so %s 0 here."):format(shown.fromPurchase, shown.quantity, one and "was" or "were",
-            one and "Its" or "Their", one and "it counts" or "they count"), 1, 1, 1, true)
+          tooltip:AddLine(("%d of the %d used %s bought during the session, so %s 0 here. %s"):format(
+            shown.fromPurchase, shown.quantity, one and "was" or "were", one and "it counts" or "they count",
+            shown.purchaseLeftOut and "You left a purchase of this item out of the costs."
+              or one and "Its cost is in Vendor purchases." or "Their cost is in Vendor purchases."), 1, 1, 1, true)
         end
         if shown.sold then
           local looted = shown.soldOf or shown.quantity
@@ -283,8 +317,11 @@ local function initItemRow(row, item)
   end
   row.item = item
   ListView.fill(row.cells, ITEM_COLUMNS, item)
-  local color = PRICING_COLORS[item.pricing] or PRICING_COLORS.ah
+  local color = item.doubt and PRICING_COLORS.stale or PRICING_COLORS[item.pricing] or PRICING_COLORS.ah
   row.cells[PRICED_COLUMN]:SetTextColor(color.r, color.g, color.b)
+  local isUnsure = isPricedLeftOut() and (item.doubt or item.pricing == "stale")
+  -- A purchase left out of the costs counts nowhere.
+  row.cells[VALUE_COLUMN]:SetTone(isUnsure and "warning" or item.state and "dim" or "value")
 end
 
 -- A row initializer for a tab with columns of its own and no initRow:
@@ -315,11 +352,22 @@ ns.addSessionDetailTab({
     return "Nothing spent."
   end,
   elements = function(detail)
-    local elements = {}
+    local elements, purchases = {}, ns.purchaseRows(detail)
+    local function addPurchases()
+      for _, row in ipairs(purchases) do
+        table.insert(elements, row)
+      end
+      purchases = {}
+    end
     for _, spending in ipairs(detail.spending) do
       local label = SPENDING_TEXT[spending.category] or spending.category
       table.insert(elements, { label = label, category = spending.category, value = spending.copper })
+      if spending.category == "merchant" then
+        addPurchases()
+      end
     end
+    -- Every purchase left out leaves no vendor purchases to stand under.
+    addPurchases()
     for _, item in ipairs(detail.consumed) do
       table.insert(elements, item)
     end
@@ -446,8 +494,9 @@ local function tableWidth()
   return ns.paneWidth() - ns.SessionFigures.railRoom()
 end
 
--- How the current session's items can be ordered.
-local ORDERS = { { id = "newest", label = "Newest first" }, { id = "value", label = "By value" } }
+-- How the current session's items can be ordered. A word each, so that they
+-- stay beside the tabs and the table keeps a row more.
+local ORDERS = { { id = "newest", label = "Newest" }, { id = "value", label = "Value" } }
 
 -- One button per tab, and per tab its table: its headings over a
 -- ScrollBox, and what it says when empty. Placed by View:show.
@@ -480,7 +529,7 @@ local function buildTabs(view)
   end
 
   -- How the current session's items are ordered: "newest" until the
-  -- player picks By value, until the UI reloads.
+  -- player picks Value, until the UI reloads.
   view.orderRow = ns.choiceRow(view.frame, ORDERS, BUTTON_HEIGHT, function(id)
     view.itemOrder = id
     view:show(view.detail)
@@ -488,9 +537,9 @@ local function buildTabs(view)
 end
 
 -- The copy box, over the whole of `host`, and above it, so that it takes
--- the mouse. It is there to be copied, not changed. A child of the main
--- window, it needs no name of its own: the edit box takes Escape while
--- it has focus, and the main window's Escape closes both otherwise.
+-- the mouse; its field is UI/CopyBox.lua's. A child of the main window, it
+-- needs no name of its own: the edit box takes Escape while it has focus, and
+-- the main window's Escape closes both otherwise.
 local function buildCopyBox(view, host)
   local copyBox = CreateFrame("Frame", nil, host)
   copyBox:SetPoint("TOPLEFT", -COPY_EDGE, COPY_EDGE)
@@ -500,40 +549,18 @@ local function buildCopyBox(view, host)
   copyBox:Hide()
   ns.panel(copyBox, "popup")
 
-  local close = ns.button(copyBox, "normal", "Close", function()
+  local function close()
     copyBox:Hide()
-  end)
-  close:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-  close:SetPoint("TOPRIGHT", -COPY_PADDING, -COPY_PADDING)
-
-  local title = ns.text(copyBox, "heading")
-  title:SetPoint("LEFT", copyBox, "TOPLEFT", COPY_PADDING, -COPY_PADDING - BUTTON_HEIGHT / 2)
+  end
+  local title, below = ns.copyHeading(copyBox, close)
   title:SetText("Copy this session")
   local hint = ns.text(copyBox, "dim")
   hint:SetPoint("LEFT", title, "RIGHT", SECTION_GAP, 0)
-  hint:SetText("Ctrl+C copies the selected text; Escape closes.")
-
-  local field = CreateFrame("Frame", nil, copyBox)
-  field:SetPoint("TOPLEFT", COPY_PADDING, -COPY_PADDING - BUTTON_HEIGHT - SECTION_GAP)
+  hint:SetText(ns.COPY_HINT)
+  local field = ns.copyField(copyBox, close)
+  field:SetPoint("TOPLEFT", COPY_PADDING, -below)
   field:SetPoint("BOTTOMRIGHT", -COPY_PADDING, COPY_PADDING)
-  ns.panel(field, "well")
-
-  local editBox = CreateFrame("Frame", nil, copyBox, "ScrollingEditBoxTemplate")
-  editBox:SetPoint("TOPLEFT", field, "TOPLEFT", 6, -6)
-  editBox:SetPoint("BOTTOMRIGHT", field, "BOTTOMRIGHT", -6, 6)
-  -- Any change, typed or the template's newline on Enter, is undone.
-  editBox:RegisterCallback("OnTextChanged", function(_, box)
-    if view.copyText and box:GetText() ~= view.copyText then
-      editBox:SetText(view.copyText)
-      box:HighlightText()
-    end
-  end, copyBox)
-  -- The template clears the focus on Escape too.
-  editBox:RegisterCallback("OnEscapePressed", function()
-    copyBox:Hide()
-  end, copyBox)
-  ns.typedText(editBox:GetEditBox(), editBox)
-  view.copyBox, view.copyEditBox = copyBox, editBox
+  view.copyBox, view.copyField = copyBox, field
 end
 
 -- Every cell of a table as it would read, row by row: what is on screen.
@@ -705,11 +732,8 @@ end
 -- Opens the copy box on the detail shown, its text selected and the edit
 -- box focused, so that Ctrl+C copies it at once.
 function View:copy()
-  self.copyText = ns.sessionCopyText(self.detail)
   self.copyBox:Show()
-  self.copyEditBox:SetText(self.copyText)
-  self.copyEditBox:SetFocus()
-  self.copyEditBox:GetEditBox():HighlightText()
+  self.copyField:setText(ns.sessionCopyText(self.detail))
 end
 
 ns.SessionDetail = {}

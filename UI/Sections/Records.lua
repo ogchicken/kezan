@@ -6,10 +6,10 @@
 -- a heading row per group: Overall (best GPH, best net GPH, most kills,
 -- biggest top drop, longest session), Zones (each start zone's best GPH
 -- and best net GPH), Mobs (the best value per kill of the mobs killed
--- most) and Goals reached. A record's row shows its value, the day and
--- start zone of the session that set it; a goal's row reads as one line,
--- "Epic riding reached in 11 days, 23h farmed", with the day it was
--- reached. A row of choice buttons above the table, This character and
+-- most) and Goals reached. A record's row shows its value, the day and,
+-- unless it is a zone's own, the start zone of the session that set it; a goal's
+-- row reads as one line, "Epic riding reached in 11 days, 23h farmed", with
+-- the day it was reached. A row of choice buttons above the table, This character and
 -- All characters, as the Zones section's, picks whose records it shows;
 -- the choice is not saved. Hovering a row shows the record in full and
 -- whose it is; clicking a session's record opens that session's detail in
@@ -24,8 +24,9 @@
 --
 -- For other modules:
 --   ns.printRecordsBeaten(key) prints a line for each record the stopped
---     session with this key beat, at most three, such as "New record: best
---     net GPH in Felwood, 74g/h (was 61g/h)"; nothing when it beat none.
+--     session with this key beat by 1% or more, at most three, such as "New
+--     record: best net GPH in Felwood, 74g/h (was 61g/h)"; nothing when it
+--     beat none.
 --     UI/Commands.lua calls it at stop, and UI/Raid.lua when a raid restarts
 --     the session.
 
@@ -89,7 +90,8 @@ local COLUMNS = {
   {
     heading = "Zone", width = 120, justify = "LEFT",
     text = function(row)
-      if row.heading or row.kind == Records.GOAL then
+      -- A zone's record names it already.
+      if row.heading or row.kind == Records.GOAL or row.group == "zones" then
         return ""
       end
       return ns.startZoneText(row.startZone)
@@ -102,16 +104,18 @@ local SCOPES = {
   {
     id = "character", label = "This character",
     character = function() return ns.tracker.character end,
-    empty = "No records on this character yet. A session of 15 minutes or more sets the first ones.",
+    empty = "No records on this character yet. A session of 15 minutes or more sets the first ones, unless it"
+      .. " has a price to check.",
   },
   {
     id = "all", label = "All characters",
     character = function() return nil end,
-    empty = "No records yet. A session of 15 minutes or more sets the first ones.",
+    empty = "No records yet. A session of 15 minutes or more sets the first ones, unless it"
+      .. " has a price to check.",
   },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local scrollBox, noRecords
 local scopeRow -- the choice of scope
 local scope = "all"
@@ -164,7 +168,7 @@ local function showTooltip(owner)
   GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
   if row.kind == Records.GOAL then
     GameTooltip:SetText(row.name or "Gold goal")
-    GameTooltip:AddLine(("%s, %s"):format(whoseText(row), GetMoneyString(row.target or 0)), 1, 1, 1)
+    GameTooltip:AddLine(("%s, %s"):format(whoseText(row), ns.signedMoneyText(row.target or 0)), 1, 1, 1)
     GameTooltip:AddLine(Records.goalText(row) .. ".", 1, 1, 1, true)
     GameTooltip:AddLine(("Added %s, reached %s."):format(ns.timestampText(row.addedAt),
       ns.timestampText(row.reachedAt)), 1, 1, 1, true)
@@ -227,6 +231,7 @@ local function initRow(row, entry)
   for _, cell in ipairs(row.cells) do
     cell:SetTone(entry.heading and "title" or "value")
   end
+  row.cells[RECORD_COLUMN]:SetRole(entry.heading and "heading" or "value")
 end
 
 local function build()
@@ -245,6 +250,7 @@ end
 -- Whether a record's new value and its old one read apart in moneyText.
 local function readApart(record, moneyText)
   return Records.valueText(record, moneyText) ~= Records.valueText(record, moneyText, record.previous)
+    and (not record.net or readApart(record.net, moneyText))
 end
 
 -- Each record the stopped session with this key beat, a line each, its

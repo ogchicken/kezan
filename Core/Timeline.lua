@@ -11,6 +11,8 @@
 --     [minute] = {         -- the minute of active time, from 0
 --       coin = <copper>,   -- raw gold received in it
 --       items = { [itemLink] = <quantity> },  -- drops received in it
+--       reals = <n or nil>,  -- Reals gained in it, less those spent; nil
+--                            -- for none, or before they were kept here
 --     },
 --   },
 -- }
@@ -81,6 +83,12 @@ function Timeline.addItem(session, seconds, link, quantity)
   items[link] = (items[link] or 0) + quantity
 end
 
+-- Reals: `change` gained at active time `seconds`, or spent when negative.
+function Timeline.addReals(session, seconds, change)
+  local bucket = bucketAt(session, seconds)
+  bucket.reals = (bucket.reals or 0) + change
+end
+
 -- An opened item: one unit of the item the session held under `link` has
 -- left it (see Items.remove). The unit leaves the newest minute that holds
 -- one, if any minute in the window does; an older one was never in the
@@ -103,7 +111,8 @@ end
 -- minute in it, or from where the timeline began if later, to `seconds`.
 -- So the window is 10 minutes and up to a minute more, all of whose
 -- income it holds. Drops are valued at their item value in session.items
--- now; an item no longer there (opened) is worth 0. 0 and 0 for a session
+-- now; an item no longer there (opened) is worth 0. Reals count at what
+-- the session values one at now, as in its total. 0 and 0 for a session
 -- with no timeline, such as no session at all.
 function Timeline.recent(session, seconds)
   local timeline = session.timeline
@@ -111,10 +120,10 @@ function Timeline.recent(session, seconds)
     return 0, 0
   end
   local first = firstMinute(seconds)
-  local income = 0
+  local income, realValue = 0, ns.Currency.valueEach(session)
   for minute, bucket in pairs(timeline.minutes) do
     if minute >= first then
-      income = income + bucket.coin
+      income = income + bucket.coin + (bucket.reals or 0) * realValue
       for link, quantity in pairs(bucket.items) do
         local entry = session.items and session.items[link]
         income = income + quantity * (entry and entry.itemValue or 0)

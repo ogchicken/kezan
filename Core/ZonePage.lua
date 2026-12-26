@@ -20,6 +20,21 @@ local function byValue(idField)
   end
 end
 
+-- As byValue, but of a mob or node some of whose sessions have a price to check:
+-- what one is worth without those (row[eachField]), times how many there were.
+local function bySureValue(idField, eachField, countField)
+  local function sureValue(row)
+    return row.toCheck > 0 and row[eachField] and row[eachField] * row[countField] or row.value
+  end
+  return function(a, b)
+    local first, second = sureValue(a), sureValue(b)
+    if first ~= second then
+      return first > second
+    end
+    return a[idField] < b[idField]
+  end
+end
+
 -- Newest start first; two started in the same second by key.
 local function byStart(a, b)
   if a.startedAt ~= b.startedAt then
@@ -120,8 +135,8 @@ function ZonePage.page(history, zone, character)
     end
   end
   table.sort(page.sessions, byStart)
-  table.sort(page.mobs, byValue("npcID"))
-  table.sort(page.nodes, byValue("objectID"))
+  table.sort(page.mobs, bySureValue("npcID", "valuePerKill", "kills"))
+  table.sort(page.nodes, bySureValue("objectID", "valuePerNode", "opened"))
   page.sources = sourceList(totals)
   return page
 end

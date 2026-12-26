@@ -343,3 +343,24 @@ describe("the item index", function()
     assert.are.same({}, tracker:searchItems("linen").rows)
   end)
 end)
+
+describe("the item a typed name means", function()
+  local meant = support.loadCore().ItemIndex.meant
+  local LOTUS, SEED = { itemID = 13468, name = "Black Lotus" }, { itemID = 9, name = "Black Lotus Seed" }
+
+  it("is the one of that name, in any capitals, else the only one there is", function()
+    assert.are.equal(LOTUS, (meant({ SEED, LOTUS }, "black lotus")))
+    assert.are.equal(SEED, (meant({ SEED }, "seed")))
+  end)
+
+  it("is none when several could be, or none is", function()
+    local row, reason = meant({ SEED, LOTUS }, "black", 3)
+    assert.is_nil(row)
+    assert.are.equal("5 items could be meant, such as Black Lotus Seed, Black Lotus. Give the whole name, or"
+      .. " shift-click one.", reason)
+    assert.is_nil((meant({ SEED }, "x")))
+    row, reason = meant({}, "Banana")
+    assert.is_nil(row)
+    assert.are.equal("No item Kezan knows is called Banana. Shift-click one, or give its item ID.", reason)
+  end)
+end)

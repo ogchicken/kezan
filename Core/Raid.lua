@@ -157,12 +157,13 @@ function Raid.died(session)
 end
 
 -- Spending of `copper` in `category`, already added to the session: the
--- pull running keeps it too.
+-- pull running keeps it too. True when one does.
 function Raid.spent(session, category, copper)
   local pull = openPull(session)
   if pull then
     pull.spending[category] = (pull.spending[category] or 0) + copper
   end
+  return pull ~= nil
 end
 
 -- `quantity` units of the consumable the session holds under `link` used,
@@ -375,7 +376,7 @@ end
 function Raid.farmingRate(history, character, before)
   local net, seconds = 0, 0
   for _, stored in ipairs(history) do
-    if stored.character == character and not Raid.isRaidNight(stored) and stored.net ~= nil
+    if stored.character == character and not Raid.isRaidNight(stored) and stored.net ~= nil and not stored.doubtful
       and stored.stoppedAt <= before and stored.stoppedAt > before - FARMING_DAYS * DAY then
       net = net + stored.net
       seconds = seconds + stored.activeTime

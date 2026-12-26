@@ -6,9 +6,13 @@ How a session counts your gold, and what it keeps of your farm, your raid nights
 
 Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't.
 
-Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs.
+If you forget, Kezan says so in chat at the third corpse or node you loot: once a pause, with how long the session has been paused and how to go on, or once a login when you have no session. "Remind me when loot isn't counted" in the settings turns that off.
 
-`/kz stop` ends it, prints its figures one per line and opens its detail. `/kz discard` ends it without keeping it in the history, after asking.
+Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs. An item you sold to a vendor and buy back is no cost.
+
+Bought a mount or a recipe on the way? Click it under Vendor purchases in the session's Spending tab to leave it out of the costs; net gold, net GPH, records and goals follow. Click it again to count it. It works while the session runs and after it stopped, for its 8 largest purchases. Units of it you used up in the session still count 0 among the consumables.
+
+`/kz stop` ends it, prints its figures one per line and opens its detail. `/kz discard` ends it without keeping it in the history, after asking. A session you stop within a minute with nothing in it isn't kept either.
 
 A session survives a reload, still running, and a logout, coming back paused. If you turn on AFK auto-pause in the settings, a running session pauses within a few seconds of your going AFK; you resume it yourself.
 
@@ -16,7 +20,15 @@ A session survives a reload, still running, and a logout, coming back paused. If
 
 Once you have 3 earlier sessions of 10 minutes or more in a start zone, a session's detail and `/kz stop` say how its net GPH stands against their median, such as "+12% on your usual 54g here (9 sessions)".
 
-The sessions of all your characters count, raid nights don't. The line in the detail turns green or red from 5 earlier sessions on; with fewer it is a rough guide.
+The sessions of all your characters count; raid nights, and sessions with a [price to check](loot-and-values.md#prices-to-check), don't. The line in the detail turns green or red from 5 earlier sessions on; with fewer it is a rough guide.
+
+Sessions from before you had a price addon count your loot at vendor value, so the first one after looks far better than your usual, and like a record. [Re-price](#re-pricing) the older ones to compare like with like.
+
+## Correcting the zone
+
+A session counts for the zone it started in, so one you began in the city on the way counts for the city. `/kz zone Winterspring` puts it right, for the stopped session you have open in the main window, else the current one, else the last one stopped.
+
+The history, the zones, your usual here and your records follow. A raid night goes by its raid, so its zone stays.
 
 ## Other gold
 
@@ -24,7 +36,7 @@ Money from quests, and from trades less what you gave, shows as "quests 3g 20s �
 
 ## Notes
 
-`/kz note Felwood herbs` gives the session a short note (60 characters at most), and `/kz note` alone clears it. A note you are typing stays with its session, even if that one stops or is set aside meanwhile.
+`/kz note Felwood herbs` gives the session a short note (60 characters at most); `/kz note` alone shows it and `/kz note clear` clears it. A note you are typing stays with its session, even if that one stops or is set aside meanwhile.
 
 You can also type one in the note box of any session's detail. The history shows each note under its start zone, and its filter box searches notes, start zones and characters.
 
@@ -44,17 +56,15 @@ A session splits its loot into mob loot, skinning, Pick Pocket, herbalism, minin
 
 The Sources tab of a session's detail lists each source with its value, its share of the loot, its coin and its items' value; hover a row for its items. The copied session gets a line such as "Sources: mobs 41g · herbalism 23g · skinning 12g".
 
-A session stopped before version 0.5.0 has no Sources tab.
-
 ## Dry streaks
 
-Type `/kz watch` and shift-click an item, such as a pattern you farm for, and Kezan counts the kills since it last dropped, while a session runs.
+Type `/kz watch` and shift-click an item, such as a pattern you farm for, or type its name or item ID, and Kezan counts the kills since it last dropped, while a session runs.
 
 It counts kills of the mobs whose drop tables hold the item; if there are none, of the last mob or boss the session killed; and if there is none either, it starts at the first drop. It says which. Loot from no known source within three minutes of a boss kill is that boss's, so for a dungeon boss's drop it counts boss kills.
 
 When the item drops, the chat says "[Pattern: Runecloth Bag] dropped after 61 kills (your rate 1 in 38)."
 
-Your rate comes from every character's sessions; add `1/400` after the item to use a rate of your own.
+Your rate comes from every character's sessions, and is called rough until the item has dropped 5 times; add `1/400` after the item to use a rate of your own.
 
 The item's tooltip says "Kezan: dry for 61 kills · your rate 1 in 38 · about 1 streak in 5 lasts this long", and the frame's Watched row shows the first watched item.
 
@@ -67,8 +77,6 @@ The Over time tab of a session's detail has a row per quarter hour of active tim
 A mob's drop table adds "Over session time": the same rate in the first 15 minutes of your sessions, 15–30, 30–60 and past 60 minutes, and a verdict: "fewer drops late in sessions", "more drops late in sessions", "no sign of a change" or "too few kills to tell".
 
 It counts corpses, not value, so a price move can't fake a decline.
-
-A session stopped before version 0.5.0 has no Over time tab.
 
 ## Raid nights
 
@@ -115,17 +123,17 @@ Two settings, both off unless you turn them on, set your session aside for you:
 
 If you already have a session set aside and enter a raid or a dungeon while in another you started, Kezan leaves both alone and says so: no raid night starts, and the dungeon counts in the session you are in while that one runs.
 
-While it is paused, by you, by a login, or as a raid night is when you leave the raid, nothing counts in the dungeon. Kezan says that too, with or without the dungeon setting, and what to type: `/kz resume` counts the dungeon in the paused session, and `/kz stop`, then `/kz start`, gives it one of its own.
+While it is paused, by you, by a login, or as a raid night is when you leave the raid, nothing counts in the dungeon. Kezan says that too, with or without the dungeon setting, unless you turned off the reminder that loot isn't counted, and what to type: `/kz resume` counts the dungeon in the paused session, and `/kz stop`, then `/kz start`, gives it one of its own.
 
 The one exception is a raid night you left for a break and set aside. It comes back when you enter the same raid within the 12 hours; once it is too old for that, it stops and makes room for the next.
 
-Entering a raid also says that nothing counts there when the session you are in stays paused, as a raid night you paused yourself does.
+Entering a raid also says, with that reminder on, that nothing counts there when the session you are in stays paused, as a raid night you paused yourself does.
 
 ## Reals
 
 Tarnished Undermine Reals, which dungeon bosses drop, count in a session's total and GPH: those you gain while it runs, less those you spend, times the value of a Real.
 
-That value is your crate rate: what the Damaged Undermine Supply Crates you open in sessions gave, divided by the 5 Reals each costs. `/kz real 1g28s` sets a value of your own, and `/kz real auto` goes back to the crate rate. Until there is either, Reals are counted but worth 0.
+That value is your crate rate: what the Damaged Undermine Supply Crates you open in sessions gave, divided by the 5 Reals each costs. A crate with a [price to check](loot-and-values.md#prices-to-check) in it is left out. `/kz real 1g28s` sets a value of your own, and `/kz real auto` goes back to the crate rate. Until there is either, Reals are counted but worth 0. `/kz real` says on how many crates your rate rests, and `/kz real reset` forgets those you opened so far, for when they no longer give what they did.
 
 A crate bought and opened in the same session counts its contents as loot and the Reals it cost as spent.
 

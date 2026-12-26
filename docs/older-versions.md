@@ -1,6 +1,8 @@
-# Going back to an older version
+# Going back below version 0.6.0
 
-A version older than 0.6.0 doesn't know everything that 0.6.0 saves. Before you go back to one:
+For whoever runs Kezan from this repository with data of their own. No version before 0.8.0 was released, so this isn't in the player guide, which says how to go back between released versions ([troubleshooting](guide/troubleshooting.md#going-back-to-an-older-version)).
+
+A version older than 0.6.0 doesn't know everything that 0.6.0 saves. Before you check one out:
 
 - **On every character, stop your current session**, and bring back and stop the one you set aside, if any. A session that the older version stops loses its dungeon runs and its gold from quests and trades for good, and one set aside isn't shown until you update again.
 - **If the Item values settings value uncommon and rare gear at its vendor value, choose another value.** The older version doesn't know that choice and takes the higher of the AH value and the disenchant value.

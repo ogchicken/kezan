@@ -29,7 +29,7 @@ local SHOWN_DROPS = 6
 local GREY = { r = 0.6, g = 0.6, b = 0.6 }
 
 -- How each place an item is held in reads.
-local PLACE_TEXT = { bags = "bags", bank = "bank", mail = "mail", listings = "listed" }
+local PLACE_TEXT = { bags = "bags", bank = "bank", mail = "mail", listings = "listed", ended = "in the mail" }
 
 local DROP_WIDTHS = { 48, 60, 72, 44 }
 local SOLD_WIDTHS = { 72, 50, 68, 68, 48 }
@@ -39,18 +39,32 @@ local EVERYONE = { scopeLabel = "All characters" }
 
 local MENU_HINT = "Right-click to keep it, value it or watch it."
 
+-- Why the item's value now should be checked, and what to do. A session's
+-- item has other words, ns.addPriceCheckLines: it can need a re-price.
+local function addCheckLines(tooltip, itemValue, doubt)
+  local color = ns.PRICING_COLORS.stale
+  tooltip:AddLine(("Check this price: %s each is %s. It may be one absurd listing."):format(
+    ns.signedMoneyText(itemValue), ns.PriceDoubt.text(doubt)), color.r, color.g, color.b, true)
+  tooltip:AddLine("Until you accept it, or give the item a rule, a session that rests on it sets no record"
+    .. " and isn't a best farm.", 1, 1, 1, true)
+end
+
 local function valueLine(version, itemID)
   local text, value = "", "loading"
+  local doubt = version.known and version.detail.doubt
   if version.known then
     text = ns.pricedText(version.pricing, version.detail)
     value = version.pricing == "unpriced" and "no price" or ns.shortMoneyText(version.itemValue)
   end
   return {
     text = version.link, cells = { text, value }, widths = { 130, 80 },
-    colors = { ns.PRICING_COLORS[version.pricing] },
+    colors = { doubt and ns.PRICING_COLORS.stale or ns.PRICING_COLORS[version.pricing] },
     link = version.link,
     tooltip = version.known and function(tooltip)
       tooltip:AddLine(ns.pricedExplanation(version.pricing, version.detail), 1, 1, 1, true)
+      if doubt then
+        addCheckLines(tooltip, version.itemValue, doubt)
+      end
       local sales = ns.salesText(version.detail)
       if sales and not ns.areTooltipValuesShown() then
         tooltip:AddLine(sales, 1, 1, 1, true)
@@ -120,7 +134,7 @@ local function seenText(place)
   elseif place.seenAt then
     return "seen " .. ns.agoText(place.seenAt)
   end
-  return "your open listings"
+  return place.group == "ended" and "your auctions that ended" or "your open listings"
 end
 
 local function addHeld(add, page, held, view)
@@ -146,6 +160,7 @@ local function addHeld(add, page, held, view)
           tooltip:AddDoubleLine(("%s %d"):format(PLACE_TEXT[place.group] or place.group, place.count),
             seenText(place), 1, 1, 1, 0.6, 0.6, 0.6)
         end
+        ns.addHeldCheckLine(tooltip, row)
       end,
     })
   end
@@ -156,6 +171,7 @@ local function addHeld(add, page, held, view)
       tooltip = function(tooltip)
         tooltip:SetText("Account bank")
         tooltip:AddLine("Seen " .. ns.agoText(accountBank.seenAt), 0.6, 0.6, 0.6)
+        ns.addHeldCheckLine(tooltip, accountBank)
       end,
     })
   end
@@ -180,7 +196,8 @@ local function dropLine(nameOf, each, open)
       tooltip = function(tooltip)
         tooltip:SetText(name)
         tooltip:AddLine(("%d looted from %d of %s, worth %s per %s"):format(row.units, row.drops,
-          ns.countText(row.kills or row.opened, each), GetMoneyString(row.valueEach), each), 1, 1, 1, true)
+          ns.countText(row.kills or row.opened, each), ns.signedMoneyText(row.valueEach), each), 1, 1, 1, true)
+        ns.addDropCheckLine(tooltip, row)
         if row.estimated then
           tooltip:AddLine("Some sessions are from before Kezan counted each one that gave it: their units"
             .. " stand in.", 0.6, 0.6, 0.6, true)
@@ -266,7 +283,7 @@ local function soldLine(row)
     tooltip = function(tooltip)
       tooltip:SetText(row.name)
       tooltip:AddLine(("Sold %d of %d posted for %s. %d expired, %d cancelled, %d still listed,"
-        .. " %d awaiting mail%s."):format(row.sold, row.posted, GetMoneyString(row.received), row.expired,
+        .. " %d awaiting mail%s."):format(row.sold, row.posted, ns.signedMoneyText(row.received), row.expired,
         row.cancelled, row.open - row.awaiting, row.awaiting,
         row.lost > 0 and (", %d lost track of"):format(row.lost) or ""), 1, 1, 1, true)
       if row.itemIDs then
@@ -294,7 +311,7 @@ local function addSold(add, sold)
   end
 end
 
--- "12-20 18:05 · Westfall · Farmer"; "Now" for a session still going, or
+-- "20 Dec 18:05 · Westfall · Farmer"; "Now" for a session still going, or
 -- "Set aside", which opens nothing, as no view shows one.
 local function sessionLine(row)
   local when = row.aside and "Set aside" or row.current and "Now" or ns.shortTimestampText(row.startedAt)
@@ -311,8 +328,9 @@ local function sessionLine(row)
   end
   return {
     text = ("%s · %s · %s"):format(when, ns.startZoneText(row.startZone), ns.characterText(row.character)),
-    cells = { tostring(row.quantity), row.unitValue and ns.shortMoneyText(row.unitValue) or "—" },
-    colors = { [2] = not row.unitValue and GREY or nil },
+    cells = { tostring(row.quantity), row.unitValue
+      and ns.shortMoneyText(row.unitValue) .. (row.isToCheck and ns.CHECK_MARK or "") or "—" },
+    colors = { [2] = not row.unitValue and GREY or row.isToCheck and ns.PRICING_COLORS.stale or nil },
     tooltip = function(tooltip)
       tooltip:SetText(ns.startZoneText(row.startZone))
       if row.current then
@@ -327,6 +345,11 @@ local function sessionLine(row)
         tooltip:AddLine(("Started %s"):format(ns.timestampText(row.startedAt)), 1, 1, 1)
         if not row.unitValue then
           tooltip:AddLine("Its values from when it stopped weren't kept.", 0.6, 0.6, 0.6, true)
+        end
+        if row.isToCheck then
+          local color = ns.PRICING_COLORS.stale
+          tooltip:AddLine("This price looked doubtful when the session stopped: it may have been one absurd listing.",
+            color.r, color.g, color.b, true)
         end
       end
     end,

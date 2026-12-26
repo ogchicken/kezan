@@ -8,7 +8,7 @@ Forever runs the Mainline API (Interface 16001). Use `C_Item.GetItemInfo`, `C_Co
 
 ## Register only events that exist
 
-Registering an event the client does not have raises an error. A new event goes in only after it has been seen to fire on the Forever client, and the pull request says so.
+Registering an event the client does not have raises an error. A new event goes in only after it has been seen to fire on the Forever client, and the pull request says so. A patch can still take one away: `ns.on` then notes it in `ns.missingEvents` and the file runs on, so register through `ns.on`, not on a frame of your own.
 
 ## Check for a secret value before using it
 
@@ -16,7 +16,7 @@ A value the game may make secret, such as a unit's GUID or name, a chat line, an
 
 ## Orders are explicit, never the TOC's
 
-Where several files register into one list, its order is written down in one place: the sidebar's sections (`SECTION_ORDER`, UI/MainWindow.lua), the session detail's blocks and tabs (`BLOCK_ORDER` and `TAB_ORDER`, UI/SessionDetail.lua), the drop table's blocks and columns (`BLOCK_ORDER` and `COLUMN_ORDER`, UI/DropTable.lua) and `/kz help` (`HELP_ORDER`, Kezan.lua). `spec/registries_spec.lua` checks that every registered id is in its list. A new section, block, tab or command is added to its list; an entry missing from it falls to the end.
+Where several files register into one list, its order is written down in one place: the sidebar's sections (`SECTION_ORDER`, UI/MainWindow.lua), the session detail's blocks and tabs (`BLOCK_ORDER` and `TAB_ORDER`, UI/SessionDetail.lua), the drop table's blocks and columns (`BLOCK_ORDER` and `COLUMN_ORDER`, UI/DropTable.lua) and `/kz help` (`HELP_ORDER`, Kezan.lua, whose groups `HELP_GROUPS` names by their first command). `spec/registries_spec.lua` checks that every registered id is in its list. A new section, block, tab or command is added to its list; an entry missing from it falls to the end.
 
 ## One global namespace
 
@@ -28,7 +28,7 @@ Texts come from `ns.text`, grounds and buttons from UI/Widgets.lua, and colours 
 
 ## Money is an integer number of copper
 
-Store, add and compare money as whole copper. Convert to gold, silver and copper only when formatting for display, with `GetMoneyString` or `C_CurrencyInfo.GetCoinTextureString`. Text meant to leave the game, such as a session copied for Discord, uses the session core's `Money.text` instead, since coin textures don't paste.
+Store, add and compare money as whole copper. Convert to gold, silver and copper only when formatting for display, with the helpers of `UI/Text.lua`, which part the thousands and say which of them keeps which coins where: `ns.signedMoneyText` in full for a tooltip, the chat and the settings, `ns.shortMoneyText` for a figure, a card or a cell, `ns.wholeMoneyText` where there is room for gold alone, `ns.feedMoneyText` for the data broker feed. luacheck allows the client's `GetMoneyString` in no other file. A loss takes `ns.moneyTone`. Text meant to leave the game, such as a session copied for Discord, uses the session core's `Money.text` instead, since coin textures don't paste.
 
 ## Price addons are guarded and never bundled
 
@@ -37,3 +37,5 @@ Every call into a price addon (Auctionator, TradeSkillMaster, Goldwright, AHledg
 ## Saved variables are migrated, not reset
 
 `KezanDB` carries a schema version, still 1. Changes to its shape so far have been additive: a new field or table is optional, and every reader treats it as missing on data saved before it, as a "stored before …" spec shows. A change that cannot be read that way, such as a renamed or reshaped field, raises the schema version and adds a migration step from the previous one. Neither ever wipes a player's session history.
+
+A new table or field that a reader can't do without goes into the shapes of `Core/SavedData.lua` too, which moves a damaged record to `KezanDB.unreadable` at load; a field a stored record may lack is optional there, or players lose sight of their older records. A version that meets a higher schema version than its own stays off and writes nothing. `KezanDB` has to stay the only saved variable: the client writes back only those the TOC names, so an older version would drop another one. A time that is saved, or compared with a saved one, comes from `ns.now()`, never `time()`: the player's computer can be wrong by a year.

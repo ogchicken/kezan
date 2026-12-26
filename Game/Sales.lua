@@ -52,6 +52,8 @@
 --     none was ever given; for net worth's mail gold (Game/Inventory.lua).
 --   ns.isSaleMail(index) says whether the inbox's mail at `index` is of a
 --     sale, by its subject or its invoice; for the ledger (Game/Money.lua).
+--   ns.isOutbidMail(index) says whether it gives back a bid that was
+--     beaten, by its subject, where the client has that text.
 --   ns.returnedMail(index) gives the auction that came back in the inbox's
 --     mail at `index`, { kind = "expired" | "cancelled", itemID, name,
 --     units, isFull }, or nil when it is none; for net worth's listings.
@@ -85,13 +87,20 @@ function ns.openListings(character, mailSeen)
   return ns.sales:openListings(character, mailSeen)
 end
 
+function ns.endedAuctions(character, mailSeen)
+  if not ns.sales then
+    return {}
+  end
+  return ns.sales:endedUnseen(character, mailSeen)
+end
+
 ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
     return
   end
   ns.sales = ns.Sales.new({
     savedState = KezanDB,
-    clock = { now = time },
+    clock = { now = ns.now },
     sessions = function(character, itemID)
       return ns.tracker:sessionsThatLooted(character, itemID)
     end,
@@ -103,7 +112,9 @@ ns.on("ADDON_LOADED", function(loadedName)
       return ns.outcomes:comeBack(key, itemID, units)
     end,
   })
-  ns.sales:prune()
+  if ns.isClockSure() then
+    ns.sales:prune()
+  end
   listed = #ns.sales:openListings()
   -- Every change of the record is told as it is made (changed); between
   -- two, only the clock takes a posting off the listings.
@@ -152,6 +163,17 @@ local function postedItem(location)
   return itemID, link, name, try(C_Item.GetStackCount, location)
 end
 
+-- Kezan's value of a unit posted, by the tracker's `method`, or nil when its
+-- price should be checked (Core/PriceDoubt.lua): what it sells for is measured
+-- against it for good, and a percent rule offered from that.
+local function estimateOf(method, link)
+  if not ns.tracker then
+    return nil
+  end
+  local copper, _, detail = ns.tracker[method](ns.tracker, link)
+  return not detail.doubt and copper or nil
+end
+
 -- What a post call asked for, as the sales record takes it, or nil.
 local function postOf(location, duration, call, expectedDeposit)
   local itemID, link, name, stackSize = postedItem(location)
@@ -175,8 +197,8 @@ local function postOf(location, duration, call, expectedDeposit)
     auctionPrice = auctionPrice,
     pricedBy = pricedBy,
     openingBid = openingBid,
-    estimate = ns.tracker and (ns.tracker:itemValue(link)) or nil,
-    baseEstimate = ns.tracker and (ns.tracker:baseItemValue(link)) or nil,
+    estimate = estimateOf("itemValue", link),
+    baseEstimate = estimateOf("baseItemValue", link),
     expectedDeposit = expectedDeposit,
   }
 end
@@ -297,6 +319,7 @@ local RETURNED = {
   { kind = "cancelled", pattern = subjectPattern(AUCTION_REMOVED_MAIL_SUBJECT) },
 }
 local SOLD_SUBJECT = subjectPattern(AUCTION_SOLD_MAIL_SUBJECT)
+local OUTBID_SUBJECT = subjectPattern(AUCTION_OUTBID_MAIL_SUBJECT)
 
 local withoutCount = ns.Sales.withoutCount
 
@@ -445,6 +468,11 @@ end
 function ns.isSaleMail(index)
   local mail = header(index)
   return mail ~= nil and (isSale(mail) or invoiceAt(index) ~= nil)
+end
+
+function ns.isOutbidMail(index)
+  local mail = OUTBID_SUBJECT and header(index)
+  return mail ~= nil and (mail.money or 0) > 0 and mail.subject:match(OUTBID_SUBJECT) ~= nil
 end
 
 -- A sale taken from the mail at `index`, as the sales record takes it, or nil
@@ -618,12 +646,12 @@ end
 
 local isMailOpen = false
 
--- Tells the sales record which auctions' mails the inbox holds, for when each
--- was first seen (Core/Sightings.lua).
-local function tellInbox()
+-- Which auctions' mails the inbox holds, as Sales:inboxSeen takes them, and
+-- whether there can be more; nil when the client doesn't say.
+local function readInbox()
   local numItems = try(GetInboxNumItems)
   if type(numItems) ~= "number" then
-    return
+    return nil, true
   end
   local mails, isPartial = {}, isInboxPartial()
   for index = 1, numItems do
@@ -642,7 +670,7 @@ local function tellInbox()
       table.insert(mails, ns.returnedMail(index))
     end
   end
-  ns.sales:inboxSeen(ns.characterKey(), mails, isPartial)
+  return mails, isPartial
 end
 
 ns.on("MAIL_INBOX_UPDATE", function()
@@ -651,10 +679,14 @@ ns.on("MAIL_INBOX_UPDATE", function()
     return
   end
   readInvoices()
-  local recorded = #ns.sales:inboxChanged(countOf, ns.characterKey())
   -- Only the open mailbox shows what is in the mail.
+  local mails, isPartial = nil, true
   if isMailOpen then
-    tellInbox()
+    mails, isPartial = readInbox()
+  end
+  local recorded = #ns.sales:inboxChanged(countOf, ns.characterKey(), not isPartial and mails or nil)
+  if mails then
+    ns.sales:inboxSeen(ns.characterKey(), mails, isPartial)
   end
   if recorded > 0 then
     changed()

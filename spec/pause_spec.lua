@@ -74,11 +74,12 @@ describe("pause, resume and start where they don't apply", function()
 
   it("refuses to start a new session while one is paused", function()
     local tracker = support.newTracker()
-    tracker:start()
+    tracker:start("Winterspring")
     tracker:chatLine("coin", "You loot 4 Silver")
     tracker:pause()
 
-    assert.are.equal("A session is already paused. Resume or stop it first.", refused(tracker, "start"))
+    assert.are.equal("Your Winterspring session is already paused. /kz resume goes on with it; /kz stop, then"
+      .. " /kz start, begins a new one.", refused(tracker, "start"))
     assert.are.equal("paused", tracker:frameFigures().state)
     assert.are.equal(400, tracker:frameFigures().rawGold)
   end)

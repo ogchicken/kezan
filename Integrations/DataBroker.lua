@@ -17,17 +17,10 @@ local _, ns = ...
 -- recent refresh another display ran serves (ns.refreshTracker).
 local UPDATE_SECONDS = 5
 
-local COPPER_PER_SILVER = 100
-
--- Gold per hour as the feed shows it, "12g 30s/h": without copper from a
--- silver up, and shortened further from 100 gold (ns.shortMoneyText), since
--- copper would change the width of a panel every few seconds.
+-- Gold per hour as the feed shows it, "12g 30s/h", or "—" while it is too
+-- soon for one.
 local function gphText(gph)
-  local size = math.abs(gph)
-  if size >= COPPER_PER_SILVER then
-    size = size - size % COPPER_PER_SILVER
-  end
-  return ns.shortMoneyText(gph < 0 and -size or size) .. "/h"
+  return gph and ns.feedMoneyText(gph) .. "/h" or "—"
 end
 
 local function feedText()
@@ -38,7 +31,7 @@ local function feedText()
   ns.refreshTracker()
   local figures = tracker:frameFigures()
   if figures.state == "running" then
-    return gphText(figures.gph)
+    return gphText(figures.gph) .. (tracker:isDoubtful() and ns.CHECK_MARK or "")
   elseif figures.state == "paused" then
     return "Paused"
   end

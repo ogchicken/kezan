@@ -10,6 +10,8 @@
 --     bar, in a design that has such bars, where the column has BAR_ROOM
 --     more. Whoever fills the table says what a full bar is, with
 --     ListView.compare;
+--   tone(element): the tone its cell is read in (UI/Lettering.lua), for one
+--     that isn't the row's, such as a loss's;
 --   optional: true for one left out where the rest have too little room.
 -- The list of columns may have a width of its own: columns.width, a function
 -- that gives it; it is the section's pane unless it has.
@@ -32,6 +34,8 @@
 --     and gives the rest their room, in every row there is.
 --   place(columns) is where a table's columns are: for each, by its index,
 --     { x, width }, or nil for one left out.
+--   isLeftOut(columns, index) is whether a column is left out in the design
+--     chosen, for a row that then has to say it elsewhere.
 --   scrollList(parent, y, initRow, rowHeight, isCards) makes a ScrollBox list
 --     view with its scroll bar, shown while there is more than fits, filling
 --     `parent` from `y` below its top, and returns the ScrollBox. isCards: its
@@ -110,6 +114,10 @@ function ListView.place(columns)
   end
   columns.placedFor, columns.places = design, places
   return places
+end
+
+function ListView.isLeftOut(columns, index)
+  return ListView.place(columns)[index] == nil
 end
 
 local function placeCells(cells, columns)
@@ -198,6 +206,9 @@ end
 function ListView.fill(cells, columns, element)
   for index, column in ipairs(columns) do
     cells[index]:SetText(column.text(element))
+    if column.tone then
+      cells[index]:SetTone(column.tone(element))
+    end
     local icon = cells.icons[index]
     if icon then
       local picture = column.icon(element)

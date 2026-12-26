@@ -116,6 +116,11 @@ end
 function ns.fillKezanTooltip(tooltip)
   tooltip:SetText("Kezan")
   local tracker = ns.tracker
+  if not tracker then
+    -- Kezan didn't start; /kz says why.
+    tooltip:AddLine("Not started. Type /kz to see why.", 1, 1, 1)
+    return
+  end
   ns.refreshTracker()
   local figures = tracker:frameFigures()
   local stateLabel = STATE_LABELS[figures.state]
@@ -124,6 +129,10 @@ function ns.fillKezanTooltip(tooltip)
     tooltip:AddDoubleLine("Total", ns.signedMoneyText(figures.total), nil, nil, nil, 1, 1, 1)
     tooltip:AddDoubleLine("GPH", ns.signedMoneyText(figures.gph), nil, nil, nil, 1, 1, 1)
     tooltip:AddDoubleLine("Net GPH", ns.signedMoneyText(figures.netGph), nil, nil, nil, 1, 1, 1)
+    if tracker:isDoubtful() then
+      local color = ns.PRICING_COLORS.stale
+      tooltip:AddLine("It has a price to check: see Kezan's window.", color.r, color.g, color.b)
+    end
   else
     tooltip:AddLine("No session", 1, 1, 1)
   end

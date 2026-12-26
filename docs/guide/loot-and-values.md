@@ -11,25 +11,31 @@ The Bag plan section sorts your bags by the best way to part with each stack. An
 - **Auction**: posting it brings clearly more than any other way;
 - **Disenchant**: worth more as materials, for a character who can disenchant;
 - **Vendor**: sell it to any merchant;
-- **Look**: check it yourself, as Kezan isn't sure or you may need it, such as trade goods, consumables and recipes a merchant would pay more for than the auction house;
+- **Look**: check it yourself, as Kezan isn't sure or you may need it, such as your soulbound gear, and trade goods, consumables and recipes a merchant would pay more for than the auction house;
 - **No price**: Kezan can't tell what it is worth;
-- **Keep**: not for sale, such as quest items, your equipment sets, tools, ammunition, bags, the hearthstone, containers you haven't opened, and what you chose to keep.
+- **Keep**: not for sale, such as quest items, your equipment sets, tools, ammunition, throwing knives, bags, the hearthstone, containers you haven't opened, and what you chose to keep.
 
 When Kezan is in doubt it says Look or No price, never Vendor.
 
 That includes anything the game doesn't tell it of a stack and, for uncommon or better items, a price that is old or of unknown age, those of the materials it disenchants into included.
 
-Uncommon or better gear you can't auction, because it is bound or your character is Self-Found, is yours to wear or sell, so it is never Vendor unless your item rule says so. A Self-Found character can't sell the materials of such gear either, so it gets no Disenchant answer: Kezan says it can disenchant the piece for its own use.
+Soulbound gear is yours to judge, since you may wear it for another role: unless it is grey it is never Vendor or Disenchant, but an enchanter reads what disenchanting it would pay. The same goes for any uncommon or better gear a Self-Found character finds. Your item rule still comes first. A Self-Found character can't sell the materials of such gear either, so it gets no Disenchant answer: Kezan says it can disenchant the piece for its own use.
 
-An auction counts after the auction house cut (5% until you choose one) and the deposits you are likely to lose, by how often your own auctions of the item sold and, with TradeSkillMaster loaded, its region sale rate. When it can't tell how often an item sells, it says how often it has to.
+An auction counts after the auction house cut (5% until you choose another) and the deposits you are likely to lose, by how often your own auctions of the item sold and, with TradeSkillMaster loaded, its region sale rate. When it can't tell how often an item sells, it says how often it has to, for an auction as long as the last you posted of the item, or of anything, or for 24 hours.
+
+A grey goes to a merchant whatever it is listed for, until something shows that greys like it sell: one of your own auctions, or TradeSkillMaster's sale rate. A price that looks far off reads "Check the price" and counts for nothing in what your bags are worth.
+
+Without a price addon Kezan can't say what the auction house pays; the top of the page says which addons it reads.
 
 Hover a row for what each way pays. Right-click one to always keep the item, on all your characters.
 
 ### At a merchant
 
-A small panel beside the merchant's window names what in your bags is worth clearly more at the auction house or disenchanted, 50s a stack or more unless you choose another amount, the most first.
+A small panel beside the merchant's window names what in your bags is worth clearly more at the auction house or disenchanted, 50s a stack or more unless you choose another amount, the most first. It names six items at most, and says how many more the Bag plan has.
 
 It also names Bind on Equip items of rare quality or better that have no auction price, and warns of what can't be undone: buying back a Bind on Equip item makes it soulbound, and a grey worth posting goes with Sell All Junk and can't be bought back.
+
+What you would use up yourself, such as food, potions, bandages, reagents and what your professions work with, is named only when a stack gains 20 times that amount, so that the panel stays away when you only repair. Right-click an item in the Bag plan to keep it always, and the panel never names it.
 
 It stops no sale. Its close button hides it until the next visit.
 
@@ -45,9 +51,9 @@ Click the line for the Bag plan.
 
 ### On item tooltips
 
-A line under the value says the best way to part with the item, such as "Best: vendor" or "Best: auction, if it sells more than 9 times in 20 (you: 9 of 10)".
+A line under the value says the best way to part with the item, such as "Best: vendor" or "Best: auction for 24 hours, if it sells more than 9 times in 20 (you sold 9 of 10)".
 
-Where one of your auctions sold in part, as a stack of a commodity can, it gives the share that sold: "you: 30% of 1". An auction you cancelled doesn't count here, whatever sold of it before.
+Where one of your auctions sold in part, as a stack of a commodity can, it gives the share that sold: "you sold 30% of 1". An auction you cancelled doesn't count here, whatever sold of it before.
 
 For an item nobody has yet, such as a link you clicked in chat or one in a loot window, it reads "With one of these, best: vendor". In Kezan's own window it is about what you have of the item in your bags now: "In your bags, best: vendor".
 
@@ -75,7 +81,7 @@ Kezan checks what you do against your bags, so a sale the merchant refuses or a 
 
 ### At login
 
-A few seconds after you log in, Kezan says in one line what needs you, and nothing when nothing does: a session that logging out paused, one that is set aside, how many auctions ended since you last checked each character's mail, whose mail with items or gold runs out within 5 days, and the gold goals reached meanwhile.
+A few seconds after you log in, Kezan says in one line what needs you, and nothing when nothing does: a session that logging out paused, with its zone, one that is set aside, how many auctions ended since you last checked each character's mail, whose mail with items or gold runs out within 5 days, and the gold goals reached meanwhile.
 
 It knows each mailbox as you last saw it, at most the 100 mails the game shows. Characters left out of net worth are left out here too. A setting turns off the part about the mail.
 
@@ -87,13 +93,42 @@ Every session's detail and copied text also say what part of its haul is safe an
 
 Safe is the raw gold and the items valued at their vendor value; AH values, fixed prices and disenchant values need the AH. The days show when TradeSkillMaster is loaded: the units of the slowest item over its region sales per day.
 
+## In other languages
+
+Kezan's own texts are in English. It counts your loot by the lines the game writes in chat, in whatever language the game is set to.
+
+- In Korean the game writes the same line for an item you loot and one a quest or a vendor gives you, so Kezan counts both as loot. Pause the session before you hand in a quest or buy something you don't want counted.
+- If the game no longer has a line Kezan needs, as after a patch, Kezan says at login what it can't count.
+
 ## Item values
 
 An item's item rule comes first. Without one, a poor-quality or soulbound item takes its vendor value. Any other item takes its auction house value from the price source you choose, net of the auction house cut, or its vendor value when the source has no price for it or no price addon is installed.
 
+An auction house value is **stale** when your price addon last saw it more than 3 days ago, or can't say when. It still counts, unless you choose in the settings that stale prices give way to the vendor value; scan the auction house again to refresh it. TradeSkillMaster and Goldwright tell no ages at all, so their prices are never called stale.
+
+When a merchant pays more than the auction house would bring after its cut, the item takes its vendor value too, and its price detail says so.
+
 Tradable uncommon and rare armor and weapons can take their disenchant value or their vendor value instead, as you choose.
 
-Until you choose a cut, in the settings or with `/kz cut`, none is taken off; Kezan tells you so once, when you stop a session with items at their AH value.
+The cut is 5%, the faction auction houses', until you choose another or none, in the settings or with `/kz cut`. If you used Kezan before version 0.8.0 and never chose a cut, none is taken off until you do; Kezan tells you so once, when you stop a session with items at their AH value.
+
+### Prices to check
+
+A single absurd auction, such as a cloth at 1000g, can make a session look like the best of your life. When an item's AH value is over 10 times the most it was worth in your earlier sessions, or, for an item you never had, over 10,000 times what a vendor pays, and it makes a quarter of the session's total or more, Kezan asks you to check it. The item says "Check price", and the session's detail and the chat name it. A "?" after an amount, as after the frame's net GPH, says it rests on such a price.
+
+Kezan doesn't change the value, but until you settle it the session sets no record and counts in no zone's GPH, nor in your goals' farms and ETA, nor in what a mob, a gathering node or a dungeon run is worth. When you have no other session with that mob, node or dungeon, its tooltip says the figure rests on a price to check.
+
+Net worth counts such an item at its vendor value until you accept the price, and an alert for it says to check the price.
+
+Right-click the item. "Accept its price" says it is true, once for all your characters. Or give it a rule there, such as its vendor value; a stopped session takes the rule when you re-price it.
+
+Sessions stopped before 0.8.0 were never checked. If one has an absurd price, re-price or delete it.
+
+### Items without a price
+
+When your price source has no price for an item that could be sold at auction, the item takes its vendor value, or 0. The frame's line under the title and the session's detail then say how many, such as "2 without a price", in orange.
+
+When it has none for any of your loot, as before its first scan, they say that instead. Scan or search the auction house with your price addon, or update its prices; then the running session follows, and a stopped one does when you re-price it.
 
 ### Slow sellers
 
@@ -111,4 +146,4 @@ Consumables used are valued at their buying price by default: what replacing the
 
 ### Item tooltips
 
-Item tooltips show Kezan's value, how it was found, what to do with the item, how fast the item sells, your own values at stop for it over the last 10 stopped sessions of any character that looted it, such as "Your values at stop (9 sessions): 18g to 14g (-22%)", and how many the current session has looted. A watched item's tooltip adds its dry streak.
+Item tooltips show Kezan's value, how it was found, what to do with the item, how fast the item sells, your own values at stop for it over the last 10 stopped sessions of any character that looted it, such as "Your values at stop (9 sessions): 18g to 14g (-22%)", [prices to check](#prices-to-check) left out, and how many the current session has looted. A watched item's tooltip adds its dry streak.

@@ -97,6 +97,7 @@ local function rowTooltip(row)
       if item.pricing then
         local color = ns.PRICING_COLORS[item.pricing]
         tooltip:AddLine(ns.pricedExplanation(item.pricing, item), color.r, color.g, color.b, true)
+        ns.addPriceCheckLines(tooltip, item)
         local credit = ns.priceCredit(item.pricing, item)
         if credit and not ns.tooltipHasCredit(tooltip, credit) then
           tooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
@@ -113,7 +114,8 @@ local function rowClicked(row, button)
   if button == "RightButton" then
     local itemID = element.item and ns.ItemLinks.itemID(element.item.link)
     if itemID then
-      ns.openItemMenu(row, itemID, element.item.link)
+      ns.openItemMenu(row, itemID, element.item.link,
+        { doubtfulValue = element.item.doubt and ns.PriceDoubt.price(element.item) })
     end
   elseif element.onClick then
     element.onClick()
@@ -160,15 +162,25 @@ local function columnsOf(list)
 end
 
 local FARM_COLUMNS = columnsOf({
-  { heading = "", width = 152, justify = "LEFT" },
-  { heading = "Session", width = 62, justify = "RIGHT" },
-  { heading = "All time", width = 62, justify = "RIGHT" },
+  { heading = "", width = 156, justify = "LEFT" },
+  { heading = "Session", width = 60, justify = "RIGHT" },
+  { heading = "All time", width = 60, justify = "RIGHT" },
 })
 local LOOT_COLUMNS = columnsOf({
-  { heading = "Newest first", width = 176, justify = "LEFT" },
+  { heading = "Newest", width = 176, justify = "LEFT" },
   { heading = "Qty", width = 30, justify = "RIGHT" },
   { heading = "Value", width = 72, justify = "RIGHT" },
 })
+
+-- An item's value when its price should be checked: its tooltip says why. And
+-- what a kill is worth where it counts such a price, in this session, or in
+-- every session behind it.
+local CHECK_VALUE = "|cffff9933%s" .. ns.CHECK_MARK .. "|r"
+
+local function valueText(copper, isToCheck)
+  local text = ns.shortMoneyText(copper)
+  return isToCheck and CHECK_VALUE:format(text) or text
+end
 
 local EVERYONE = { scopeLabel = "All characters" }
 
@@ -176,15 +188,31 @@ local function farmKey(row)
   return row.kind .. row.id
 end
 
--- What Kezan knows of a mob or node, the lines under its row.
-local function addFarmLines(elements, row)
+-- The item of a session's detail with this link, or another link of the same
+-- item, which says how it is priced.
+local function detailItem(detail, link)
+  local key, same = ns.ItemLinks.sameItemKey(link), nil
+  for _, item in ipairs(detail.items) do
+    if item.link == link then
+      return item
+    elseif ns.ItemLinks.sameItemKey(item.link) == key then
+      same = item
+    end
+  end
+  return same
+end
+
+-- What Kezan knows of a mob or node, the lines under its row. detail: the
+-- session's.
+local function addFarmLines(elements, row, detail)
   local isMob = row.kind == "mob"
   local function line(label, session, allTime, more)
     local element = more or {}
     element.cells, element.tone = { label, session, allTime }, element.tone or "label"
     table.insert(elements, element)
   end
-  line(isMob and "Worth per kill" or "Worth per node", ns.shortMoneyText(row.worth), ns.shortMoneyText(row.allWorth))
+  line(isMob and "Worth per kill" or "Worth per node", valueText(row.worth, row.isWorthToCheck),
+    valueText(row.allWorth, row.isToCheck))
   if row.place then
     line("Rank by worth", nil, ("#%d of %d"):format(row.place, row.ranked))
   end
@@ -192,11 +220,12 @@ local function addFarmLines(elements, row)
     line("Dry: " .. item.link, nil, ns.countText(item.kills, "kill"), { item = item, picture = item.link })
   end
   if row.best then
-    line(("Best: %s x%d"):format(row.best.link, row.best.quantity), ns.shortMoneyText(row.best.value), nil,
-      { item = row.best, picture = row.best.link })
+    local item = detailItem(detail, row.best.link) or { link = row.best.link }
+    line("Best: " .. ns.countedItemText(row.best.link, row.best.quantity, true),
+      valueText(row.best.value, item.doubt), nil, { item = item, picture = item.link })
   end
   line("Open its drop table", nil, nil, {
-    tone = "accent",
+    tone = "link",
     onClick = function()
       if isMob then
         ns.openMobDropTable(row.id, EVERYONE)
@@ -218,7 +247,7 @@ local TABS = {
       local text = ns.countText(detail.kills, "kill")
       return detail.nodes > 0 and ("%s · %s"):format(text, ns.countText(detail.nodes, "node")) or text
     end,
-    rows = function(view)
+    rows = function(view, detail)
       local elements = {}
       local list = ns.tracker:farmList()
       -- Until the player opens or closes one, the first is open.
@@ -238,7 +267,7 @@ local TABS = {
           end,
         })
         if key == open then
-          addFarmLines(elements, row)
+          addFarmLines(elements, row, detail)
         end
       end
       return elements
@@ -254,7 +283,9 @@ local TABS = {
       local elements = {}
       for _, item in ipairs(ns.StoredSession.newestFirst(detail.items, detail.lootOrder)) do
         table.insert(elements, {
-          cells = { item.link, tostring(item.quantity), ns.shortMoneyText(item.value) },
+          cells = {
+            item.link, tostring(item.quantity), valueText(item.value, item.doubt),
+          },
           item = item, picture = item.link,
         })
       end
@@ -360,9 +391,13 @@ end
 function LiveView:update(figures)
   -- With no session there is nothing to say there: the chart says so.
   local hasSession = figures.state ~= "none"
-  self.gph:SetText(hasSession and ns.shortMoneyText(figures.netGph) or "")
+  -- Marked while they rest on a price to check, as in the compact layout.
+  local isToCheck = hasSession and ns.tracker:isDoubtful()
+  self.gph:SetText(hasSession and ns.shortMoneyText(figures.netGph) .. (isToCheck and ns.CHECK_MARK or "") or "")
+  self.gph:SetTone(isToCheck and "warning" or ns.moneyTone(figures.netGph, "title"))
   self.gphLabel:SetShown(hasSession)
   self.total:SetText(hasSession and ns.shortMoneyText(figures.total) or "")
+  self.total:SetTone(isToCheck and "warning" or "value")
   self.totalLabel:SetShown(hasSession)
   if figures.state == "running" and GetTime() - (self.chartReadAt or 0) >= CHART_SECONDS then
     self:refreshChart()
@@ -379,7 +414,7 @@ function LiveView.new(parent, showFigures)
   view.gph:SetPoint("TOPLEFT", 0, -4)
   view.gphLabel = newText(view.frame, "label")
   view.gphLabel:SetPoint("BOTTOMLEFT", view.gph, "BOTTOMRIGHT", 6, 3)
-  view.gphLabel:SetText("net an hour")
+  view.gphLabel:SetText("net GPH")
   view.total = newText(view.frame, "value", "RIGHT")
   view.total:SetPoint("TOPRIGHT", 0, -11)
   view.totalLabel = newText(view.frame, "label", "RIGHT")

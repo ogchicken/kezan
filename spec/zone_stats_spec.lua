@@ -43,6 +43,9 @@ describe("the per-zone comparison", function()
         lastPlayedAt = 2000,
         netGph = 15000,
         deaths = 0,
+        isShort = false,
+        isUnranked = false,
+        toCheck = 0,
       },
       {
         zone = "Elwynn Forest",
@@ -50,10 +53,13 @@ describe("the per-zone comparison", function()
         activeTime = 3600,
         total = 10000,
         gph = 10000,
-        bestGph = 60000,
+        bestGph = 0,
         lastPlayedAt = 5000,
         netGph = 10000,
         deaths = 0,
+        isShort = false,
+        isUnranked = false,
+        toCheck = 0,
       },
     }, tracker:zoneStats())
   end)
@@ -91,6 +97,30 @@ describe("the per-zone comparison", function()
     local row = tracker:zoneStats()[1]
 
     assert.are.equal(20000, row.bestGph)
+  end)
+
+  it("gives no best GPH to a session too short to set a record", function()
+    local clock = support.fakeClock(0)
+    local tracker = support.newTracker({ clock = clock })
+    farm(tracker, clock, "Tanaris", 1000, 899, "You loot 1 Gold")
+    assert.is_nil(tracker:zoneStats()[1].bestGph)
+
+    farm(tracker, clock, "Tanaris", 5000, 900, "You loot 1 Silver")
+    assert.are.equal(400, tracker:zoneStats()[1].bestGph)
+  end)
+
+  it("lists the zones played under 15 minutes in all after the others, and marks them", function()
+    local clock = support.fakeClock(0)
+    local tracker = support.newTracker({ clock = clock })
+    farm(tracker, clock, "Azshara", 1000, 60, "You loot 9 Gold")
+    farm(tracker, clock, "Silithus", 2000, 60, "You loot 20 Gold")
+    farm(tracker, clock, "Westfall", 3000, 450, "You loot 1 Copper")
+    farm(tracker, clock, "Westfall", 4000, 450)
+
+    local rows = tracker:zoneStats()
+
+    assert.are.same({ "Westfall", "Silithus", "Azshara" }, zones(rows))
+    assert.are.same({ false, true, true }, { rows[1].isShort, rows[2].isShort, rows[3].isShort })
   end)
 
   it("gives a zone whose sessions all lost gold the GPH of the one that lost least", function()
@@ -137,10 +167,12 @@ describe("the per-zone comparison", function()
         activeTime = 1200,
         total = 10000,
         gph = 30000,
-        bestGph = 60000,
         lastPlayedAt = 2000,
         netGph = 30000,
         deaths = 0,
+        isShort = false,
+        isUnranked = false,
+        toCheck = 0,
       },
     }, tracker:zoneStats())
   end)
@@ -167,10 +199,12 @@ describe("the per-zone comparison", function()
         activeTime = 600,
         total = 10000,
         gph = 60000,
-        bestGph = 60000,
         lastPlayedAt = 1000,
         netGph = 60000,
         deaths = 0,
+        isShort = true,
+        isUnranked = true,
+        toCheck = 0,
       },
     }, mine)
     assert.are.same({ "Elwynn Forest", "Westfall" }, zones(alts))
@@ -208,10 +242,12 @@ describe("the per-zone comparison", function()
         activeTime = 0,
         total = 30000,
         gph = 0,
-        bestGph = 0,
         lastPlayedAt = 1000,
         netGph = 0,
         deaths = 0,
+        isShort = true,
+        isUnranked = true,
+        toCheck = 0,
       },
     }, tracker:zoneStats())
   end)

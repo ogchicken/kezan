@@ -1,6 +1,7 @@
 -- In-game layer: what Kezan's windows share beside their looks
--- (UI/Widgets.lua): the dragging of the frame and the main window, and the
--- placing of a small frame beside one of the game's windows.
+-- (UI/Widgets.lua): the dragging, the place and the scale of the frame and
+-- the main window, and the placing of a small frame beside one of the game's
+-- windows.
 --
 -- For other modules, beside what each function below says:
 --   ns.readFrame(frame, method) asks a frame that isn't Kezan's for its
@@ -27,6 +28,62 @@ function ns.makeMovable(window, onMoved, isLocked)
       onMoved()
     end
   end)
+end
+
+-- The place and the scale of a window, in a saved table of its own: { point,
+-- relativePoint, x, y, scale }. x and y are in the screen's units, those of a
+-- window at 100%, so that the point it is placed by stays where it is when
+-- the scale changes, and a place saved before there was a scale is read as it
+-- was. scale is a share, 0.7 to 1.5; absent, it is 1.
+local LEAST_SCALE, MOST_SCALE = 0.7, 1.5
+
+-- The scale saved, within its limits.
+function ns.savedScale(saved)
+  return math.max(LEAST_SCALE, math.min(MOST_SCALE, tonumber(saved.scale) or 1))
+end
+
+-- Saves a scale given in percent, as the settings have it.
+function ns.saveScale(saved, percent)
+  local scale = math.floor(percent + 0.5) / 100
+  saved.scale = scale ~= 1 and scale or nil
+end
+
+-- Puts a window at its saved place, in `scale`.
+function ns.placeWindow(window, saved, scale)
+  window:SetScale(scale)
+  window:ClearAllPoints()
+  window:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x / scale, saved.y / scale)
+end
+
+-- Saves where a window is now.
+function ns.savePlace(window, saved)
+  local scale = window:GetScale()
+  local point, _, relativePoint, x, y = window:GetPoint()
+  saved.point, saved.relativePoint, saved.x, saved.y = point, relativePoint, x * scale, y * scale
+end
+
+-- Has a saved place go by a top corner of the window, without moving it: the
+-- right one for a window placed by its right side, else the left. Such a
+-- window grows downwards. width and height: its size, in the screen's units.
+function ns.placeByTopCorner(saved, width, height)
+  local point = saved.point
+  if not point:find("TOP") then
+    saved.y = saved.y + (point:find("BOTTOM") and height or height / 2)
+  end
+  if not point:find("LEFT") and not point:find("RIGHT") then
+    saved.x = saved.x - width / 2
+  end
+  saved.point = point:find("RIGHT") and "TOPRIGHT" or "TOPLEFT"
+end
+
+-- Runs run() after the player changed the screen's size or the UI's scale,
+-- once the client has given UIParent its new size.
+function ns.onScreenChange(run)
+  for _, event in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do
+    ns.on(event, function()
+      C_Timer.After(0, run)
+    end)
+  end
 end
 
 -- What a frame answers to `method`, one of its getters that takes nothing,

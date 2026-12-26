@@ -10,7 +10,12 @@
 -- The section fills when it is shown and, while it is on screen, a moment
 -- after the bags, an item rule or the keep list change (Game/Bags.lua).
 --
+-- With no price source the text at the top says which addons give one, and
+-- the rows without a price leave it at that.
+--
 -- For other modules:
+--   ns.priceSourceNotice() is why the plan has no auction prices and what to
+--     do about it, or nil while there is a price source.
 --   ns.showBagRowTooltip(owner, row, hint) shows the item tooltip of one of
 --     the plan's rows for the frame `owner`, with all that is behind its
 --     answer and, at its foot, `hint` when given.
@@ -23,6 +28,8 @@ local ListView = ns.ListView
 local FIGURES_HEIGHT = 18
 -- Room for two lines of the intro.
 local INTRO_HEIGHT = 28
+local INTRO = "The best way to part with each stack in your bags; an item's stacks with the same answer share a"
+  .. " row. Kezan only advises. Right-click an item to keep it always, or to give it an item rule."
 local SECTION_GAP = 8
 
 -- How each answer's group is headed, and what it asks of the player.
@@ -36,14 +43,25 @@ local ANSWERS = {
   [BagPlan.LOADING] = { label = "Loading", hint = "The game hasn't told Kezan yet" },
 }
 
-local pane -- the section's pane, built with the main window
-local figures, scrollBox, emptyText
+local pane -- the section's pane, built when it is first shown
+local figures, intro, scrollBox, emptyText
+
+function ns.priceSourceNotice()
+  local source, noPriceAddon = ns.tracker:priceSource()
+  if source ~= "none" then
+    return nil
+  elseif noPriceAddon then
+    return ("Kezan needs a price addon to say what the auction house pays, and none is loaded. It reads %s."):format(
+      ns.priceAddonNames())
+  end
+  return "The price source is set to None, so Kezan can't say what the auction house pays. Choose one in the settings."
+end
 
 local function itemText(row)
   if not row.link then
     return ns.countText(row.count, "stack")
   end
-  return row.count > 1 and ("%s x%d"):format(row.link, row.count) or row.link
+  return ns.countedItemText(row.link, row.count)
 end
 
 -- The list's columns, left to right, as UI/ListView.lua's. An element is a
@@ -62,6 +80,8 @@ local COLUMNS = {
   { heading = "Why", width = 250, justify = "LEFT", text = function(element)
     if element.group then
       return ANSWERS[element.group.answer].hint
+    elseif element.row.reason == "noSource" then
+      return "" -- the text at the top says it once
     end
     return BagPlan.reasonText(element.row, ns.shortMoneyText)
   end },
@@ -154,6 +174,9 @@ local function update()
     text = ("%s    Worth about %s, what you keep left out"):format(text, ns.shortMoneyText(plan.worth))
   end
   figures:SetText(text)
+  local notice = ns.tracker and ns.priceSourceNotice()
+  intro:SetText(notice or INTRO)
+  intro:SetTone(notice and "value" or "dim")
 end
 
 local function build()
@@ -163,14 +186,13 @@ local function build()
   figures:SetJustifyH("LEFT")
   figures:SetWordWrap(false)
 
-  local intro = ns.text(pane, "dim")
+  intro = ns.text(pane, "dim")
   intro:SetPoint("TOPLEFT", 0, -FIGURES_HEIGHT)
   intro:SetPoint("TOPRIGHT", 0, -FIGURES_HEIGHT)
   intro:SetHeight(INTRO_HEIGHT)
   intro:SetJustifyH("LEFT")
   intro:SetJustifyV("TOP")
-  intro:SetText("The best way to part with each stack in your bags; an item's stacks with the same answer share a"
-    .. " row. Kezan only advises. Right-click an item to keep it always, or to give it an item rule.")
+  intro:SetText(INTRO)
 
   local y = -FIGURES_HEIGHT - INTRO_HEIGHT - SECTION_GAP
   ListView.headings(pane, COLUMNS, y)

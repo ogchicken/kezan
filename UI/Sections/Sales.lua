@@ -191,7 +191,7 @@ local function lostDepositLine(row)
   elseif row.lostDepositUnits == 0 then
     return "Lost deposits: not known, as Kezan didn't see what these auctions cost to post."
   end
-  local line = ("Lost deposits: %s on %d expired or cancelled."):format(GetMoneyString(row.lostDeposit),
+  local line = ("Lost deposits: %s on %d expired or cancelled."):format(ns.signedMoneyText(row.lostDeposit),
     row.lostDepositUnits)
   if row.lostDepositUnits < returned then
     line = ("%s The deposit of %d more isn't known."):format(line, returned - row.lostDepositUnits)
@@ -220,7 +220,7 @@ local VIEWS = {
       },
       {
         heading = "Ends", width = 58, justify = "LEFT",
-        text = function(row) return ns.Reminders.endsText(row, time()) end,
+        text = function(row) return ns.Reminders.endsText(row, ns.now()) end,
       },
       {
         heading = "Seen listed", width = 66, justify = "LEFT",
@@ -309,7 +309,7 @@ local VIEWS = {
 
 -- When a listing's auction ends, in full, for its tooltip.
 local function endsLine(row)
-  local now = time()
+  local now = ns.now()
   local verb = now < row.endsAt and "Ends" or "Ended"
   if row.endIsUnknown then
     return "It was still up after its end, so when it ends isn't known."
@@ -352,7 +352,7 @@ local SCOPES = {
   { id = "all", label = "All characters" },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local scopeRow, viewRow -- the two choices
 local tables = {} -- by view id: { frame, scrollBox, emptyLine }
 local view = "listings"

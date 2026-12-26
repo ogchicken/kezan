@@ -56,7 +56,7 @@ local function heldNote(figures)
     return "bags not seen yet"
   elseif not figures.bankAt then
     return "bank not seen yet"
-  elseif time() - figures.bagsAt > SECONDS_PER_DAY then
+  elseif ns.now() - figures.bagsAt > SECONDS_PER_DAY then
     return "seen " .. ns.agoText(figures.bagsAt)
   end
   return nil

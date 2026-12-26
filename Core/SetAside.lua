@@ -57,6 +57,23 @@ function SetAside.otherName(aside, current)
   return SetAside.name(current) == name and "other " .. name or name
 end
 
+-- The two ways on from a paused session, as every line that finds one says
+-- them.
+function SetAside.waysOn()
+  return "/kz resume goes on with it; /kz stop, then /kz start, begins a new one."
+end
+
+-- Why no session starts while `current` is there. hasRoom: whether it could
+-- be set aside.
+function SetAside.startRefusal(current, hasRoom)
+  local name = SetAside.name(current)
+  if current.state == "paused" then
+    return ("Your %s is already paused. %s"):format(name, SetAside.waysOn())
+  end
+  return ("Your %s is already running. /kz stop ends it%s, so that another can start."):format(name,
+    hasRoom and ", and /kz aside sets it aside" or "")
+end
+
 -- Whether the session set aside is a dungeon's that waits for the player to
 -- go back in. Kezan started it, so Kezan may stop it; one the player set
 -- aside, or a raid did, is never stopped for its place.
@@ -165,23 +182,22 @@ function SetAside.foundOutside(tracker)
   end
 end
 
--- The one line at login, or nil when nothing needs the player. isPaused:
--- whether logging out paused the current session; aside: the session set
+-- The one line at login, or nil when nothing needs the player. paused:
+-- the current session, when logging out paused it, or nil; aside: the session set
 -- aside, or nil; stopped: a dungeon's session whose hour passed while logged
--- out, now in the history, or nil.
-function SetAside.loginText(isPaused, aside, stopped)
+-- out, now in the history unless it held nothing (`notKept`), or nil.
+function SetAside.loginText(paused, aside, stopped)
   local parts = {}
-  if isPaused then
-    table.insert(parts, "Your session is paused, as you logged out. /kz resume continues it; /kz stop keeps it in"
-      .. " the history.")
+  if paused then
+    table.insert(parts, ("Your %s is paused, as you logged out. %s"):format(SetAside.name(paused), SetAside.waysOn()))
   end
   if aside then
     table.insert(parts, ("Your %s is set aside: /kz back %s."):format(SetAside.name(aside),
-      isPaused and "stops the other and returns to it" or "returns to it"))
+      paused and "stops the other and returns to it" or "returns to it"))
   end
   if stopped then
-    table.insert(parts, ("Your %s is stopped and in the history, as you left the dungeon over an hour ago."):format(
-      SetAside.name(stopped)))
+    table.insert(parts, ("Your %s is stopped and %s, as you left the dungeon over an hour ago."):format(
+      SetAside.name(stopped), stopped.notKept and "not kept, with nothing in it" or "in the history"))
   end
   return parts[1] and table.concat(parts, " ") or nil
 end

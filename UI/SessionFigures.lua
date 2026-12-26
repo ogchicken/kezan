@@ -11,8 +11,10 @@
 --   detail, so that the figures stay beside the lists;
 -- - "ledger", Account book: twelve figures ruled in three columns;
 -- - "gauge", Goblin workshop: a pressure gauge at the left, whose upright mark
---   is your usual here, six plates and the haul's bar.
--- Amounts are short, as in a table's cells. Hovering any of them says it in
+--   is your usual here, six plates and the haul's bar. With nothing to
+--   compare it has no needle, and says why.
+-- Amounts are short, as in a table's cells, and a loss is in the design's
+-- colour for one. Hovering any of them says it in
 -- full, with the figures it goes with: so the spending and the consumables
 -- behind the costs, or the days the haul takes to sell.
 --
@@ -74,7 +76,7 @@ end
 -- What each figure is called, and its amount in copper or its text.
 local FIGURES = {
   rawGold = { label = "Raw gold", copper = function(d) return d.rawGold end },
-  items = { label = "Looted items", copper = function(d) return d.lootedItemValue end },
+  items = { label = "Looted item value", copper = function(d) return d.lootedItemValue end },
   total = { label = "Total", copper = function(d) return d.total end },
   spent = { label = "Spending", copper = function(d) return d.spent end },
   consumed = { label = "Consumables used", copper = function(d) return d.consumedValue end },
@@ -116,7 +118,7 @@ local GROUPS = {
   rate = {
     title = "Gold per hour", ids = { "gph", "withoutTop", "netGph", "active" },
     about = "Over the active time, which leaves pauses out. GPH is before costs, net GPH after them. Without the"
-      .. " top drop, GPH leaves out the item worth most.",
+      .. " top drop, GPH leaves out its most valuable single drop.",
   },
   kills = {
     title = "Kills", ids = { "kills", "killsPerHour", "valuePerKill", "costsPerKill", "netPerKill", "nodes", "deaths" },
@@ -146,12 +148,23 @@ local function short(id, state)
   return shownText(id, state, ns.shortMoneyText)
 end
 
+-- Writes a figure in the text that stands for it, a loss in its colour.
+local function showFigure(text, id, state)
+  local figure = FIGURES[id]
+  text:SetText(short(id, state))
+  text:SetTone(ns.moneyTone(figure.copper and figure.copper(state.detail, state.haul), "value"))
+end
+
 local function showGroup(owner, id, state)
   local group = GROUPS[id]
   GameTooltip:SetOwner(owner, "ANCHOR_TOP")
   GameTooltip:SetText(group.title)
   for _, each in ipairs(group.ids) do
-    GameTooltip:AddDoubleLine(FIGURES[each].label, shownText(each, state, ns.signedMoneyText), 1, 0.82, 0, 1, 1, 1)
+    -- Known from TradeSkillMaster alone.
+    if each ~= "days" or state.haul.days then
+      GameTooltip:AddDoubleLine(FIGURES[each].label, shownText(each, state, ns.signedMoneyText), 1, 0.82, 0, 1,
+        1, 1)
+    end
   end
   GameTooltip:AddLine(group.about, 0.6, 0.6, 0.6, true)
   if id == "safe" and state.haul.days then
@@ -177,6 +190,9 @@ local function showUsual(owner, state)
     ns.startZoneText(state.detail.startZone)), 1, 1, 1, true)
   if usual.tooShort then
     GameTooltip:AddLine("This session is compared from 10 minutes of active time on.", 1, 1, 1, true)
+  elseif usual.toCheck then
+    GameTooltip:AddLine("This session has a price to check, so it isn't compared until you accept the price or give"
+      .. " the item a rule.", 1, 1, 1, true)
   end
   if usual.sessions < ns.Compare.SOLID_SESSIONS then
     GameTooltip:AddLine(("With %d sessions it is a rough guide."):format(usual.sessions), 0.6, 0.6, 0.6, true)
@@ -205,7 +221,6 @@ end
 local function newHeadline(parent, state)
   local headline = { gph = newText(parent, "headline"), label = newText(parent, "dim") }
   headline.label:SetPoint("BOTTOMLEFT", headline.gph, "BOTTOMRIGHT", 7, 3)
-  headline.label:SetText("net an hour")
   headline.usual = newText(parent, "value")
   headline.who = newText(parent, "dim", "RIGHT")
   headline.hover = CreateFrame("Frame", nil, parent)
@@ -235,7 +250,11 @@ local function newHeadline(parent, state)
   -- How high it is, with its chart or without.
   function headline:show()
     local detail, usual = state.detail, state.usual
-    self.gph:SetText(ns.shortMoneyText(detail.netGph))
+    -- Marked while it rests on a price to check, which a line under it names.
+    self.gph:SetText(ns.shortMoneyText(detail.netGph) .. (detail.doubtfulItems and ns.CHECK_MARK or ""))
+    self.gph:SetTone(detail.doubtfulItems and "warning" or ns.moneyTone(detail.netGph, "title"))
+    self.label:SetText(detail.activeTime < ns.Money.RATE_SECONDS and "net GPH, from the first minute on"
+      or "net GPH")
     self.usual:SetText(usual and ns.Compare.line(usual, ns.shortMoneyText) or "")
     self.usual:SetTone(usual and usual.tone or "value")
     self.who:SetText(detail.current
@@ -305,6 +324,8 @@ local function newCard(parent, group, state)
   return card
 end
 local CARD_HEIGHT = 57
+-- The haul's line on a card of its own.
+local HAUL_CARD_HEIGHT = 26
 
 -- Puts cards side by side over `width`.
 local function placeCards(cards, y, width, gap)
@@ -320,7 +341,13 @@ local function killsLabel(detail)
     return "Kills"
   end
   local text = ns.countText(detail.kills, "kill")
-  return detail.nodes > 0 and ("%s, %s"):format(text, ns.countText(detail.nodes, "node")) or text
+  return (detail.nodes or 0) > 0 and ("%s, %s"):format(text, ns.countText(detail.nodes, "node")) or text
+end
+
+-- The two counts in one place, told apart as their names are.
+local KILLS_AND_NODES = "Kills · nodes"
+local function killsAndNodesText(detail)
+  return ("%s · %s"):format(countOf(detail.kills), countOf(detail.nodes))
 end
 
 local function deathsText(detail)
@@ -339,7 +366,7 @@ local function newHaulLine(parent, state)
   line.split = newSplit(line)
   function line:show()
     self.safe:SetText("|cffffd100Safe|r  " .. short("safe", state))
-    self.ah:SetText(("|cffffd100%s|r  %s"):format(self.ahLabel or "Needs the AH", short("ah", state)))
+    self.ah:SetText("|cffffd100Needs the AH|r  " .. short("ah", state))
     self.split:SetHaul(state.haul)
   end
   return line
@@ -360,13 +387,11 @@ function LAYOUTS.cards(frame, state)
     newCard(frame, "rate", state), newCard(frame, "kills", state)
   local haul = newHaulLine(frame, state)
   ns.panel(haul, "card")
-  haul.ahLabel = "Needs the auction house"
-  haul.safe:SetPoint("LEFT", haul, "TOPLEFT", CARD_PADDING, -13)
-  haul.ah:SetPoint("RIGHT", haul, "TOPRIGHT", -CARD_PADDING, -13)
-  haul.days = newText(haul, "dim", "CENTER")
-  haul.days:SetPoint("CENTER", haul, "TOP", 0, -13)
-  haul.split:SetPoint("BOTTOMLEFT", CARD_PADDING, 8)
-  haul.split:SetPoint("BOTTOMRIGHT", -CARD_PADDING, 8)
+  haul.safe:SetPoint("LEFT", CARD_PADDING, 0)
+  haul.days = newText(haul, "dim", "RIGHT")
+  haul.days:SetPoint("RIGHT", -CARD_PADDING, 0)
+  haul.split:SetPoint("LEFT", haul.safe, "RIGHT", 12, 0)
+  haul.split:SetPoint("RIGHT", haul.ah, "LEFT", -12, 0)
 
   return function(width)
     headline:place(CARD_PADDING + 2, -CARD_PADDING, width - 2 * CARD_PADDING - 4, 62)
@@ -375,23 +400,31 @@ function LAYOUTS.cards(frame, state)
     local y = -height - GAP
     placeCards({ net, items, rate, kills }, y, width, GAP)
     net.label:SetText("Net gold")
-    net.figure:SetText(short("net", state))
+    showFigure(net.figure, "net", state)
     net.more:SetText(("after %s costs"):format(short("costs", state)))
-    items.label:SetText("Looted items")
-    items.figure:SetText(short("items", state))
+    items.label:SetText("Looted item value")
+    showFigure(items.figure, "items", state)
     items.more:SetText(("and %s raw gold"):format(short("rawGold", state)))
-    rate.label:SetText("GPH before costs")
-    rate.figure:SetText(short("gph", state))
+    rate.label:SetText("GPH")
+    showFigure(rate.figure, "gph", state)
     rate.more:SetText(("%s w/o top drop"):format(short("withoutTop", state)))
     kills.label:SetText(killsLabel(state.detail))
+    showFigure(kills.figure, "netPerKill", state)
     kills.figure:SetText(("%s|cff999999 each|r"):format(short("netPerKill", state)))
     kills.more:SetText(("%s an hour, %s"):format(short("killsPerHour", state), deathsText(state.detail)))
     y = y - CARD_HEIGHT - GAP
     haul:SetPoint("TOPLEFT", 0, y)
-    haul:SetSize(width, 40)
+    haul:SetSize(width, HAUL_CARD_HEIGHT)
     haul:show()
-    haul.days:SetText(state.haul.days and ("%s to sell"):format(ns.Haul.daysText(state.haul.days)) or "")
-    return -y + 40
+    local days = state.haul.days and ("%s to sell"):format(ns.Haul.daysText(state.haul.days)) or ""
+    haul.days:SetText(days)
+    haul.ah:ClearAllPoints()
+    if days == "" then
+      haul.ah:SetPoint("RIGHT", -CARD_PADDING, 0)
+    else
+      haul.ah:SetPoint("RIGHT", haul.days, "LEFT", -10, 0)
+    end
+    return -y + HAUL_CARD_HEIGHT
   end
 end
 
@@ -401,6 +434,9 @@ local RAIL = {
   { "active", "gph", "withoutTop" },
   { "kills", "killsPerHour", "netPerKill", "nodes", "deaths" },
 }
+
+-- What parts its groups.
+local RAIL_GROUP_GAP = 12
 
 local function gridOf(frame, idColumns, options, state)
   local columns = {}
@@ -416,7 +452,7 @@ local function gridOf(frame, idColumns, options, state)
   local grid = ns.figureGrid(frame, columns, options)
   function grid:show()
     for _, cell in ipairs(self.cells) do
-      cell.value:SetText(short(cell.figure.id, state))
+      showFigure(cell.value, cell.figure.id, state)
     end
   end
   return grid
@@ -435,16 +471,15 @@ function LAYOUTS.column(frame, state)
   local split = newSplit(rail)
   split:SetPoint("TOPLEFT", 0, -20)
   split:SetPoint("TOPRIGHT", 0, -20)
-  local grids = { gridOf(rail, { { "safe", "ah", "days" } }, { width = railWidth, isPlain = true }, state) }
-  for _, ids in ipairs(RAIL) do
-    table.insert(grids, gridOf(rail, { ids }, { width = railWidth }, state))
+  local haul = gridOf(rail, { { "safe", "ah" } }, { width = railWidth, isPlain = true }, state)
+  haul:SetPoint("TOPLEFT", 0, -32)
+  -- Only TradeSkillMaster tells how long the haul takes to sell.
+  local days = gridOf(rail, { { "days" } }, { width = railWidth, isPlain = true }, state)
+  days:SetPoint("TOPLEFT", haul, "BOTTOMLEFT")
+  local grids = {}
+  for index, ids in ipairs(RAIL) do
+    grids[index] = gridOf(rail, { ids }, { width = railWidth }, state)
   end
-  local y = -32
-  for index, grid in ipairs(grids) do
-    grid:SetPoint("TOPLEFT", 0, y)
-    y = y - grid.height - (index < #grids and 12 or 0)
-  end
-  rail:SetHeight(-y)
 
   return function(width)
     local left = width - RAIL_WIDTH - RAIL_GAP
@@ -452,9 +487,17 @@ function LAYOUTS.column(frame, state)
     headline:place(0, 0, left, 104)
     title:SetText("Haul " .. ns.shortMoneyText(state.haul.haul))
     split:SetHaul(state.haul)
+    haul:show()
+    days:show()
+    days:SetShown(state.haul.days ~= nil)
+    local y = -32 - haul.height - (state.haul.days and days.height or 0)
     for _, grid in ipairs(grids) do
+      y = y - RAIL_GROUP_GAP
+      grid:SetPoint("TOPLEFT", 0, y)
       grid:show()
+      y = y - grid.height
     end
+    rail:SetHeight(-y)
     return headline:show() + 2
   end
 end
@@ -476,8 +519,8 @@ function LAYOUTS.ledger(frame, state)
     grid:show()
     for _, cell in ipairs(grid.cells) do
       if cell.figure.id == "kills" and (state.detail.nodes or 0) > 0 then
-        cell.label:SetText("Kills, nodes")
-        cell.value:SetText(("%d, %d"):format(state.detail.kills, state.detail.nodes))
+        cell.label:SetText(KILLS_AND_NODES)
+        cell.value:SetText(killsAndNodesText(state.detail))
       elseif cell.figure.id == "kills" then
         cell.label:SetText("Kills")
       end
@@ -491,6 +534,9 @@ end
 local GAUGE_WIDTH, GAUGE_HEIGHT = 190, 116
 local HUB_X, HUB_Y = 95, 96
 local NEEDLE_LENGTH, NEEDLE_WIDTH, HUB_SIZE = 62, 5, 18
+-- Its words, inside the coloured arc: how far from the hub's middle those at
+-- the ends are, and how high over it the usual's and the reason for no needle.
+local END_X, USUAL_Y, REASON_Y = 46, 47, 24
 
 local function newGauge(parent, state)
   local gauge = CreateFrame("Frame", nil, parent)
@@ -508,16 +554,49 @@ local function newGauge(parent, state)
   hoverOnly(gauge, function(owner)
     showUsual(owner, state)
   end)
+  local function word(justify)
+    local text = ns.text(gauge, "small", "main")
+    text:SetTone("value")
+    text:SetJustifyH(justify)
+    return text
+  end
+  local least, most, middle, reason = word("CENTER"), word("CENTER"), word("CENTER"), word("CENTER")
+  least:SetPoint("CENTER", hub, "CENTER", -END_X, 0)
+  most:SetPoint("CENTER", hub, "CENTER", END_X, 0)
+  reason:SetPoint("CENTER", hub, "CENTER", 0, REASON_Y)
+  middle:SetText("usual")
 
-  -- Upright at your usual here, full over at twice that, and flat at nothing,
-  -- a loss, or while there is no usual to go by.
+  -- Upright at your usual here, full over at twice that, and flat at nothing
+  -- or a loss; with a usual of nothing or a loss, full over or flat for better
+  -- or worse. While there is no usual, or the session isn't compared, too
+  -- short or with a price to check, a needle would say something nobody
+  -- knows: there is none.
   function gauge:show()
     local usual = state.usual
-    local share = 0
-    if usual and usual.median > 0 then
+    local isCompared = usual ~= nil and not usual.tooShort and not usual.toCheck
+    local isGain = not usual or usual.median > 0
+    dial:SetDesaturated(not isCompared)
+    needle:SetShown(isCompared)
+    least:SetText(isGain and "0" or "worse")
+    most:SetText(isGain and "2x" or "better")
+    reason:SetText(isCompared and "" or not usual and "no usual yet" or usual.toCheck and "price to check"
+      or "from 10 min on")
+    middle:ClearAllPoints()
+    if not isCompared then
+      middle:SetPoint("CENTER", hub, "CENTER", 0, USUAL_Y)
+      return
+    end
+    local share
+    if isGain then
       share = math.max(0, math.min(2, usual.netGph / usual.median)) / 2
-    elseif usual then
+    else
       share = usual.netGph > usual.median and 1 or usual.netGph == usual.median and 0.5 or 0
+    end
+    -- On the side of the mark the needle isn't, so that it never covers it.
+    if share < 0.5 then
+      middle:SetPoint("LEFT", hub, "CENTER", 4, USUAL_Y)
+    else
+      middle:SetPoint("RIGHT", hub, "CENTER", -4, USUAL_Y)
     end
     local turn = math.pi * (1 - share)
     needle:SetStartPoint("TOPLEFT", self, HUB_X - 8 * math.cos(turn), -HUB_Y - 8 * math.sin(turn))
@@ -548,33 +627,29 @@ function LAYOUTS.gauge(frame, state)
     local left = hasGauge and GAUGE_WIDTH + 18 or 0
     headline:place(left, detail.current and 0 or hasGauge and -34 or 0, width - left, 52)
     local height = headline:show()
-    if hasGauge and not state.usual then
-      headline.usual:SetText("No usual here yet.")
-      headline.usual:SetTone("dim")
-    end
     if hasGauge then
       height = GAUGE_HEIGHT
     end
     local y = -height - GAP
     placeCards({ net, items, rate, top, kills, each }, y, width, 7)
     net.label:SetText("Net gold")
-    net.figure:SetText(short("net", state))
+    showFigure(net.figure, "net", state)
     net.more:SetText(short("costs", state) .. " costs")
-    items.label:SetText("Looted items")
-    items.figure:SetText(short("items", state))
+    items.label:SetText("Looted item value")
+    showFigure(items.figure, "items", state)
     items.more:SetText(short("rawGold", state) .. " raw gold")
-    rate.label:SetText("Before costs")
-    rate.figure:SetText(short("gph", state))
-    rate.more:SetText("an hour")
-    top.label:SetText("W/o top drop")
-    top.figure:SetText(short("withoutTop", state))
-    top.more:SetText("an hour")
-    kills.label:SetText((detail.nodes or 0) > 0 and "Kills, nodes" or "Kills")
-    kills.figure:SetText((detail.nodes or 0) > 0 and ("%d, %d"):format(detail.kills, detail.nodes)
-      or countOf(detail.kills))
+    rate.label:SetText("GPH")
+    showFigure(rate.figure, "gph", state)
+    rate.more:SetText("before costs")
+    top.label:SetText("GPH w/o top drop")
+    showFigure(top.figure, "withoutTop", state)
+    top.more:SetText("before costs")
+    local hasNodes = (detail.nodes or 0) > 0
+    kills.label:SetText(hasNodes and KILLS_AND_NODES or "Kills")
+    kills.figure:SetText(hasNodes and killsAndNodesText(detail) or countOf(detail.kills))
     kills.more:SetText(short("killsPerHour", state) .. " an hour")
     each.label:SetText("Net per kill")
-    each.figure:SetText(short("netPerKill", state))
+    showFigure(each.figure, "netPerKill", state)
     each.more:SetText(deathsText(detail))
     y = y - CARD_HEIGHT - 6
     haul:SetPoint("TOPLEFT", 0, y)
