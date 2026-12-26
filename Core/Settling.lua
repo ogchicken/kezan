@@ -1272,49 +1272,59 @@ local function strainIn(seats)
   return strain, room
 end
 
--- New evidence that the auctions of the postings in `list` were still up. Calls
--- change(changes) with the changes to make for each that can't have had the mails
--- it has. One with an auction asked to be cancelled that was not can have a
--- cancelled mail of another's cancel: it moves when that is less against the
--- evidence. Those left when what may be tried runs out (MOST_AGAIN) wait for the
--- next look. `known`, kept from one call to the next: { failed = { [posting] =
--- true }, those with such an auction (Settling.seenUp) not looked at yet, tried =
--- { [posting] = <the evidence, summed up> }, those nothing better was found for,
--- which wait until that changes }.
-function Settling.seatAgain(postings, list, known, change)
-  local group, ofItem = Settling.newGroup(1), {}
+-- A look at the owned auctions, or a cancel asked for: the postings it says
+-- something of go to Settling.seatAgain one after the other, and share the seats
+-- and what may be tried (MOST_AGAIN).
+function Settling.newLook()
+  local group = Settling.newGroup(1)
   group.left = MOST_AGAIN * Settling.MOST_WORK
-  local function seatsFor(posting)
-    local item = ("%s %s"):format(tostring(posting.itemID), posting.name)
-    ofItem[item] = ofItem[item] or seatsOf(postings, posting, group)
-    return ofItem[item]
+  return { group = group, ofItem = {} }
+end
+
+-- New evidence that auctions of `posting` were still up. Calls change(changes)
+-- with the changes to make when it can't have had the mails it has. One with an
+-- auction asked to be cancelled that was not can have a cancelled mail of
+-- another's cancel: it moves when that is less against the evidence. What `look`
+-- (Settling.newLook) has nothing left to try for waits for the next one. The
+-- evidence of one posting is seated before the next one's is noted: with two at
+-- odds at once, a move that helps the one can hide that the other got worse.
+-- `known`, kept from one look to the next: { failed = { [posting] = true }, those
+-- with such an auction (Settling.seenUp) not looked at yet, tried = { [posting] =
+-- <the evidence, summed up> }, those nothing better was found for with what there
+-- was to try, which wait until that changes }.
+function Settling.seatAgain(postings, posting, known, change, look)
+  local group = look.group
+  local item = ("%s %s"):format(tostring(posting.itemID), posting.name)
+  look.ofItem[item] = look.ofItem[item] or seatsOf(postings, posting, group)
+  local seats, own = look.ofItem[item], group.seats[posting]
+  -- Measured before its evidence came.
+  own.strain, own.ends = nil, endOf(posting)
+  local isGone = strainOf(own) >= GONE_WHILE_UP
+  if group.left < MOST_SEARCH or not (isGone or known.failed[posting]) then
+    return
   end
-  for _, posting in ipairs(list) do
-    local seats = seatsFor(posting)
-    local own = group.seats[posting]
-    local isGone = strainOf(own) >= GONE_WHILE_UP
-    if group.left >= MOST_SEARCH and (isGone or known.failed[posting]) then
-      known.failed[posting] = nil
-      local strain, room = strainIn(seats)
-      local evidence, isMoved = ("%s %s"):format(strain, room), false
-      group.count = math.ceil(group.left / Settling.MOST_WORK)
-      local changes = known.tried[posting] ~= evidence and withShare(group, function()
-        local waiting = {}
-        while own.mails[1] do
-          table.insert(waiting, { mail = stand(own), from = posting })
-        end
-        local mailsOf = solve(seats, waiting, true)
-        giveMails(seats, mailsOf)
-        local newStrain, newRoom = strainIn(seats)
-        isMoved = next(mailsOf) ~= nil and (isGone or newRoom == room and newStrain < strain)
-        return isMoved and changesOf(seats, inOneOrder(seats, mailsOf))
-      end)
-      if isMoved then
-        change(changes)
-      else
-        known.tried[posting], group.seats, ofItem = evidence, {}, {}
-      end
+  known.failed[posting] = nil
+  local strain, room = strainIn(seats)
+  local evidence, isMoved = ("%s %s"):format(strain, room), false
+  if known.tried[posting] == evidence then
+    return
+  end
+  group.count = math.ceil(group.left / Settling.MOST_WORK)
+  local changes = withShare(group, function()
+    local waiting = {}
+    while own.mails[1] do
+      table.insert(waiting, { mail = stand(own), from = posting })
     end
+    local mailsOf = solve(seats, waiting, true)
+    giveMails(seats, mailsOf)
+    local newStrain, newRoom = strainIn(seats)
+    isMoved = next(mailsOf) ~= nil and (isGone or newRoom == room and newStrain < strain)
+    return isMoved and changesOf(seats, inOneOrder(seats, mailsOf))
+  end)
+  if isMoved then
+    change(changes)
+  else
+    known.tried[posting], group.seats, look.ofItem = evidence, {}, {}
   end
 end
 

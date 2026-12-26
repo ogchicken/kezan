@@ -32,6 +32,9 @@ function Sightings.new(saved)
     -- And how many asked for an inbox read since shows gone, until each is told
     -- to be taken.
     gone = {},
+    -- By character, true when the last read can have missed some: one in the
+    -- same second as a whole one has its times.
+    isPartial = {},
   }, Sightings)
 end
 
@@ -95,6 +98,7 @@ function Sightings:read(character, mails, isPartial, now)
     fullAt = self:lookedAt(character)
   end
   self.saved[character] = { readAt = now, fullAt = fullAt, mails = kept }
+  self.isPartial[character] = isPartial or nil
   self:prune(now)
 end
 
@@ -126,7 +130,7 @@ end
 -- Whether the last read showed the whole of the character's inbox.
 function Sightings:isWhole(character)
   local inbox = self.saved[character]
-  return inbox ~= nil and inbox.fullAt == inbox.readAt
+  return inbox ~= nil and inbox.fullAt == inbox.readAt and not self.isPartial[character]
 end
 
 -- When the whole of the character's inbox was last read, or nil.

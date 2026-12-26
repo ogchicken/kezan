@@ -739,11 +739,11 @@ local function reseat(self, changes)
   end
 end
 
--- Moves the mails that new evidence of these postings says are of others.
-local function seatAgain(self, list)
-  Settling.seatAgain(self:saved().postings, list, self.lookAgain, function(changes)
+-- Moves the mails that new evidence of this posting says are of others.
+local function seatAgain(self, posting, look)
+  Settling.seatAgain(self:saved().postings, posting, self.lookAgain, function(changes)
     reseat(self, changes)
-  end)
+  end, look)
 end
 
 -- The player asked the auction house to cancel the auction with this ID
@@ -759,7 +759,7 @@ function Sales:auctionCancelled(auctionID)
       if id == auctionID then
         postingsChange(self)
         Settling.cancelAsked(posting, auctionID, self.ports.clock.now())
-        seatAgain(self, { posting })
+        seatAgain(self, posting, Settling.newLook())
         return posting
       end
     end
@@ -1443,7 +1443,7 @@ function Sales:ownedAuctions(character, rows)
     end
     return a.id < b.id
   end)
-  local again = {}
+  local look = Settling.newLook()
   for _, posting in ipairs(own) do
     local shown = {}
     for _, auctionID in ipairs(posting.auctionIDs or {}) do
@@ -1464,11 +1464,10 @@ function Sales:ownedAuctions(character, rows)
           return activeIDs[auctionID] ~= nil
         end, now)
         self.lookAgain.failed[posting] = isFailed or self.lookAgain.failed[posting]
-        table.insert(again, posting)
+        seatAgain(self, posting, look)
       end
     end
   end
-  seatAgain(self, again)
 end
 
 -- Whether a posting or an event is of the character, or of any when
