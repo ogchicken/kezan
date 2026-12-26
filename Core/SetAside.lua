@@ -168,7 +168,7 @@ end
 -- The one line at login, or nil when nothing needs the player. isPaused:
 -- whether logging out paused the current session; aside: the session set
 -- aside, or nil; stopped: a dungeon's session whose hour passed while logged
--- out, now in the history, or nil.
+-- out, now in the history unless it held nothing (`notKept`), or nil.
 function SetAside.loginText(isPaused, aside, stopped)
   local parts = {}
   if isPaused then
@@ -180,8 +180,8 @@ function SetAside.loginText(isPaused, aside, stopped)
       isPaused and "stops the other and returns to it" or "returns to it"))
   end
   if stopped then
-    table.insert(parts, ("Your %s is stopped and in the history, as you left the dungeon over an hour ago."):format(
-      SetAside.name(stopped)))
+    table.insert(parts, ("Your %s is stopped and %s, as you left the dungeon over an hour ago."):format(
+      SetAside.name(stopped), stopped.notKept and "not kept, with nothing in it" or "in the history"))
   end
   return parts[1] and table.concat(parts, " ") or nil
 end

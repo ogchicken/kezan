@@ -504,7 +504,7 @@ local function runningSession()
   local figures = ns.tracker:frameFigures()
   return {
     character = ns.characterKey(), activeTime = figures.activeTime, net = figures.net,
-    raidNight = ns.Raid.isRaidNight(ns.tracker:currentSession()),
+    raidNight = ns.Raid.isRaidNight(ns.tracker:currentSession()), doubtful = ns.tracker:isDoubtful(),
   }
 end
 

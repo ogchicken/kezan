@@ -53,7 +53,7 @@ Postings folded into the archive keep these counts from now on, by item ID, as t
 
 ## What it can get wrong
 
-- An auction price can be one seller's fancy. Kezan shows its source and age, and doubts one only by a rule of thumb.
+- An auction price can be one seller's fancy. Kezan shows its source and age, and knows only the crassest of them for what they are (ADR 0012, added 26 December 2026).
 - What the character would use itself is told by the kind of item alone: looted potions meant for sale count as supplies, and trade goods the client puts in no kind count for no profession.
 - What is left of an item with charges used is not told by the client but through what the auction house refuses. A merchant's price for one is the full item's.
 - The disenchant values are the classic table's, and Kezan doesn't check that the enchanter's skill is high enough for the item, nor how fast the materials sell.

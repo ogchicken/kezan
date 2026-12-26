@@ -18,7 +18,7 @@ The small movable window with the running session's figures and its Start, Pause
 Its rows are active time, raw gold, looted item value, **Reals** (while the session has gained or spent any: how many, and about what they are worth, such as "13 (about 17g)"), total and GPH, then:
 
 - **Last 10 min**: GPH over the last 10 minutes of active time, so you see how the farm goes now;
-- **GPH w/o top drop**: GPH without the session's most valuable item, so one lucky drop doesn't flatter it;
+- **GPH w/o top drop**: GPH without the session's most valuable single drop, so one lucky drop doesn't flatter it;
 - **Costs**: spending plus consumables used, so that Total less Costs is net gold, and **Net GPH**;
 - **XP per hour**: the experience you gain per hour of active time and the time to your next level at that rate, below the level cap;
 - **Watched**: the first item you watch, while you watch one: its dry streak beside the average one, such as "Pattern: Rune…: dry 61 · avg 38"; the item's tooltip says how often a streak that long happens;
@@ -28,7 +28,7 @@ The settings hide each of these, and the Reals row.
 
 A session you set aside has a row of its own while there is one, in every layout and with no setting, so that you don't forget it.
 
-A line under the title says how the number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a [stale price](loot-and-values.md#item-values), one more than 3 days old, or values are vendor values only.
+A line under the title says how the number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a [stale price](loot-and-values.md#item-values), one more than 3 days old, no price or a [price to check](loot-and-values.md#prices-to-check), or when values are vendor values only.
 
 A pinned gold goal shows as a line at the frame's foot, such as "Epic riding 640g / 1000g · 6h 20m".
 
@@ -85,6 +85,8 @@ Copy shows the session as plain text, selected, for Ctrl+C and a paste into Disc
 
 The history by start zone, for this character or all characters: sessions, active time, total, GPH, best GPH, net GPH, Today (the GPH of those sessions at today's item values), and your deaths there outside raid nights.
 
+Best GPH counts sessions of 15 minutes or more. A zone you played less than that in all has a `*` beside its GPH and comes after the others by any rate, so a lucky two minutes doesn't lead the list. A session with a [price to check](loot-and-values.md#prices-to-check) is left out of the rates; hover the row to see that there is one.
+
 Click a heading to sort by it. Hover a row for when the zone was last played and the items that fell and rose most in value since.
 
 Click a row for the zone's page: its figures, its sessions, its best mobs and nodes, and its income by source. Each of those leads on, to a session, a drop table or an item's page, and Back retraces your way.
@@ -130,7 +132,7 @@ Your auction house postings and what became of them, for this character or all, 
 
 ### Ledger
 
-Income, spending and net by money category, such as loot, vendor, auction house and repairs, for today, the last 7 days, the last 30 days or all time, for this character, this faction or all characters.
+Income, spending and net by money category, such as loot, vendor, auction house and repairs, for today, the last 7 days, the last 30 days or all time, for this character, this faction or all characters. An item sold to a vendor and bought back the same day cancels out. Hover Vendor, Auction house, Mail or Other for what falls in it.
 
 ### Net worth
 
@@ -152,18 +154,18 @@ Kezan sees a character's bank only while it is open; with Syndicator, other char
 
 ### Goals
 
-Your gold goals, each a sum of gold for this character or all characters, with a progress bar, what is left and an ETA at your recent net GPH; those you reached are in a list of their own. Add one with the button here or with `/kz goal 1000 Epic riding`; Pin shows it on the frame, and Remove asks first. Kezan says once when a goal is reached.
+Your gold goals, each a sum of gold for this character or all characters, with a progress bar, what is left and an ETA at your recent net GPH, with the sessions and time that rests on (10 minutes at least); those you reached are in a list of their own. Add one with the button here or with `/kz goal 1000 Epic riding`; Pin shows it on the frame, and Remove asks first. Kezan says once when a goal is reached.
 
 Under each goal not yet reached, Kezan plans it.
 
-- "Farms: 6h in Felwood or 9h in Winterspring" is how long it takes in your best start zones of the last 30 days, three at most, each farmed 30 minutes or more.
-- "Weeks: raids cost you 180g a week · about 3 weeks" goes by what your sessions netted a week over the last 28 days, less what your raid nights cost.
+- "Farms: 6h in Felwood (12 sessions, 14h) or 9h in Winterspring (2 sessions, 1h 10m)" is how long it takes in your best start zones of the last 30 days, three at most, each farmed 30 minutes or more.
+- "Weeks: raids cost you 180g a week · about 3 weeks" goes by what your sessions netted a week over the last 28 days, less what your raid nights cost. It is known a week after your first session.
 
 ### Records
 
 Your personal bests, for this character or all characters: best GPH and net GPH overall and in each start zone, most kills in a session, biggest top drop, longest session, the best value per kill of the 10 mobs you killed most (in sessions with 20 kills of it or more), and each gold goal reached after you added it, with how long it took.
 
-A session under 15 minutes of active time sets no record.
+A session under 15 minutes of active time sets no record, nor does one with a [price to check](loot-and-values.md#prices-to-check).
 
 Click a record for its session's detail; Back returns here.
 
@@ -175,7 +177,7 @@ Your item rules, each valuing one item at its vendor value, at a fixed price, at
 
 ## The item menu
 
-Right-click an item for the same menu everywhere, in a session's detail, the Bag plan, Items and item pages, Sales, Net worth, Item rules, zone pages and the drop tables: open its page, always keep it, give it an item rule or remove its rule, and watch it for dry streaks or stop watching.
+Right-click an item for the same menu everywhere, in a session's detail, the Bag plan, Items and item pages, Sales, Net worth, Item rules, zone pages and the drop tables: open its page, always keep it, accept its price when Kezan asks you to check it, give it an item rule or remove its rule, and watch it for dry streaks or stop watching.
 
 ## Since a hotfix
 

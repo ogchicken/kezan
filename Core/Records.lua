@@ -2,7 +2,7 @@
 -- or every character, has done, worked out from the history whenever it
 -- is read and never stored:
 -- - overall: best GPH, best net GPH, most kills in a session, biggest top
---   drop and longest session;
+--   drop (the most valuable single unit looted) and longest session;
 -- - per start zone: best GPH and best net GPH;
 -- - per mob: best value per kill in one session, over sessions with at
 --   least MOB_MIN_KILLS kills of it, for the MOB_COUNT mobs killed most
@@ -15,8 +15,8 @@
 -- value, the first keeps the record; a later one has to beat it.
 --
 -- Stopping a session that beats a record of its character, one that was
--- set before (not the first of its kind), says so, at most MAX_BEATEN
--- lines (Records.beaten).
+-- set before (not the first of its kind), by MIN_GAIN or more, says so, at
+-- most MAX_BEATEN lines (Records.beaten).
 --
 -- A session's figures are read as the history keeps them: a session the
 -- player re-priced (Core/Repricing.lua) sets records with its figures as
@@ -45,7 +45,9 @@ local _, ns = ...
 
 local Records = {}
 
--- The active time a session needs to set a record.
+-- The active time a session needs to set a record, or a start zone's best
+-- GPH, and a zone's sessions together to be ranked with the others
+-- (Core/ZoneStats.lua).
 Records.MIN_SECONDS = 15 * 60
 
 -- A mob's record counts only sessions with this many kills of it, and
@@ -55,6 +57,9 @@ Records.MOB_COUNT = 10
 
 -- The most records one stop says it beat.
 Records.MAX_BEATEN = 3
+
+-- The share by which a record has to be beaten to be worth a line.
+Records.MIN_GAIN = 0.01
 
 -- The kinds of record.
 Records.GPH = "gph"
@@ -78,27 +83,15 @@ local function isNumber(value)
 end
 
 -- Whether a stored session can set a record: one long enough, with the
--- figures every session has. One edited into nonsense can't.
-local function isEligible(stored)
+-- figures every session has. One edited into nonsense can't, nor one whose
+-- figures rest on a price to check (Core/PriceDoubt.lua).
+function Records.isEligible(stored)
   return type(stored) == "table" and isNumber(stored.activeTime) and stored.activeTime >= Records.MIN_SECONDS
+    and not stored.doubtful
 end
 
 local function inScope(stored, character)
   return character == nil or stored.character == character
-end
-
--- A stored session's top drop: the link and value of its most valuable
--- item (quantity times item value), equal values by link; nil when it
--- looted no item of value.
-local function topDrop(items)
-  local link, value
-  for itemLink, entry in pairs(items or {}) do
-    local itemValue = isNumber(entry.quantity) and isNumber(entry.itemValue) and entry.quantity * entry.itemValue
-    if itemValue and itemValue > 0 and (not value or itemValue > value or (itemValue == value and itemLink < link)) then
-      link, value = itemLink, itemValue
-    end
-  end
-  return link, value
 end
 
 -- The records one stored session would set alone, each { id, group, kind,
@@ -117,7 +110,7 @@ local function candidates(stored)
   if isNumber(stored.kills) and stored.kills > 0 then
     add({ id = Records.KILLS, group = "overall", kind = Records.KILLS, value = stored.kills })
   end
-  local link, value = topDrop(stored.items)
+  local value, link = ns.Items.topDrop(stored.items)
   if link then
     add({ id = Records.TOP_DROP, group = "overall", kind = Records.TOP_DROP, value = value, link = link })
   end
@@ -216,7 +209,7 @@ end
 function Records.list(history, character, goals)
   local best, totals = {}, {}
   for _, stored in ipairs(history) do
-    if isEligible(stored) and inScope(stored, character) then
+    if Records.isEligible(stored) and inScope(stored, character) then
       addKills(totals, stored)
       for _, candidate in ipairs(candidates(stored)) do
         local held = best[candidate.id]
@@ -270,10 +263,23 @@ function Records.list(history, character, goals)
   return list
 end
 
+-- The overall kind a zone's kind is of, and the net GPH kind that goes with
+-- a GPH one.
+local OVERALL_OF = { [Records.ZONE_GPH] = Records.GPH, [Records.ZONE_NET_GPH] = Records.NET_GPH }
+local NET_OF = { [Records.GPH] = Records.NET_GPH, [Records.ZONE_GPH] = Records.ZONE_NET_GPH }
+
+-- Whether `value` beats `previous` by enough to say so.
+local function isWorthSaying(value, previous)
+  return value > previous and value - previous >= math.abs(previous) * Records.MIN_GAIN
+end
+
 -- The records the stored session with this key beat when it stopped: of
 -- its character's records over the sessions stopped before it, those it
--- set a higher value of, each with `previous`, the value it beat, in the
--- order Records.list gives, at most MAX_BEATEN. A record set for the
+-- beat by MIN_GAIN or more, each with `previous`, the value it beat, in the
+-- order Records.list gives, at most MAX_BEATEN. One figure is said once: a
+-- zone's record is left out when the same figure is the best overall too,
+-- and a GPH beaten together with its net GPH has it as `net`, the net GPH's
+-- record. A record set for the
 -- first time, such as a zone's first session, is not beaten; nor is one
 -- the session only equals. An empty list when no session has that key.
 function Records.beaten(history, key)
@@ -294,15 +300,23 @@ function Records.beaten(history, key)
   for _, record in ipairs(Records.list(before, stored.character)) do
     held[record.id] = record
   end
-  local beaten = {}
+  local won, byKind = {}, {}
   for _, record in ipairs(Records.list({ stored }, stored.character)) do
     local previous = held[record.id]
-    if previous and record.value > previous.value then
+    if previous and isWorthSaying(record.value, previous.value) and not byKind[OVERALL_OF[record.kind]] then
       record.previous = previous.value
-      table.insert(beaten, record)
-      if #beaten == Records.MAX_BEATEN then
-        break
+      byKind[record.kind] = record
+      table.insert(won, record)
+    end
+  end
+  local beaten, isSaid = {}, {}
+  for _, record in ipairs(won) do
+    if #beaten < Records.MAX_BEATEN and not isSaid[record] then
+      record.net = byKind[NET_OF[record.kind]]
+      if record.net then
+        isSaid[record.net] = true
       end
+      table.insert(beaten, record)
     end
   end
   return beaten
@@ -371,11 +385,18 @@ function Records.goalText(record)
 end
 
 -- A record beaten, as the line said at stop: "New record: best net GPH in
--- Felwood, 74g/h (was 61g/h)".
+-- Felwood, 74g/h (was 61g/h)", or, for GPH and net GPH together, "New
+-- record: best GPH in Felwood, 80g/h (was 65g/h), and net GPH, 74g/h (was
+-- 61g/h)".
 function Records.beatenText(record, moneyText, mobName)
   local label = Records.label(record, mobName)
-  return ("New record: %s%s, %s (was %s)"):format(label:sub(1, 1):lower(), label:sub(2),
+  local text = ("New record: %s%s, %s (was %s)"):format(label:sub(1, 1):lower(), label:sub(2),
     Records.valueText(record, moneyText), Records.valueText(record, moneyText, record.previous))
+  if record.net then
+    text = ("%s, and net GPH, %s (was %s)"):format(text, Records.valueText(record.net, moneyText),
+      Records.valueText(record.net, moneyText, record.net.previous))
+  end
+  return text
 end
 
 ns.Records = Records

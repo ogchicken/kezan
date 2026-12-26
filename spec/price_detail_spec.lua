@@ -65,6 +65,42 @@ describe("the AH cut", function()
     assert.are.same({ quantity = 1, itemValue = 850, pricing = "stale" }, silkValue(15, { copper = 1001 }))
   end)
 
+  it("leaves an AH value for the vendor value when the cut takes it below that, and says so", function()
+    local tracker = silkTracker({ copper = 38, ageDays = 0 })
+    assert.are.equal(38, (tracker:itemValue(SILK)))
+
+    tracker:setAhCut(5)
+    local copper, pricing, priceDetail = tracker:itemValue(SILK)
+    assert.are.same({ 37, "vendor", { belowVendor = true } }, { copper, pricing, priceDetail })
+
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK .. "x2")
+    local item = tracker:sessionDetail(tracker:stop().key).items[1]
+    assert.are.same({ 74, "vendor", true }, { item.value, item.pricing, item.belowVendor })
+  end)
+
+  it("keeps an AH value as good as the vendor value", function()
+    assert.are.equal("ah", silkValue(0, { copper = 37, ageDays = 0 }).pricing)
+  end)
+
+  it("keeps an AH value below the vendor value at the buying price, for a percent rule and a fixed price", function()
+    local tracker = silkTracker({ copper = 20, ageDays = 0 })
+    local core = support.loadCore()
+    assert.are.equal(20, (core.Valuation.itemValue(SILK, tracker:consumedContext())))
+
+    tracker:setItemRule(4306, { kind = "realised", percent = 50 })
+    local copper, pricing = tracker:itemValue(SILK)
+    assert.are.same({ 10, "ah" }, { copper, pricing })
+    assert.are.equal(20, (tracker:baseItemValue(SILK)))
+
+    tracker:setItemRule(4306, { kind = "fixed", copper = 5 })
+    assert.are.equal(5, (tracker:itemValue(SILK)))
+  end)
+
+  it("never counts more than a character can hold", function()
+    assert.are.equal(2147483647, (silkTracker({ copper = 9e15, ageDays = 0 }):itemValue(SILK)))
+  end)
+
   it("leaves vendor values, fixed prices and unpriced items alone", function()
     local tracker = support.newTracker({
       itemFacts = support.fakeItemFacts({
@@ -253,7 +289,7 @@ describe("price detail", function()
     tracker:chatLine("loot", "You receive loot: " .. SILK)
 
     assert.are.same({
-      link = SILK, quantity = 1, itemValue = 37, value = 37, pricing = "vendor",
+      link = SILK, quantity = 1, itemValue = 37, value = 37, pricing = "vendor", noPrice = true,
     }, detailItem(tracker:stop(), SILK))
   end)
 

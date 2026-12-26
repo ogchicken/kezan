@@ -48,7 +48,7 @@ describe("the session detail", function()
       quantity = 5,
       itemValue = 30,
       value = 150,
-      pricing = "vendor",
+      pricing = "vendor", noPrice = true,
     }, detail.items[1])
   end)
 
@@ -118,13 +118,17 @@ describe("the session detail", function()
       consumedValue = 0,
       net = 265,
       netGph = 1060,
-      topDropValue = 65,
-      gphWithoutTop = 800,
+      topDropValue = 13,
+      topDropLink = LINEN,
+      gphWithoutTop = 1008,
       items = {
-        { link = LINEN, quantity = 5, itemValue = 13, value = 65, pricing = "vendor" },
+        { link = LINEN, quantity = 5, itemValue = 13, value = 65, pricing = "vendor", noPrice = true },
       },
       consumed = {},
       spending = {},
+      purchases = {},
+      withoutPrice = 1,
+      withPrice = 0,
       kills = 0,
       killsPerHour = 0,
       deaths = 0,
@@ -223,14 +227,16 @@ describe("the session detail", function()
       total = 6000,
       gph = 7200,
       unreadableLines = 2,
-      topDropValue = 972,
-      gphWithoutTop = 6033,
+      topDropValue = 324,
+      topDropLink = SILK,
+      gphWithoutTop = 6811,
       items = {
         { link = SILK, quantity = 3, itemValue = 324, value = 972, pricing = "stale" },
         { link = LINEN, quantity = 2, itemValue = 13, value = 26, pricing = "vendor" },
       },
       consumed = {},
       spending = {},
+      purchases = {},
       mobs = {},
       objects = {},
     }, detail)

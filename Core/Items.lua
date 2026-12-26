@@ -21,6 +21,8 @@
 --   rule = <kind or nil>,    -- the item rule applied, if any
 --   rulePercent = <n or nil>, -- a realised rule's percent
 --   slowSeller = <true or nil>, -- a slow seller valued at its vendor value
+--   belowVendor = <true or nil>, -- its AH value would bring less than the
+--                                -- vendor value it took
 --   buyingPrice = <true or nil>, -- an AH value taken at the buying price
 --   saleRate = <0..1 or nil>,   -- the share of its auctions that sell
 --   soldPerDay = <n or nil>,    -- units sold a day across the region
@@ -38,21 +40,31 @@ local _, ns = ...
 
 local Items = {}
 
--- The fields of an entry its valuation gives.
-local VALUE_FIELDS = {
-  "itemValue", "pricing", "source", "ageDays", "rule", "slowSeller", "saleRate", "soldPerDay", "buyingPrice",
-  "rulePercent",
+-- The fields of its price detail an entry keeps (see Valuation.itemValue).
+local DETAIL_FIELDS = {
+  "source", "ageDays", "rule", "rulePercent", "slowSeller", "belowVendor", "buyingPrice", "saleRate", "soldPerDay",
+  "doubt", "noPrice",
 }
 
+local function setValue(entry, itemValue, pricing, detail)
+  entry.itemValue, entry.pricing = itemValue, pricing
+  for _, field in ipairs(DETAIL_FIELDS) do
+    entry[field] = detail[field]
+  end
+  return entry
+end
+
+-- Gives `to` the item value, pricing and price detail `from` holds, and
+-- returns it. Each is an entry, or a table that shows one.
+function Items.copyValue(from, to)
+  return setValue(to, from.itemValue, from.pricing, from)
+end
+
 -- Gives one item its item value and price detail (see Valuation.itemValue
--- for the context), each of VALUE_FIELDS.
--- Returns the price detail.
+-- for the context). Returns the price detail.
 local function value(entry, link, context)
-  local detail
-  entry.itemValue, entry.pricing, detail = ns.Valuation.itemValue(link, context)
-  entry.source, entry.ageDays, entry.rule = detail.source, detail.ageDays, detail.rule
-  entry.slowSeller, entry.saleRate, entry.soldPerDay = detail.slowSeller, detail.saleRate, detail.soldPerDay
-  entry.buyingPrice, entry.rulePercent = detail.buyingPrice, detail.rulePercent
+  local copper, pricing, detail = ns.Valuation.itemValue(link, context)
+  setValue(entry, copper, pricing, detail)
   return detail
 end
 
@@ -63,18 +75,13 @@ end
 -- the new value can't be known now, then whether the entry's value stayed
 -- as it was: kept, or unpriced still.
 local function revalueKnown(entry, link, context)
-  local kept = {}
-  for _, field in ipairs(VALUE_FIELDS) do
-    kept[field] = entry[field]
-  end
+  local kept = Items.copyValue(entry, {})
   local detail = value(entry, link, context)
   if ns.Valuation.knownNow(link, context, entry.pricing, detail) then
     return false, false
   end
   if kept.pricing ~= ns.Valuation.UNPRICED then
-    for _, field in ipairs(VALUE_FIELDS) do
-      entry[field] = kept[field]
-    end
+    Items.copyValue(kept, entry)
     return true, true
   end
   return true, entry.pricing == ns.Valuation.UNPRICED
@@ -202,14 +209,20 @@ function Items.value(entries)
   return total
 end
 
--- The value of the single most valuable entry, by quantity times item
--- value: a session's top drop. 0 when there is none.
-function Items.topValue(entries)
-  local top = 0
-  for _, entry in pairs(entries or {}) do
-    top = math.max(top, entry.quantity * entry.itemValue)
+-- The most valuable single unit among `entries`: a session's top drop. Its
+-- item value, 0 when there is none, then its link, the first in order of
+-- links worth the same, nil when nothing is worth anything. An entry edited
+-- into nonsense is passed over.
+function Items.topDrop(entries)
+  local top, topLink = 0, nil
+  for link, entry in pairs(entries or {}) do
+    local isReadable = type(entry.quantity) == "number" and type(entry.itemValue) == "number"
+    if isReadable and entry.quantity > 0 and entry.itemValue > 0
+      and (entry.itemValue > top or (entry.itemValue == top and link < topLink)) then
+      top, topLink = entry.itemValue, link
+    end
   end
-  return top
+  return top, topLink
 end
 
 ns.Items = Items

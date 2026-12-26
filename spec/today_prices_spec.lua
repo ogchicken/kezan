@@ -438,14 +438,14 @@ describe("an item's price history", function()
   it("gives the latest 10", function()
     local tracker, clock, prices = newTracker()
     for n = 1, 12 do
-      prices.set(SILK, n * 10, 0)
+      prices.set(SILK, n * 100, 0)
       farm(tracker, clock, "Felwood", n * 10000, { { SILK, 1 } })
     end
 
     local history = tracker:priceHistory(4306)
     assert.are.equal(10, #history)
-    assert.are.equal(30, history[1].value)
-    assert.are.equal(120, history[10].value)
+    assert.are.equal(300, history[1].value)
+    assert.are.equal(1200, history[10].value)
   end)
 
   it("takes a re-priced session's value at stop, and every character's sessions", function()

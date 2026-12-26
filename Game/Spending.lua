@@ -3,7 +3,8 @@
 -- - spending: every fall of the player's money that Game/Money.lua puts in a
 --   money category (ns.onMoneyChange). The tracker keeps only purchases,
 --   repairs and flights, and only while a session runs; a vendor sale is a
---   rise, never spending;
+--   rise, never spending, and buying the item back only undoes it. A
+--   purchase given back comes off the spending it was in;
 -- - consumables used: after every bag update it counts the consumables in
 --   the bags, by item ID, and the consumption watch
 --   (Core/Consumption.lua) reports each fall in a count as used, unless a
@@ -56,11 +57,27 @@ function ns.onItemPickedUp(handler)
 end
 
 -- Spending.
-ns.onMoneyChange(function(category, delta, owner)
-  if delta < 0 and ns.tracker then
-    ns.tracker:spent(category, -delta, owner)
+ns.onMoneyChange(function(category, delta, owner, part)
+  if not ns.tracker then
+    return
+  end
+  if part.isBack then
+    if delta > 0 then
+      ns.tracker:refunded(part.itemID, delta, owner)
+    end
+  elseif delta < 0 then
+    ns.tracker:spent(category, -delta, owner, part.itemID)
   end
 end)
+
+if type(_G.BuybackItem) == "function" and C_MerchantFrame and C_MerchantFrame.GetBuybackItemID then
+  hooksecurefunc("BuybackItem", function(index)
+    local itemID = not isSecret(index) and C_MerchantFrame.GetBuybackItemID(index)
+    if not isSecret(itemID) and itemID then
+      watch:boughtBack(itemID)
+    end
+  end)
+end
 
 -- Windows that move items, from Game/Money.lua, which watches them all.
 ns.onWindow(function(window, isOpen)

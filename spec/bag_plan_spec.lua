@@ -36,8 +36,9 @@ end
 -- material without one), rate (region sale rate), rule, ahCut (5 when left out), sources
 -- (false for no price addon), record (the player's auctions of it), kept,
 -- canDisenchant and selfFound (false when left out; "unknown"), and what
--- goes into the context as it is: level, professions, lastDuration and
--- priceDoubt.
+-- goes into the context as it is: level, professions and
+-- lastDuration. earlier is what the player's sessions had the item at
+-- before, as Tracker:earlierValues gives it.
 local function known(option)
   if option == "unknown" then
     return nil
@@ -98,14 +99,19 @@ local function contextFor(entry, options)
   if options.sources == false then
     ports.priceSources = {}
   end
+  local valuation = support.newTracker(ports):planContext()
+  if options.earlier then
+    valuation.earlierValues = function()
+      return options.earlier
+    end
+  end
   return {
-    valuation = support.newTracker(ports):planContext(),
+    valuation = valuation,
     kept = options.kept and { [id] = true } or nil,
     auctions = options.record and { [id] = options.record } or nil,
     canDisenchant = known(options.canDisenchant),
     selfFound = known(options.selfFound),
     level = options.level, professions = options.professions, lastDuration = options.lastDuration,
-    priceDoubt = options.priceDoubt,
   }
 end
 
@@ -430,25 +436,19 @@ describe("the bag plan's answer", function()
   end)
 
   describe("a doubtful price", function()
-    local ASKED = {}
-    local function doubt(link, price, facts)
-      ASKED.link, ASKED.price, ASKED.facts = link, price, facts
-      return price > 500000 and "far above what a merchant pays" or nil
-    end
+    local BEFORE = { highest = 500000, count = 3 }
 
     it("is one to check, and counts for nothing in what the bags are worth", function()
       local entry = item({ quality = BLUE, bindType = 2 })
-      local context = contextFor(entry, { price = 9000000, priceDoubt = doubt })
+      local context = contextFor(entry, { price = 9000000, earlier = BEFORE })
       local plan = BagPlan.plan({ stack(entry) }, context)
       local row = plan.rows[1]
 
-      -- One unit's price, as the source gives it.
-      assert.are.same({ entry.link, 9000000, entry.facts }, { ASKED.link, ASKED.price, ASKED.facts })
       assert.are.same({ "look", "doubtful", 16000, false }, { row.answer, row.reason, row.value, row.nameable })
       assert.are.equal(16000, plan.worth)
       assert.are.equal("Check the price: 8550000c at auction", BagPlan.reasonText(row, copper))
       assert.are.equal("Check the auction price first: 8550000c looks doubtful", BagPlan.tooltipText(row, copper))
-      assert.are.equal("Check that price before you go by it: it is far above what a merchant pays.",
+      assert.are.equal("Check that price before you go by it: it is over 10 times what it was worth in your sessions before.",
         BagPlan.detailLines(row, copper)[3])
       local list = BagPlan.warnings(plan, 5000, 6)
       assert.are.same({ "doubtful" }, { list[1].kind, list[1].gain })
@@ -456,15 +456,15 @@ describe("the bag plan's answer", function()
         "Binds when equipped: buying it back makes it soulbound." }, BagPlan.warningLines(list[1], copper))
     end)
 
-    it("is none without a test for it, below its bound, nor the player's own fixed price", function()
+    it("is none with nothing that speaks against it, nor below the bound, nor the player's own fixed price", function()
       assert.are.equal("auction", judged(nil, { price = 9000000 }).answer)
-      assert.are.equal("auction", judged(nil, { price = 400000, priceDoubt = doubt }).answer)
+      assert.are.equal("auction", judged(nil, { price = 5000000, earlier = BEFORE }).answer)
       local fixed = { kind = "fixed", copper = 9000000 }
-      assert.are.equal("auction", judged(nil, { rule = fixed, priceDoubt = doubt }).answer)
+      assert.are.equal("auction", judged(nil, { rule = fixed, earlier = BEFORE }).answer)
     end)
 
     it("leaves a grey to the merchant, whose price counts for nothing anyway", function()
-      assert.are.same({ "vendor", "unproven" }, answerOf({ quality = GREY }, { price = 9000000, priceDoubt = doubt }))
+      assert.are.same({ "vendor", "unproven" }, answerOf({ quality = GREY }, { price = 9000000, earlier = BEFORE }))
     end)
   end)
 
@@ -637,8 +637,9 @@ describe("the bag plan's answer", function()
       local cheap = { quality = GREEN, vendorValue = 1000 }
       for _, age in ipairs({ "never told", "failed" }) do
         assert.are.same({ "look", "less" }, answerOf(cheap, { price = 950, age = age, rate = 1 }))
-        -- A session goes on taking it as fresh.
-        local entry = item(cheap)
+        -- A session goes on taking it as fresh, here for an item a merchant
+        -- pays less for.
+        local entry = item({ quality = GREEN, vendorValue = 900 })
         local context = contextFor(entry, { price = 950, age = age })
         assert.are.equal("ah", select(2, ns.Valuation.itemValue(entry.link, context.valuation)))
       end
@@ -1810,7 +1811,7 @@ describe("the keep list", function()
   end)
 
   it("changes no item value", function()
-    local entry = item()
+    local entry = item({ vendorValue = 400 })
     local savedState = { keepItems = { [entry.facts.itemID] = true } }
     local tracker = support.newTracker({
       itemFacts = support.fakeItemFacts({ [entry.link] = entry.facts }),

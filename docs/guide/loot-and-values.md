@@ -21,7 +21,7 @@ That includes anything the game doesn't tell it of a stack and, for uncommon or 
 
 Soulbound gear is yours to judge, since you may wear it for another role: unless it is grey it is never Vendor or Disenchant, but an enchanter reads what disenchanting it would pay. The same goes for any uncommon or better gear a Self-Found character finds. Your item rule still comes first. A Self-Found character can't sell the materials of such gear either, so it gets no Disenchant answer: Kezan says it can disenchant the piece for its own use.
 
-An auction counts after the auction house cut (5% until you choose one) and the deposits you are likely to lose, by how often your own auctions of the item sold and, with TradeSkillMaster loaded, its region sale rate. When it can't tell how often an item sells, it says how often it has to, for an auction as long as the last you posted of the item, or of anything, or for 24 hours.
+An auction counts after the auction house cut (5% until you choose another) and the deposits you are likely to lose, by how often your own auctions of the item sold and, with TradeSkillMaster loaded, its region sale rate. When it can't tell how often an item sells, it says how often it has to, for an auction as long as the last you posted of the item, or of anything, or for 24 hours.
 
 A grey goes to a merchant whatever it is listed for, until something shows that greys like it sell: one of your own auctions, or TradeSkillMaster's sale rate. A price that looks far off reads "Check the price" and counts for nothing in what your bags are worth.
 
@@ -99,9 +99,25 @@ An item's item rule comes first. Without one, a poor-quality or soulbound item t
 
 An auction house value is **stale** when your price addon last saw it more than 3 days ago, or can't say when. It still counts, unless you choose in the settings that stale prices give way to the vendor value; scan the auction house again to refresh it. TradeSkillMaster and Goldwright tell no ages at all, so their prices are never called stale.
 
+When a merchant pays more than the auction house would bring after its cut, the item takes its vendor value too, and its price detail says so.
+
 Tradable uncommon and rare armor and weapons can take their disenchant value or their vendor value instead, as you choose.
 
-Until you choose a cut, in the settings or with `/kz cut`, none is taken off; Kezan tells you so once, when you stop a session with items at their AH value.
+The cut is 5%, the faction auction houses', until you choose another or none, in the settings or with `/kz cut`. If you used Kezan before version 0.8.0 and never chose a cut, none is taken off until you do; Kezan tells you so once, when you stop a session with items at their AH value.
+
+### Prices to check
+
+A single absurd auction, such as a cloth at 1000g, can make a session look like the best of your life. When an item's AH value is over 10 times the most it was worth in your earlier sessions, or, for an item you never had, over 10,000 times what a vendor pays, and it makes a quarter of the session's total or more, Kezan asks you to check it. The item says "Check price", and the session's detail and the chat name it.
+
+Kezan doesn't change the value, but until you settle it the session sets no record and counts in no zone's GPH, nor in your goals' farms and ETA.
+
+Right-click the item. "Accept its price" says it is true, once for all your characters. Or give it a rule there, such as its vendor value; a stopped session takes the rule when you re-price it.
+
+### Items without a price
+
+When your price source has no price for an item that could be sold at auction, the item takes its vendor value, or 0. The frame's line under the title and the session's detail then say how many, such as "2 without a price", in orange.
+
+When it has none for any of your loot, as before its first scan, they say that instead. Scan or search the auction house with your price addon, or update its prices; then the running session follows, and a stopped one does when you re-price it.
 
 ### Slow sellers
 

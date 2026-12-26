@@ -155,6 +155,7 @@ describe("money whose category is known late", function()
   end)
 
   it("is a stopped session's too, whose figures stay as they are", function()
+    tracker:chatLine("coin", "You loot 1 Copper")
     local stopped = tracker:stop()
     tracker:start("Tanaris")
     quest()

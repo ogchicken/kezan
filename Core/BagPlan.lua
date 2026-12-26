@@ -23,7 +23,7 @@
 --  8. no AH value: Vendor for a grey with a vendor value, else No price; and
 --     Look when the auction house refuses this very stack, as it does one
 --     with charges used, or Vendor for a grey;
---  -  a doubtful AH value (context.priceDoubt), one that may be far from what
+--  -  a doubtful AH value (Core/PriceDoubt.lua), one that may be far from what
 --     the item sells for: Look, and the auction counts for nothing in what
 --     the stack is worth. The player's fixed price is never doubted;
 --  9. and 10. Auction when it beats the best other way by the larger of a
@@ -572,11 +572,6 @@ end
 -- - level: the character's, or nil when unknown;
 -- - professions: { [skill line ID] = true } for each the character has, or
 --   nil when unknown;
--- - priceDoubt(link, copper, facts), or nil: says whether an AH value may be
---   far from what the item sells for. copper: one unit's price as the source
---   gives it, before the cut; facts: the item facts port's. Returns nil, or
---   why, a short text to go after "the price is": "far above what a merchant
---   pays". Without it no price is doubted;
 -- - canDisenchant and selfFound, for a Self-Found character: true, false,
 --   or nil when it can't be told.
 -- Returns a row: { link, itemID, count, bound (nil when unknown), quality, bindOnEquip,
@@ -635,9 +630,7 @@ function BagPlan.judge(item, context)
       context.lastDuration)
     if row.auction then
       row.auction.cut = valuation.ahCut or 0
-      if context.priceDoubt and routes.auction.price then
-        row.auction.doubt = context.priceDoubt(item.link, routes.auction.price, facts)
-      end
+      row.auction.doubt = routes.auction.doubt
     end
   end
 
@@ -1240,7 +1233,7 @@ function BagPlan.detailLines(row, money)
     end
     if auction.doubt then
       add("Check that price before you go by it: it is %s.",
-        type(auction.doubt) == "string" and auction.doubt or "far from what such an item tends to bring")
+        ns.PriceDoubt.text(auction.doubt))
     elseif auction.unproven then
       add("Nothing shows that it sells: a grey's price can be one listing nobody buys.")
     end

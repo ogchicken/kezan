@@ -361,13 +361,20 @@ end
 -- (Core/SavedData.lua). Returns false for one of a newer version, untouched.
 local movedNow = 0 -- how many records this login set aside
 
+-- A save made afresh. It starts with the faction auction houses' cut; one
+-- made before that keeps what it has: none until the player chooses.
+local function newSave()
+  return { schemaVersion = DB_SCHEMA_VERSION, ahCut = ns.Valuation.DEFAULT_PLAN_CUT }
+end
+
 local function openSaved()
   if KezanDB ~= nil and type(KezanDB) ~= "table" then
     local moved = { at = ns.now(), from = "KezanDB", data = KezanDB }
-    KezanDB = { schemaVersion = DB_SCHEMA_VERSION, unreadable = { moved } }
+    KezanDB = newSave()
+    KezanDB.unreadable = { moved }
     movedNow = 1
   end
-  KezanDB = KezanDB or { schemaVersion = DB_SCHEMA_VERSION }
+  KezanDB = KezanDB or newSave()
   if not ns.SavedData.fits(KezanDB, DB_SCHEMA_VERSION) then
     return false
   end

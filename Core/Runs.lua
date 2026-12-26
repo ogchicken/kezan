@@ -415,11 +415,14 @@ function Runs.addReals(session, change, now)
   end
 end
 
+-- The index of the record it was spent in, or nil when it was outside.
 function Runs.spent(session, category, copper)
   local record = insideRecord(session)
   if record then
     record.spending[category] = (record.spending[category] or 0) + copper
+    return #session.runs
   end
+  return nil
 end
 
 function Runs.consumed(session, link, quantity, fromPurchase)

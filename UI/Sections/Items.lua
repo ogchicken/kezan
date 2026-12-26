@@ -27,11 +27,14 @@
 --   ns.openItemPage(itemID, link) opens an item's page, whatever view is on
 --     screen, and Back returns there. link may be nil.
 --   ns.openItemMenu(row, itemID, link, options) opens the one right-click
---     menu every item row has: its page, the keep list, the item rules,
+--     menu every item row has: its page, the keep list, a price to accept
+--     when it should be checked, the item rules,
 --     then the watch list, always in this order. link may be nil, and then
 --     an item not watched can't be. options, or nil: percent, a realised
 --     rule to offer (Sales); npcID, the mob whose kills Watch counts (a
---     drop table); onPage, true on the item's own page, whose menu needs no
+--     drop table); doubtfulValue, the value to accept of an item whose price
+--     should be checked, as the session listing it holds it, where the item's
+--     value now is not the one meant (UI/PriceChecks.lua); onPage, true on the item's own page, whose menu needs no
 --     way there.
 --   ns.ITEM_MENU_HINT is what the tooltip of a row with that menu ends on.
 --   ns.refreshItems() rebuilds the view if the section is on screen, as
@@ -299,6 +302,7 @@ function ns.openItemMenu(row, itemID, link, options)
     rootDescription:CreateButton(isKept and "Stop keeping it" or "Always keep this item", function()
       ns.setItemKept(itemID, not isKept)
     end)
+    ns.addAcceptPriceButton(rootDescription, itemID, link, options.doubtfulValue)
     ns.addItemRuleChoices(rootDescription, itemID, link, options.percent)
     ns.addWatchButton(rootDescription, itemID, link, options.npcID)
   end)

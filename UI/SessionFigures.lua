@@ -116,7 +116,7 @@ local GROUPS = {
   rate = {
     title = "Gold per hour", ids = { "gph", "withoutTop", "netGph", "active" },
     about = "Over the active time, which leaves pauses out. GPH is before costs, net GPH after them. Without the"
-      .. " top drop, GPH leaves out the item worth most.",
+      .. " top drop, GPH leaves out its most valuable single drop.",
   },
   kills = {
     title = "Kills", ids = { "kills", "killsPerHour", "valuePerKill", "costsPerKill", "netPerKill", "nodes", "deaths" },
@@ -177,6 +177,8 @@ local function showUsual(owner, state)
     ns.startZoneText(state.detail.startZone)), 1, 1, 1, true)
   if usual.tooShort then
     GameTooltip:AddLine("This session is compared from 10 minutes of active time on.", 1, 1, 1, true)
+  elseif usual.toCheck then
+    GameTooltip:AddLine("This session has a price to check, so it isn't compared until then.", 1, 1, 1, true)
   end
   if usual.sessions < ns.Compare.SOLID_SESSIONS then
     GameTooltip:AddLine(("With %d sessions it is a rough guide."):format(usual.sessions), 0.6, 0.6, 0.6, true)

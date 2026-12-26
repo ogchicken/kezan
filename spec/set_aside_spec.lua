@@ -252,6 +252,7 @@ describe("a session set aside", function()
   it("gives a plain history to an older version, which doesn't see the slot", function()
     game.tracker:aside()
     game.tracker:start("Winterspring")
+    game.wait(60)
     game.tracker:stop()
     assert.are.equal(1, #game.saved.history)
     assert.are.same({}, game.saved.currentSessions)
@@ -788,7 +789,9 @@ describe("the dungeon setting", function()
     ok, stopped = game.tracker:aside()
     assert.are.same({ true, "Scarlet Monastery" }, { ok, stopped.startZone })
     assert.are.same({ "-", "Tanaris" }, zones())
-    assert.are.equal(3, #game.saved.history)
+    -- The last two held nothing and lasted no time, so they aren't kept.
+    assert.are.equal(1, #game.saved.history)
+    assert.is_true(stopped.notKept)
   end)
 
   it("goes straight from one dungeon into another", function()
@@ -1170,7 +1173,10 @@ describe("two sessions, over random play", function()
       end
       local stopped = {}
       local function close(book)
-        table.insert(stopped, figuresOf(book.tracker:stop()))
+        local detail = book.tracker:stop()
+        if not detail.notKept then
+          table.insert(stopped, figuresOf(detail))
+        end
       end
       local function putAside()
         current.from = current.tracker:currentSession().state

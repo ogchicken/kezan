@@ -126,6 +126,7 @@ describe("a watched item's dry streak", function()
     assert.is_nil(drop.watch.newSource)
     -- 99 kills over 2 corpses that gave it.
     assert.are.equal(49.5, drop.watch.rate)
+    assert.is_true(drop.watch.isRough)
     assert.are.equal("Pattern: Runecloth Bag dropped after 61 kills (your rate 1 in 50)."
       , support.loadCore().Watch.dropText({ link = "Pattern: Runecloth Bag", kills = 61, rate = 49.5 }))
   end)
@@ -653,6 +654,8 @@ describe("a streak's luck", function()
   it("reads in the drop's chat line", function()
     assert.are.equal("[P] dropped after 61 kills (your rate 1 in 38).",
       Watch.dropText({ link = "[P]", kills = 61, rate = 38 }))
+    assert.are.equal("[P] dropped after 1 kill (your rough rate 1 in 1).",
+      Watch.dropText({ link = "[P]", kills = 1, rate = 1, isRough = true }))
     assert.are.equal("[P] dropped after 1 kill (rate 1 in 400).",
       Watch.dropText({ link = "[P]", kills = 1, rate = 400, typed = true }))
     assert.are.equal("[P] dropped.", Watch.dropText({ link = "[P]", kills = 0 }))

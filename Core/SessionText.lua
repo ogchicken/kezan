@@ -68,6 +68,9 @@ local SHORT_PRICING = {
 -- label to show for a price source. An item stored before price detail
 -- has no source and reads "AH".
 function SessionText.pricedText(pricing, item, sourceLabel)
+  if item.doubt then
+    return "Check price"
+  end
   if item.rule == "realised" and item.rulePercent then
     return ("Rule %d%%"):format(item.rulePercent)
   end
@@ -137,12 +140,26 @@ local function ahCutText(percent)
   return "no AH cut"
 end
 
+-- With this many items the price source has no price for, and none it has
+-- one for, it seems to have no prices at all, as before its first scan.
+local NO_PRICES_FROM = 3
+
+-- Whether it does: `without` items have none, `with` have one.
+function SessionText.hasNoPrices(without, with)
+  return with == 0 and without >= NO_PRICES_FROM
+end
+
 -- The GPH frame's line on how its number is priced, and whether it is a
 -- warning: "Auctionator · AH cut 5% · 3 stale", a warning while any item
--- is stale; with no price source, "Vendor values only", always a warning.
+-- is stale, has no price or has one to check; with no price source, "Vendor
+-- values only", always a warning. The cut makes room for a second warning,
+-- and only the first two are said.
 -- state: { priceSource (an id, or "none"), noPriceAddon (true when none
 -- is loaded), sourceLabel(id), ahCut (a whole percent), staleItems (how
--- many of the session's items have a stale price) }.
+-- many of the session's items have a stale price), withPrice and
+-- withoutPrice (how many the source has a price for, and hasn't though they
+-- can be sold on the AH), toCheck (how many prices should be checked, see
+-- Core/PriceDoubt.lua) }, the last three 0 when nil.
 function SessionText.pricedBy(state)
   if state.priceSource == NONE then
     if state.noPriceAddon then
@@ -150,11 +167,28 @@ function SessionText.pricedBy(state)
     end
     return "Vendor values only: price source None", true
   end
-  local parts = { state.sourceLabel(state.priceSource), ahCutText(state.ahCut) }
-  if state.staleItems > 0 then
-    table.insert(parts, ("%d stale"):format(state.staleItems))
+  local source, without = state.sourceLabel(state.priceSource), state.withoutPrice or 0
+  if SessionText.hasNoPrices(without, state.withPrice or 0) then
+    return ("%s has no prices for your loot yet"):format(source), true
   end
-  return table.concat(parts, " · "), state.staleItems > 0
+  local warnings = {}
+  for _, warning in ipairs({
+    { count = state.toCheck or 0, text = "%d to check" },
+    { count = without, text = "%d without a price" },
+    { count = state.staleItems, text = "%d stale" },
+  }) do
+    if warning.count > 0 and #warnings < 2 then
+      table.insert(warnings, warning.text:format(warning.count))
+    end
+  end
+  local parts = { source }
+  if #warnings < 2 then
+    table.insert(parts, ahCutText(state.ahCut))
+  end
+  for _, warning in ipairs(warnings) do
+    table.insert(parts, warning)
+  end
+  return table.concat(parts, " · "), #warnings > 0
 end
 
 -- Money that can be missing, as a figure a session stored before it was
@@ -405,10 +439,8 @@ function SessionText.reportLine(detail)
   else
     figures = figures .. "GPH " .. wholeText(detail.gph)
   end
-  local top = detail.items[1]
-  if top and top.value > 0 then
-    figures = ("%s, top drop [%s]%s %s"):format(figures, itemName(top.link),
-      top.quantity > 1 and " x" .. top.quantity or "", wholeText(top.value))
+  if detail.topDropLink then
+    figures = ("%s, top drop [%s] %s"):format(figures, itemName(detail.topDropLink), wholeText(detail.topDropValue))
   end
   local start = "Kezan: "
   local name = detail.note or detail.startZone or "Unknown zone"

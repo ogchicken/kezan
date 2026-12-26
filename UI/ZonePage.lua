@@ -32,7 +32,13 @@ local function figureLines(page)
     sessions = ("%s (%s)"):format(sessions, ns.countText(page.raidNights, "raid night"))
   end
   return {
-    { figures = { { "Sessions", sessions }, { "GPH", ns.signedMoneyText(figures.gph) } } },
+    {
+      figures = { { "Sessions", sessions }, { "GPH", ns.signedMoneyText(figures.gph) } },
+      tooltip = figures.toCheck > 0 and function(tooltip)
+        tooltip:SetText("GPH")
+        tooltip:AddLine(ns.zonePriceCheckText(figures), 1, 1, 1, true)
+      end or nil,
+    },
     {
       figures = {
         { "Active time", ns.activeTimeText(figures.activeTime) }, { "Net GPH", ns.signedMoneyText(figures.netGph) },

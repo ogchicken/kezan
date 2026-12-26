@@ -24,8 +24,9 @@
 --
 -- For other modules:
 --   ns.printRecordsBeaten(key) prints a line for each record the stopped
---     session with this key beat, at most three, such as "New record: best
---     net GPH in Felwood, 74g/h (was 61g/h)"; nothing when it beat none.
+--     session with this key beat by 1% or more, at most three, such as "New
+--     record: best net GPH in Felwood, 74g/h (was 61g/h)"; nothing when it
+--     beat none.
 --     UI/Commands.lua calls it at stop, and UI/Raid.lua when a raid restarts
 --     the session.
 
@@ -245,6 +246,7 @@ end
 -- Whether a record's new value and its old one read apart in moneyText.
 local function readApart(record, moneyText)
   return Records.valueText(record, moneyText) ~= Records.valueText(record, moneyText, record.previous)
+    and (not record.net or readApart(record.net, moneyText))
 end
 
 -- Each record the stopped session with this key beat, a line each, its

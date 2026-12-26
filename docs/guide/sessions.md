@@ -6,9 +6,11 @@ How a session counts your gold, and what it keeps of your farm, your raid nights
 
 Type `/kz start` where you farm, or press Start on the frame. Coin and items you loot from then on count; loot while the session is paused doesn't.
 
-Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs.
+Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs. An item you sold to a vendor and buy back is no cost.
 
-`/kz stop` ends it, prints its figures one per line and opens its detail. `/kz discard` ends it without keeping it in the history, after asking.
+Bought a mount or a recipe on the way? Click it under Vendor purchases in the session's Spending tab to leave it out of the costs; net gold, net GPH, records and goals follow. Click it again to count it. It works while the session runs and after it stopped, for its 8 largest purchases.
+
+`/kz stop` ends it, prints its figures one per line and opens its detail. `/kz discard` ends it without keeping it in the history, after asking. A session you stop within a minute with nothing in it isn't kept either.
 
 A session survives a reload, still running, and a logout, coming back paused. If you turn on AFK auto-pause in the settings, a running session pauses within a few seconds of your going AFK; you resume it yourself.
 
@@ -52,7 +54,7 @@ It counts kills of the mobs whose drop tables hold the item; if there are none, 
 
 When the item drops, the chat says "[Pattern: Runecloth Bag] dropped after 61 kills (your rate 1 in 38)."
 
-Your rate comes from every character's sessions; add `1/400` after the item to use a rate of your own.
+Your rate comes from every character's sessions, and is called rough until the item has dropped 5 times; add `1/400` after the item to use a rate of your own.
 
 The item's tooltip says "Kezan: dry for 61 kills · your rate 1 in 38 · about 1 streak in 5 lasts this long", and the frame's Watched row shows the first watched item.
 
@@ -121,7 +123,7 @@ Entering a raid also says that nothing counts there when the session you are in 
 
 Tarnished Undermine Reals, which dungeon bosses drop, count in a session's total and GPH: those you gain while it runs, less those you spend, times the value of a Real.
 
-That value is your crate rate: what the Damaged Undermine Supply Crates you open in sessions gave, divided by the 5 Reals each costs. `/kz real 1g28s` sets a value of your own, and `/kz real auto` goes back to the crate rate. Until there is either, Reals are counted but worth 0.
+That value is your crate rate: what the Damaged Undermine Supply Crates you open in sessions gave, divided by the 5 Reals each costs. `/kz real 1g28s` sets a value of your own, and `/kz real auto` goes back to the crate rate. Until there is either, Reals are counted but worth 0. `/kz real` says on how many crates your rate rests, and `/kz real reset` forgets those you opened so far, for when they no longer give what they did.
 
 A crate bought and opened in the same session counts its contents as loot and the Reals it cost as spent.
 

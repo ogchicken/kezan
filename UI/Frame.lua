@@ -558,6 +558,14 @@ local function showPricedByTooltip(owner)
     end
     GameTooltip:AddLine(text, 1, 1, 1, true)
     GameTooltip:AddLine(ns.staleText, 1, 1, 1, true)
+    local counts, toCheck = tracker:pricingCounts()
+    if toCheck > 0 then
+      GameTooltip:AddLine("To check: a price that looks like one absurd listing. The session's detail names it.",
+        1, 1, 1, true)
+    end
+    if (counts.noPrice or 0) > 0 then
+      GameTooltip:AddLine(ns.withoutPriceText(counts.noPrice, (counts.ah or 0) + (counts.stale or 0)), 1, 1, 1, true)
+    end
     local credit = ns.priceSourceCredit(priceSource)
     if credit then
       GameTooltip:AddLine(credit, 0.6, 0.6, 0.6, true)

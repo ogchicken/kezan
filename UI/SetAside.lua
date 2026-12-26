@@ -25,6 +25,8 @@
 --   ns.offerSetAside() says after a stop that one is still set aside.
 --   ns.saySessionStopped(stopped) says that Kezan stopped a session, or that
 --     going back stopped it, given its detail.
+--   ns.notKeptText(name) says that a session stopped with nothing
+--     in it (`notKept`) isn't in the history, `name` starting the sentence.
 --   ns.sayDungeonSession(did, stopped) says what entering or leaving a
 --     dungeon did (tracker:placeSeen, tracker:outsideDungeon).
 --   ns.sayRaidUncounted() says that nothing counts in the raid just entered,
@@ -47,8 +49,18 @@ function ns.canSetAside()
   return ns.tracker:currentSession() ~= nil and (aside == nil or SetAside.isWaiting(aside))
 end
 
+function ns.notKeptText(name)
+  return ("%s stopped. It lasted under a minute with nothing looted, spent or killed, so it isn't kept in the"
+    .. " history."):format(name)
+end
+
 function ns.saySessionStopped(stopped)
+  if stopped.notKept then
+    ns.print(ns.notKeptText(("Your %s is"):format(SetAside.name(stopped))))
+    return
+  end
   ns.print(("Your %s is stopped and in the history: %s net."):format(SetAside.name(stopped), figuresText(stopped)))
+  ns.sayPriceChecks(stopped)
   ns.printRecordsBeaten(stopped.key)
 end
 

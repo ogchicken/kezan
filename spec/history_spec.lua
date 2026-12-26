@@ -50,9 +50,9 @@ describe("the history of stopped sessions", function()
         consumedValue = 0,
         net = 265,
         netGph = 1590,
-        topDropValue = 65,
-        gphWithoutTop = 1200,
-        items = { [LINEN] = { quantity = 5, itemValue = 13, pricing = "vendor" } },
+        topDropValue = 13,
+        gphWithoutTop = 1512,
+        items = { [LINEN] = { quantity = 5, itemValue = 13, pricing = "vendor", noPrice = true } },
         consumed = {},
         spending = {},
         kills = 0,
@@ -153,6 +153,46 @@ describe("the history of stopped sessions", function()
       savedState.history[1].items[SILK])
     assert.are.equal(500, savedState.history[1].lootedItemValue)
     assert.are.equal(250, later:latestDetail().items[1].itemValue)
+  end)
+
+  it("leaves out a session with nothing in it that lasted under a minute, and its detail says so", function()
+    local savedState = {}
+    local clock = support.fakeClock(1000)
+    local tracker = support.newTracker({ savedState = savedState, clock = clock })
+    tracker:start("Westfall")
+    clock.set(1059)
+    local detail = tracker:stop()
+    assert.is_true(detail.notKept)
+    assert.are.equal(59, detail.activeTime)
+    assert.are.same({}, savedState.history)
+    assert.are.equal("none", tracker:frameFigures().state)
+
+    tracker:start("Westfall")
+    clock.set(1059 + 60)
+    assert.is_nil(tracker:stop().notKept)
+    assert.are.equal(1, #savedState.history)
+  end)
+
+  it("keeps a short session with anything in it", function()
+    local saw = {
+      coin = function(tracker) tracker:chatLine("coin", "You loot 1 Copper") end,
+      item = function(tracker) tracker:chatLine("loot", "You receive loot: " .. NEVER_LOADED) end,
+      unreadable = function(tracker) tracker:unreadableLine() end,
+      cost = function(tracker) tracker:spent("repair", 5) end,
+      quest = function(tracker) tracker:otherMoney("quest", 5) end,
+      note = function(tracker) tracker:setNote("herbs") end,
+      hidden = function(tracker) tracker:hiddenLootWindow() end,
+      kill = function(tracker)
+        tracker:lootSources(nil, { { guid = "Creature-0-1-1-1-8531-0000000001", coin = 0, quantity = 0 } })
+      end,
+    }
+    for name, act in pairs(saw) do
+      local tracker = support.newTracker()
+      tracker:start()
+      act(tracker)
+      assert.is_nil(tracker:stop().notKept, name)
+      assert.are.equal(1, #tracker:history(), name)
+    end
   end)
 
   it("stores an item whose facts never loaded as unpriced, even once they load", function()

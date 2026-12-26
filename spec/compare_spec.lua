@@ -101,6 +101,16 @@ describe("your usual here", function()
     assert.is_nil(usual.tone)
   end)
 
+  it("doesn't compare a session with a price to check", function()
+    local history = { session(50), session(50), session(50), session(50), session(50) }
+    for _, doubtful in ipairs({ { doubtful = true }, { doubtfulItems = { {} } } }) do
+      local usual = Compare.usual(history, session(5000, doubtful))
+      assert.are.equal("Your usual here: 50g/h (5 sessions)", Compare.line(usual, moneyText))
+      assert.is_true(usual.toCheck)
+      assert.is_nil(usual.tone)
+    end
+  end)
+
   it("has a tone from 5 sessions on, and none for no difference", function()
     local history = { session(50), session(50), session(50), session(50) }
     assert.is_nil(Compare.usual(history, session(60)).tone)
