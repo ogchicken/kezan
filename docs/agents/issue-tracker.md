@@ -26,10 +26,11 @@ and is blocked until that question has an in-game answer.
 
 ## Issues from players
 
-The repository is public, so players may open issues. New outside issues get
-`needs-triage`. A bug report needs the Kezan version, the game build and
-the Lua error text (with BugSack or `/console scriptErrors 1`); ask for
-what is missing and label `needs-info`.
+The repository is public, so players may open issues, through the forms in
+`.github/ISSUE_TEMPLATE/`, which label them `needs-triage`. A bug report needs
+the text of `/kz info` (version, game build, language, price source), what
+happened, and the Lua error if there was one (with BugSack or
+`/console scriptErrors 1`); ask for what is missing and label `needs-info`.
 
 ## Pull requests as a triage surface
 

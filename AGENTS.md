@@ -22,7 +22,7 @@ Read the section a task touches before writing a spec, a ticket or code:
 
 - the Forever client, TOC, API and its restrictions: section 3;
 - price sources (Auctionator, TradeSkillMaster, vendor): section 4;
-- milestones and acceptance criteria: section 5;
+- milestones and acceptance criteria, and the first release: section 5;
 - open questions that need an in-game check: section 6.
 
 ## Target client
@@ -42,9 +42,11 @@ The session core (`Core/`) is plain Lua 5.1 that runs outside the game under bus
 
 `Core/` holds the session core. In-game files call it, and it reaches the game only through the ports the in-game layer hands it (ADR 0003). A new file also needs a line in `Kezan.toc`, where its position sets its load order, and `spec/registries_spec.lua` fails until that line is there. Refer to an in-game file by its path from the root, such as `Game/Sales.lua`: three files are called `Sales.lua`, and three `Outcomes.lua`.
 
-### In-game checks of milestones 1 to 6
+### In-game checks
 
-Milestones 1 to 4 were built with their in-game checks deferred to the owner's verification passes: #28 (milestones 1 and 2), #40 (milestone 3) and #55 (milestone 4). The owner reported #28 and #40 done on 10 December 2026 and #55 done on 11 December 2026, and all three are closed. Milestone 5 (spec #72) was built the same way: its in-game checks are listed in verification pass #79. On 17 December 2026 the owner reported that the testing so far looks good and closed the pass; anything found later comes back as follow-up pull requests. Milestone 6 (spec #82) was built the same way, with its checks listed in verification pass #83. On 23 December 2026 the owner reported that, after some checks in game, Open All at the mailbox among them, everything seems to work fine, and closed the pass; it names no other check and answers none of its questions. Apart from those, a pull request that changes the in-game layer or the UI states what was checked in game. Never record an in-game result as confirmed unless the owner reports it.
+A pull request that changes the in-game layer or the UI states what was checked in game, on which build, and what wasn't. Never record an in-game result as confirmed unless the owner reports it.
+
+Milestones 1 to 6 were checked in verification passes that the owner closed in December 2026, some of them without an answer to each question; `docs/PROJECT_PLAN.md`, section 6, lists the questions still open. The checks that 0.8.0 needs are listed in its pull request.
 
 ## Price addons
 
@@ -58,6 +60,12 @@ Read `docs/adr/0001-price-addons-are-optional-and-called-through-public-apis.md`
 ## Coding standards
 
 Read `CODING_STANDARDS.md` before reviewing a change.
+
+## Releases
+
+0.8.0 is the first public release. `CHANGELOG.md` is for players: 3 to 8 plain lines a version, with no milestone, ticket or branch; the whole file becomes the release's page. What came before is in `docs/HISTORY.md`.
+The version stands in `Kezan.toc` and in the changelog's newest entry, and `.github/check-version.sh` fails when they or the tag differ.
+Read `docs/RELEASING.md` before changing the version, the packaging or a workflow. Only the owner tags a release.
 
 ## Pull requests
 
