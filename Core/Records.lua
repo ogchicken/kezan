@@ -94,35 +94,37 @@ local function inScope(stored, character)
   return character == nil or stored.character == character
 end
 
--- The records one stored session would set alone, each { id, group, kind,
--- value, zone, npcID, kills, link }: every figure it has.
+-- What one stored session could set a record with, every figure it has: { id,
+-- value, id, value, ... }, a flat list, as a long history has tens of thousands
+-- of them, with topLink, its top drop's. The id is the record's, but for a
+-- mob's, which is its NPC ID.
 local function candidates(stored)
   local list = {}
-  local function add(candidate)
-    table.insert(list, candidate)
+  local function add(id, value)
+    local count = #list
+    list[count + 1], list[count + 2] = id, value
   end
   if isNumber(stored.gph) then
-    add({ id = Records.GPH, group = "overall", kind = Records.GPH, value = stored.gph })
+    add(Records.GPH, stored.gph)
   end
   if isNumber(stored.netGph) then
-    add({ id = Records.NET_GPH, group = "overall", kind = Records.NET_GPH, value = stored.netGph })
+    add(Records.NET_GPH, stored.netGph)
   end
   if isNumber(stored.kills) and stored.kills > 0 then
-    add({ id = Records.KILLS, group = "overall", kind = Records.KILLS, value = stored.kills })
+    add(Records.KILLS, stored.kills)
   end
   local value, link = ns.Items.topDrop(stored.items)
   if link then
-    add({ id = Records.TOP_DROP, group = "overall", kind = Records.TOP_DROP, value = value, link = link })
+    add(Records.TOP_DROP, value)
+    list.topLink = link
   end
-  add({ id = Records.LONGEST, group = "overall", kind = Records.LONGEST, value = stored.activeTime })
+  add(Records.LONGEST, stored.activeTime)
   if type(stored.startZone) == "string" then
     if isNumber(stored.gph) then
-      add({ id = Records.ZONE_GPH .. "|" .. stored.startZone, group = "zones", kind = Records.ZONE_GPH,
-        value = stored.gph, zone = stored.startZone })
+      add(Records.ZONE_GPH .. "|" .. stored.startZone, stored.gph)
     end
     if isNumber(stored.netGph) then
-      add({ id = Records.ZONE_NET_GPH .. "|" .. stored.startZone, group = "zones", kind = Records.ZONE_NET_GPH,
-        value = stored.netGph, zone = stored.startZone })
+      add(Records.ZONE_NET_GPH .. "|" .. stored.startZone, stored.netGph)
     end
   end
   if type(stored.mobs) == "table" then
@@ -130,21 +132,29 @@ local function candidates(stored)
       -- Only a mob that can set one is valued: a long history has thousands.
       local perKill = tally.kills >= Records.MOB_MIN_KILLS and ns.Kills.valuePerKill(stored, npcID)
       if perKill then
-        add({ id = Records.MOB .. "|" .. npcID, group = "mobs", kind = Records.MOB, value = perKill,
-          npcID = npcID, kills = tally.kills })
+        add(npcID, perKill)
       end
     end
   end
   return list
 end
 
--- Makes a candidate the record of the session that set it.
-local function recordOf(candidate, stored)
-  candidate.key = ns.StoredSession.key(stored)
-  candidate.character = stored.character
-  candidate.startZone = stored.startZone
-  candidate.startedAt = stored.startedAt
-  candidate.stoppedAt = stored.stoppedAt
+-- The record a stored session set with one of its candidates.
+local function recordOf(stored, id, value, topLink)
+  local record = {
+    id = id, group = "overall", kind = id, value = value, key = ns.StoredSession.key(stored),
+    character = stored.character, startZone = stored.startZone, startedAt = stored.startedAt,
+    stoppedAt = stored.stoppedAt,
+  }
+  if type(id) == "number" then
+    record.id, record.group, record.kind = Records.MOB .. "|" .. id, "mobs", Records.MOB
+    record.npcID, record.kills = id, stored.mobs[id].kills
+  elseif id == Records.TOP_DROP then
+    record.link = topLink
+  elseif id:find("|", 1, true) then
+    record.group, record.kind, record.zone = "zones", id:match("^[^|]+"), stored.startZone
+  end
+  return record
 end
 
 -- Each kill of every mob over the sessions that can set records, by NPC
@@ -199,37 +209,34 @@ local function goalRecords(history, character, goals)
 end
 
 -- What the sessions of a scope have set, with none added yet: { best,
--- kills }, best the record of each id and kills those of each mob. The
--- tracker keeps the history's between reads (Core/HistoryIndex.lua).
+-- kills }, best the record of each id (a mob's by its NPC ID) and kills those
+-- of each mob. The tracker keeps the history's between reads
+-- (Core/HistoryIndex.lua).
 function Records.newStanding()
   return { best = {}, kills = {} }
 end
 
 -- Adds a stored session to the standing of `character`, or of every one when
 -- it is nil: the records it sets, in the history's order. known, optional: {
--- [stored] = its records alone }, filled as sessions are added and read when
--- one is added again, as to another standing or once one before it was
--- deleted; most of the work is to find them. The caller forgets a session's
--- when it is edited.
+-- [stored] = its candidates }, filled as sessions are added and read when one
+-- is added again, as to another standing or once one before it was deleted;
+-- most of the work is to find them. The caller forgets a session's when it is
+-- edited.
 function Records.addTo(standing, stored, character, known)
   if not Records.isEligible(stored) or not inScope(stored, character) then
     return
   end
   addKills(standing.kills, stored)
-  local own = known and known[stored]
-  if not own then
-    own = candidates(stored)
-    for _, candidate in ipairs(own) do
-      recordOf(candidate, stored)
-    end
-    if known then
-      known[stored] = own
-    end
+  local own = known and known[stored] or candidates(stored)
+  if known then
+    known[stored] = own
   end
-  for _, candidate in ipairs(own) do
-    local held = standing.best[candidate.id]
-    if not held or candidate.value > held.value then
-      standing.best[candidate.id] = candidate
+  local best = standing.best
+  for index = 1, #own, 2 do
+    local id, value = own[index], own[index + 1]
+    local held = best[id]
+    if not held or value > held.value then
+      best[id] = recordOf(stored, id, value, own.topLink)
     end
   end
 end
@@ -239,12 +246,12 @@ end
 -- by NPC ID, at most MOB_COUNT).
 function Records.ofStanding(standing)
   local best = {}
-  for id, held in pairs(standing.best) do
+  for _, held in pairs(standing.best) do
     local record = {}
     for field, value in pairs(held) do
       record[field] = value
     end
-    best[id] = record
+    best[record.id] = record
   end
 
   local list = {}
