@@ -35,7 +35,7 @@ end
 -- the client gives none. date() takes it as it takes time().
 local function serverTime()
   local now = GetServerTime and GetServerTime()
-  return type(now) == "number" and now > 0 and now or nil
+  return not ns.isSecret(now) and type(now) == "number" and now > 0 and now or nil
 end
 
 function ns.now()
