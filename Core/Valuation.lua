@@ -94,8 +94,8 @@ local function ruled(rule, facts)
 end
 
 -- The AH value from the price source, net of the AH cut, its pricing, its
--- detail and the price as the source gave it, or nil when the source has none. At the buying price no cut
--- is taken: the buyer pays the whole price.
+-- detail and the price as the source gave it, or nil when the source has
+-- none. At the buying price no cut is taken: the buyer pays the whole price.
 local function ahValue(link, context)
   local answer, ageDays, ageUnsupported, isAgeMissing = context.priceSource.ahValue(link)
   local copper = wholeCopper(answer)

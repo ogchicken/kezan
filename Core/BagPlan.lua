@@ -583,8 +583,8 @@ end
 -- answer, reason (a code, see BagPlan.reasonText), value, nameable (whether
 -- the full-bags line may name it), vendor, disenchant, canDisenchant,
 -- materials, materialsUnknown, auction, ruleKind, refused (as item's),
--- ownUse (true when the character would use it up itself) }. materials says how well the prices behind
--- disenchant are known, nil for what is no uncommon or better gear:
+-- ownUse (true when the character would use it up itself) }. materials says
+-- how well the prices behind disenchant are known, nil for what is no uncommon or better gear:
 -- { pricing, ageDays, stale, unpriced }, as auction's, unpriced true when a
 -- material has no price; or { untold = true } when what it disenchants into
 -- isn't known. materialsUnknown is true while the client has not loaded one
