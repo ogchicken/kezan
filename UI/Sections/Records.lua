@@ -115,7 +115,7 @@ local SCOPES = {
   },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local scrollBox, noRecords
 local scopeRow -- the choice of scope
 local scope = "all"

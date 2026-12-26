@@ -675,33 +675,15 @@ local function addCycles(list, records)
   end
 end
 
--- The runs of a session as { list, between, dungeons, full }, or nil when
--- it has none. session: a stored session, or a current one shaped alike,
--- its runs a copy (Runs.copy): items, consumed, spending, rawGold,
--- currencies, deaths and activeTime are read.
---
--- list: its runs in the order entered, each { number, index (its first
--- record's position, for Runs.join), parts = { { index, enteredAt } } (one
--- per entry, for Runs.split), instanceID, name, difficultyID, enteredAt,
--- endedAt, activeTime, coin, itemValue, reals, realsValue, loot, spent,
--- repairs, consumedValue, repairShare, costs, net, deaths, bosses = { {
--- encounterID, name, at, reals, value } }, ended, partial, running,
--- canJoin, cycle }. canJoin is whether Runs.join takes it. loot is coin,
--- items and Reals; costs are what was spent and used inside and
--- repairShare, an equal share of the repairs paid between runs, since the
--- damage was done in them; net is loot less costs.
--- between: the rest of the session, { activeTime, loot, costs, net, deaths,
--- repairsShared }, its costs without the repairs shared out: with the
--- runs it adds up to the session's net gold.
--- dungeons: Runs.stats of each dungeon, in the order first entered, with
--- its instanceID, name and difficultyID.
--- full: true when an entry found no room.
-function Runs.summary(session)
+-- The runs of a session alone, Runs.summary's `list`, for the Dungeons section,
+-- which reads every session's: nil when it has none. Then what the runs add
+-- up to, by figure, and the repairs shared out over them.
+function Runs.list(session)
   local runs = session.runs
   if not runs or #runs == 0 then
     return nil
   end
-  local netReals, realValue = Runs.realsOf(session)
+  local _, realValue = Runs.realsOf(session)
   local list, latest, earlier = {}, {}, {}
   for index, record in ipairs(runs) do
     local run = record.continues and latest[record.instanceID]
@@ -732,7 +714,36 @@ function Runs.summary(session)
     run.net = run.loot - run.costs
     run.activeAt, run.activeEnd = nil, nil
   end
+  return list, inRuns, repairsShared
+end
 
+-- The runs of a session as { list, between, dungeons, full }, or nil when
+-- it has none. session: a stored session, or a current one shaped alike,
+-- its runs a copy (Runs.copy): items, consumed, spending, rawGold,
+-- currencies, deaths and activeTime are read.
+--
+-- list: its runs in the order entered, each { number, index (its first
+-- record's position, for Runs.join), parts = { { index, enteredAt } } (one
+-- per entry, for Runs.split), instanceID, name, difficultyID, enteredAt,
+-- endedAt, activeTime, coin, itemValue, reals, realsValue, loot, spent,
+-- repairs, consumedValue, repairShare, costs, net, deaths, bosses = { {
+-- encounterID, name, at, reals, value } }, ended, partial, running,
+-- canJoin, cycle }. canJoin is whether Runs.join takes it. loot is coin,
+-- items and Reals; costs are what was spent and used inside and
+-- repairShare, an equal share of the repairs paid between runs, since the
+-- damage was done in them; net is loot less costs.
+-- between: the rest of the session, { activeTime, loot, costs, net, deaths,
+-- repairsShared }, its costs without the repairs shared out: with the
+-- runs it adds up to the session's net gold.
+-- dungeons: Runs.stats of each dungeon, in the order first entered, with
+-- its instanceID, name and difficultyID.
+-- full: true when an entry found no room.
+function Runs.summary(session)
+  local list, inRuns, repairsShared = Runs.list(session)
+  if not list then
+    return nil
+  end
+  local netReals, realValue = Runs.realsOf(session)
   local loot = session.rawGold + ns.Items.value(session.items) + netReals * realValue - inRuns.loot
   local costs = sum(session.spending) + ns.Items.value(session.consumed)
     - inRuns.spent - inRuns.consumedValue - repairsShared

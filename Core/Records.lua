@@ -138,14 +138,13 @@ local function candidates(stored)
   return list
 end
 
--- A candidate made the record of the session that set it.
+-- Makes a candidate the record of the session that set it.
 local function recordOf(candidate, stored)
   candidate.key = ns.StoredSession.key(stored)
   candidate.character = stored.character
   candidate.startZone = stored.startZone
   candidate.startedAt = stored.startedAt
   candidate.stoppedAt = stored.stoppedAt
-  return candidate
 end
 
 -- Each kill of every mob over the sessions that can set records, by NPC
@@ -207,16 +206,30 @@ function Records.newStanding()
 end
 
 -- Adds a stored session to the standing of `character`, or of every one when
--- it is nil: the records it sets, in the history's order.
-function Records.addTo(standing, stored, character)
+-- it is nil: the records it sets, in the history's order. known, optional: {
+-- [stored] = its records alone }, filled as sessions are added and read when
+-- one is added again, as to another standing or once one before it was
+-- deleted; most of the work is to find them. The caller forgets a session's
+-- when it is edited.
+function Records.addTo(standing, stored, character, known)
   if not Records.isEligible(stored) or not inScope(stored, character) then
     return
   end
   addKills(standing.kills, stored)
-  for _, candidate in ipairs(candidates(stored)) do
+  local own = known and known[stored]
+  if not own then
+    own = candidates(stored)
+    for _, candidate in ipairs(own) do
+      recordOf(candidate, stored)
+    end
+    if known then
+      known[stored] = own
+    end
+  end
+  for _, candidate in ipairs(own) do
     local held = standing.best[candidate.id]
     if not held or candidate.value > held.value then
-      standing.best[candidate.id] = recordOf(candidate, stored)
+      standing.best[candidate.id] = candidate
     end
   end
 end

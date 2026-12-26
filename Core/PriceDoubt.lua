@@ -95,41 +95,29 @@ local function auctionValue(entry)
   return PriceDoubt.price(entry)
 end
 
--- Adds the AH values of a stored session's items to `index`, an index of a
--- history by item ID (Core/HistoryIndex.lua): { [itemID] = { <value>, ... } },
--- those of the latest EARLIER_KEPT sessions that have one, oldest first,
--- versions of an item together.
-function PriceDoubt.add(index, stored)
-  local inSession = {}
-  for link, entry in pairs(stored.items or {}) do
-    local value = auctionValue(entry)
-    local itemID = value and ns.HistoryIndex.itemID(link)
-    if itemID then
-      inSession[itemID] = math.max(inSession[itemID] or 0, value)
+-- What the stopped sessions say of the item whose entry of the loot index
+-- (Core/LootIndex.lua) this is, nil when none knows it: the highest of its AH
+-- values in the latest EARLIER_KEPT sessions that have one, its versions
+-- together, and how many those are; nil when none has.
+function PriceDoubt.earlier(known, itemID)
+  local highest, count = nil, 0
+  for index = known and known.count or 0, 1, -1 do
+    local inSession
+    for _, entry in ipairs(ns.LootIndex.entries(known.sessions[index], itemID, known.links[index])) do
+      local value = auctionValue(entry)
+      inSession = value and math.max(inSession or 0, value) or inSession
+    end
+    if inSession then
+      highest, count = math.max(highest or 0, inSession), count + 1
+      if count == PriceDoubt.EARLIER_KEPT then
+        break
+      end
     end
   end
-  for itemID, value in pairs(inSession) do
-    local values = index[itemID] or {}
-    index[itemID] = values
-    table.insert(values, value)
-    if #values > PriceDoubt.EARLIER_KEPT then
-      table.remove(values, 1)
-    end
-  end
-end
-
--- What an index says of the item with this ID: the highest of its values and
--- how many there are; nil when it has none.
-function PriceDoubt.earlier(index, itemID)
-  local values = index[itemID]
-  if not values then
+  if not highest then
     return nil
   end
-  local highest = 0
-  for _, value in ipairs(values) do
-    highest = math.max(highest, value)
-  end
-  return highest, #values
+  return highest, count
 end
 
 -- Whether a session with these `items`, by link, and this total is doubtful.

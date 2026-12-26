@@ -8,7 +8,9 @@
 -- like and where each part is comes from the design chosen (UI/Design.lua),
 -- and changes with it at once.
 --
--- The window is built on first open, not at load. Its position is saved in
+-- The window is built on first open, not at load, and each section's pane when
+-- the section is first shown: all of them at once would hold the game up for a
+-- moment, as at the first Stop. The window's position is saved in
 -- KezanDB.mainWindow. /kz, or /kz open, toggles it. The grip in its bottom right
 -- corner drags it taller, never narrower or wider, since a design lays its
 -- tables out for one width; the height is saved too, and Reset positions puts
@@ -23,7 +25,7 @@
 --     in SECTION_ORDER's order, whatever the file load order; a section not
 --     in it comes after, in the order added. The first is selected until
 --     another is opened. buildPane(pane), when given, runs once, when the
---     window is built.
+--     section is first shown.
 --   ns.toggleMainWindow() opens the window on the selected section, or
 --     closes it.
 --   ns.openMainWindow(id) opens the window on section `id`, or on the
@@ -92,7 +94,7 @@ local SECTION_ORDER = {
 
 -- Each section: { id, label, buildPane, added, pane, title, time, state, tone,
 -- foot, actionsWidth };
--- pane exists once the window is built.
+-- pane exists once the section was first shown.
 local sections = {}
 local selected -- the selected section's id; the first section's until changed
 
@@ -134,20 +136,6 @@ local function showTitle()
   titleText:SetWidth(math.max(40, math.min(titleText:GetStringWidth() + 1, room)))
 end
 
--- Shows the selected section's pane and marks its entry.
-local function showSelected()
-  for _, section in ipairs(sections) do
-    section.pane:SetShown(section.id == selected)
-  end
-  nav:select(selected)
-  showTitle()
-end
-
-local function selectSection(id)
-  selected = id
-  showSelected()
-end
-
 local function buildPane(section)
   local pane = CreateFrame("Frame", nil, content)
   pane:SetAllPoints()
@@ -156,6 +144,25 @@ local function buildPane(section)
   if section.buildPane then
     section.buildPane(pane)
   end
+end
+
+-- Shows the selected section's pane and marks its entry.
+local function showSelected()
+  for _, section in ipairs(sections) do
+    if section.id == selected and not section.pane then
+      buildPane(section)
+    end
+    if section.pane then
+      section.pane:SetShown(section.id == selected)
+    end
+  end
+  nav:select(selected)
+  showTitle()
+end
+
+local function selectSection(id)
+  selected = id
+  showSelected()
 end
 
 local function savePosition()
@@ -380,9 +387,6 @@ local function build()
     ns.clearTrail()
     selectSection(id)
   end)
-  for _, section in ipairs(sections) do
-    buildPane(section)
-  end
   ns.onDesign(showTitle)
   ns.onScreenChange(function()
     placeOnScreen(ns.design())

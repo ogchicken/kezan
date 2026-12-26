@@ -92,7 +92,7 @@ local SCOPES = {
   },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local listView, nodeTable, dropDetail
 local shownNode -- { objectID, character, since, scopeLabel } while the drill-down is open
 local patchFilter -- the choice of all time or since a hotfix (UI/PatchFilter.lua)

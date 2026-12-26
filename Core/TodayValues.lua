@@ -42,14 +42,21 @@ function TodayValues.valuer(context)
   if not valueContext.slowSellersBelow then
     valueContext.saleRates = nil
   end
-  local known = {}
-  return function(link)
+  local byKey, byLink = {}, {}
+  local function valueOf(link)
     local key = ns.ItemLinks.sameItemKey(link)
-    if known[key] == nil then
+    if byKey[key] == nil then
       local copper, pricing, detail = ns.Valuation.itemValue(link, valueContext)
-      known[key] = ns.Valuation.knownNow(link, valueContext, pricing, detail) and not detail.doubt and copper
+      byKey[key] = ns.Valuation.knownNow(link, valueContext, pricing, detail) and not detail.doubt and copper
     end
-    return known[key] or nil
+    return byKey[key]
+  end
+  return function(link)
+    -- By link first, which takes no reading of it.
+    if byLink[link] == nil then
+      byLink[link] = valueOf(link)
+    end
+    return byLink[link] or nil
   end
 end
 
@@ -62,7 +69,7 @@ end
 local function itemsThenAndNow(stored, valueNow)
   local items = {}
   for link, entry in pairs(stored.items or {}) do
-    local itemID = ns.ItemLinks.itemID(link)
+    local itemID = ns.HistoryIndex.itemID(link)
     if itemID then
       local item = items[itemID]
       if not item then
@@ -179,6 +186,65 @@ function TodayValues.session(stored, valueNow, realValue)
   }
 end
 
+-- Adds an item's values in a session to its zone's.
+local function addToZone(zone, itemID, link, thenValue, nowValue)
+  local total = zone.items[itemID]
+  if not total then
+    total = { link = link, thenValue = 0, nowValue = 0 }
+    zone.items[itemID] = total
+  end
+  total.thenValue = total.thenValue + thenValue
+  total.nowValue = total.nowValue + nowValue
+end
+
+-- Adds a stored session's looted items to its zone's (TodayValues.zones),
+-- item by item. For the few sessions that have something to say of an item:
+-- a value at stop of its own, or one to check.
+local function addOneByOne(zone, stored, valueNow)
+  local stopKnown = ns.StoredSession.stopValuesKnown(stored)
+  for itemID, item in pairs(itemsThenAndNow(stored, valueNow)) do
+    if stopKnown and not ns.PriceHistory.isToCheck(stored, itemID) then
+      addToZone(zone, itemID, item.link, item.thenValue, item.nowValue)
+    end
+    zone.nowTotal = zone.nowTotal + item.nowValue
+  end
+end
+
+-- The same of any other session: only how many units of each link it has, and
+-- what they were worth, since a link's units are worth the same now whichever
+-- session has them. A long history has the same few hundred links in tens of
+-- thousands of places, so this is what its Zones section waits for.
+local function addUnits(zone, stored)
+  local byLink = zone.byLink
+  for link, entry in pairs(stored.items or {}) do
+    local quantity, units = entry.quantity, byLink[link]
+    if units then
+      units.quantity = units.quantity + quantity
+      units.thenValue = units.thenValue + quantity * entry.itemValue
+    else
+      local itemID = ns.HistoryIndex.itemID(link)
+      byLink[link] = { itemID = itemID, quantity = quantity, thenValue = quantity * entry.itemValue }
+      if itemID then
+        -- Named by the first of its links the zone's sessions have.
+        addToZone(zone, itemID, link, 0, 0)
+      end
+    end
+  end
+end
+
+-- Values the units a zone's sessions have of each link, those of a link that
+-- can't be valued now at their value from stop.
+local function valueUnits(zone, valueNow)
+  for link, units in pairs(zone.byLink) do
+    if units.itemID then
+      local value = valueNow(link)
+      local nowValue = value and units.quantity * value or units.thenValue
+      addToZone(zone, units.itemID, link, units.thenValue, nowValue)
+      zone.nowTotal = zone.nowTotal + nowValue
+    end
+  end
+end
+
 -- The history at today's prices by start zone, for `character`
 -- ("Name-Realm") or every character when it is nil, as ZoneStats.rows
 -- groups it, valued with `valueNow` and `realValue` as TodayValues.session
@@ -203,33 +269,25 @@ function TodayValues.zones(history, character, valueNow, realValue)
   for _, stored in ipairs(history) do
     if (character == nil or stored.character == character)
       and not (stored.doubtful and isSure[stored.startZone or false]) then
-      local stopKnown = ns.StoredSession.stopValuesKnown(stored)
       local key = stored.startZone or false
       local zone = byZone[key]
       if not zone then
-        zone = { nowTotal = 0, activeTime = 0, items = {} }
+        zone = { nowTotal = 0, activeTime = 0, items = {}, byLink = {} }
         byZone[key] = zone
       end
-      local items = itemsThenAndNow(stored, valueNow)
+      if stored.doubtful or stored.repricedAt or stored.stopValues then
+        addOneByOne(zone, stored, valueNow)
+      else
+        addUnits(zone, stored)
+      end
       local _, realsNow = ns.Currency.thenAndNow(stored, realValue)
       zone.nowTotal = zone.nowTotal + stored.rawGold + realsNow
       zone.activeTime = zone.activeTime + stored.activeTime
-      for itemID, item in pairs(items) do
-        if stopKnown and not ns.PriceHistory.isToCheck(stored, itemID) then
-          local total = zone.items[itemID]
-          if not total then
-            total = { link = item.link, thenValue = 0, nowValue = 0 }
-            zone.items[itemID] = total
-          end
-          total.thenValue = total.thenValue + item.thenValue
-          total.nowValue = total.nowValue + item.nowValue
-        end
-        zone.nowTotal = zone.nowTotal + item.nowValue
-      end
     end
   end
   local rows = {}
   for key, zone in pairs(byZone) do
+    valueUnits(zone, valueNow)
     local faller, riser = fallerAndRiser(zone.items)
     rows[key] = {
       nowTotal = zone.nowTotal,

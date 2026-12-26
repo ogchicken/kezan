@@ -238,7 +238,7 @@ local ITEM_COLUMNS = {
   },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local report -- the report shown, rebuilt with the section
 local shownCharacter -- the character whose detail is shown, or nil
 local listView, listBlock, scrollBox, noCharacters

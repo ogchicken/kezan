@@ -1,13 +1,13 @@
 -- Session core (ADR 0003): the item index behind the Items section's
 -- search: every item Kezan knows, by item ID. Read, never saved.
 --
--- The history's items are indexed in one pass when the index is first
--- asked for (ItemIndex:sync) and kept: a session that stops is added on
--- the next ask, and only a deleted one has it built again. What changes
--- more often, and is small, is handed over whole whenever it is read
--- again (ItemIndex:setOthers): the current sessions, those set aside, what
--- the characters hold, the sales, the watched items, the item rules and the
--- keep list.
+-- The history's items are those of the loot index (Core/LootIndex.lua), which
+-- the tracker keeps: an item's names and how many sessions looted it are worked
+-- out of its lists there when first asked for, and again only once a session
+-- that knows it stopped or was deleted. What changes more often, and is small,
+-- is handed over whole whenever it is read again (ItemIndex:setOthers): the
+-- current sessions, those set aside, what the characters hold, the sales, the
+-- watched items, the item rules and the keep list.
 --
 -- An item is one item ID. Links of one ID with other names, as "of the
 -- Owl" and "of the Bear", are versions of it, each with a price of its own.
@@ -37,90 +37,57 @@ end
 -- An empty index. nameOf(itemID): an item's name, or nil while the client
 -- has not loaded it.
 function ItemIndex.new(nameOf)
-  return setmetatable({ nameOf = nameOf, others = {}, items = {}, count = 0 }, ItemIndex)
+  return setmetatable({ nameOf = nameOf, others = {}, loot = ns.LootIndex.new() }, ItemIndex)
 end
 
--- The item's entry in `items`, made on first use: { itemID, link, names,
--- sessions, lastAt }: link the one seen last; names { [name] = link },
--- each version's name with the link seen last under it; sessions the
--- stored sessions that hold it, oldest first.
-local function entryOf(items, itemID)
-  local entry = items[itemID]
-  if not entry then
-    entry = { itemID = itemID, names = {}, sessions = {} }
-    items[itemID] = entry
+-- What the history knows of an item, from its entry of the loot index: { link,
+-- names, sessions, lastAt }: link the one seen last; names { [name] = link },
+-- each version's name with the link seen last under it; sessions how many
+-- stored ones looted it, and lastAt when the last of them stopped. Kept with
+-- the entry until that changes.
+local function summaryOf(entry)
+  if entry.summary then
+    return entry.summary
   end
-  return entry
-end
-
-local function addLink(entry, link)
-  entry.link = link
-  local name = ItemIndex.linkName(link)
-  if name then
-    entry.names[name] = link
+  local names, last = {}, nil
+  local function addLink(link)
+    last = link
+    local name = ItemIndex.linkName(link)
+    if name then
+      names[name] = link
+    end
   end
-end
-
--- Calls add(link) for each item a session, stopped or not, knows of without
--- having looted it: its consumables used and the items it opened, as a clam.
-function ItemIndex.eachOtherLink(session, add)
-  for link in pairs(session.consumed or {}) do
-    add(link)
-  end
-  for _, tallies in ipairs({ session.mobs or {}, session.objects or {} }) do
-    for _, tally in pairs(tallies) do
-      for link in pairs(tally.opened or {}) do
-        add(link)
+  local sessions, quantities, links = entry.sessions, entry.quantities, entry.links
+  local looted, lastAt = 0, nil
+  for place = 1, entry.count do
+    local own = links[place]
+    -- As a rule every session has the same one.
+    if type(own) == "table" then
+      for _, link in ipairs(own) do
+        addLink(link)
+      end
+    elseif own ~= last then
+      addLink(own)
+    end
+    if quantities[place] > 0 then
+      local stored = sessions[place]
+      local at = stored.stoppedAt or stored.startedAt
+      looted = looted + 1
+      if not lastAt or at > lastAt then
+        lastAt = at
       end
     end
   end
+  entry.summary = { link = last, names = names, sessions = looted, lastAt = lastAt }
+  return entry.summary
 end
 
--- Adds a stored session's items: the looted ones count the session, its
--- consumables used and the items it opened, as a clam, only the name.
-local function addSession(self, stored)
-  local seen = {}
-  local items = self.items
-  for link, item in pairs(stored.items or {}) do
-    local itemID = ns.HistoryIndex.itemID(link)
-    if itemID then
-      local entry = entryOf(items, itemID)
-      addLink(entry, link)
-      if not seen[itemID] and (item.quantity or 0) > 0 then
-        seen[itemID] = true
-        table.insert(entry.sessions, stored)
-        entry.lastAt = math.max(entry.lastAt or 0, stored.stoppedAt or stored.startedAt)
-      end
-    end
+-- Takes the history's items from `loot`, the loot index of all of it.
+function ItemIndex:sync(loot)
+  if self.loot ~= loot or self.changes ~= loot.changes then
+    self.loot, self.changes = loot, loot.changes
+    self.merged = nil
   end
-  ItemIndex.eachOtherLink(stored, function(link)
-    local itemID = ns.HistoryIndex.itemID(link)
-    if itemID then
-      addLink(entryOf(items, itemID), link)
-    end
-  end)
-end
-
--- Brings the index up to `history` (KezanDB's history). A session joins
--- the history at its end, or just before one stopped since, and one deleted
--- shortens it, so the
--- history's length and its newest session tell what changed: nothing, one
--- stopped, which is added, or anything else, which has it built again.
-function ItemIndex:sync(history)
-  local count = #history
-  local newest = history[count]
-  if count == self.count and newest == self.newest then
-    return
-  elseif count == self.count + 1 and history[count - 1] == self.newest then
-    addSession(self, newest)
-  else
-    self.items = {}
-    for _, stored in ipairs(history) do
-      addSession(self, stored)
-    end
-  end
-  self.count, self.newest = count, newest
-  self.merged = nil
 end
 
 -- Replaces the other items of one of ItemIndex.KINDS: a list of { itemID,
@@ -165,10 +132,10 @@ local function mergedItems(self)
     end
     return item
   end
-  for itemID, entry in pairs(self.items) do
-    local item = mergedOf(itemID)
-    item.link, item.sessions, item.lastAt = entry.link, #entry.sessions, entry.lastAt
-    for name, link in pairs(entry.names) do
+  for itemID, entry in pairs(self.loot.byItem) do
+    local item, known = mergedOf(itemID), summaryOf(entry)
+    item.link, item.sessions, item.lastAt = known.link, known.sessions, known.lastAt
+    for name, link in pairs(known.names) do
       item.names[name] = link
     end
   end
@@ -407,8 +374,13 @@ end
 -- The stored sessions that looted the item, oldest first; empty when none
 -- did. The history's own tables: a caller only reads them.
 function ItemIndex:sessionsOf(itemID)
-  local entry = self.items[itemID]
-  return entry and entry.sessions or {}
+  local entry, list = self.loot.byItem[itemID], {}
+  for place = 1, entry and entry.count or 0 do
+    if entry.quantities[place] > 0 then
+      table.insert(list, entry.sessions[place])
+    end
+  end
+  return list
 end
 
 -- Every version of the item the history and the others know, and that
@@ -416,8 +388,8 @@ end
 -- name: the link the history saw last under a name before any other.
 function ItemIndex:versionsOf(itemID, more)
   local names = {}
-  local entry = self.items[itemID]
-  for name, link in pairs(entry and entry.names or {}) do
+  local entry = self.loot.byItem[itemID]
+  for name, link in pairs(entry and summaryOf(entry).names or {}) do
     names[name] = link
   end
   for _, kind in ipairs(ItemIndex.KINDS) do

@@ -15,36 +15,24 @@ local PriceHistory = {}
 -- How many values the history of one item gives: the latest.
 PriceHistory.LIMIT = 10
 
--- Each item's value per unit at stop in one stored session, whole
--- copper, rounded: its units' value over its units, { [itemID] = value }
--- for every item the session holds. One pass over the session's items,
--- so that an index of a long history stays quick to build.
-local function unitValuesAtStop(stored)
-  local sums, quantities = {}, {}
-  for link, entry in pairs(stored.items or {}) do
-    local itemID = ns.HistoryIndex.itemID(link)
-    if itemID then
-      sums[itemID] = (sums[itemID] or 0) + entry.quantity * entry.itemValue
-      quantities[itemID] = (quantities[itemID] or 0) + entry.quantity
-    end
+-- The item's value per unit at stop in one stored session, whole copper,
+-- rounded: its units' value over its units; nil when the session doesn't
+-- hold it or its values at stop are unknown. links, optional: the session's
+-- links of it (Core/LootIndex.lua).
+function PriceHistory.unitValue(stored, itemID, links)
+  if not ns.StoredSession.stopValuesKnown(stored) then
+    return nil
   end
-  local values = {}
-  for itemID, sum in pairs(sums) do
-    local atStop = stored.stopValues and stored.stopValues[itemID]
-    if atStop and atStop.quantity and atStop.quantity > 0 then
-      values[itemID] = math.floor(atStop.value / atStop.quantity + 0.5)
-    elseif quantities[itemID] > 0 then
-      values[itemID] = math.floor(sum / quantities[itemID] + 0.5)
-    end
+  local entries = ns.LootIndex.entries(stored, itemID, links)
+  local atStop = stored.stopValues and stored.stopValues[itemID]
+  if entries[1] and atStop and atStop.quantity and atStop.quantity > 0 then
+    return math.floor(atStop.value / atStop.quantity + 0.5)
   end
-  return values
-end
-
--- The item's value per unit at stop in one stored session, as the index
--- has it; nil when the session doesn't hold it or its values at stop are
--- unknown.
-function PriceHistory.unitValue(stored, itemID)
-  return ns.StoredSession.stopValuesKnown(stored) and unitValuesAtStop(stored)[itemID] or nil
+  local sum, quantity = 0, 0
+  for _, entry in ipairs(entries) do
+    sum, quantity = sum + entry.quantity * entry.itemValue, quantity + entry.quantity
+  end
+  return quantity > 0 and math.floor(sum / quantity + 0.5) or nil
 end
 
 -- Whether the item's value at stop in a stored session was one to check
@@ -61,52 +49,35 @@ function PriceHistory.isToCheck(stored, itemID)
   return false
 end
 
--- Adds a session's value of an item to its list in `index`.
-local function addValue(index, stored, itemID, value)
-  local list = index[itemID] or {}
-  index[itemID] = list
-  -- As a rule at the end; a clock set back stopped one before the others.
-  local place = #list + 1
-  while place > 1 and list[place - 1].stoppedAt > stored.stoppedAt do
-    place = place - 1
-  end
-  table.insert(list, place, {
-    stoppedAt = stored.stoppedAt, value = value, character = stored.character, startZone = stored.startZone,
-  })
-  if #list > PriceHistory.LIMIT then
-    table.remove(list, 1)
-  end
-end
-
--- Adds a stored session's values to `index`, an index of a history by item
--- ID (Core/HistoryIndex.lua): { [itemID] = { { stoppedAt, value, character,
--- startZone }, ... } }, the latest PriceHistory.LIMIT, oldest stop first,
--- value being the item's value per unit at stop (see unitValuesAtStop);
--- sessions stopped in the same second keep the order the history keeps them
--- in. One whose values at stop are unknown adds none. Every character's
--- sessions are in it: item values are account-wide. A value to check
--- (PriceHistory.isToCheck) is not in it.
-function PriceHistory.add(index, stored)
-  if not ns.StoredSession.stopValuesKnown(stored) then
-    return
-  end
-  local mayBeToCheck = stored.doubtful or stored.stopValues
-  for itemID, value in pairs(unitValuesAtStop(stored)) do
-    if not (mayBeToCheck and PriceHistory.isToCheck(stored, itemID)) then
-      addValue(index, stored, itemID, value)
-    end
-  end
-end
-
--- The item's price history from an index: its latest values at stop, oldest
--- first, { stoppedAt, value, character, startZone } each, new tables. Empty
--- when no session holds it.
-function PriceHistory.of(index, itemID)
+-- The item's price history from `known`, its entry of the loot index
+-- (Core/LootIndex.lua), nil when no session knows it: its value per unit at
+-- stop in the latest PriceHistory.LIMIT sessions that have one, oldest stop
+-- first, { stoppedAt, value, character, startZone } each. Sessions stopped in
+-- the same second keep the order the history keeps them in. One whose values
+-- at stop are unknown gives none, nor does a value to check
+-- (PriceHistory.isToCheck). Every character's sessions are in it: item values
+-- are account-wide.
+function PriceHistory.of(known, itemID)
   local values = {}
-  for position, entry in ipairs(index[itemID] or {}) do
-    values[position] = {
-      stoppedAt = entry.stoppedAt, value = entry.value, character = entry.character, startZone = entry.startZone,
-    }
+  for index = known and known.count or 0, 1, -1 do
+    local stored = known.sessions[index]
+    -- A clock set back stopped one before the others, so all are looked at,
+    -- but only one late enough is valued.
+    if #values < PriceHistory.LIMIT or stored.stoppedAt > values[1].stoppedAt then
+      local value = PriceHistory.unitValue(stored, itemID, known.links[index])
+      if value and not PriceHistory.isToCheck(stored, itemID) then
+        local place = 1
+        while values[place] and values[place].stoppedAt < stored.stoppedAt do
+          place = place + 1
+        end
+        table.insert(values, place, {
+          stoppedAt = stored.stoppedAt, value = value, character = stored.character, startZone = stored.startZone,
+        })
+        if #values > PriceHistory.LIMIT then
+          table.remove(values, 1)
+        end
+      end
+    end
   end
   return values
 end

@@ -12,8 +12,7 @@
 --   right-click menu of an item in a session detail, the Bag plan, Net
 --   worth, Sales or a drop table. Back returns to the view it was opened from.
 --
--- The tracker keeps its index of the history's items, built when the
--- section is first opened. What the characters hold, the sales, the
+-- The tracker keeps its index of the history's items. What the characters hold, the sales, the
 -- watched items, the item rules and the keep list are read again each time the pane is
 -- shown and after a change of theirs while it is on screen. An item known
 -- by its ID alone is named once the client has loaded it. The page on
@@ -54,7 +53,7 @@ local SHOWN_SESSIONS = 10
 -- seconds.
 local REBUILD_DELAY = 0.5
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local listView, pageView, searchBox, scrollBox, statusText, emptyText
 -- The item whose page is open, nil while the search is shown: { itemID,
 -- link, expanded }.

@@ -844,12 +844,18 @@ local function costsShare(stored, kills)
   return ((stored.spent or 0) + (stored.consumedValue or 0)) * kills / sessionKills
 end
 
--- Adds what a tally's items are worth to `gave`, by item.
+-- Adds what a tally's items are worth to `gave`, by item. Returns what the
+-- tally is worth, as valueOf does.
 local function addGiven(gave, tally, items)
+  local total = tally.coin or 0
+  items = items or {}
   for link, quantity in pairs(tally.items or {}) do
-    local entry = heldEntry(items or {}, link)
-    gave[link] = (gave[link] or 0) + (entry and quantity * entry.itemValue or 0)
+    local entry = items[link] or heldEntry(items, link)
+    local value = entry and quantity * entry.itemValue or 0
+    gave[link] = (gave[link] or 0) + value
+    total = total + value
   end
+  return total
 end
 
 -- The item of `gave` worth most, equal ones by link; nil with none worth
@@ -880,8 +886,9 @@ local function newSums()
   return { kills = 0, value = 0, costs = 0, costedKills = 0, zones = {}, gave = {} }
 end
 
--- Adds a session's tally of a mob, worth `value`, to such sums.
-local function addToSums(sums, session, tally, value)
+-- Adds a session's tally of a mob to such sums. Returns what it is worth.
+local function addToSums(sums, session, tally)
+  local value = addGiven(sums.gave, tally, session.items)
   sums.kills = sums.kills + tally.kills
   sums.value = sums.value + value
   local share = costsShare(session, tally.kills)
@@ -897,7 +904,7 @@ local function addToSums(sums, session, tally, value)
   end
   zone.kills = zone.kills + tally.kills
   zone.value = zone.value + value
-  addGiven(sums.gave, tally, session.items)
+  return value
 end
 
 -- Adds a session's mobs, stored or as withCurrent gives it, to mob totals.
@@ -910,15 +917,13 @@ function Kills.addMobs(totals, session)
         totals.byNpc[npcID] = total
         table.insert(totals.list, total)
       end
-      local value = valueOf(tally, session.items)
       total.kills = total.kills + tally.kills
       total.sessions = total.sessions + 1
-      total.value = total.value + value
       if session.doubtful then
         total.toCheck = total.toCheck + 1
         total.unsure = total.unsure or newSums()
       end
-      addToSums(session.doubtful and total.unsure or total.sure, session, tally, value)
+      total.value = total.value + addToSums(session.doubtful and total.unsure or total.sure, session, tally)
       total.row = nil
     end
   end

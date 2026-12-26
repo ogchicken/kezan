@@ -501,12 +501,14 @@ describe("an item's price history", function()
         items = { [link(4306, "")] = { quantity = 3, itemValue = 500 } } },
     }
 
-    local index = {}
+    local index = ns.LootIndex.new()
     for _, stored in ipairs(history) do
-      ns.PriceHistory.add(index, stored)
+      ns.LootIndex.add(index, stored)
     end
-    assert.are.same({ 175, 30 }, { index[4306][1].value, index[4306][2].value })
-    assert.are.same({ 7 }, { index[14047][1].value, index[14047][2] })
+    local values = ns.PriceHistory.of(index.byItem[4306], 4306)
+    assert.are.same({ 175, 30 }, { values[1].value, values[2].value })
+    values = ns.PriceHistory.of(index.byItem[14047], 14047)
+    assert.are.same({ 7 }, { values[1].value, values[2] })
   end)
 
   it("reads as one line from its first value to its last, with 2 values or more", function()

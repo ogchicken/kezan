@@ -302,7 +302,7 @@ local SCOPES = {
   },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local listView, dropDetail -- the list, and the drill-down of one mob
 local shownMob -- { npcID, character, since, scopeLabel } while the drill-down is open
 local patchFilter -- the choice of all time or since a hotfix (UI/PatchFilter.lua)
