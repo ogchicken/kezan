@@ -12,15 +12,15 @@
 --   right-click menu of an item in a session detail, the Bag plan, Net
 --   worth, Sales or a drop table. Back returns to the view it was opened from.
 --
--- The tracker keeps its index of the history's items. What the characters hold, the sales, the
--- watched items, the item rules and the keep list are read again each time the pane is
--- shown and after a change of theirs while it is on screen. An item known
--- by its ID alone is named once the client has loaded it. The page on
--- screen follows a session stopping, a value or a rule changing, the
--- sales, what is held, item info arriving, the name of a mob and what the
--- running session counts, as a kill that didn't drop the item changes its
--- chance: every few seconds at most, since it is put together whole each time
--- (Game/Changes.lua).
+-- The tracker keeps its index of the history's items. What the characters
+-- hold, the sales, the watched items, the item rules and the keep list are
+-- read again each time the pane is shown and after a change of theirs
+-- while it is on screen. An item known by its ID alone is named once the
+-- client has loaded it. The page on screen follows a session stopping, a
+-- value or a rule changing, the sales, what is held, item info arriving,
+-- the name of a mob and what the running session counts, as a kill that
+-- didn't drop the item changes its chance: every few seconds at most,
+-- since it is put together whole each time (Game/Changes.lua).
 --
 -- For other modules:
 --   ns.openItemPage(itemID, link) opens an item's page, whatever view is on
