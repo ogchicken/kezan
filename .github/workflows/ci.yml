@@ -10,19 +10,37 @@ on:
 permissions:
   contents: read
 
+# Each action is pinned to a commit, since a tag can be moved to other code
+# after we read it; the comment says which version the commit is
+# (docs/RELEASING.md says how to renew them).
 jobs:
   test:
     name: busted and luacheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The TOC and the changelog agree on the version, and the check that
+      # stops a release tagged with another version still does.
+      - name: Version
+        run: |
+          version=$(sh .github/check-version.sh)
+          for tag in "v$version" "v$version-beta1"; do
+            sh .github/check-version.sh "$tag"
+          done
+          for tag in "$version" "v$version.1" "v9$version" "v$version-beta" "v$version-alpha1"; do
+            if sh .github/check-version.sh "$tag"; then
+              echo "The version check let the tag $tag through." >&2
+              exit 1
+            fi
+          done
 
       # WoW runs Lua 5.1 (ADR 0003).
-      - uses: leafo/gh-actions-lua@v13
+      - uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13.1.0
         with:
           luaVersion: "5.1.5"
 
-      - uses: leafo/gh-actions-luarocks@v6
+      - uses: leafo/gh-actions-luarocks@1c4a92caecc8f6850f673cbadfd57b3e555417ce # v6.1.1
 
       - name: Install busted and luacheck
         run: |
@@ -43,13 +61,13 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The tags, from which the packager reads the version.
           fetch-depth: 0
 
       # -d: build the zip, upload it nowhere.
-      - uses: BigWigsMods/packager@v2
+      - uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
         with:
           args: -d
 
@@ -59,7 +77,7 @@ jobs:
 
       # Uploaded as the zip itself, so that it unpacks straight into
       # Interface\AddOns.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ steps.zip.outputs.path }}
           archive: false
