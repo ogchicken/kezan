@@ -85,6 +85,9 @@ function ns.addIncomeSourceLines(tooltip, shown)
   if shown.coin > 0 then
     tooltip:AddDoubleLine("Coin", ns.signedMoneyText(shown.coin), 1, 1, 1, 1, 1, 1)
   end
+  if shown.value then
+    tooltip:AddDoubleLine("Together", ns.signedMoneyText(shown.value), 1, 0.82, 0, 1, 1, 1)
+  end
 end
 
 local function showTooltip(row)

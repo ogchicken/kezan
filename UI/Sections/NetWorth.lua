@@ -433,13 +433,16 @@ local function characterCount(count)
   return ("%d characters"):format(count)
 end
 
+-- What it is worth and of how many characters, with how much of it is gold
+-- where that isn't all of it.
 local function worthLine(label, totals)
-  return {
-    label = label,
-    totals = totals,
-    value = ("%s  (%s gold, %s)"):format(
-      ns.shortMoneyText(totals.worth), ns.shortMoneyText(totals.money), characterCount(totals.characters)),
-  }
+  local value = ns.shortMoneyText(totals.worth)
+  if totals.worth ~= totals.money then
+    value = ("%s  (%s gold, %s)"):format(value, ns.shortMoneyText(totals.money), characterCount(totals.characters))
+  else
+    value = ("%s  (all gold, %s)"):format(value, characterCount(totals.characters))
+  end
+  return { label = label, totals = totals, value = value }
 end
 
 -- The Left out line's tooltip.

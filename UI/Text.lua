@@ -130,13 +130,12 @@ function ns.countText(count, singular, plural)
   return ("%d %s"):format(count, count == 1 and singular or (plural or singular .. "s"))
 end
 
--- A moment for a table cell: "11-29 18:05" in the current year, the date
--- alone, "2025-11-29", in an earlier one.
+-- A moment for a table cell: "29 Nov 18:05" in the current year, the date
+-- alone, "29 Nov 2025", in an earlier one. The month is a word, as two
+-- numbers don't say which of them it is. Built from parts, as dayText is.
 function ns.shortTimestampText(seconds)
-  if date("%Y", seconds) == date("%Y") then
-    return date("%m-%d %H:%M", seconds)
-  end
-  return date("%Y-%m-%d", seconds)
+  local isThisYear = date("%Y", seconds) == date("%Y")
+  return ("%d %s"):format(tonumber(date("%d", seconds)), date(isThisYear and "%b %H:%M" or "%b %Y", seconds))
 end
 
 -- A day with its weekday, for lists of nights and weeks: "Tue 8 Dec", and

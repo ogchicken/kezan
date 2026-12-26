@@ -222,6 +222,18 @@ describe("the session chart", function()
       assert.is_true(read.points[index].at > read.points[index - 1].at)
     end
   end)
+
+  it("looks back over a twelfth of a session of more than 2 hours, in whole minutes", function()
+    game.at(2 * 3600)
+    assert.are.equal(600, game.tracker:sessionChart().window)
+    game.at(4 * 3600)
+    assert.are.equal(1200, game.tracker:sessionChart().window)
+    game.coin(1000)
+    game.at(4 * 3600 + 1080)
+    assert.is_true(game.last().gph > 0)
+    game.at(4 * 3600 + 1500)
+    assert.are.equal(0, game.last().gph)
+  end)
 end)
 
 describe("the session chart's marks", function()
@@ -270,7 +282,7 @@ describe("the session chart's marks", function()
     assert.are.same({ a, b, c, d }, ns.SessionChart.spaced({ a, b, c, d }, 60))
   end)
 
-  it("are at most 8, the best by quality, then value, then the earlier", function()
+  it("are at most 8, the best by quality and then value, without any no better than one left out", function()
     local ns = support.loadCore()
     local marks = {}
     for index = 1, 8 do
@@ -280,11 +292,12 @@ describe("the session chart's marks", function()
 
     marks[9] = { at = 540, quality = 2, value = 900 }
     marks[10] = { at = 600, quality = 4, value = 1 }
+    marks[3].value = 101
     local at = {}
     for index, mark in ipairs(ns.SessionChart.notable(marks)) do
       at[index] = mark.at / 60
     end
-    assert.are.same({ 1, 2, 3, 4, 5, 6, 9, 10 }, at)
+    assert.are.same({ 3, 9, 10 }, at)
   end)
 end)
 

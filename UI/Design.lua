@@ -13,7 +13,10 @@
 --   value, label, dim, title: text; accent: a chart's line, a mark;
 --   better, worse, warning: a figure that says so; line: what parts two
 --   rows; card, cardEdge, well: a card, its edge and a box to type in;
---   hover: a row under the mouse.
+--   hover: a row under the mouse; link: a text that is clicked.
+-- `ground` is the shade of the ground a text is hardest to read on: the
+-- lightest of a dark one, the darkest of a light one. Every colour a text is
+-- written in stands out from it by LEAST_CONTRAST or more.
 --
 -- The choice is KezanDB.design, a design's id; absent, or an id this version
 -- hasn't got, it is the first.
@@ -27,8 +30,8 @@
 --     ground is "page" unless given.
 --   ns.toneOf(r, g, b, ground) is the colour that stands for one the game or
 --     the rest of Kezan gave: white, the game's label yellow and its grey are
---     the palette's own, and any other is darkened until it can be read on a
---     light ground.
+--     the palette's own, and any other, such as an item quality's, is lifted
+--     on a dark ground and darkened on a light one until it can be read.
 --   ns.Design.LIST, the designs in the order offered; ns.Design.choose(id)
 --     picks one and keeps it; ns.Design.load() reads the choice, once the
 --     saved variables are there.
@@ -63,23 +66,24 @@ local LEATHER = {
   line = hex("b07a24", 0.25), card = hex("140903", 0.65), cardEdge = hex("b07a24", 0.4),
   well = hex("000000", 0.45), wellEdge = hex("b07a24", 0.5), hover = hex("eebb48", 0.10),
   chosen = hex("c98d16", 0.35), chosenEdge = hex("c98d16", 0.6), chosenText = hex("ffe9a8"),
-  bar = hex("eebb48", 0.55), rest = hex("8f6d43"),
+  bar = hex("eebb48", 0.55), rest = hex("8f6d43"), link = hex("eebb48"), ground = hex("35220f"),
 }
 local VAULT = with(LEATHER, {
+  ground = hex("261c14"),
   card = hex("ffffff", 0.03), cardEdge = hex("b07a24", 0.24), line = hex("b07a24", 0.2),
 })
-local WORKSHOP = with(LEATHER, { accent = hex("e6a23c"), better = hex("a6e34f") })
+local WORKSHOP = with(LEATHER, { accent = hex("e6a23c"), better = hex("a6e34f"), ground = hex("251910") })
 local PAPER = {
-  value = hex("2d1b0a"), label = hex("664727"), dim = hex("795b37"), title = hex("4a2904"),
-  accent = hex("a8730f"), better = hex("2f6b16"), worse = hex("a3331a"), warning = hex("9a4a00"),
+  value = hex("2d1b0a"), label = hex("553818"), dim = hex("604222"), title = hex("4a2904"),
+  accent = hex("a8730f"), better = hex("24540f"), worse = hex("862610"), warning = hex("783800"),
   line = hex("7a5223", 0.24), card = hex("fff6d8", 0.45), cardEdge = hex("7a5223", 0.4),
   well = hex("fff6d8", 0.55), wellEdge = hex("7a5223", 0.55), hover = hex("7a5223", 0.14),
   chosen = hex("7a5223", 0.22), chosenEdge = hex("7a5223", 0), chosenText = hex("4a2904"),
-  bar = hex("c08a24", 0.6), rest = hex("9c7c4d"),
+  bar = hex("c08a24", 0.6), rest = hex("9c7c4d"), link = hex("654300"), ground = hex("d4b67d"),
   isLight = true,
 }
-local BUTTON = with(LEATHER, { value = hex("f8eed8"), label = hex("f8eed8") })
-local MAIN = with(PAPER, { value = hex("3a2203"), label = hex("3a2203") })
+local BUTTON = with(LEATHER, { value = hex("f8eed8"), label = hex("f8eed8"), ground = hex("543716") })
+local MAIN = with(PAPER, { value = hex("3a2203"), label = hex("3a2203"), ground = hex("c4862e") })
 
 -- What a design says beside its colours and drawings:
 --   window: the main window's size, its least height, its title bar's height;
@@ -122,7 +126,8 @@ local LIST = {
     window = { width = 826, height = 646, minHeight = 600, title = 48 },
     pane = { left = 164, right = 28, top = 62, bottom = 24 },
     nav = "pages", navWidth = 138, coin = 34, tabs = "page",
-    table = { inset = 2 }, figures = "ledger", heroActions = true, fonts = { title = "QuestTitleFont" },
+    table = { inset = 2 }, figures = "ledger", heroActions = true,
+    fonts = { title = "QuestTitleFont", heading = "Fancy14Font" },
   },
   {
     id = "workshop", label = "Goblin workshop", about = "Riveted brass with tabs along the top and a pressure gauge.",
@@ -169,8 +174,39 @@ local STANDS_FOR = {
   ff9933 = "warning",
 }
 
--- How light a colour may be on a light ground and still be read.
-local LIGHT_LIMIT = 0.33
+-- How far a text's colour stands out from its ground at least, as the Web
+-- Content Accessibility Guidelines measure it and ask for letters this small.
+local LEAST_CONTRAST = 4.5
+-- How much nearer to white or black a colour is taken at a time until it does.
+local STEP = 0.04
+
+local function lightOf(color)
+  local function part(value)
+    return value <= 0.03928 and value / 12.92 or ((value + 0.055) / 1.055) ^ 2.4
+  end
+  return 0.2126 * part(color.r) + 0.7152 * part(color.g) + 0.0722 * part(color.b)
+end
+
+local function contrast(one, other)
+  local a, b = lightOf(one), lightOf(other)
+  return (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
+end
+
+-- A colour that can be read on the palette's ground, as near to the one given
+-- as can be.
+local function readable(r, g, b, palette)
+  local goal = palette.isLight and 0 or 1
+  local tone, share = { r = r, g = g, b = b, a = 1 }, 0
+  while contrast(tone, palette.ground) < LEAST_CONTRAST and share < 1 do
+    share = share + STEP
+    tone.r, tone.g, tone.b = r + (goal - r) * share, g + (goal - g) * share, b + (goal - b) * share
+  end
+  return tone
+end
+
+-- The colours found so far, by palette and then by code: a list asks for the
+-- same few with every row.
+local found = {}
 
 local function byteOf(part)
   return math.floor(math.max(0, math.min(1, part)) * 255 + 0.5)
@@ -182,16 +218,18 @@ end
 
 function ns.toneOf(r, g, b, ground)
   local palette = chosen.colors[ground or "page"]
-  local name = STANDS_FOR[codeOf(r, g, b)]
+  local code = codeOf(r, g, b)
+  local name = STANDS_FOR[code]
   if name then
     return palette[name]
   end
-  local light = 0.3 * r + 0.59 * g + 0.11 * b
-  if palette.isLight and light > LIGHT_LIMIT then
-    local share = LIGHT_LIMIT / light
-    return { r = r * share, g = g * share, b = b * share, a = 1 }
+  found[palette] = found[palette] or {}
+  local tone = found[palette][code]
+  if not tone then
+    tone = readable(r, g, b, palette)
+    found[palette][code] = tone
   end
-  return { r = r, g = g, b = b, a = 1 }
+  return tone
 end
 
 local Design = { LIST = LIST }

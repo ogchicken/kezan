@@ -111,17 +111,38 @@ local function filter()
   return chosen
 end
 
+-- A row's sums in full.
+local function showTooltip(frame)
+  local row = frame.shown
+  GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+  GameTooltip:SetText(row.label)
+  GameTooltip:AddDoubleLine("Income", ns.signedMoneyText(row.gained), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Spending", ns.signedMoneyText(row.spent), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Net", ns.signedMoneyText(row.net), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:Show()
+end
+
 -- One cell per column across a row at `y` below the pane's top.
 local function newRow(y)
-  local row = CreateFrame("Frame", nil, pane)
-  row:SetPoint("TOPLEFT", 0, y)
-  row:SetPoint("TOPRIGHT", 0, y)
-  row:SetHeight(ROW_HEIGHT)
-  return ListView.cells(row, COLUMNS)
+  local frame = CreateFrame("Frame", nil, pane)
+  frame:SetPoint("TOPLEFT", 0, y)
+  frame:SetPoint("TOPRIGHT", 0, y)
+  frame:SetHeight(ROW_HEIGHT)
+  -- Hover only, so that the window can still be dragged by it.
+  frame:SetMouseMotionEnabled(true)
+  frame:SetMouseClickEnabled(false)
+  frame:SetScript("OnEnter", showTooltip)
+  frame:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  local row = ListView.cells(frame, COLUMNS)
+  row.frame = frame
+  return row
 end
 
 -- Shows a summary row, its texts in the tone named and a loss as one.
 local function fillRow(cells, row, tone)
+  cells.frame.shown = row
   ListView.fill(cells, COLUMNS, row)
   for _, cell in ipairs(cells) do
     cell:SetTone(tone)

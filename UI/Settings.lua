@@ -5,8 +5,9 @@
 --   whether slow sellers take their vendor value and the price
 --   consumables used are valued at;
 -- - GPH frame: whether the frame is shown, and under it its layout, its
---   optional rows and its lock, greyed while the frame is hidden; and a
---   button that resets the frame's and the main window's positions;
+--   scale, its optional rows and its lock, greyed while the frame is hidden;
+--   the main window's scale; and a button that resets both windows'
+--   positions and scales;
 -- - Sessions: AFK auto-pause, raid night auto-start, a session of its own
 --   for each dungeon and following what becomes of the loot;
 -- - Alerts: the valuable-drop alert and its threshold, and the line at
@@ -38,6 +39,9 @@ local DUNGEON_ASIDE_VARIABLE = "KEZAN_DUNGEON_ASIDE"
 local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
 local MOB_TOOLTIPS_SHOWN_VARIABLE = "KEZAN_MOB_TOOLTIPS_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
+local FRAME_SCALE_VARIABLE = "KEZAN_FRAME_SCALE"
+local WINDOW_SCALE_VARIABLE = "KEZAN_WINDOW_SCALE"
+local FRAME_PARTS_VARIABLE = "KEZAN_FRAME_PARTS"
 local FRAME_SPENDING_VARIABLE = "KEZAN_FRAME_SPENDING"
 local FRAME_WITHOUT_TOP_VARIABLE = "KEZAN_FRAME_WITHOUT_TOP"
 local FRAME_LOCKED_VARIABLE = "KEZAN_FRAME_LOCKED"
@@ -437,12 +441,33 @@ local function addFrameShown(category)
   return initializer
 end
 
+-- The scales a window can have, in percent (UI/Windows.lua).
+local LEAST_PERCENT, MOST_PERCENT, PERCENT_STEP = 70, 150, 5
+
+-- The settings of the two scales, which Reset positions changes too.
+local scaleSettings = {}
+
+-- A slider for a window's scale: getScale() gives it as a share, and
+-- setScale(percent) sets it.
+local function addScale(category, variable, name, tooltip, getScale, setScale)
+  local setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Number, name, 100,
+    function()
+      return math.floor(getScale() * 100 + 0.5)
+    end, setScale)
+  local options = Settings.CreateSliderOptions(LEAST_PERCENT, MOST_PERCENT, PERCENT_STEP)
+  options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(percent)
+    return ("%d%%"):format(math.floor(percent + 0.5))
+  end)
+  table.insert(scaleSettings, setting)
+  return Settings.CreateSlider(category, setting, options, tooltip)
+end
+
 -- A checkbox for a group of the frame's optional rows, kept by UI/Frame.lua
 -- (ns.setFrameRowsShown), under the frame checkbox and greyed while the
--- frame is hidden.
-local function addFrameRows(category, frameShownInitializer, variable, group, name, tooltip)
+-- frame is hidden. isExtra: whether a new save starts without them.
+local function addFrameRows(category, frameShownInitializer, variable, group, name, tooltip, isExtra)
   local setting = Settings.RegisterProxySetting(category, variable,
-    Settings.VarType.Boolean, name, Settings.Default.True,
+    Settings.VarType.Boolean, name, isExtra and Settings.Default.False or Settings.Default.True,
     function()
       return ns.areFrameRowsShown(group)
     end,
@@ -514,9 +539,14 @@ local function addResetPositions(layout)
   local function reset()
     ns.resetPositions()
   end
+  hooksecurefunc(ns, "resetPositions", function()
+    for _, setting in ipairs(scaleSettings) do
+      setting:NotifyUpdate()
+    end
+  end)
   layout:AddInitializer(CreateSettingsButtonInitializer("Reset positions", "Reset", reset,
-    "Puts the frame and the main window back in their default places, and the main window back to its"
-      .. " default height. /kz reset does the same.", true))
+    "Puts the frame and the main window back in their default places, both at 100%, and the main window back to"
+      .. " its default height. /kz reset does the same.", true))
 end
 
 -- The AFK auto-pause checkbox, kept by Game/AfkPause.lua.
@@ -650,6 +680,9 @@ ns.on("ADDON_LOADED", function(loadedName)
   category, layout = Settings.RegisterVerticalLayoutCategory("Kezan")
 
   addDesign(category)
+  addScale(category, WINDOW_SCALE_VARIABLE, "Main window size",
+    "How large the main window is drawn. It is never larger than fits on the screen.",
+    ns.mainWindowScale, ns.setMainWindowScale)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Item values"))
   local priceSourceInitializer = addPriceSource(category)
@@ -663,15 +696,20 @@ ns.on("ADDON_LOADED", function(loadedName)
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("GPH frame"))
   local frameShownInitializer = addFrameShown(category)
   addFrameLayout(category, frameShownInitializer)
+  local frameScaleInitializer = addScale(category, FRAME_SCALE_VARIABLE, "Frame size", "How large the frame is drawn.",
+    ns.frameScale, ns.setFrameScale)
+  frameScaleInitializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
+  addFrameRows(category, frameShownInitializer, FRAME_PARTS_VARIABLE, "parts", "Show raw gold and looted items",
+    "Raw gold and Looted item value: the two parts of the total, which hovering the total shows too.", true)
   addFrameRows(category, frameShownInitializer, FRAME_SPENDING_VARIABLE, "costs", "Show costs on the frame",
     "Costs: the session's spending (vendor purchases, repairs and flights) and the value of its"
       .. " consumables used, so that Total less Costs is its net gold. Net GPH: net gold per hour.")
   addFrameRows(category, frameShownInitializer, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH w/o top drop",
     "GPH w/o top drop: the session's GPH with its single most valuable item left out,"
-      .. " so one lucky drop doesn't flatter it.")
+      .. " so one lucky drop doesn't flatter it.", true)
   addFrameRows(category, frameShownInitializer, FRAME_RECENT_VARIABLE, "recent", "Show the last 10 minutes' GPH",
     "Last 10 min: GPH over the last 10 minutes of active time, so you see how the farm goes now."
-      .. " Paused time doesn't count.")
+      .. " Paused time doesn't count.", true)
   addFrameRows(category, frameShownInitializer, FRAME_EXPERIENCE_VARIABLE, "xp", "Show XP per hour",
     "XP per hour: the experience gained while the session runs, per hour of active time, and the time"
       .. " to your next level at that rate. Hidden at the level cap.")

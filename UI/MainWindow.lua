@@ -12,7 +12,10 @@
 -- KezanDB.mainWindow. /kz open toggles it. The grip in its bottom right
 -- corner drags it taller, never narrower or wider, since a design lays its
 -- tables out for one width; the height is saved too, and Reset positions puts
--- it back to the design's.
+-- it back to the design's. The settings have a scale for it. The window is
+-- never higher than the screen, nor larger than fits on it, whatever is saved,
+-- so that its foot and the grip can be reached; what is saved stays, for a
+-- larger screen.
 --
 -- For other modules:
 --   ns.addMainWindowSection(id, label, buildPane) adds a section. Call it
@@ -27,9 +30,10 @@
 --     selected section when `id` is nil.
 --   ns.mainWindowSection() is the id of the section selected, nil before
 --     the window is built.
---   ns.setMainWindowTitle(id, text, state, tone) has the title bar read
---     `text` while section `id` is shown, with `state` after it in the tone
---     named (UI/Design.lua); nil puts its label back.
+--   ns.setMainWindowTitle(id, text, state, tone, time) has the title bar read
+--     `text` while section `id` is shown, then `time`, then `state` in the
+--     tone named (UI/Design.lua), the last two nil for none; a nil text puts
+--     its label back. A long text is cut short, never the time or the state.
 --   ns.setMainWindowFoot(id, text) has the window's foot say `text`, nil for
 --     nothing, while section `id` is shown. False in a design with no foot:
 --     the section then finds room for it itself.
@@ -37,18 +41,28 @@
 --     are shown, side by side where the design has room for them: in the
 --     title bar, or in the window's foot. In the foot they are left to right.
 --   ns.resetPositions() puts the frame and the main window back at their
---     default places, for the settings' Reset positions and /kz reset.
+--     default places and scales, for the settings' Reset positions and
+--     /kz reset.
+--   ns.setMainWindowScale(percent) sizes the window, for the settings, and
+--     saves it; ns.mainWindowScale() is the scale chosen, as a share.
+--   ns.scaleWithMainWindow(frame) gives a small window that belongs to the
+--     main one the scale that one is shown in.
 
 local _, ns = ...
 
 local Art = ns.Art
 
 local MAX_HEIGHT = 1200
+-- What the window leaves free of the screen's height, and of its width.
+local SCREEN_MARGIN = 8
 local BUTTON_HEIGHT = 24
 local SETTINGS_WIDTH = 70
 local BUTTON_GAP = 6
 -- Between the title and what the section's state is.
-local STATE_GAP = 10
+local STATE_GAP = 14
+-- Between the title's text and its time. A title in slanted or curled
+-- letters may reach past its measured width.
+local TIME_GAP = 8
 -- What the coin's side, the Settings button and the cross take of the title
 -- bar; and the title's room beside the tabs in it.
 local TITLE_MARGINS, TABS_TITLE_ROOM = 140, 330
@@ -61,9 +75,10 @@ local BAND_FOOT = { r = 0.42, g = 0.26, b = 0.1, a = 0 }
 
 local DEFAULT_POSITION = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 }
 
--- KezanDB.mainWindow: { point, relativePoint, x, y, height = <px or
--- nil> }. An optional table, filled with defaults on first use; height,
--- absent until the window is first resized, is the design's; no schema
+-- KezanDB.mainWindow: { point, relativePoint, x, y, height = <px or nil>,
+-- scale = <share or nil> }. An optional table, filled with defaults on first
+-- use; height, absent until the window is first resized, is the design's, and
+-- scale, absent until the player picks one, is 1 (UI/Windows.lua); no schema
 -- change.
 local function windowLayout()
   return ns.savedTable("mainWindow", DEFAULT_POSITION)
@@ -75,14 +90,14 @@ local SECTION_ORDER = {
   "gold", "goals", "records", "values",
 }
 
--- Each section: { id, label, buildPane, added, pane, title, state, tone,
+-- Each section: { id, label, buildPane, added, pane, title, time, state, tone,
 -- foot, actionsWidth };
 -- pane exists once the window is built.
 local sections = {}
 local selected -- the selected section's id; the first section's until changed
 
 local window, content, nav -- built on first open
-local titleText, stateText, footText, settingsButton, closeButton
+local titleText, timeText, stateText, footText, settingsButton, closeButton
 
 local function findSection(id)
   for _, section in ipairs(sections) do
@@ -107,12 +122,14 @@ local function showTitle()
   -- With tabs in the title bar, the tab names the section already.
   local label = ns.design().nav ~= "tabs" and section.label or ""
   titleText:SetText(section.title or label)
-  stateText:SetText(section.title and section.state or "")
+  local time, state = section.title and section.time, section.title and section.state
+  timeText:SetText(time or "")
+  stateText:SetText(state or "")
   stateText:SetTone(section.tone or "dim")
   footText:SetText(section.foot or "")
-  -- What the buttons beside it leave a long title.
+  -- What the buttons, the time and the state leave a long title.
   local room = titleRoom() - (section.actionsWidth or 0)
-    - (section.title and section.state and stateText:GetStringWidth() + STATE_GAP or 0)
+    - (time and timeText:GetStringWidth() + TIME_GAP or 0) - (state and stateText:GetStringWidth() + STATE_GAP or 0)
   titleText:SetWidth(0)
   titleText:SetWidth(math.max(40, math.min(titleText:GetStringWidth() + 1, room)))
 end
@@ -142,14 +159,41 @@ local function buildPane(section)
 end
 
 local function savePosition()
-  local point, _, relativePoint, x, y = window:GetPoint()
-  local saved = windowLayout()
-  saved.point, saved.relativePoint, saved.x, saved.y = point, relativePoint, x, y
+  ns.savePlace(window, windowLayout())
 end
 
-local function savedHeight(design)
+-- The scale the window is shown in: the one chosen, or less when its width or
+-- the design's least height wouldn't fit on the screen.
+local function shownScale(design)
+  local width, height = ns.readFrame(UIParent, "GetSize")
+  local scale = ns.savedScale(windowLayout())
+  if not width then
+    return scale
+  end
+  return math.min(scale, width / (design.window.width + SCREEN_MARGIN),
+    height / (design.window.minHeight + SCREEN_MARGIN))
+end
+
+-- The most the window's height can be on this screen, in its own units.
+local function mostHeight(design)
+  local _, height = ns.readFrame(UIParent, "GetSize")
+  if not height then
+    return MAX_HEIGHT
+  end
+  local room = math.floor(height / shownScale(design)) - SCREEN_MARGIN
+  return math.max(design.window.minHeight, math.min(MAX_HEIGHT, room))
+end
+
+local function shownHeight(design)
   local height = tonumber(windowLayout().height) or design.window.height
-  return math.max(design.window.minHeight, math.min(MAX_HEIGHT, height))
+  return math.max(design.window.minHeight, math.min(mostHeight(design), height))
+end
+
+-- Gives the window its size and its place, as saved and as fits on the screen.
+local function placeOnScreen(design)
+  window:SetSize(design.window.width, shownHeight(design))
+  window:SetResizeBounds(design.window.width, design.window.minHeight, design.window.width, mostHeight(design))
+  ns.placeWindow(window, windowLayout(), shownScale(design))
 end
 
 -- The grip in the bottom right corner, as the chat frames have: dragging
@@ -251,8 +295,7 @@ end
 
 -- Puts the window's own parts where the design has them.
 local function layOut(design)
-  window:SetSize(design.window.width, savedHeight(design))
-  window:SetResizeBounds(design.window.width, design.window.minHeight, design.window.width, MAX_HEIGHT)
+  placeOnScreen(design)
   local pane, middle = design.pane, -design.window.title / 2
   content:SetPoint("TOPLEFT", pane.left, -pane.top)
   content:SetPoint("BOTTOMRIGHT", -pane.right, pane.bottom)
@@ -268,17 +311,20 @@ local function layOut(design)
   closeButton:SetPoint("RIGHT", window, "TOPRIGHT", hasFoot and -14 or -10, middle)
   settingsButton:ClearAllPoints()
   titleText:ClearAllPoints()
+  timeText:ClearAllPoints()
   stateText:ClearAllPoints()
   footText:SetShown(hasFoot)
   if hasFoot then
     settingsButton:SetPoint("RIGHT", window, "BOTTOMRIGHT", -22, FOOT_HEIGHT / 2 + 8)
-    titleText:SetPoint("RIGHT", closeButton, "LEFT", -8, 0)
+    timeText:SetPoint("RIGHT", closeButton, "LEFT", -8, 0)
+    titleText:SetPoint("RIGHT", timeText, "LEFT", -TIME_GAP, 0)
     stateText:SetPoint("RIGHT", titleText, "LEFT", -STATE_GAP, 0)
     footText:SetPoint("RIGHT", settingsButton, "LEFT", -12, 0)
   else
     settingsButton:SetPoint("RIGHT", closeButton, "LEFT", -6, 0)
     titleText:SetPoint("LEFT", window.coin, "RIGHT", design.nav == "rail" and 14 or 10, design.coin > 50 and 6 or 0)
-    stateText:SetPoint("LEFT", titleText, "RIGHT", STATE_GAP, 0)
+    timeText:SetPoint("LEFT", titleText, "RIGHT", TIME_GAP, 0)
+    stateText:SetPoint("LEFT", timeText, "RIGHT", STATE_GAP, 0)
   end
 end
 
@@ -307,6 +353,8 @@ local function build()
   titleText = ns.text(window, "title", "cover")
   titleText:SetWordWrap(false)
   titleText:SetJustifyH("LEFT")
+  timeText = ns.text(window, "strong", "cover")
+  timeText:SetWordWrap(false)
   stateText = ns.text(window, "strong", "cover")
   footText = ns.text(window, "dim", "cover")
   closeButton = ns.closeButton(window, "cover")
@@ -336,24 +384,37 @@ local function build()
     buildPane(section)
   end
   ns.onDesign(showTitle)
-
-  local saved = windowLayout()
-  window:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
+  ns.onScreenChange(function()
+    placeOnScreen(ns.design())
+  end)
 end
 
--- Puts the main window back at its default place and height: the saved
+-- Puts the main window back at its default place, height and scale: the saved
 -- layout now, so that a window not yet built opens there, and the window
 -- itself if it is built.
 local function resetWindowPosition()
   local saved = windowLayout()
   saved.point, saved.relativePoint = DEFAULT_POSITION.point, DEFAULT_POSITION.relativePoint
   saved.x, saved.y = DEFAULT_POSITION.x, DEFAULT_POSITION.y
-  saved.height = nil
+  saved.height, saved.scale = nil, nil
   if window then
-    window:ClearAllPoints()
-    window:SetPoint(saved.point, UIParent, saved.relativePoint, saved.x, saved.y)
-    window:SetHeight(ns.design().window.height)
+    placeOnScreen(ns.design())
   end
+end
+
+function ns.setMainWindowScale(percent)
+  ns.saveScale(windowLayout(), percent)
+  if window then
+    placeOnScreen(ns.design())
+  end
+end
+
+function ns.mainWindowScale()
+  return ns.savedScale(windowLayout())
+end
+
+function ns.scaleWithMainWindow(frame)
+  frame:SetScale(window and window:GetScale() or 1)
 end
 
 function ns.addMainWindowSection(id, label, buildPaneOf)
@@ -364,9 +425,9 @@ function ns.mainWindowSection()
   return window and selected
 end
 
-function ns.setMainWindowTitle(id, text, state, tone)
+function ns.setMainWindowTitle(id, text, state, tone, time)
   local section = findSection(id)
-  section.title, section.state, section.tone = text, state, tone
+  section.title, section.state, section.tone, section.time = text, state, tone, time
   if window and selected == id then
     showTitle()
   end
@@ -430,11 +491,11 @@ end
 function ns.resetPositions()
   ns.resetFramePosition()
   resetWindowPosition()
-  ns.print("The frame and the main window are back in their default places.")
+  ns.print("The frame and the main window are back in their default places and sizes.")
 end
 
 ns.addCommand("open", "open or close Kezan's main window", ns.toggleMainWindow)
 ns.addCommand("reset", "put the frame and the main window back in their default places, and the main window"
-  .. " to its default height", function()
+  .. " to its default height, both at 100%", function()
   ns.resetPositions()
 end)

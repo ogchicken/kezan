@@ -28,7 +28,7 @@ Texts come from `ns.text`, grounds and buttons from UI/Widgets.lua, and colours 
 
 ## Money is an integer number of copper
 
-Store, add and compare money as whole copper. Convert to gold, silver and copper only when formatting for display, with `GetMoneyString` or `C_CurrencyInfo.GetCoinTextureString`. Text meant to leave the game, such as a session copied for Discord, uses the session core's `Money.text` instead, since coin textures don't paste.
+Store, add and compare money as whole copper. Convert to gold, silver and copper only when formatting for display, with the helpers of `UI/Text.lua`, which part the thousands and say which of them keeps which coins where: `ns.signedMoneyText` in full for a tooltip, the chat and the settings, `ns.shortMoneyText` for a figure, a card or a cell, `ns.wholeMoneyText` where there is room for gold alone, `ns.feedMoneyText` for the data broker feed. luacheck allows the client's `GetMoneyString` in no other file. A loss takes `ns.moneyTone`. Text meant to leave the game, such as a session copied for Discord, uses the session core's `Money.text` instead, since coin textures don't paste.
 
 ## Price addons are guarded and never bundled
 

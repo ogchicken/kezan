@@ -102,6 +102,11 @@ local function build()
   moreText = ns.text(panel, "dim")
 end
 
+-- A sum in the panel's lines, which are dim: it is what they are read for.
+local function sumText(copper)
+  return "|cffffffff" .. ns.shortMoneyText(copper) .. "|r"
+end
+
 -- Fills the panel with `warnings` and sizes it to them.
 local function fill(warnings, more)
   local height = PADDING + TITLE_HEIGHT
@@ -110,7 +115,7 @@ local function fill(warnings, more)
     local count = warning.row.count
     row.planRow = warning.row
     row.item:SetText(count > 1 and ("%s x%d"):format(warning.row.link, count) or warning.row.link)
-    row.text:SetText(table.concat(BagPlan.warningLines(warning, ns.shortMoneyText), "\n"))
+    row.text:SetText(table.concat(BagPlan.warningLines(warning, sumText), "\n"))
     row:SetHeight(row.item:GetStringHeight() + 2 + row.text:GetStringHeight())
     row:Show()
     height = height + row:GetHeight() + (index > 1 and ROW_GAP or 0)

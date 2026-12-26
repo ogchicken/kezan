@@ -12,7 +12,9 @@ describe("a rate per hour", function()
     clock, savedState = support.fakeClock(0), {}
     tracker = support.newTracker({
       clock = clock, savedState = savedState,
-      itemFacts = support.fakeItemFacts({ [SILK] = { itemID = 4306, quality = 1, soulbound = false, vendorValue = 37 } }),
+      itemFacts = support.fakeItemFacts({
+        [SILK] = { itemID = 4306, quality = 1, soulbound = false, vendorValue = 37 },
+      }),
       priceSource = support.fakePriceSource({ [SILK] = { copper = 1000, ageDays = 0 } }),
     })
     tracker:start("Felwood")

@@ -73,8 +73,9 @@ local function showChartTooltip(plot)
   local view = plot.view
   GameTooltip:SetOwner(plot, "ANCHOR_TOP")
   GameTooltip:SetText("Net GPH across the session")
-  GameTooltip:AddLine("Each point is the 10 minutes of active time before it, costs taken off. Paused time"
-    .. " isn't on it.", 1, 1, 1, true)
+  local window = view.chart and view.chart.window or ns.SessionChart.WINDOW_SECONDS
+  GameTooltip:AddLine(("Each point is the %d minutes of active time before it, costs taken off. Paused time"
+    .. " isn't on it."):format(window / 60), 1, 1, 1, true)
   if view.usual then
     GameTooltip:AddLine(("The dashed line is your usual here, %s an hour: the middle net GPH of your %d earlier"
       .. " sessions that started in this zone."):format(ns.signedMoneyText(view.usual.median), view.usual.sessions),
@@ -82,7 +83,7 @@ local function showChartTooltip(plot)
   end
   local most = ns.SessionChart.MOST_MARKS
   GameTooltip:AddLine(view.chart and #view.chart.marks > most
-    and ("A dot is one of the %d best items, by quality and then by worth: hover it."):format(most)
+    and ("A dot is one of the best items, %d at most, by quality and then by worth: hover it."):format(most)
     or "A dot is an uncommon or better item: hover it.", 1, 1, 1, true)
   if view.chart and view.chart.isCut then
     GameTooltip:AddLine("What goes past the top is cut off, so that the rest can be read.", 0.6, 0.6, 0.6, true)

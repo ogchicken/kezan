@@ -6,8 +6,8 @@
 -- a heading row per group: Overall (best GPH, best net GPH, most kills,
 -- biggest top drop, longest session), Zones (each start zone's best GPH
 -- and best net GPH), Mobs (the best value per kill of the mobs killed
--- most) and Goals reached. A record's row shows its value, the day and
--- start zone of the session that set it; a goal's row reads as one line,
+-- most) and Goals reached. A record's row shows its value, the day and,
+-- unless it is a zone's own, the start zone of the session that set it; a goal's row reads as one line,
 -- "Epic riding reached in 11 days, 23h farmed", with the day it was
 -- reached. A row of choice buttons above the table, This character and
 -- All characters, as the Zones section's, picks whose records it shows;
@@ -89,7 +89,8 @@ local COLUMNS = {
   {
     heading = "Zone", width = 120, justify = "LEFT",
     text = function(row)
-      if row.heading or row.kind == Records.GOAL then
+      -- A zone's record names it already.
+      if row.heading or row.kind == Records.GOAL or row.group == "zones" then
         return ""
       end
       return ns.startZoneText(row.startZone)
@@ -227,6 +228,7 @@ local function initRow(row, entry)
   for _, cell in ipairs(row.cells) do
     cell:SetTone(entry.heading and "title" or "value")
   end
+  row.cells[RECORD_COLUMN]:SetRole(entry.heading and "heading" or "value")
 end
 
 local function build()

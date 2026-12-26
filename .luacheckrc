@@ -40,6 +40,7 @@ stds.wow = {
     "C_TooltipInfo",
     "COPPER_AMOUNT",
     "CreateAnchor",
+    "ColorManager",
     "CreateColor",
     "CreateDataProvider",
     "CreateFrame",
@@ -67,7 +68,6 @@ stds.wow = {
     "GetMaxPlayerLevel",
     "GetMinimapShape",
     "GetMoney",
-    "GetMoneyString",
     "GetNumBuybackItems",
     "GetNumLootItems",
     "GetRealmName",
@@ -104,6 +104,7 @@ stds.wow = {
     "MenuUtil",
     "MerchantFrame",
     "Minimap",
+    "MinimalSliderWithSteppersMixin",
     "NUM_BAG_SLOTS",
     "NUM_TOTAL_EQUIPPED_BAG_SLOTS",
     "PlaySound",
@@ -167,5 +168,9 @@ files["Core/"] = {
 
 -- Integrations with other addons: the in-game layer's globals, and theirs.
 files["Integrations/"] = { std = "+addons" }
+
+-- One place decides how the player reads money (CODING_STANDARDS.md): the
+-- client's own GetMoneyString is called there alone.
+files["UI/Text.lua"] = { read_globals = { "GetMoneyString" } }
 
 files["spec/"] = { std = "lua51+busted" }

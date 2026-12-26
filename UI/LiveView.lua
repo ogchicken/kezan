@@ -196,7 +196,7 @@ local function addFarmLines(elements, row)
       { item = row.best, picture = row.best.link })
   end
   line("Open its drop table", nil, nil, {
-    tone = "accent",
+    tone = "link",
     onClick = function()
       if isMob then
         ns.openMobDropTable(row.id, EVERYONE)
@@ -361,6 +361,7 @@ function LiveView:update(figures)
   -- With no session there is nothing to say there: the chart says so.
   local hasSession = figures.state ~= "none"
   self.gph:SetText(hasSession and ns.shortMoneyText(figures.netGph) or "")
+  self.gph:SetTone(ns.moneyTone(figures.netGph, "title"))
   self.gphLabel:SetShown(hasSession)
   self.total:SetText(hasSession and ns.shortMoneyText(figures.total) or "")
   self.totalLabel:SetShown(hasSession)
