@@ -169,7 +169,7 @@ GPH over the last 10 minutes of a session's active time: the raw gold, looted it
 _Avoid_: current GPH
 
 **session chart**:
-The current session's net GPH along its active time, in the Session section and in the GPH frame's Live layout: each point is the 10 minutes of active time before it (from 2 hours on, a twelfth of the chart's time, so that a long session shows how its hours went), as in the recent rate, but with Reals counted and costs taken off, so that it can be read against your usual here, its dashed line. It starts after 3 minutes, and marks the uncommon or better items looted, the 8 worth most at most. The history doesn't keep it.
+The current session's net GPH along its active time, in the Session section and in the GPH frame's Live layout: each point is the 10 minutes of active time before it (from 2 hours on, a twelfth of the chart's time, so that a long session shows how its hours went), as in the recent rate, but with Reals counted and costs taken off, so that it can be read against your usual here, its dashed line. It starts after 3 minutes, and marks the uncommon or better items looted, 8 at most, the best by quality and then by worth. The history doesn't keep it.
 _Avoid_: graph, timeline (the recent rate's record)
 
 **farm list**:

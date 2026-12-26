@@ -15,13 +15,13 @@ Kezan never scans the auction house. It reads the prices another addon has, so i
 - **Items at their vendor value**, for want of a price: see above. A session's items tab says how each was priced.
 - **The time**: active time runs until you pause or stop, also while you stand in town. Pause when you take a break, or turn on the AFK pause in the settings.
 - **Net or gross**: Net GPH takes off repairs, purchases at merchants, flights and the consumables you used; GPH doesn't. Some addons show only the second.
-- **The auction house cut**: an auction house value can be counted after the cut, as you set it under Item values.
+- **The auction house cut**: auction house values count after the cut. It starts at 5%, a faction auction house's; set it under Item values.
 
 A stopped session keeps the prices it had. After a scan, Re-price in its detail values it again.
 
 ## My gold per hour looks too high
 
-- **One price nobody pays**: a single item listed at 9,999 gold can be all your price addon knows. Look at the top of the session's items. Give the item an [item rule](windows.md#item-rules), such as `/kz value <item> vendor` or `/kz value <item> 50s`; the rule counts from then on, and Re-price puts a stopped session right.
+- **One price nobody pays**: a single item listed at 9,999 gold can be all your price addon knows. Kezan marks one that looks far off with "Check price" (see [Prices to check](loot-and-values.md#prices-to-check)), and a session that rests on it sets no record until you decide. If the price is true, right-click the item and accept it. If it isn't, marked or not, give the item an [item rule](windows.md#item-rules), such as `/kz value <item> vendor` or `/kz value <item> 50s`; the rule counts from then on, and Re-price puts a stopped session right.
 - **A lucky drop**: the frame's GPH w/o top drop leaves the best one out.
 - **A short session**: a few minutes say little about an hour.
 - **Items that hardly sell**: the Sales section's Items view says what yours sold for against the estimate. With TradeSkillMaster, "Value slow sellers at vendor value" is in the settings.
@@ -59,7 +59,7 @@ Close the game first, as it writes the file when it exits.
 - **Go back to a backup**: put the copy in its place.
 - **Start over**: rename `Kezan.lua`, and `Kezan.lua.bak` beside it if there is one. The next login starts empty. Sessions, prices, goals, rules and settings are all in that file, for every character.
 
-To remove single sessions, use Delete in a session's detail.
+To remove a single session, use Delete in its detail. To remove many at once, use **Delete old...** on the History's list.
 
 ## Another language
 
@@ -67,7 +67,7 @@ Kezan's text is English, whatever your client's language. Counting uses the game
 
 ## Going back to an older version
 
-Back up `Kezan.lua` first, as above. An older version doesn't know what a newer one added to the file, and can lose it. If something is wrong after going back, close the game and put the backup in place with the newer version.
+Back up `Kezan.lua` first, as above. When the newer version keeps its data in a form the older one can't read, the older one stays off, says so and changes nothing. Otherwise it runs, but doesn't know what the newer one added to the file, and can lose it. If something is wrong after going back, close the game and put the backup in place with the newer version.
 
 ## Reporting a bug
 

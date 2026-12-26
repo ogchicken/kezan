@@ -12,7 +12,7 @@
 
 ## What it does
 
-- **Gold per hour, live**: coin, item value, costs and net in a small frame, against your usual in that zone.
+- **Gold per hour, live**: what you earn, what it costs you and what is left, in a small frame. Its Live layout adds a chart and your usual in that zone.
 - **What to do with your loot**: a bag plan sorts your bags into auction, disenchant, vendor and keep, and a panel warns you before you vendor something worth more elsewhere.
 - **Estimated versus sold**: your auctions are tied back to the sessions that looted the items.
 - **What your farms give**: figures for each mob, node, zone and dungeon, with drop chances, and dry streaks for the items you watch.
@@ -35,7 +35,7 @@ To run the newest state of this repository instead, see [Development](docs/DEVEL
 ## Quick start
 
 1. Where you farm, press **Start** on Kezan's frame or type `/kz start`.
-2. Farm. The frame counts what you loot.
+2. Farm. The frame counts what you loot. It has three layouts, which the settings switch: Full, the one it starts in; Compact, two lines; and Live, with a chart, your usual here and your mobs and loot.
 3. `/kz stop` ends the session and shows what it earned.
 4. `/kz open` opens the main window: the bag plan, your history and everything else.
 

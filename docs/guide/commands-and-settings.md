@@ -49,5 +49,5 @@ Options > AddOns > Kezan. The first two are the [design](windows.md#the-four-des
 Kezan checks what it saved each time you log in, and never deletes what it can't use.
 
 - **"... of your saved data could not be read"**: part of it is damaged, such as by an edit by hand or a fault in Kezan. Kezan put those records aside in the same file, where they count in no figure, and everything else works as before. It says so once.
-- **"Your saved data was written by a newer version of Kezan than this one"**: you went back to an older version. Kezan stays off and changes nothing until you update it; `/kz` says the same.
+- **"Your saved data was written by a newer version of Kezan than this one"**: you went back to an older version, which can't read the data as the newer one keeps it. Kezan stays off and changes nothing until you update it; `/kz` says the same. An older version that can read it runs: see [Going back to an older version](troubleshooting.md#going-back-to-an-older-version).
 - **"Could not start"**, with a reason: Kezan stays off for this login. Your data is kept. Please report the text.

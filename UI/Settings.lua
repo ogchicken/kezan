@@ -1,13 +1,13 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
--- AddOns), in six sections under headers:
+-- AddOns): at its top the design and the main window's scale, then six
+-- sections under headers:
 -- - Item values: the price source, TradeSkillMaster's price string, the
 --   AH cut, what stale prices do, how uncommon and rare gear is valued,
 --   whether slow sellers take their vendor value and the price
 --   consumables used are valued at;
 -- - GPH frame: whether the frame is shown, and under it its layout, its
 --   scale, its optional rows and its lock, greyed while the frame is hidden;
---   the main window's scale; and a button that resets both windows'
---   positions and scales;
+--   and a button that resets both windows' positions and scales;
 -- - Sessions: AFK auto-pause, raid night auto-start, a session of its own
 --   for each dungeon, the reminder that loot isn't counted and following
 --   what becomes of the loot;
@@ -18,11 +18,12 @@
 -- - Display: values and advice in item tooltips, value per kill in mob
 --   tooltips and the minimap button.
 -- All are proxy settings: the tracker, Integrations/TsmPrices.lua,
--- UI/Tooltip.lua, Game/Bags.lua, UI/MerchantWarning.lua, UI/FullBags.lua,
--- UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua, Game/Outcomes.lua,
--- Game/Reminders.lua, UI/Raid.lua, UI/SetAside.lua, UI/Uncounted.lua and
--- UI/MinimapButton.lua keep the values, so the panel never holds a copy that could disagree with
--- /kz tsm, cut, show, hide and alert.
+-- UI/Design.lua, UI/MainWindow.lua, UI/Tooltip.lua, Game/Bags.lua,
+-- UI/MerchantWarning.lua, UI/FullBags.lua, UI/Sections/Mobs.lua, UI/Frame.lua,
+-- Game/AfkPause.lua, Game/Outcomes.lua, Game/Reminders.lua, UI/Raid.lua,
+-- UI/SetAside.lua, UI/Uncounted.lua and UI/MinimapButton.lua keep the values,
+-- so the panel never holds a copy that could disagree with /kz design, tsm,
+-- cut, show, hide, alert and reset.
 
 local addonName, ns = ...
 

@@ -22,6 +22,8 @@ Once you have 3 earlier sessions of 10 minutes or more in a start zone, a sessio
 
 The sessions of all your characters count, raid nights don't. The line in the detail turns green or red from 5 earlier sessions on; with fewer it is a rough guide.
 
+Sessions from before you had a price addon count your loot at vendor value, so the first one after looks far better than your usual, and like a record. [Re-price](#re-pricing) the older ones to compare like with like.
+
 ## Correcting the zone
 
 A session counts for the zone it started in, so one you began in the city on the way counts for the city. `/kz zone Winterspring` puts it right, for the stopped session you have open in the main window, else the current one, else the last one stopped.
