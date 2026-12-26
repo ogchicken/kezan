@@ -13,7 +13,10 @@
 --     leftOut  true once the player left it out.
 -- A purchase left out is in none of the session's spending: not in
 -- session.spending, its run's or its chart's. So every figure that reads
--- the spending follows, and putting it back adds it again. Sessions stored
+-- the spending follows, and putting it back adds it again. Units of it used in
+-- the session still count 0 (session.bought in Core/Tracker.lua): which units
+-- were whose purchase isn't kept, and their detail says that one was left out.
+-- Sessions stored
 -- before purchases were kept apart have none, and nothing to leave out.
 
 local _, ns = ...
@@ -134,6 +137,16 @@ function Purchases.list(session)
     return a.at < b.at
   end)
   return list
+end
+
+-- Whether a purchase of the item with this ID was left out of a session's costs.
+function Purchases.isAnyLeftOut(session, itemID)
+  for _, purchase in ipairs(session.purchases or {}) do
+    if itemID and purchase.itemID == itemID and purchase.leftOut then
+      return true
+    end
+  end
+  return false
 end
 
 ns.Purchases = Purchases
