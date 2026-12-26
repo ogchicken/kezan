@@ -70,6 +70,8 @@ stds.wow = {
     "GetMoneyString",
     "GetNumBuybackItems",
     "GetNumLootItems",
+    "GetProfessionInfo",
+    "GetProfessions",
     "GetRealmName",
     "GetRepairAllCost",
     "GetRealZoneText",

@@ -349,6 +349,26 @@ describe("the player's auction record", function()
     assert.are.same(totals, sales:itemTotals(MAIN)[1])
   end)
 
+  it("says what the player last posted anything for, folded away or not", function()
+    local sales, _, ports = support.newSales()
+    local now = ports.clock.now()
+    local function last()
+      return (select(2, sales:auctionRecord()))
+    end
+    assert.is_nil(last())
+    post(sales, HELM_ID, "Ornate Helm", 1, { duration = 2 })
+    assert.are.equal(2, last())
+    ports.clock.set(now + DAY)
+    post(sales, SILK_ID, "Silk Cloth", 20, { duration = 1 }, ALT)
+    assert.are.equal(1, last())
+    ports.clock.set(now + 95 * DAY)
+    sales:prune()
+    assert.are.equal(1, last())
+    -- One whose duration wasn't seen says nothing.
+    post(sales, HELM_ID, "Ornate Helm", 1).duration = nil
+    assert.are.equal(1, last())
+  end)
+
   it("remembers the last terms after their postings are folded away", function()
     local sales, _, ports = support.newSales()
     local now = ports.clock.now()

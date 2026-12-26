@@ -2007,7 +2007,8 @@ end
 --   not, or nil when unknown;
 -- - deposits[duration] = { copper, quantity }: the deposit of its last
 --   posting for that duration whose deposit was seen, and its units.
--- One pass over the postings, so ask once for a whole plan.
+-- Then the duration index of the last posting of any item, or nil while none
+-- is known. One pass over the postings, so ask once for a whole plan.
 function Sales:auctionRecord()
   local saved = self:saved()
   local records = {}
@@ -2056,14 +2057,20 @@ function Sales:auctionRecord()
     -- One archived before inPart was counted says so by its share alone.
     record.inPart = record.inPart or record.sold % 1 ~= 0
   end
+  local lastAt, lastDuration
   for itemID, last in pairs(terms) do
     local record = recordOf(itemID)
     record.duration = last.duration
+    -- Of two posted in one second, the longer: the same whatever the order.
+    local at = last.at or 0
+    if last.duration and (not lastAt or at > lastAt or (at == lastAt and last.duration > lastDuration)) then
+      lastAt, lastDuration = at, last.duration
+    end
     for duration, deposit in pairs(last.deposits or {}) do
       record.deposits[duration] = { copper = deposit.copper, quantity = deposit.quantity }
     end
   end
-  return records
+  return records, lastDuration
 end
 
 -- A session's looted item values for each item ID, from a session

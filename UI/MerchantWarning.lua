@@ -10,6 +10,10 @@
 -- anywhere else on it go through to what is under it. It fills again a
 -- moment after the bags change, and is hidden when it has nothing to name.
 --
+-- With no price source next to nothing can be named, and the panel says so
+-- at its top. It opens for that alone at one merchant only, the first:
+-- KezanDB.priceAddonTold is true from then on, and absent before.
+--
 -- For the settings:
 --   ns.isMerchantWarningOn() and ns.setMerchantWarning(on);
 --   ns.merchantWarningGain() and ns.setMerchantWarningGain(copper), the
@@ -28,8 +32,11 @@ local FALLBACK = { x = 0, y = -120 }
 
 local panel -- built the first time there is something to name
 local rows = {}
-local moreText
+local noticeText, moreText
 local merchantOpen = false
+-- Whether the panel says of itself, at this merchant, that a price addon is
+-- needed.
+local isTellingOfAddon = false
 -- Whether the player closed the panel for this visit to the merchant.
 local closedForVisit = false
 
@@ -59,9 +66,7 @@ local function newRow(index)
   row.text:SetPoint("TOPLEFT", row.item, "BOTTOMLEFT", 0, -2)
   row.text:SetWidth(WIDTH - 2 * PADDING)
   row.text:SetJustifyH("LEFT")
-  if index == 1 then
-    row:SetPoint("TOPLEFT", PADDING, -PADDING - TITLE_HEIGHT)
-  else
+  if index > 1 then
     row:SetPoint("TOPLEFT", rows[index - 1], "BOTTOMLEFT", 0, -ROW_GAP)
   end
   row:SetScript("OnEnter", function(self)
@@ -99,14 +104,28 @@ local function build()
     panel:Hide()
   end)
 
+  noticeText = ns.text(panel, "dim")
+  noticeText:SetPoint("TOPLEFT", PADDING, -PADDING - TITLE_HEIGHT)
+  noticeText:SetWidth(WIDTH - 2 * PADDING)
+  noticeText:SetJustifyH("LEFT")
   moreText = ns.text(panel, "dim")
 end
 
--- Fills the panel with `warnings` and sizes it to them.
-local function fill(warnings, more)
+-- Fills the panel with `notice`, nil for none, and `warnings`, and sizes it
+-- to them.
+local function fill(notice, warnings, more)
   local height = PADDING + TITLE_HEIGHT
+  noticeText:SetText(notice or "")
+  noticeText:SetShown(notice ~= nil)
+  if notice then
+    height = height + noticeText:GetStringHeight() + (#warnings > 0 and ROW_GAP or 0)
+  end
   for index, warning in ipairs(warnings) do
     local row = rows[index] or newRow(index)
+    if index == 1 then
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", PADDING, -height)
+    end
     local count = warning.row.count
     row.planRow = warning.row
     row.item:SetText(count > 1 and ("%s x%d"):format(warning.row.link, count) or warning.row.link)
@@ -134,7 +153,11 @@ local function update()
   if plan then
     warnings, more = BagPlan.warnings(plan, ns.merchantWarningGain(), BagPlan.MAX_WARNINGS)
   end
-  if #warnings == 0 then
+  local notice = plan and plan.noPriceSource and ns.priceSourceNotice() or nil
+  if notice and not ns.db.priceAddonTold then
+    ns.db.priceAddonTold, isTellingOfAddon = true, true
+  end
+  if #warnings == 0 and not (notice and isTellingOfAddon) then
     if panel then
       panel:Hide()
     end
@@ -145,7 +168,7 @@ local function update()
   end
   -- Shown first: a hidden frame's text may not know its height.
   panel:Show()
-  fill(warnings, more)
+  fill(notice, warnings, more)
   ns.placeBeside(panel, MerchantFrame, { "right", "left" }, GAP, FALLBACK)
 end
 
@@ -164,7 +187,7 @@ ns.onWindow(function(window, isOpen)
     return
   end
   merchantOpen = isOpen
-  closedForVisit = false
+  closedForVisit, isTellingOfAddon = false, false
   if isOpen then
     -- A frame later, once the merchant window has its place.
     C_Timer.After(0, update)
