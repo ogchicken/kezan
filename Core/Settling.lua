@@ -101,11 +101,11 @@ local MOST_MOVED = 5
 local MOST_SWAPPED = 3
 -- How much is tried at most, counted in postings measured and mails on them:
 -- for the mails taken at once, or seen at one look, however many they are
--- (MOST_WORK), half of it in one search of them, and for the swaps after a take.
--- A look at the owned auctions can contradict several postings' mails, and
--- shares as much among up to MOST_AGAIN of them (SHARE_AGAIN). So no evidence,
--- however it contradicts itself, holds the game up: when it runs out the best
--- seating found stands.
+-- (MOST_WORK), at most half of a share in one search, and at most MOST_SWAPS of
+-- it for the swaps after a take. A look at the owned auctions can contradict
+-- several postings' mails, and shares as much among up to MOST_AGAIN of them
+-- (SHARE_AGAIN). So evidence that contradicts itself doesn't hold the game up:
+-- when it runs out the best seating found stands.
 Settling.MOST_WORK = 32000
 local MOST_AGAIN = 4
 Settling.SHARE_AGAIN = Settling.MOST_WORK / MOST_AGAIN
@@ -479,20 +479,28 @@ local function seatOf(posting, names, work)
   return seat
 end
 
--- How many of these mails are cancelled ones known of before that many of the
--- cancels were asked for.
+-- These mails, those known of first before the others.
+local function byTime(mails)
+  local ordered = { unpack(mails) }
+  if ordered[2] then
+    table.sort(ordered, function(a, b)
+      return a.at < b.at
+    end)
+  end
+  return ordered
+end
+
+-- How many of these mails (byTime) are cancelled ones known of before that many
+-- of the cancels, oldest first, were asked for.
 local function earlyCancelled(mails, cancels, isOne)
-  local early = 0
-  for _, mail in ipairs(cancels[1] and mails or {}) do
+  local early, known, asked = 0, 0, 0
+  for _, mail in ipairs(mails) do
     if mail.kind == CANCELLED and mail.at < cancels[#cancels].at then
-      local known, asked = 0, 0
-      for _, other in ipairs(mails) do
-        known = known + (other.kind == CANCELLED and other.at <= mail.at and 1 or 0)
+      known = isOne and 1 or known + 1
+      while cancels[asked + 1].at <= mail.at do
+        asked = asked + 1
       end
-      for _, cancel in ipairs(cancels) do
-        asked = asked + (cancel.at <= mail.at and 1 or 0)
-      end
-      early = math.max(early, (isOne and 1 or known) - asked)
+      early = math.max(early, known - asked)
     end
   end
   return early
@@ -529,10 +537,11 @@ local function measure(seat)
     strain = strain + (sellsWhole and count ~= units and ODD_UNITS or 0)
   end
   local cancels = posting.cancels or {}
+  local ordered = cancels[1] and byTime(seat.mails) or {}
   -- One auction can come back in several mails, all but the last full.
   local further = isOne and (cancelled == 0 or cancelled == returns) and math.max(0, math.min(returns - 1, full)) or 0
   cancelled = isOne and math.min(cancelled, 1) or cancelled
-  local unseen = math.max(0, cancelled - #cancels, earlyCancelled(seat.mails, cancels, isOne))
+  local unseen = math.max(0, cancelled - #cancels, earlyCancelled(ordered, cancels, isOne))
   strain = strain + unseen * (posting.auctionIDs and UNSEEN_CANCEL or UNSEEN_CANCEL_NO_IDS)
   local unmet
   if isOne then
@@ -548,16 +557,11 @@ local function measure(seat)
     unmet = math.max(0, math.min(others, #cancels - cancelled))
     strain = strain + math.max(0, others) * (expired > 0 and KEPT_ON or SOLD_FIRST)
   end
-  -- What was seen up at a time was in no mail known of before it.
-  local function seenUp(at, auctions)
-    local gone, isOver = 0, false
-    for _, mail in ipairs(seat.mails) do
-      if mail.at < at then
-        gone, isOver = gone + unitsOf(mail), isOver or mail.kind ~= SOLD
-      end
-    end
+  -- What was seen up at a time was in no mail known of before it: `gone` units,
+  -- in `returned` returned mails and sales.
+  local function seenUp(gone, returned, auctions)
     if isOne then
-      return (isOver or gone >= posting.quantity) and GONE_WHILE_UP or 0
+      return (returned > 0 or gone >= posting.quantity) and GONE_WHILE_UP or 0
     end
     return math.max(0, math.ceil((gone - posting.quantity) / units + auctions)) * GONE_WHILE_UP
   end
@@ -568,19 +572,34 @@ local function measure(seat)
   end
   local most = 0
   for _, look in ipairs(looks) do
-    most = math.max(most, seenUp(look.at, look.auctions))
+    local gone, returned = 0, 0
+    for _, mail in ipairs(seat.mails) do
+      if mail.at < look.at then
+        gone, returned = gone + unitsOf(mail), returned + (mail.kind ~= SOLD and 1 or 0)
+      end
+    end
+    most = math.max(most, seenUp(gone, returned, look.auctions))
   end
   strain = strain + most
   -- When one was cancelled, it was up with those cancelled after it and those
-  -- a later look showed, which has those cancelled after the look in it.
+  -- a later look showed, which has those cancelled after the look in it. The last
+  -- cancel comes first, and the mails known of since are left out as it goes.
+  local gone, returned = 0, 0
+  for _, mail in ipairs(ordered) do
+    gone, returned = gone + unitsOf(mail), returned + (mail.kind ~= SOLD and 1 or 0)
+  end
   for index = #cancels, 1, -1 do
     local cancel = cancels[index]
+    while ordered[1] and ordered[#ordered].at >= cancel.at do
+      local mail = table.remove(ordered)
+      gone, returned = gone - unitsOf(mail), returned - (mail.kind ~= SOLD and 1 or 0)
+    end
     while looks[1] and cancel.at <= looks[1].at do
       up = math.max(up, table.remove(looks, 1).auctions)
     end
     up = up + 1
     if cancel.id ~= nil then
-      strain = strain + seenUp(cancel.at, up)
+      strain = strain + seenUp(gone, returned, up)
     end
   end
   return strain, posting.auctionIDs and unseen or 0, unmet
@@ -1069,7 +1088,8 @@ end
 -- Between two seats that can have their mails either way at the same strain,
 -- the most units go to the first in order, so that it doesn't matter which
 -- mail came first. Moves up to MOST_SWAPPED mails at once. `budget.left` is
--- what may still be tried. Whether anything moved.
+-- what may still be tried, as long as the mail's share lasts. Whether anything
+-- moved.
 local function swap(a, b, budget)
   local movable = {}
   for _, pair in ipairs({ { a, b }, { b, a } }) do
@@ -1109,7 +1129,7 @@ local function swap(a, b, budget)
       end
     end
     for index = count < MOST_SWAPPED and first or math.huge, #movable do
-      if budget.left <= 0 then
+      if budget.left <= 0 or a.work.left <= 0 then
         return
       end
       budget.left = budget.left - 1
@@ -1163,7 +1183,8 @@ local function inOneOrder(seats, mailsOf)
     local seat = table.remove(queue, 1)
     isQueued[seat] = nil
     for _, other in ipairs(seats) do
-      if other ~= seat and budget.left > 0 and canGain(seat, other) and swap(seat, other, budget) then
+      local isLeft = budget.left > 0 and seat.work.left > 0
+      if other ~= seat and isLeft and canGain(seat, other) and swap(seat, other, budget) then
         mailsOf[seat], mailsOf[other] = seat.mails, other.mails
         add(seat)
         add(other)
@@ -1293,8 +1314,8 @@ end
 -- `known`, kept from one look to the next: { failed = { [posting] = true }, those
 -- with such an auction (Settling.seenUp) still to be tried, tried = { [posting] =
 -- <the evidence, summed up> }, those nothing better was found for, which wait
--- until that changes }. One that used up less than a whole mail's share is not
--- done: a later look tries it again.
+-- until that changes }. One that used up less than a whole share (SHARE_AGAIN)
+-- is not done: a later look tries it again.
 function Settling.seatAgain(postings, posting, known, change, look)
   local group = look.group
   local item = ("%s %s"):format(tostring(posting.itemID), posting.name)

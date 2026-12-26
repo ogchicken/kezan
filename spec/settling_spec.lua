@@ -1591,8 +1591,8 @@ end)
 
 describe("the mail of four auctions at one price, taken the day after", function()
   it("all finds its auction, though most of the seatings tried fit less", function()
-    for index, posted in ipairs({ { 0.5, 15 }, { 4.5, 20 }, { 7.5, 5, true }, { 10, 10, true } }) do
-      local hours, quantity, isCancelled = unpack(posted)
+    for index, auction in ipairs({ { 0.5, 15 }, { 4.5, 20 }, { 7.5, 5, true }, { 10, 10, true } }) do
+      local hours, quantity, isCancelled = unpack(auction)
       at(hours * HOUR)
       post(quantity, { index }, { duration = 3, auctionPrice = 60 * quantity, pricedBy = "unit" })
       at(hours * HOUR + 600)
@@ -1602,16 +1602,47 @@ describe("the mail of four auctions at one price, taken the day after", function
       { "sold", 6 }, { "sold", 2 }, { "sold", 14 }, { "sold", 13 }, { "cancelled", 2 }, { "sold", 2 }, { "sold", 6 },
       { "cancelled", 5 },
     }) do
-      local kind, units = unpack(mail)
+      local kind, count = unpack(mail)
       at(40 * HOUR + index)
       if kind == "sold" then
-        sold(units)
+        sold(count)
       else
-        back(kind, units)
+        back(kind, count)
       end
     end
     local totals = sales:itemTotals(MAIN)[1]
     assert.are.same({ 43, 0, 7 }, { totals.sold, totals.expired, totals.cancelled })
+  end)
+end)
+
+describe("postings of many auctions, all asked to be cancelled", function()
+  it("cost little when a mail is taken that fits none of the cancels", function()
+    local count, extra = 100, { auctions = 100, duration = 3, auctionPrice = 300, pricedBy = "buyout" }
+    for index = 1, 3 do
+      local auctionIDs = {}
+      for each = 1, count do
+        auctionIDs[each] = 1000 * index + each
+      end
+      at(index)
+      local posting = post(5 * count, auctionIDs, extra)
+      posting.mails, posting.cancels = {}, {}
+      for each = 1, count do
+        posting.cancels[each] = { id = auctionIDs[each], at = postedAt + each * 90 }
+        -- The last has had no mail yet.
+        if index < 3 then
+          local kind = each % 2 == 0 and "cancelled" or "expired"
+          posting.mails[each] = { kind = kind, units = 5, at = postedAt + each * MINUTE }
+          posting[kind] = posting[kind] + 5
+        end
+      end
+    end
+    at(30 * HOUR)
+    local started = os.clock()
+    for _ = 1, 3 do
+      back("expired", 5)
+    end
+    assert.is_true(os.clock() - started < 1)
+    assert.are.equal(5 * count + 15, sales:itemTotals(MAIN)[1].expired)
   end)
 end)
 
