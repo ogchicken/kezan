@@ -646,12 +646,12 @@ end
 
 local isMailOpen = false
 
--- Tells the sales record which auctions' mails the inbox holds, for when each
--- was first seen (Core/Sightings.lua).
-local function tellInbox()
+-- Which auctions' mails the inbox holds, as Sales:inboxSeen takes them, and
+-- whether there can be more; nil when the client doesn't say.
+local function readInbox()
   local numItems = try(GetInboxNumItems)
   if type(numItems) ~= "number" then
-    return
+    return nil, true
   end
   local mails, isPartial = {}, isInboxPartial()
   for index = 1, numItems do
@@ -670,7 +670,7 @@ local function tellInbox()
       table.insert(mails, ns.returnedMail(index))
     end
   end
-  ns.sales:inboxSeen(ns.characterKey(), mails, isPartial)
+  return mails, isPartial
 end
 
 ns.on("MAIL_INBOX_UPDATE", function()
@@ -679,10 +679,14 @@ ns.on("MAIL_INBOX_UPDATE", function()
     return
   end
   readInvoices()
-  local recorded = #ns.sales:inboxChanged(countOf, ns.characterKey())
   -- Only the open mailbox shows what is in the mail.
+  local mails, isPartial = nil, true
   if isMailOpen then
-    tellInbox()
+    mails, isPartial = readInbox()
+  end
+  local recorded = #ns.sales:inboxChanged(countOf, ns.characterKey(), not isPartial and mails or nil)
+  if mails then
+    ns.sales:inboxSeen(ns.characterKey(), mails, isPartial)
   end
   if recorded > 0 then
     changed()

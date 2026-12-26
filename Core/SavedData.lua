@@ -277,8 +277,8 @@ local posting = record({
   auctionPrice = "number", pricedBy = "string", openingBid = "number", seenUp = seenUp, seenBefore = list(seenUp),
   unseenAt = "number", cancels = list(record({ at = "number" }, { id = "number" })),
   mails = list(record({ kind = mailKind, units = "number", at = "number" }, {
-    of = "number", last = "number", name = "string", isFull = "boolean", bid = "number", buyout = "number",
-    received = "number",
+    of = "number", last = "number", name = "string", isFull = "boolean", isPart = "boolean",
+    bid = "number", buyout = "number", received = "number",
   })),
   guessedReturns = list(record({ kind = mailKind, units = "number" }, { at = "number" })), cancelUnits = "number",
   cancelAskedAt = "number", cancelledAt = "number",

@@ -20,7 +20,8 @@
 -- A mail has no ID. Those with one signature are told apart by their number
 -- alone: `inInbox` is how many there were at the take, its own included. When
 -- one of them has gone, every other take asked while it was there counts from
--- one fewer.
+-- one fewer. Which of the takes it was, the units that the mails still hold can
+-- say (lootsByMails); else it is taken to be the last asked for.
 
 local _, ns = ...
 
@@ -34,7 +35,8 @@ local SOLD = "sold"
 local WINDOW = 30
 -- How many ways to add takes up to a rise are tried at most.
 local MOST_SUMS = 2000
--- Among how many loots at most whole ones are looked for (wholeLoots).
+-- Among how many loots at most whole ones are looked for (wholeLoots), and
+-- those the mails left tell (lootsByMails).
 local MOST_LOOTS = 10
 
 -- The money a sale's mail holds: the header's, or else the sale price and
@@ -356,10 +358,149 @@ local function wholeLoots(self, character, signature, left)
   return takes
 end
 
+-- What a returned mail is known by beside others of its item: the units it holds.
+local function heldKey(kind, itemID, units)
+  return ("%s %s %d"):format(kind, tostring(itemID), units)
+end
+
+-- How many of these mails, as Sales:inboxSeen takes them, hold what.
+local function heldIn(mails)
+  local held = {}
+  for _, mail in ipairs(mails) do
+    if mail.kind ~= SOLD and mail.units then
+      local key = heldKey(mail.kind, mail.itemID, mail.units)
+      held[key] = (held[key] or 0) + 1
+    end
+  end
+  return held
+end
+
+-- The takes of auctions that came back whose attachments have gone, told by the
+-- units the mails hold. Attachments alike can be of mails that hold more and
+-- less, and of a few asked for the signature alone doesn't say which has gone.
+-- But a mail that lost one holds that much less now, and one that lost all is
+-- there no more. `counts`: by signature, how many there are now; mails: { was,
+-- now, heldBy }: was() the inbox's mails as last seen, and now what it holds, both
+-- as Sales:inboxSeen takes them; heldBy(<what a take was of>) the units its mail
+-- held before this. Loots asked for last go first. Empty when nothing is left to
+-- tell, or no choice adds up to the mails.
+local function lootsByMails(self, character, counts, mails)
+  local loots, byLoot, inInbox, waiting, isOpen = {}, {}, {}, {}, false
+  for index = #self.list, 1, -1 do
+    local take = self.list[index]
+    local mail = take.mail
+    if take.character == character and mail.kind ~= SOLD and take.inInbox and not take.isGone
+      and counts[mail.signature] then
+      local signature, name = mail.signature, mail.mailTake or take
+      if not mail.mailUnits or take.inInbox ~= (inInbox[signature] or take.inInbox) then
+        return {}
+      end
+      inInbox[signature], waiting[signature] = take.inInbox, (waiting[signature] or 0) + 1
+      if not byLoot[name] then
+        byLoot[name] = { mail = mail, held = mails.heldBy(mail), signatures = {}, takes = {} }
+        table.insert(loots, byLoot[name])
+      end
+      local loot = byLoot[name]
+      if not loot.takes[signature] then
+        loot.takes[signature] = {}
+        table.insert(loot.signatures, signature)
+      end
+      table.insert(loot.takes[signature], take)
+    end
+  end
+  local gone = {}
+  for signature, count in pairs(inInbox) do
+    gone[signature] = math.max(0, count - counts[signature])
+    isOpen = isOpen or gone[signature] > 0 and waiting[signature] > gone[signature]
+  end
+  if not isOpen or not loots[2] or #loots > MOST_LOOTS then
+    return {}
+  end
+  local was, is, chosen, tried = heldIn(mails.was()), heldIn(mails.now), {}, 0
+  local fewer = {}
+  for key, count in pairs(was) do
+    table.insert(fewer, count > (is[key] or 0) and key or nil)
+  end
+  -- Whether the mails there now are those there were, with what was chosen gone;
+  -- others can have come.
+  local function addsUp()
+    local more = {}
+    for _, each in ipairs(chosen) do
+      if each.units > 0 then
+        local before = heldKey(each.loot.mail.kind, each.loot.mail.itemID, each.loot.held)
+        more[before] = (more[before] or 0) - 1
+        if (was[before] or 0) + more[before] < 0 then
+          return false
+        end
+      end
+    end
+    for _, each in ipairs(chosen) do
+      local left = each.loot.held - each.units
+      if each.units > 0 and left > 0 then
+        local after = heldKey(each.loot.mail.kind, each.loot.mail.itemID, left)
+        more[after] = (more[after] or 0) + 1
+      end
+    end
+    for key, count in pairs(more) do
+      if (was[key] or 0) + count > (is[key] or 0) then
+        return false
+      end
+    end
+    for _, key in ipairs(fewer) do
+      if was[key] + (more[key] or 0) > (is[key] or 0) then
+        return false
+      end
+    end
+    return true
+  end
+  -- Takes from the loot `index` on, of its signature `each` on.
+  local function choose(index, each)
+    tried = tried + 1
+    local loot = loots[index]
+    if tried > MOST_SUMS then
+      return false
+    elseif not loot then
+      for _, count in pairs(gone) do
+        if count > 0 then
+          return false
+        end
+      end
+      return addsUp()
+    end
+    local signature = loot.signatures[each]
+    if not signature then
+      return choose(index + 1, 1)
+    end
+    chosen[index] = each == 1 and { loot = loot, units = 0, counts = {} } or chosen[index]
+    local own, takes = chosen[index], loot.takes[signature]
+    local units = own.units
+    for count = math.min(#takes, gone[signature]), 0, -1 do
+      own.units, own.counts[signature] = units + count * takes[1].mail.quantity, count
+      gone[signature] = gone[signature] - count
+      if choose(index, each + 1) then
+        return true
+      end
+      gone[signature] = gone[signature] + count
+    end
+    own.units = units
+    return false
+  end
+  local takes = {}
+  for _, own in ipairs(choose(1, 1) and chosen or {}) do
+    for signature, count in pairs(own.counts) do
+      for index = 1, count do
+        table.insert(takes, own.loot.takes[signature][index])
+      end
+    end
+  end
+  return takes
+end
+
 -- The inbox of `character`, or of any when it is nil, changed: countOf(signature)
--- is how many of its mails, or attachments, are like that now. Returns the takes
--- that proves, oldest first, and those it takes back (swapPaid).
-function Takes:looked(character, countOf, now)
+-- is how many of its mails, or attachments, are like that now; mails, optional,
+-- what they held and hold (lootsByMails). Returns the takes that proves, oldest
+-- first, and those it takes back (swapPaid).
+function Takes:looked(character, countOf, now, mails)
   local proven, takenBack, counts = {}, {}, {}
   -- The mail of `take` has gone: the others of its signature, asked while it was
   -- there, up to the number `upTo`, count from one fewer.
@@ -386,6 +527,9 @@ function Takes:looked(character, countOf, now)
     if counts[take.mail.signature] and (character == nil or take.character == character) then
       self:lastCounts(take.character)[take.mail.signature] = counts[take.mail.signature]
     end
+  end
+  for _, gone in ipairs(character and mails and lootsByMails(self, character, counts, mails) or {}) do
+    leave(gone, math.huge)
   end
   for _, take in ipairs({ unpack(self.list) }) do
     if not take.isGone and counts[take.mail.signature] and (character == nil or take.character == character) then

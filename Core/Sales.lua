@@ -66,8 +66,8 @@
 --   cancels = { { id, at }, ... } or nil, its auctions the player asked to
 --                                    cancel, oldest first; id nil on those
 --                                    kept by a version before 0.6.0
---   mails = { { kind, units, of, at, last, name, isFull, bid, buyout,
---             received }, ... } or nil, the mails counted on it
+--   mails = { { kind, units, of, at, last, name, isFull, isPart, bid,
+--             buyout, received }, ... } or nil, the mails counted on it
 --                                    (Settling.putOn). Which posting a mail is
 --                                    of can change with later mail
 --                                    (Core/Settling.lua, which keeps these
@@ -169,6 +169,8 @@ function Sales.new(ports)
   -- What was recorded of a returned mail, by the loot that took it
   -- (mail.mailTake): { units, at, mail }, mail as on a posting (mails).
   sales.mailLoots = {}
+  -- The returned mail last taken from, as on a posting.
+  sales.lastReturn = nil
   -- By character, the postings with the mails seen counted on them
   -- (withMailSeen, withInbox), until one of either changes (postingsChange).
   sales.withMail, sales.inInbox = {}, {}
@@ -833,13 +835,10 @@ local function depositPaid(self, character, copper)
   return nil
 end
 
--- A take waits no more: its mail was taken (isTaken), or wasn't.
+-- A take waits no more: its mail was taken (isTaken), or wasn't. Whether one
+-- asked for as the rest of a mail begun was that, recordReturn knows.
 function Sales:takeEnded(take, isTaken)
-  if take.begunAt then
-    if isTaken then
-      self.sightings:restTaken(take.character, take.key, take.begunAt)
-    end
-  elseif take.key then
+  if take.key and not take.begunAt then
     self.sightings:asked(take.character, take.key, isTaken)
   end
 end
@@ -975,8 +974,10 @@ local function unrecordSale(self, take)
 end
 
 -- The posting a mail begun is on, and that mail, when what it had left are
--- `inMail` units, as many as a returned mail (`taken`) holds now; else nil.
--- What a loot that still waits has left is its own.
+-- `inMail` units, as many as a returned mail (`taken`) holds now; else nil. Of
+-- several it is the one last taken from, by the order they were taken in where
+-- the clock says the same second. What a loot that still waits has left is its
+-- own.
 local function begun(self, character, taken, inMail)
   local from, isWaiting = { character = character, name = taken.name, itemID = taken.itemID }, {}
   for _, take in ipairs(self.takes:waiting()) do
@@ -985,21 +986,30 @@ local function begun(self, character, taken, inMail)
       isWaiting[loot.mail] = true
     end
   end
-  return Settling.find(self:saved().postings, from, function(each)
+  local function isIt(each)
     return each.kind == taken.kind and each.of ~= nil and each.of > each.units and each.of - each.units == inMail
       and (each.name or taken.name) == taken.name and not isWaiting[each]
+  end
+  local postings = self:saved().postings
+  local posting, mail = Settling.find(postings, from, function(each)
+    return each == self.lastReturn and isIt(each)
   end)
+  if not posting then
+    posting, mail = Settling.find(postings, from, isIt)
+  end
+  return posting, mail
 end
 
--- Whether a new mail finds no posting, or takes the place of one that finds none.
+-- Whether a new mail finds no posting, or takes the place of one that finds none:
+-- a sale can be on several, its units parted.
 local function leavesOneOut(changes, mail)
-  local isOn = {}
+  local isOn, units = {}, {}
   for _, change in ipairs(changes.on) do
-    isOn[change.mail] = true
-    isOn[change.mail.whole or change.mail] = true
+    local of = change.whole or change.mail
+    isOn[change.mail], units[of] = true, (units[of] or 0) + change.mail.units
   end
   for _, change in ipairs(changes.off) do
-    if not isOn[change.mail.whole or change.mail] then
+    if (units[change.mail] or 0) < change.mail.units then
       return true
     end
   end
@@ -1028,9 +1038,17 @@ local function recordReturn(self, take, now, group)
     posting = nil -- more than it held: of another mail like it
   end
   if posting then
+    if take.begunAt then
+      self.sightings:restTaken(take.character, take.key, mail.last or mail.at)
+    end
     Settling.takeMore(posting, mail, taken.quantity, now)
     countShares(posting)
   else
+    if take.begunAt then
+      -- Another like it was the rest: this one is the first seen of those there.
+      take.seenAt = self.sightings:at(take.character, take.key, 1)
+      self.sightings:restTaken(take.character, take.key, take.seenAt or now)
+    end
     mail = {
       kind = taken.kind, units = taken.quantity, of = inMail, at = take.seenAt or now, last = take.seenAt and now,
       name = taken.name, isFull = taken.isFull or nil,
@@ -1047,6 +1065,7 @@ local function recordReturn(self, take, now, group)
         Settling.takeMore(own, begunMail, mail.units, now)
         countShares(own)
         posting, mail, changes = own, begunMail, { off = {}, on = {} }
+        Settling.seatsUnmoved(group)
       end
     end
     reseat(self, changes)
@@ -1054,6 +1073,7 @@ local function recordReturn(self, take, now, group)
       posting = change.mail == mail and change.posting or posting
     end
   end
+  self.lastReturn = mail
   if taken.mailTake ~= nil then
     self.mailLoots[taken.mailTake] = { units = loot.units + taken.quantity, at = now, mail = mail }
   end
@@ -1169,8 +1189,14 @@ function Sales:mailTaken(character, mail)
   if take then
     self:saved()
     noteSeen(self, take)
-    if mail.kind == SOLD and mail.quantity then
-      self:invoiceRead(mail.signature, mail)
+    if mail.kind == SOLD then
+      -- What one says is what others with its signature say, before it and after.
+      for _, other in ipairs(mail.quantity and { take } or self.takes:waiting()) do
+        if other.character == character and other.mail.signature == mail.signature and other.mail.quantity then
+          self:invoiceRead(mail.signature, other.mail)
+          break
+        end
+      end
     end
   end
   return true
@@ -1260,18 +1286,38 @@ function Sales:inboxSeen(character, mails, isPartial)
   end
 end
 
+-- How many mails these takes were of: those of one loot are of one.
+local function mailsIn(takes)
+  local count, isCounted = 0, {}
+  for _, take in ipairs(takes) do
+    local name = take.mail.mailTake or take
+    count, isCounted[name] = count + (isCounted[name] and 0 or 1), true
+  end
+  return count
+end
+
 -- The inbox of the character changed. countOf(signature) is how many of its
--- mails have that signature now. Each take whose mail has gone, the oldest
--- first, counts once, if its money hasn't counted it. Returns the events
--- recorded.
-function Sales:inboxChanged(countOf, character)
+-- mails have that signature now; mails, optional, all it holds now, as
+-- Sales:inboxSeen takes them: nil when there can be more. Each take whose mail
+-- has gone, the oldest first, counts once, if its money hasn't counted it.
+-- Returns the events recorded.
+function Sales:inboxChanged(countOf, character, mails)
   local now = self.ports.clock.now()
   lapseLoots(self, now)
-  local proven, takenBack = self.takes:looked(character, countOf, now)
+  local proven, takenBack = self.takes:looked(character, countOf, now, mails and {
+    was = function()
+      self:saved()
+      return self.sightings:mails(character)
+    end,
+    now = mails,
+    heldBy = function(mail)
+      return stillInMail(self, mail)
+    end,
+  })
   for _, take in ipairs(takenBack) do
     unrecordSale(self, take)
   end
-  local recorded, group = {}, Settling.newGroup(#proven)
+  local recorded, group = {}, Settling.newGroup(mailsIn(proven))
   for _, take in ipairs(proven) do
     table.insert(recorded, (take.mail.kind == SOLD and recordSale or recordReturn)(self, take, now, group))
   end
