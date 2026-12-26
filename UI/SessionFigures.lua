@@ -160,7 +160,11 @@ local function showGroup(owner, id, state)
   GameTooltip:SetOwner(owner, "ANCHOR_TOP")
   GameTooltip:SetText(group.title)
   for _, each in ipairs(group.ids) do
-    GameTooltip:AddDoubleLine(FIGURES[each].label, shownText(each, state, ns.signedMoneyText), 1, 0.82, 0, 1, 1, 1)
+    -- Known from TradeSkillMaster alone.
+    if each ~= "days" or state.haul.days then
+      GameTooltip:AddDoubleLine(FIGURES[each].label, shownText(each, state, ns.signedMoneyText), 1, 0.82, 0, 1,
+        1, 1)
+    end
   end
   GameTooltip:AddLine(group.about, 0.6, 0.6, 0.6, true)
   if id == "safe" and state.haul.days then
@@ -187,7 +191,8 @@ local function showUsual(owner, state)
   if usual.tooShort then
     GameTooltip:AddLine("This session is compared from 10 minutes of active time on.", 1, 1, 1, true)
   elseif usual.toCheck then
-    GameTooltip:AddLine("This session has a price to check, so it isn't compared until then.", 1, 1, 1, true)
+    GameTooltip:AddLine("This session has a price to check, so it isn't compared until you accept the price or give"
+      .. " the item a rule.", 1, 1, 1, true)
   end
   if usual.sessions < ns.Compare.SOLID_SESSIONS then
     GameTooltip:AddLine(("With %d sessions it is a rough guide."):format(usual.sessions), 0.6, 0.6, 0.6, true)
@@ -562,17 +567,19 @@ local function newGauge(parent, state)
 
   -- Upright at your usual here, full over at twice that, and flat at nothing
   -- or a loss; with a usual of nothing or a loss, full over or flat for better
-  -- or worse. While there is no usual, or the session is too short to be
-  -- compared, a needle would say something nobody knows: there is none.
+  -- or worse. While there is no usual, or the session isn't compared, too
+  -- short or with a price to check, a needle would say something nobody
+  -- knows: there is none.
   function gauge:show()
     local usual = state.usual
-    local isCompared = usual ~= nil and not usual.tooShort
+    local isCompared = usual ~= nil and not usual.tooShort and not usual.toCheck
     local isGain = not usual or usual.median > 0
     dial:SetDesaturated(not isCompared)
     needle:SetShown(isCompared)
     least:SetText(isGain and "0" or "worse")
     most:SetText(isGain and "2x" or "better")
-    reason:SetText(isCompared and "" or usual and "from 10 min on" or "no usual yet")
+    reason:SetText(isCompared and "" or not usual and "no usual yet" or usual.toCheck and "price to check"
+      or "from 10 min on")
     middle:ClearAllPoints()
     if not isCompared then
       middle:SetPoint("CENTER", hub, "CENTER", 0, USUAL_Y)

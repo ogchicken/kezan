@@ -85,7 +85,8 @@ end
 local function build()
   panel = CreateFrame("Frame", nil, UIParent)
   -- As high as its rows need (fill); they can only be measured in a panel
-  -- that has a height already.
+  -- that has a place and a height already.
+  panel:SetPoint("CENTER")
   panel:SetSize(WIDTH, TITLE_HEIGHT)
   panel:SetFrameStrata("MEDIUM")
   panel:SetClampedToScreen(true)
@@ -133,7 +134,7 @@ local function fill(notice, warnings, more)
     end
     local count = warning.row.count
     row.planRow = warning.row
-    row.item:SetText(count > 1 and ("%s x%d"):format(warning.row.link, count) or warning.row.link)
+    row.item:SetText(ns.countedItemText(warning.row.link, count))
     row.text:SetText(table.concat(BagPlan.warningLines(warning, sumText), "\n"))
     row:SetHeight(row.item:GetStringHeight() + 2 + row.text:GetStringHeight())
     row:Show()

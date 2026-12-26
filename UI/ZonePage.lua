@@ -13,6 +13,7 @@
 -- the Zones table it leaves out the current session.
 --
 -- For the Zones section:
+--   ns.bestGphText() says what a zone's best GPH is of.
 --   ns.zonePageLines(page, view) gives the page's lines. view: {
 --     character, scopeLabel, since, expanded, refresh }: whose sessions it
 --     counts and from when, as the drop tables it opens take them, and
@@ -24,6 +25,12 @@ local SHOWN_SESSIONS = 5
 local SHOWN_ROWS = 5
 local TOOLTIP_FALLER = "Biggest faller"
 local TOOLTIP_RISER = "Biggest riser"
+
+-- What a zone's best GPH is of.
+function ns.bestGphText()
+  return ("Best GPH: of one session of %d minutes or more. GPH counts the shorter ones too, so it can be"
+    .. " higher."):format(ns.Records.MIN_SECONDS / 60)
+end
 
 local function figureLines(page)
   local figures, today = page.figures, page.today
@@ -41,13 +48,17 @@ local function figureLines(page)
     },
     {
       figures = {
-        { "Active time", ns.activeTimeText(figures.activeTime) }, { "Net GPH", ns.shortMoneyText(figures.netGph) },
+        { "Active time", ns.activeTimeText(figures.activeTime) },
+        { "Net GPH", ns.shortMoneyText(figures.netGph), ns.moneyTone(figures.netGph) },
       },
     },
     {
       figures = {
         { "Total", ns.shortMoneyText(figures.total) }, { "Best GPH", ns.shortMoneyText(figures.bestGph) },
       },
+      tooltip = function(tooltip)
+        tooltip:AddLine(ns.bestGphText(), 1, 1, 1, true)
+      end,
     },
     {
       figures = {
@@ -80,10 +91,13 @@ local function sessionLine(row)
     text = text,
     cells = {
       ns.activeTimeText(row.activeTime), ns.shortMoneyText(row.total), ns.shortMoneyText(row.gph),
-      ns.shortMoneyText(row.netGph),
+      ns.shortMoneyText(row.netGph) .. (row.doubtful and ns.CHECK_MARK or ""),
     },
+    colors = row.doubtful and { [2] = "warning", [3] = "warning", [4] = "warning" }
+      or { [4] = ns.moneyTone(row.netGph) },
     tooltip = function(tooltip)
       tooltip:SetText(ns.timestampText(row.startedAt))
+      ns.addSessionCheckLine(tooltip, row)
       if row.note then
         tooltip:AddLine(row.note, 1, 1, 1, true)
       end

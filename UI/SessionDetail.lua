@@ -136,19 +136,26 @@ local SOLD_NOTE = " |cff999999(%d sold)|r"
 local cells, headings = ListView.cells, ListView.headings
 local scrollList, emptyText = ListView.scrollList, ListView.emptyText
 
--- The note after an item whose value rests on little, where the design has no
--- room for the Priced column (UI/ListView.lua, `optional`).
+-- What the Priced column says that a value can't be read without, as a note
+-- after the item where the design has no room for that column (UI/ListView.lua,
+-- `optional`).
 local PRICING_NOTES = { stale = " |cffff9933(stale price)|r", unpriced = " |cff999999(no price)|r" }
+local CHECK_NOTE = " |cffff9933(check price)|r"
+local LEFT_OUT_NOTE = " |cff999999(left out)|r"
 local isPricedLeftOut -- defined below, from the columns
+
+local function pricingNote(item)
+  if not isPricedLeftOut() then
+    return ""
+  end
+  return item.doubt and CHECK_NOTE or item.state and LEFT_OUT_NOTE or PRICING_NOTES[item.pricing] or ""
+end
 
 -- An item cell: the item's link, with how many were bought during the
 -- session for a consumable used, or how many sold for a looted item; a
--- money category's label.
+-- money category's or a purchase's label.
 local function itemCellText(item)
-  if not item.link then
-    return item.label
-  end
-  local text = item.link .. (isPricedLeftOut() and PRICING_NOTES[item.pricing] or "")
+  local text = (item.link or item.label) .. pricingNote(item)
   if item.fromPurchase and item.fromPurchase > 0 then
     return text .. BOUGHT_NOTE:format(item.fromPurchase)
   end
@@ -311,7 +318,9 @@ local function initItemRow(row, item)
   ListView.fill(row.cells, ITEM_COLUMNS, item)
   local color = item.doubt and PRICING_COLORS.stale or PRICING_COLORS[item.pricing] or PRICING_COLORS.ah
   row.cells[PRICED_COLUMN]:SetTextColor(color.r, color.g, color.b)
-  row.cells[VALUE_COLUMN]:SetTone(isPricedLeftOut() and item.pricing == "stale" and "warning" or "value")
+  local isUnsure = isPricedLeftOut() and (item.doubt or item.pricing == "stale")
+  -- A purchase left out of the costs counts nowhere.
+  row.cells[VALUE_COLUMN]:SetTone(isUnsure and "warning" or item.state and "dim" or "value")
 end
 
 -- A row initializer for a tab with columns of its own and no initRow:

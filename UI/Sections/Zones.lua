@@ -104,6 +104,7 @@ local COLUMNS = {
   {
     heading = "Net GPH", width = 52, justify = "RIGHT",
     text = function(row) return ns.wholeMoneyText(row.netGph) end,
+    tone = function(row) return ns.moneyTone(row.netGph) end,
     -- A zone with no net GPH, its sessions from before spending was
     -- counted, comes last.
     sortValue = ranked(function(row) return row.netGph end),
@@ -236,8 +237,7 @@ local function initRow(row, entry)
       if self.entry.toCheck > 0 then
         GameTooltip:AddLine(ns.zonePriceCheckText(self.entry), 1, 0.6, 0.2, true)
       end
-      GameTooltip:AddLine(("Best GPH: of one session of %d minutes or more."):format(ns.Records.MIN_SECONDS / 60),
-        0.6, 0.6, 0.6, true)
+      GameTooltip:AddLine(ns.bestGphText(), 0.6, 0.6, 0.6, true)
       GameTooltip:AddLine("Net GPH: net gold, after spending and consumables used, per hour. Deaths leave"
         .. " out raid nights.", 0.6, 0.6, 0.6, true)
       GameTooltip:AddLine("Today: the GPH of these sessions at today's item values, not today's own GPH.",

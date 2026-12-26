@@ -96,6 +96,14 @@ local CARD_ICON = 32
 -- the list where the player was.
 local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition
 
+-- The money of a session with a price to check is in the warning tone, with
+-- a mark after its net GPH.
+local function moneyTone(field)
+  return function(row)
+    return row.doubtful and "warning" or ns.moneyTone(row[field])
+  end
+end
+
 -- The list's columns, left to right: heading, width, justification and how
 -- a history row's cell reads. A session stored before spending was
 -- counted has no net GPH, which reads "—".
@@ -120,15 +128,19 @@ local LIST_COLUMNS = {
   {
     heading = "Total", width = 64, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.total) end,
+    tone = moneyTone("total"),
   },
   {
     heading = "GPH", width = 64, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.gph) end,
+    tone = moneyTone("gph"),
   },
   {
     heading = "Net GPH", width = 64, justify = "RIGHT",
-    text = function(row) return ns.shortMoneyText(row.netGph) end,
-    barValue = function(row) return row.netGph end,
+    text = function(row) return ns.shortMoneyText(row.netGph) .. (row.doubtful and ns.CHECK_MARK or "") end,
+    tone = moneyTone("netGph"),
+    -- One absurd price would leave every other session a bar too short to see.
+    barValue = function(row) return not row.doubtful and row.netGph or nil end,
   },
 }
 -- The ages "Delete old..." offers, in days.
@@ -387,6 +399,7 @@ local function showRowTooltip(row)
   for _, figure in ipairs({ { "Total", shown.total }, { "GPH", shown.gph }, { "Net GPH", shown.netGph } }) do
     GameTooltip:AddDoubleLine(figure[1], ns.signedMoneyText(figure[2]), 1, 0.82, 0, 1, 1, 1)
   end
+  ns.addSessionCheckLine(GameTooltip, shown)
   if shown.note then
     GameTooltip:AddLine(shown.note, 1, 1, 1, true)
   end
@@ -437,7 +450,7 @@ local function standingText(entry)
     return "Raid night", "dim"
   end
   if entry.doubtful then
-    return "Price to check", "dim"
+    return "Price to check", "warning"
   end
   local usual = ns.tracker:usualHere(entry)
   if not usual or not usual.change then

@@ -69,6 +69,15 @@ local function momentText(seconds)
   return ("%dh %dm"):format(math.floor(minutes / 60), minutes % 60)
 end
 
+local function hasLoss(points)
+  for _, point in ipairs(points) do
+    if point.gph < 0 then
+      return true
+    end
+  end
+  return false
+end
+
 local function showChartTooltip(plot)
   local view = plot.view
   GameTooltip:SetOwner(plot, "ANCHOR_TOP")
@@ -85,6 +94,9 @@ local function showChartTooltip(plot)
   GameTooltip:AddLine(view.chart and #view.chart.marks > most
     and ("A dot is one of the best items, %d at most, by quality and then by worth: hover it."):format(most)
     or "A dot is an uncommon or better item: hover it.", 1, 1, 1, true)
+  if view.chart and hasLoss(view.chart.points) then
+    GameTooltip:AddLine("Where the session ran at a loss, the line lies on 0.", 0.6, 0.6, 0.6, true)
+  end
   if view.chart and view.chart.isCut then
     GameTooltip:AddLine("What goes past the top is cut off, so that the rest can be read.", 0.6, 0.6, 0.6, true)
   end

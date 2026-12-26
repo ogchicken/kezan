@@ -4,7 +4,7 @@ Kezan counts what you loot, takes off what the session cost you, and tells you h
 
 ## What you get
 
-- **Live gold per hour, after costs**: coin, loot, repairs and consumables in a small frame, with a chart that shows when a spot dries up.
+- **Live gold per hour, after costs**: what you loot, less repairs and consumables, in a small frame. Its Live layout has a chart that shows when a spot dries up, and your usual in that zone.
 - **Auction, vendor or disenchant?** A bag plan sorts your bags and says why. A panel beside the merchant warns you before you vendor something worth more elsewhere.
 - **Estimated versus sold**: each auction is tied back to the session that looted the item.
 - **Which farm is best**: zones, dungeons, mobs and gathering nodes side by side, with drop chances, and dry streaks for the items you watch.
@@ -18,7 +18,7 @@ Kezan sells, posts, buys, moves and deletes nothing, scans nothing at the auctio
 
 ## Getting started
 
-1. Press **Start** on Kezan's frame where you farm, or type `/kz start`.
+1. Press **Start** on Kezan's frame where you farm, or type `/kz start`. The settings switch the frame between its layouts: Full, Compact and Live.
 2. `/kz stop` ends the session and shows what it earned.
 3. `/kz open` opens the main window, and `/kz help` lists the commands.
 

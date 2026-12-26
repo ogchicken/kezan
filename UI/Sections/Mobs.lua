@@ -277,6 +277,7 @@ local COLUMNS = {
   {
     heading = "Net/kill", width = 70, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.netPerKill) end,
+    tone = function(row) return ns.moneyTone(row.netPerKill) end,
     sortValue = function(row) return row.netPerKill end,
   },
   {

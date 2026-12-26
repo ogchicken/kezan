@@ -4,7 +4,7 @@
 
 Kezan shows what your farming earns in World of Warcraft: Forever, says what to do with the loot, and follows what it really sold for.
 
-- **Gold per hour, live**: coin, what your loot is worth and what the session cost you, in a small frame with three layouts, one of them with a chart.
+- **Gold per hour, live**: what you earn, what it costs you and what is left, in a small frame with three layouts, one of them with a chart.
 - **Your usual here**: each session is compared with your earlier ones in the same zone.
 - **What to do with your loot**: the bag plan sorts your bags into auction, disenchant, vendor and keep, and item tooltips say it in a line.
 - **At a merchant**, a panel names what is worth clearly more elsewhere before you sell it.

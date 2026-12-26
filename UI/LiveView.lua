@@ -174,7 +174,7 @@ local LOOT_COLUMNS = columnsOf({
 
 -- An item's value when its price should be checked: its tooltip says why. And
 -- what a kill is worth where every session behind it has such a price.
-local CHECK_VALUE = "|cffff9933%s ?|r"
+local CHECK_VALUE = "|cffff9933%s" .. ns.CHECK_MARK .. "|r"
 
 local EVERYONE = { scopeLabel = "All characters" }
 
@@ -200,7 +200,7 @@ local function addFarmLines(elements, row)
     line("Dry: " .. item.link, nil, ns.countText(item.kills, "kill"), { item = item, picture = item.link })
   end
   if row.best then
-    line(("Best: %s x%d"):format(row.best.link, row.best.quantity), ns.shortMoneyText(row.best.value), nil,
+    line("Best: " .. ns.countedItemText(row.best.link, row.best.quantity, true), ns.shortMoneyText(row.best.value), nil,
       { item = row.best, picture = row.best.link })
   end
   line("Open its drop table", nil, nil, {

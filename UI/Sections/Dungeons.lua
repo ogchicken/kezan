@@ -57,6 +57,7 @@ local COLUMNS = {
   {
     heading = "Median net", width = 76, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.medianNet) end,
+    tone = function(row) return ns.moneyTone(row.medianNet) end,
     sortValue = function(row) return row.medianNet end,
   },
   {
@@ -72,12 +73,14 @@ local COLUMNS = {
   {
     heading = "Net GPH", width = 64, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.netGph) end,
+    tone = function(row) return ns.moneyTone(row.netGph) end,
     sortValue = function(row) return row.netGph end,
     barValue = function(row) return row.netGph end,
   },
   {
     heading = "Best run", width = 68, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.best and row.best.net) end,
+    tone = function(row) return ns.moneyTone(row.best and row.best.net) end,
     sortValue = function(row) return row.best and row.best.net end,
   },
 }
@@ -113,6 +116,7 @@ local RUN_COLUMNS = {
   {
     heading = "Net", width = 72, justify = "RIGHT",
     text = function(run) return ns.shortMoneyText(run.net) end,
+    tone = function(run) return ns.moneyTone(run.net) end,
     sortValue = function(run) return run.net end,
   },
   {

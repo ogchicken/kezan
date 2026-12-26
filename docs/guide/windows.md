@@ -45,7 +45,7 @@ The Compact layout shrinks the frame to two lines, the state and active time wit
 The Live layout shows the farm as it goes, under the same state, active time and small buttons:
 
 - your **net GPH** in large type, the total, and how you stand against your usual here, once 3 earlier sessions started in this zone; hover the net GPH for every figure;
-- a **chart** of net GPH across the session, from 3 minutes on. Each point is the 10 minutes of active time before it, so you see whether the spot is drying up; from 2 hours on a point looks back further, a twelfth of the session, so that a long one stays readable. The dashed line is your usual here, and a dot, in the colour of its quality, is an uncommon or better item, the 8 worth most at most: hover it. A peak from one great drop is cut off at the top, so that the rest can be read;
+- a **chart** of net GPH across the session, from 3 minutes on. Each point is the 10 minutes of active time before it, so you see whether the spot is drying up; from 2 hours on a point looks back further, a twelfth of the session, so that a long one stays readable. The dashed line is your usual here, and a dot, in the colour of its quality, is an uncommon or better item: hover it. There are 8 at most, the best by quality and then by worth. A peak from one great drop is cut off at the top, so that the rest can be read, and a stretch at a loss lies on the 0 line;
 - **Mobs & nodes**: what you killed and gathered this session, beside all time. Click one for its worth per kill, its rank by worth among those you killed 10 times or more, the dry streak of the items you watch from it, its best item this session and its drop table;
 - **Loot**: what you looted, newest first, with the same tooltip and right-click menu as in a session's detail.
 
@@ -81,7 +81,7 @@ What is in your bags, by what to do with it (see [What to do with your loot](loo
 
 ### History
 
-Every character's stopped sessions, or this character's alone, newest first, with total, GPH and net GPH; the filter box finds sessions by note, start zone or character. The Strongbox design shows each as a card, with how its net GPH stands against your usual there.
+Every character's stopped sessions, or this character's alone, newest first, with total, GPH and net GPH; the filter box finds sessions by note, start zone or character. The Strongbox design shows each as a card, with how its net GPH stands against your usual there. A session with a [price to check](loot-and-values.md#prices-to-check) says so on its card, or has a `?` after its net GPH.
 
 Hover one for its start zone and time in full, and its total, GPH and net GPH to the copper. Click one for its detail: when it was played, its figures (as in the Session section, without the chart, which Kezan keeps only while a session runs), and tabs for its items by value (with how each was priced: the price source and age of its AH value, or the item rule), what became of them, its spending and consumables used, where its loot came from, its kills and drops by quarter hour, its dungeon runs, a raid night's bosses and pulls, and its mobs and nodes.
 
@@ -93,7 +93,7 @@ Copy shows the session as plain text, selected, for Ctrl+C and a paste into Disc
 
 The history by start zone, for this character or all characters: sessions, active time, total, GPH, best GPH, net GPH, Today (the GPH of those sessions at today's item values), and your deaths there outside raid nights.
 
-Best GPH counts sessions of 15 minutes or more. A zone you played less than that in all has a `*` beside its GPH and comes after the others by any rate, so a lucky two minutes doesn't lead the list. A session with a [price to check](loot-and-values.md#prices-to-check) is left out of the rates; hover the row to see that there is one.
+Best GPH is that of one session of 15 minutes or more. GPH counts the shorter ones too, so it can be higher than the best. A zone you played less than that in all has a `*` beside its GPH and comes after the others by any rate, so a lucky two minutes doesn't lead the list. A session with a [price to check](loot-and-values.md#prices-to-check) is left out of the rates; hover the row to see that there is one.
 
 Click a heading to sort by it. Hover a row for when the zone was last played and the items that fell and rose most in value since.
 
