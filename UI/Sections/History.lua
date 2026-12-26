@@ -422,7 +422,7 @@ local function initCard(card, entry)
   card.played:SetText(("%s, %s active, %s"):format(ns.shortTimestampText(entry.startedAt),
     ns.activeTimeText(entry.activeTime), ns.characterText(entry.character)))
   card.note:SetText(entry.note or "")
-  card.rate:SetText(("%s|cff999999 net an hour|r"):format(ns.shortMoneyText(entry.netGph)))
+  card.rate:SetText(("%s|cff999999 net GPH|r"):format(ns.shortMoneyText(entry.netGph)))
   card.net:SetText(("%s net"):format(ns.shortMoneyText(entry.net)))
   local standing, tone = standingText(entry)
   card.standing:SetText(standing)

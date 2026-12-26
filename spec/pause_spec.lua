@@ -78,7 +78,7 @@ describe("pause, resume and start where they don't apply", function()
     tracker:chatLine("coin", "You loot 4 Silver")
     tracker:pause()
 
-    assert.are.equal("Your Winterspring session is paused already. /kz resume goes on with it; /kz stop, then"
+    assert.are.equal("Your Winterspring session is already paused. /kz resume goes on with it; /kz stop, then"
       .. " /kz start, begins a new one.", refused(tracker, "start"))
     assert.are.equal("paused", tracker:frameFigures().state)
     assert.are.equal(400, tracker:frameFigures().rawGold)

@@ -68,7 +68,7 @@ end
 function SetAside.startRefusal(current, hasRoom)
   local name = SetAside.name(current)
   if current.state == "paused" then
-    return ("Your %s is paused already. %s"):format(name, SetAside.waysOn())
+    return ("Your %s is already paused. %s"):format(name, SetAside.waysOn())
   end
   return ("Your %s is already running. /kz stop ends it%s, so that another can start."):format(name,
     hasRoom and ", and /kz aside sets it aside" or "")
