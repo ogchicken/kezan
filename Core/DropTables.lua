@@ -1,12 +1,11 @@
 -- Session core (ADR 0003): drop tables and node yields across sessions.
 -- Internal to the session core; only the tracker calls it.
 --
--- Each function reads a list of sessions as Kills.withCurrent gives it:
--- the stored sessions of the history, then the current sessions, each
--- with its character, its items (for their item values), its mobs and
--- nodes (Core/Kills.lua) and its active time; and a character
--- ("Name-Realm") to count only that character's sessions, or nil for
--- every one.
+-- A session is one as Kills.withCurrent gives it, stored or current, with
+-- its character, its items (for their item values), its mobs and nodes
+-- (Core/Kills.lua) and its active time. A list has the stored sessions of
+-- the history first, then the current ones; a character ("Name-Realm")
+-- counts only that character's, nil every one.
 --
 -- A drop table lists each item a mob (or a kind of node) gave, by item ID,
 -- across those sessions: its units looted (Kills.lootedUnits, opened
@@ -113,42 +112,41 @@ local function finishDrop(row, count)
   row.mark = DropTables.mark(row.drops)
 end
 
--- The drop rows of one tally kind and ID over `sessions`: field is
--- "mobs" or "objects", countField "kills" or "count". Returns the totals,
--- { count, sessions, value, coin, activeTime, drops }, drops a list of
--- rows; nil when the sessions counted none.
-local function collect(sessions, field, countField, id, character)
-  local totals = { count = 0, sessions = 0, value = 0, coin = 0, activeTime = 0, drops = {} }
-  local byItem = {}
-  for _, session in ipairs(sessions) do
-    local tally = session[field] and session[field][id]
-    if tally and tally[countField] > 0 and (character == nil or session.character == character) then
-      totals.count = totals.count + tally[countField]
-      totals.sessions = totals.sessions + 1
-      totals.coin = totals.coin + (tally.coin or 0)
-      totals.value = totals.value + (tally.coin or 0)
-      totals.activeTime = totals.activeTime + (session.activeTime or 0)
-      for link, units in pairs(ns.Kills.lootedUnits(tally)) do
-        local itemID = ns.ItemLinks.itemID(link)
-        if itemID then
-          local row = byItem[itemID]
-          if not row then
-            row = newDrop(itemID, link)
-            byItem[itemID] = row
-            table.insert(totals.drops, row)
-          end
-          totals.value = totals.value + addDrop(row, session, tally, link, units, tally[countField])
-        end
+-- What tallies of one mob or kind of node add up to, with none added yet:
+-- { count, sessions, value, coin, activeTime, drops, byItem }, drops a list
+-- of drop rows and byItem the same ones by item ID.
+local function newTotals()
+  return { count = 0, sessions = 0, value = 0, coin = 0, activeTime = 0, drops = {}, byItem = {} }
+end
+
+-- Adds a session's tally of it to those totals, `count` being its kills or
+-- nodes opened.
+local function addTally(totals, session, tally, count)
+  totals.count = totals.count + count
+  totals.sessions = totals.sessions + 1
+  totals.coin = totals.coin + (tally.coin or 0)
+  totals.value = totals.value + (tally.coin or 0)
+  totals.activeTime = totals.activeTime + (session.activeTime or 0)
+  for link, units in pairs(ns.Kills.lootedUnits(tally)) do
+    local itemID = ns.HistoryIndex.itemID(link)
+    if itemID then
+      local row = totals.byItem[itemID]
+      if not row then
+        row = newDrop(itemID, link)
+        totals.byItem[itemID] = row
+        table.insert(totals.drops, row)
       end
+      totals.value = totals.value + addDrop(row, session, tally, link, units, count)
     end
   end
-  if totals.count == 0 then
-    return nil
-  end
+end
+
+-- Works out the totals' drop rows and sorts them: most valuable per kill
+-- first, then most units, then by item ID.
+local function finishTotals(totals)
   for _, row in ipairs(totals.drops) do
     finishDrop(row, totals.count)
   end
-  -- Most valuable per kill first, then most units, then by item ID.
   table.sort(totals.drops, function(a, b)
     if a.valueEach ~= b.valueEach then
       return a.valueEach > b.valueEach
@@ -158,6 +156,28 @@ local function collect(sessions, field, countField, id, character)
     return a.itemID < b.itemID
   end)
   return totals
+end
+
+-- The totals of one tally kind and ID over `sessions`, worked out: field is
+-- "mobs" or "objects", countField "kills" or "count". Nil when the sessions
+-- counted none.
+local function collect(sessions, field, countField, id, character)
+  local totals = newTotals()
+  for _, session in ipairs(sessions) do
+    local tally = session[field] and session[field][id]
+    if tally and tally[countField] > 0 and (character == nil or session.character == character) then
+      addTally(totals, session, tally, tally[countField])
+    end
+  end
+  return totals.count > 0 and finishTotals(totals) or nil
+end
+
+local function shallowCopy(from)
+  local copy = {}
+  for key, value in pairs(from) do
+    copy[key] = value
+  end
+  return copy
 end
 
 -- The drop table of the mob with this NPC ID: { npcID, kills, sessions,
@@ -212,25 +232,51 @@ function DropTables.node(sessions, objectID, character)
   return totals and nodeRow(objectID, totals)
 end
 
--- One row per kind of node the sessions opened, as DropTables.node gives
--- it, most opened first, then by object ID.
-function DropTables.nodeRows(sessions, character)
-  local seen, ids = {}, {}
-  for _, session in ipairs(sessions) do
-    if character == nil or session.character == character then
-      for objectID in pairs(session.objects or {}) do
-        if not seen[objectID] then
-          seen[objectID] = true
-          table.insert(ids, objectID)
-        end
-      end
+-- Adds the nodes a session opened to `totals`, { [object ID] = <what they add
+-- up to> }, empty at first. The tracker keeps the history's between reads
+-- (Core/HistoryIndex.lua).
+function DropTables.addNodes(totals, session)
+  for objectID, tally in pairs(session.objects or {}) do
+    if tally.count > 0 then
+      totals[objectID] = totals[objectID] or newTotals()
+      addTally(totals[objectID], session, tally, tally.count)
     end
   end
+end
+
+-- Those totals as the farm list reads them (Core/FarmList.lua): a list of {
+-- objectID, opened, value } each.
+function DropTables.nodeCounts(totals)
+  local list = {}
+  for objectID, each in pairs(totals) do
+    table.insert(list, { objectID = objectID, opened = each.count, value = each.value })
+  end
+  return list
+end
+
+-- One row per kind of node in those totals and in `sessions`, as
+-- DropTables.node gives it, most opened first, then by object ID. The totals
+-- stay as they are. isWanted, optional: { [object ID] = true }, only these.
+function DropTables.rowsOfNodes(totals, sessions, isWanted)
+  local all = {}
+  for objectID, kept in pairs(totals) do
+    if not isWanted or isWanted[objectID] then
+      local copy = shallowCopy(kept)
+      copy.drops, copy.byItem = {}, {}
+      for index, drop in ipairs(kept.drops) do
+        drop = shallowCopy(drop)
+        copy.drops[index], copy.byItem[drop.itemID] = drop, drop
+      end
+      all[objectID] = copy
+    end
+  end
+  for _, session in ipairs(sessions) do
+    DropTables.addNodes(all, session)
+  end
   local rows = {}
-  for _, objectID in ipairs(ids) do
-    local row = DropTables.node(sessions, objectID, character)
-    if row then
-      table.insert(rows, row)
+  for objectID, each in pairs(all) do
+    if not isWanted or isWanted[objectID] then
+      table.insert(rows, nodeRow(objectID, finishTotals(each)))
     end
   end
   table.sort(rows, function(a, b)
@@ -242,54 +288,90 @@ function DropTables.nodeRows(sessions, character)
   return rows
 end
 
--- What gave the item with this item ID over `sessions`: { mobs, nodes }.
--- mobs lists the mobs whose drop tables hold it, each the item's row
--- there (DropTables.mob) with the mob's npcID and kills; nodes the kinds
--- of node that yield it, with objectID and opened. Most units first, then
--- by ID. One pass for them all: a common item can have come from a
--- hundred mobs.
-function DropTables.ofItem(sessions, itemID, character)
-  local isItem = {}
-  local function holds(link)
-    if isItem[link] == nil then
-      isItem[link] = ns.ItemLinks.itemID(link) == itemID
+-- One row per kind of node the sessions opened (DropTables.rowsOfNodes).
+function DropTables.nodeRows(sessions)
+  return DropTables.rowsOfNodes({}, sessions)
+end
+
+-- What gave one item, with no session added yet: { mobs, nodes }, each {
+-- counts, byID }, counts the kills of every mob (or the nodes opened of every
+-- kind), whether it gave the item or not, and byID the drop row of each that
+-- did.
+function DropTables.newItemTotals()
+  return { mobs = { counts = {}, byID = {} }, nodes = { counts = {}, byID = {} } }
+end
+
+-- The fields of a tally that name what it gave (Kills.lootedUnits).
+local GIVEN = { "items", "opened", "drops" }
+
+-- Whether a tally has the item with this ID among what it gave.
+local function gaveItem(tally, itemID)
+  for _, field in ipairs(GIVEN) do
+    for link in pairs(tally[field] or {}) do
+      if ns.HistoryIndex.itemID(link) == itemID then
+        return true
+      end
     end
-    return isItem[link]
   end
-  local function rowsOf(field, countField, idField, countName)
-    local counts, byID, rows = {}, {}, {}
-    for _, session in ipairs(sessions) do
-      if character == nil or session.character == character then
-        for id, tally in pairs(session[field] or {}) do
-          if tally[countField] > 0 then
-            counts[id] = (counts[id] or 0) + tally[countField]
-            for link, units in pairs(ns.Kills.lootedUnits(tally)) do
-              if holds(link) then
-                if not byID[id] then
-                  byID[id] = newDrop(itemID, link)
-                  byID[id][idField] = id
-                  table.insert(rows, byID[id])
-                end
-                addDrop(byID[id], session, tally, link, units, tally[countField])
-              end
-            end
+  return false
+end
+
+local function addItemTallies(totals, session, tallies, countField, itemID)
+  for id, tally in pairs(tallies or {}) do
+    local count = tally[countField]
+    if count > 0 then
+      totals.counts[id] = (totals.counts[id] or 0) + count
+      if gaveItem(tally, itemID) then
+        for link, units in pairs(ns.Kills.lootedUnits(tally)) do
+          if ns.HistoryIndex.itemID(link) == itemID then
+            totals.byID[id] = totals.byID[id] or newDrop(itemID, link)
+            addDrop(totals.byID[id], session, tally, link, units, count)
           end
         end
       end
     end
-    for _, row in ipairs(rows) do
-      row[countName] = counts[row[idField]]
-      finishDrop(row, row[countName])
-    end
-    table.sort(rows, function(a, b)
-      if a.units ~= b.units then
-        return a.units > b.units
-      end
-      return a[idField] < b[idField]
-    end)
-    return rows
   end
-  return { mobs = rowsOf("mobs", "kills", "npcID", "kills"), nodes = rowsOf("objects", "count", "objectID", "opened") }
+end
+
+-- Adds what gave the item with this ID in a session to its totals.
+function DropTables.addItem(totals, session, itemID)
+  addItemTallies(totals.mobs, session, session.mobs, "kills", itemID)
+  addItemTallies(totals.nodes, session, session.objects, "count", itemID)
+end
+
+local function itemRows(totals, idField, countName)
+  local rows = {}
+  for id, row in pairs(totals.byID) do
+    row[idField], row[countName] = id, totals.counts[id]
+    finishDrop(row, row[countName])
+    table.insert(rows, row)
+  end
+  table.sort(rows, function(a, b)
+    if a.units ~= b.units then
+      return a.units > b.units
+    end
+    return a[idField] < b[idField]
+  end)
+  return rows
+end
+
+-- What gave the item with this item ID in its totals and in `sessions`: {
+-- mobs, nodes }. mobs lists the mobs whose drop tables hold it, each the
+-- item's row there (DropTables.mob) with the mob's npcID and kills; nodes the
+-- kinds of node that yield it, with objectID and opened. Most units first,
+-- then by ID. The totals stay as they are.
+function DropTables.ofItem(totals, sessions, itemID)
+  local all = DropTables.newItemTotals()
+  for kind, kept in pairs(totals) do
+    all[kind].counts = shallowCopy(kept.counts)
+    for id, row in pairs(kept.byID) do
+      all[kind].byID[id] = shallowCopy(row)
+    end
+  end
+  for _, session in ipairs(sessions) do
+    DropTables.addItem(all, session, itemID)
+  end
+  return { mobs = itemRows(all.mobs, "npcID", "kills"), nodes = itemRows(all.nodes, "objectID", "opened") }
 end
 
 -- An item's name from its link, "[Runecloth]" read as "Runecloth".

@@ -82,18 +82,19 @@ local function addSession(self, stored)
   local seen = {}
   local items = self.items
   for link, item in pairs(stored.items or {}) do
-    local itemID = ns.ItemLinks.itemID(link)
+    local itemID = ns.HistoryIndex.itemID(link)
     if itemID then
       local entry = entryOf(items, itemID)
       addLink(entry, link)
       if not seen[itemID] and (item.quantity or 0) > 0 then
         seen[itemID] = true
         table.insert(entry.sessions, stored)
+        entry.lastAt = math.max(entry.lastAt or 0, stored.stoppedAt or stored.startedAt)
       end
     end
   end
   ItemIndex.eachOtherLink(stored, function(link)
-    local itemID = ns.ItemLinks.itemID(link)
+    local itemID = ns.HistoryIndex.itemID(link)
     if itemID then
       addLink(entryOf(items, itemID), link)
     end
@@ -165,10 +166,7 @@ local function mergedItems(self)
   end
   for itemID, entry in pairs(self.items) do
     local item = mergedOf(itemID)
-    item.link, item.sessions = entry.link, #entry.sessions
-    for _, stored in ipairs(entry.sessions) do
-      item.lastAt = math.max(item.lastAt or 0, stored.stoppedAt or stored.startedAt)
-    end
+    item.link, item.sessions, item.lastAt = entry.link, #entry.sessions, entry.lastAt
     for name, link in pairs(entry.names) do
       item.names[name] = link
     end

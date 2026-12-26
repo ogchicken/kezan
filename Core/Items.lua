@@ -171,7 +171,7 @@ end
 function Items.quantity(entries, itemID)
   local quantity = 0
   for link, entry in pairs(entries or {}) do
-    if ns.ItemLinks.itemID(link) == itemID then
+    if ns.HistoryIndex.itemID(link) == itemID then
       quantity = quantity + entry.quantity
     end
   end

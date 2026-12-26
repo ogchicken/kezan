@@ -501,7 +501,10 @@ describe("an item's price history", function()
         items = { [link(4306, "")] = { quantity = 3, itemValue = 500 } } },
     }
 
-    local index = ns.PriceHistory.index(history)
+    local index = {}
+    for _, stored in ipairs(history) do
+      ns.PriceHistory.add(index, stored)
+    end
     assert.are.same({ 175, 30 }, { index[4306][1].value, index[4306][2].value })
     assert.are.same({ 7 }, { index[14047][1].value, index[14047][2] })
   end)

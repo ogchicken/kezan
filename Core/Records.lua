@@ -127,8 +127,7 @@ local function candidates(stored)
   end
   if type(stored.mobs) == "table" then
     for npcID, tally in pairs(stored.mobs) do
-      -- Only a mob that can set one is valued: the whole history is read at
-      -- each stop.
+      -- Only a mob that can set one is valued: a long history has thousands.
       local perKill = tally.kills >= Records.MOB_MIN_KILLS and ns.Kills.valuePerKill(stored, npcID)
       if perKill then
         add({ id = Records.MOB .. "|" .. npcID, group = "mobs", kind = Records.MOB, value = perKill,
@@ -200,24 +199,39 @@ local function goalRecords(history, character, goals)
   return list
 end
 
--- The records of the stored sessions in `history` (KezanDB's history,
--- see Core/StoredSession.lua) that belong to `character`, or of every one
--- when it is nil, then of its goals reached, `goals` being the saved
--- goals' list (Core/Goals.lua), nil for none. In order: the overall
--- records, each zone's (zones A to Z), each mob's (most kills first, then
--- by NPC ID, at most MOB_COUNT), each goal's (in the order reached).
-function Records.list(history, character, goals)
-  local best, totals = {}, {}
-  for _, stored in ipairs(history) do
-    if Records.isEligible(stored) and inScope(stored, character) then
-      addKills(totals, stored)
-      for _, candidate in ipairs(candidates(stored)) do
-        local held = best[candidate.id]
-        if not held or candidate.value > held.value then
-          best[candidate.id] = recordOf(candidate, stored)
-        end
-      end
+-- What the sessions of a scope have set, with none added yet: { best,
+-- kills }, best the record of each id and kills those of each mob. The
+-- tracker keeps the history's between reads (Core/HistoryIndex.lua).
+function Records.newStanding()
+  return { best = {}, kills = {} }
+end
+
+-- Adds a stored session to the standing of `character`, or of every one when
+-- it is nil: the records it sets, in the history's order.
+function Records.addTo(standing, stored, character)
+  if not Records.isEligible(stored) or not inScope(stored, character) then
+    return
+  end
+  addKills(standing.kills, stored)
+  for _, candidate in ipairs(candidates(stored)) do
+    local held = standing.best[candidate.id]
+    if not held or candidate.value > held.value then
+      standing.best[candidate.id] = recordOf(candidate, stored)
     end
+  end
+end
+
+-- The records of a standing, new tables, in order: the overall
+-- records, each zone's (zones A to Z), each mob's (most kills first, then
+-- by NPC ID, at most MOB_COUNT).
+function Records.ofStanding(standing)
+  local best = {}
+  for id, held in pairs(standing.best) do
+    local record = {}
+    for field, value in pairs(held) do
+      record[field] = value
+    end
+    best[id] = record
   end
 
   local list = {}
@@ -233,7 +247,7 @@ function Records.list(history, character, goals)
       zoneSeen[record.zone] = true
       table.insert(zones, record.zone)
     elseif record.kind == Records.MOB then
-      record.totalKills = totals[record.npcID] or 0
+      record.totalKills = standing.kills[record.npcID] or 0
       table.insert(mobs, record)
     end
   end
@@ -256,7 +270,23 @@ function Records.list(history, character, goals)
   for index = 1, math.min(#mobs, Records.MOB_COUNT) do
     table.insert(list, mobs[index])
   end
+  return list
+end
 
+-- The records of a list of stored sessions (KezanDB's history,
+-- see Core/StoredSession.lua) that belong to `character`, or of every one
+-- when it is nil (Records.ofStanding), then of its goals reached, `goals`
+-- being the saved goals' list (Core/Goals.lua), nil for none, in the order
+-- reached. standing, optional: that of these sessions and `character`, when
+-- the caller has it.
+function Records.list(history, character, goals, standing)
+  if not standing then
+    standing = Records.newStanding()
+    for _, stored in ipairs(history) do
+      Records.addTo(standing, stored, character)
+    end
+  end
+  local list = Records.ofStanding(standing)
   for _, record in ipairs(goalRecords(history, character, goals)) do
     table.insert(list, record)
   end
@@ -282,7 +312,9 @@ end
 -- record. A record set for the
 -- first time, such as a zone's first session, is not beaten; nor is one
 -- the session only equals. An empty list when no session has that key.
-function Records.beaten(history, key)
+-- standingBefore(character, count), optional, gives the standing of the
+-- character's sessions among the first `count` of the history.
+function Records.beaten(history, key, standingBefore)
   local stored, index
   for position, candidate in ipairs(history) do
     if type(candidate) == "table" and ns.StoredSession.key(candidate) == key then
@@ -292,12 +324,16 @@ function Records.beaten(history, key)
   if not stored then
     return {}
   end
-  local before = {}
-  for position = 1, index - 1 do
-    table.insert(before, history[position])
+  local before = standingBefore and standingBefore(stored.character, index - 1)
+  if not before then
+    before = Records.newStanding()
+    for position = 1, index - 1 do
+      Records.addTo(before, history[position], stored.character)
+    end
   end
+  -- Of the mobs, only those listed: see MOB_COUNT.
   local held = {}
-  for _, record in ipairs(Records.list(before, stored.character)) do
+  for _, record in ipairs(Records.ofStanding(before)) do
     held[record.id] = record
   end
   local won, byKind = {}, {}
