@@ -778,7 +778,8 @@ local function search(seats, waiting, limit, moves)
         for index = other ~= seat and not isSpent() and #other.mails or 0, 1, -1 do
           local mail = other.mails[index]
           work.left = work.left - 1
-          if not placed[mail] and unitsOf(mail) <= seat.room and canSit(seat, mail, other.posting) then
+          local isFree = not isSpent() and not placed[mail]
+          if isFree and unitsOf(mail) <= seat.room and canSit(seat, mail, other.posting) then
             local before = strainOf(seat) + strainOf(other)
             stand(other, index)
             sit(seat, mail)
