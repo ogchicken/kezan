@@ -15,16 +15,23 @@ Choose one with the coin in the main window's corner, in the settings under Desi
 
 The small movable window with the running session's figures and its Start, Pause, Resume and Stop buttons; Stop asks first. Kezan's icon in its top right corner opens Kezan as the minimap button does: left-click opens or closes the main window, right-click the settings.
 
-Its rows are active time, raw gold, looted item value, **Reals** (while the session has gained or spent any: how many, and about what they are worth, such as "13 (about 17g)"), total and GPH, then:
+With no session it is only its title and Start, and it grows downwards when you start one.
 
-- **Last 10 min**: GPH over the last 10 minutes of active time, so you see how the farm goes now;
-- **GPH w/o top drop**: GPH without the session's most valuable item, so one lucky drop doesn't flatter it;
+It starts with six rows: active time, total, GPH, costs, net GPH and XP per hour. Hover a row for its amount in full and what it is. A rate per hour reads "—" for the session's first minute of active time, as one coin would make it huge.
+
+Beside active time, total and GPH, its rows are:
+
+- **Raw gold** and **Looted item value**: the two parts of the total, off in a new installation, as hovering the total shows them too;
+- **Reals**, while the session has gained or spent any: how many, and about what they are worth, such as "13 (about 17g)";
+
+- **Last 10 min**: GPH over the last 10 minutes of active time, so you see how the farm goes now; off in a new installation;
+- **GPH w/o top drop**: GPH without the session's most valuable item, so one lucky drop doesn't flatter it; off in a new installation;
 - **Costs**: spending plus consumables used, so that Total less Costs is net gold, and **Net GPH**;
 - **XP per hour**: the experience you gain per hour of active time and the time to your next level at that rate, below the level cap;
 - **Watched**: the first item you watch, while you watch one: its dry streak beside the average one, such as "Pattern: Rune…: dry 61 · avg 38"; the item's tooltip says how often a streak that long happens;
 - **This hour**: in a dungeon and up to an hour after, how many copies of it this character entered in the last 60 minutes, such as "ZF this hour 4 of 5", whether or not a session runs. When the game refuses you an entry, it says "refused" and the time. Blizzard's limit is 5 an hour for each dungeon, but it hasn't said how it counts them, so Kezan never says how many are left.
 
-The settings hide each of these, and the Reals row.
+The settings show or hide each of these.
 
 A session you set aside has a row of its own while there is one, in every layout and with no setting, so that you don't forget it.
 
@@ -37,11 +44,11 @@ The Compact layout shrinks the frame to two lines, the state and active time wit
 The Live layout shows the farm as it goes, under the same state, active time and small buttons:
 
 - your **net GPH** in large type, the total, and how you stand against your usual here, once 3 earlier sessions started in this zone; hover the net GPH for every figure;
-- a **chart** of net GPH across the session, from 3 minutes on. Each point is the 10 minutes of active time before it, so you see whether the spot is drying up. The dashed line is your usual here, and a dot, in the colour of its quality, is an uncommon or better item: hover it. A peak from one great drop is cut off at the top, so that the rest can be read;
+- a **chart** of net GPH across the session, from 3 minutes on. Each point is the 10 minutes of active time before it, so you see whether the spot is drying up; from 2 hours on a point looks back further, a twelfth of the session, so that a long one stays readable. The dashed line is your usual here, and a dot, in the colour of its quality, is an uncommon or better item, the 8 worth most at most: hover it. A peak from one great drop is cut off at the top, so that the rest can be read;
 - **Mobs & nodes**: what you killed and gathered this session, beside all time. Click one for its worth per kill, its rank by worth among those you killed 10 times or more, the dry streak of the items you watch from it, its best item this session and its drop table;
 - **Loot**: what you looted, newest first, with the same tooltip and right-click menu as in a session's detail.
 
-The settings switch between the layouts, and can lock the frame in place.
+The settings switch between the layouts, can lock the frame in place, and make it smaller or larger, from 70% to 150%.
 
 ### Valuable-drop alerts
 
@@ -53,7 +60,7 @@ A drop whose item hasn't loaded yet waits up to 10 seconds for its value; if the
 
 ## The main window
 
-It opens from the minimap button, the addon compartment, the icon in the frame's corner or `/kz open`. Drag it by any free part of it, and the grip in its bottom right corner to make it taller, for longer lists; `/kz reset` puts both back. Its title says what you are looking at. Its sections are below, in the order the window lists them.
+It opens from the minimap button, the addon compartment, the icon in the frame's corner or `/kz open`. Drag it by any free part of it, and the grip in its bottom right corner to make it taller, for longer lists. The settings make it smaller or larger, from 70% to 150%; it is never larger than your screen. `/kz reset` puts all of that back. Its title says what you are looking at. Its sections are below, in the order the window lists them.
 
 An item has its own icon, and a mob or a farm that of the item it earned you most by.
 
@@ -61,7 +68,7 @@ An item has its own icon, and a mob or a farm that of the item it earned you mos
 
 The current session, live, with the same detail a stopped session has.
 
-It leads with your **net GPH** and how it stands against your usual here, once 3 earlier sessions started in this zone, over the **chart** the Live frame has (see [The frame](#the-frame)). The other figures follow: total, raw gold, looted item value, costs, GPH without the top drop, kills and value per kill, and the haul, split into what is safe and what needs the auction house. Large amounts leave out their silver to fit; hover any figure for it in full, with what it is made of. Under them are its sold line, its note, and tabs for its items, newest looted first or by value, with how each was priced, and for the rest a stopped session has (see [History](#history)).
+It leads with your **net GPH** and how it stands against your usual here, once 3 earlier sessions started in this zone, over the **chart** the Live frame has (see [The frame](#the-frame)). The other figures follow: total, raw gold, looted item value, costs, GPH without the top drop, kills and value per kill, and the haul, split into what is safe and what needs the auction house. Amounts of 100 gold and more leave out their silver, and those of 1 gold and more their copper; hover any figure for it in full, with what it is made of. Under them are its sold line, its note, and tabs for its items, newest looted first or by value, with how each was priced, and for the rest a stopped session has (see [History](#history)).
 
 Its buttons pause, resume, set aside, stop, discard and copy it; with no session, Start.
 

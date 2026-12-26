@@ -171,7 +171,7 @@ local COLUMNS = {
   },
   { heading = "Bags", width = 52, justify = "RIGHT", text = groupCell("bags") },
   { heading = "Bank", width = 52, justify = "RIGHT", text = groupCell("bank") },
-  { heading = "Mail", width = 48, justify = "RIGHT", text = mailCell, shownIf = "hasMail" },
+  { heading = "Mail", width = 52, justify = "RIGHT", text = mailCell, shownIf = "hasMail" },
   { heading = "Listings", width = 52, justify = "RIGHT", text = groupCell("listings"), shownIf = "hasListings" },
   {
     heading = "Net worth", width = 60, justify = "RIGHT",

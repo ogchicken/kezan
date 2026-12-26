@@ -165,7 +165,7 @@ local FARM_COLUMNS = columnsOf({
   { heading = "All time", width = 62, justify = "RIGHT" },
 })
 local LOOT_COLUMNS = columnsOf({
-  { heading = "Newest first", width = 176, justify = "LEFT" },
+  { heading = "Newest", width = 176, justify = "LEFT" },
   { heading = "Qty", width = 30, justify = "RIGHT" },
   { heading = "Value", width = 72, justify = "RIGHT" },
 })
