@@ -114,6 +114,14 @@ describe("damaged records", function()
     end
   end)
 
+  it("are found in the mails of a posting", function()
+    for value, count in pairs({ [true] = 0, yes = 1 }) do
+      local savedState = played()
+      savedState.sales.postings[1].mails = { { kind = "sold", units = 1, at = NOW, isPart = value } }
+      assert.are.equal(count, SavedData.setAside(savedState, NOW))
+    end
+  end)
+
   it("leave what a later version keeps in a record alone", function()
     local savedState = played()
     savedState.history[1].weather = { "rain" }

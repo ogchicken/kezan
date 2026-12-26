@@ -761,6 +761,81 @@ describe("two stacks a few copper apart in all", function()
   end)
 end)
 
+describe("the rest of a returned mail when the bags were full", function()
+  -- How many stacks of 5 the first mail still holds, and what else is there.
+  local stacks, others
+  local function update(isPartial)
+    local there = { unpack(others) }
+    if stacks > 0 and not isPartial then
+      table.insert(there, 1, { kind = "expired", units = 5 * stacks })
+    end
+    local count = stacks
+    for _, mail in ipairs(others) do
+      count = count + mail.units / 5
+    end
+    for _, mail in ipairs(there) do
+      mail.name, mail.itemID = NAME, SILK_ID
+    end
+    sales:inboxChanged(function() return count end, MAIN, not isPartial and there or nil)
+    sales:inboxSeen(MAIN, there, isPartial or false)
+  end
+  local function ask(loot, held)
+    local count = stacks
+    for _, mail in ipairs(others) do
+      count = count + mail.units / 5
+    end
+    for stack = 1, held do
+      sales:mailTaken(MAIN, { kind = "expired", name = NAME, itemID = SILK_ID, quantity = 5, signature = "five",
+        inInbox = count, mailUnits = 5 * held, mailTake = loot, take = loot .. stack })
+    end
+  end
+  local first, second
+  -- Six stacks were asked for, and three came.
+  before_each(function()
+    first, second = post(30, { 1 }, { duration = 1 }), post(15, { 2 }, { duration = 1 })
+    at(3 * HOUR)
+    stacks, others = 6, {}
+  end)
+  local function takeHalf()
+    update()
+    ask("full", 6)
+    for _ = 1, 3 do
+      stacks = stacks - 1
+      update()
+    end
+    at(3 * HOUR + 10)
+  end
+
+  it("is of the same auction when it is asked for soon after", function()
+    takeHalf()
+    ask("again", 3)
+    for _ = 1, 3 do
+      stacks = stacks - 1
+      update()
+    end
+    assert.are.same({ { 0, 30, 0 }, { 0, 0, 0 } }, { counts(first), counts(second) })
+  end)
+
+  it("is told from another mail that holds as much", function()
+    others = { { kind = "expired", units = 15 } }
+    takeHalf()
+    ask("other", 3)
+    others[1].units = 10
+    update()
+    assert.are.same({ { 0, 15, 0 }, { 0, 5, 0 } }, { counts(first), counts(second) })
+  end)
+
+  it("isn't taken for what the inbox shows when it doesn't show every mail", function()
+    takeHalf()
+    others = { { kind = "expired", units = 15 } }
+    update(true)
+    ask("other", 3)
+    others[1].units = 10
+    update(true)
+    assert.are.same({ { 0, 15, 0 }, { 0, 5, 0 } }, { counts(first), counts(second) })
+  end)
+end)
+
 describe("a sale asked for twice", function()
   it("leaves the sighting of another like it when its money comes last", function()
     post(5, { 1 })
@@ -1308,6 +1383,124 @@ describe("a mail that several have to make way for", function()
     assert.are.same({ 0, 10, 0 }, counts(whole))
     local totals = sales:itemTotals(MAIN)[1]
     assert.are.same({ 14, 20, 9 }, { totals.sold, totals.expired, totals.cancelled })
+  end)
+end)
+
+describe("a mail that doesn't fit the postings still open", function()
+  it("has enough left to be tried on the others", function()
+    post(5, { 1 })
+    at(0.2 * HOUR)
+    post(15, { 2 }, { duration = 1 })
+    at(0.4 * HOUR)
+    post(20, { 3 }, { duration = 3 })
+    at(0.8 * HOUR)
+    post(5, { 4 }, { duration = 3 })
+    at(0.9 * HOUR)
+    post(15, { 5 }, { duration = 1 })
+    -- The inbox with these returns, and sales.
+    local function there(returns, sales_)
+      local all = {}
+      for _, count in ipairs(returns) do
+        table.insert(all, { kind = "expired", units = count })
+      end
+      for _, count in ipairs(sales_ or {}) do
+        table.insert(all, saleIn(count))
+      end
+      inbox(all)
+    end
+    at(5.6 * HOUR)
+    there({ 10, 5, 10, 5 }, { 2, 5 })
+    at(5.7 * HOUR)
+    look({ 3, 4 })
+    at(9.7 * HOUR)
+    sold(5)
+    back("expired", 5)
+    back("expired", 10, 10, true)
+    sold(2)
+    there({ 10, 5 })
+    back("expired", 5, 10, true)
+    there({ 5, 5 })
+    back("expired", 5)
+    at(22.9 * HOUR)
+    look({ 3 })
+    at(23 * HOUR)
+    post(20, { 6 })
+    at(48 * HOUR)
+    there({ 5, 10, 10, 10, 10 }, { 3 })
+    for _ = 1, 2 do
+      back("expired", 10, 10, true)
+    end
+    sold(3)
+    back("expired", 10, 10, true)
+    there({ 5, 10 })
+    back("expired", 5, 5, true)
+    back("expired", 10, 10, true)
+    local totals = sales:itemTotals(MAIN)[1]
+    assert.are.same({ 10, 70 }, { totals.sold, totals.expired })
+  end)
+
+  it("has as good as all of it for those open, when they can have it", function()
+    local unit, stack = { duration = 3, pricedBy = "unit" }, { auctionPrice = 60, pricedBy = "buyout" }
+    post(15, { 1 }, { duration = 1 }, 75)
+    at(0.1 * HOUR)
+    post(20, { 2 }, unit)
+    at(2.5 * HOUR)
+    post(20, { 3 }, unit, 75)
+    at(2.7 * HOUR)
+    back("expired", 15, 15, true)
+    sold(7)
+    at(2.8 * HOUR)
+    look({ 2, 3 })
+    at(3 * HOUR)
+    stack.auctions = 2
+    post(2, { 4, 5 }, stack)
+    at(5.5 * HOUR)
+    sales:auctionCancelled(3)
+    at(5.6 * HOUR)
+    sold(1)
+    back("cancelled", 20, 20, true)
+    at(5.8 * HOUR)
+    stack.auctions = 3
+    post(3, { 6, 7, 8 }, stack)
+    at(16.3 * HOUR)
+    inbox({ saleIn(13), saleIn(1), saleIn(1), saleIn(1), saleIn(1) })
+    for _ = 1, 4 do
+      sold(1)
+    end
+    sold(13)
+    assert.are.equal(25, sales:itemTotals(MAIN)[1].sold)
+  end)
+end)
+
+describe("a look that contradicts the mails of many postings", function()
+  it("costs little, and the looks after it put right what it had no time for", function()
+    local all, up = {}, {}
+    for index = 1, 60 do
+      local id = 4 * index
+      all[index] = post(20, { id - 3, id - 2, id - 1, id }, { auctions = 4, auctionPrice = 300, duration = 3 })
+      table.insert(up, id - 1)
+      table.insert(up, id)
+    end
+    at(HOUR)
+    for _ = 1, #all do
+      back("cancelled", 5)
+      sold(5)
+    end
+    local function contradicted()
+      local count = 0
+      for _, posting in ipairs(all) do
+        count = count + (posting.quantity - posting.sold - posting.cancelled < 10 and 1 or 0)
+      end
+      return count
+    end
+    assert.is_true(contradicted() > 20)
+    for each = 1, 12 do
+      at(2 * HOUR + each * MINUTE)
+      local started = os.clock()
+      look(up)
+      assert.is_true(os.clock() - started < 0.5)
+    end
+    assert.are.equal(0, contradicted())
   end)
 end)
 

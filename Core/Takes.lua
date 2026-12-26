@@ -429,9 +429,6 @@ local function lootsByMails(self, character, counts, mails)
       if each.units > 0 then
         local before = heldKey(each.loot.mail.kind, each.loot.mail.itemID, each.loot.held)
         more[before] = (more[before] or 0) - 1
-        if (was[before] or 0) + more[before] < 0 then
-          return false
-        end
       end
     end
     for _, each in ipairs(chosen) do

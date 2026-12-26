@@ -123,6 +123,12 @@ function Sightings:mails(character)
   return list
 end
 
+-- Whether the last read showed the whole of the character's inbox.
+function Sightings:isWhole(character)
+  local inbox = self.saved[character]
+  return inbox ~= nil and inbox.fullAt == inbox.readAt
+end
+
 -- When the whole of the character's inbox was last read, or nil.
 function Sightings:lookedAt(character)
   return self.saved[character] and self.saved[character].fullAt

@@ -171,6 +171,8 @@ function Sales.new(ports)
   sales.mailLoots = {}
   -- The returned mail last taken from, as on a posting.
   sales.lastReturn = nil
+  -- The postings whose mails to look at again, and not to (Settling.seatAgain).
+  sales.lookAgain = { failed = setmetatable({}, { __mode = "k" }), tried = setmetatable({}, { __mode = "k" }) }
   -- By character, the postings with the mails seen counted on them
   -- (withMailSeen, withInbox), until one of either changes (postingsChange).
   sales.withMail, sales.inInbox = {}, {}
@@ -737,6 +739,13 @@ local function reseat(self, changes)
   end
 end
 
+-- Moves the mails that new evidence of these postings says are of others.
+local function seatAgain(self, list)
+  Settling.seatAgain(self:saved().postings, list, self.lookAgain, function(changes)
+    reseat(self, changes)
+  end)
+end
+
 -- The player asked the auction house to cancel the auction with this ID
 -- (C_AuctionHouse.CancelAuction): the open posting that holds it awaits that
 -- auction's cancelled mail from now on. Returns that posting, or nil.
@@ -750,7 +759,7 @@ function Sales:auctionCancelled(auctionID)
       if id == auctionID then
         postingsChange(self)
         Settling.cancelAsked(posting, auctionID, self.ports.clock.now())
-        reseat(self, Settling.seatAgain(postings, posting))
+        seatAgain(self, { posting })
         return posting
       end
     end
@@ -977,8 +986,8 @@ end
 -- `inMail` units, as many as a returned mail (`taken`) holds now; else nil. Of
 -- several it is the one last taken from, by the order they were taken in where
 -- the clock says the same second. What a loot that still waits has left is its
--- own.
-local function begun(self, character, taken, inMail)
+-- own, but for `restOf`, the mail the take was asked for as the rest of.
+local function begun(self, character, taken, inMail, restOf)
   local from, isWaiting = { character = character, name = taken.name, itemID = taken.itemID }, {}
   for _, take in ipairs(self.takes:waiting()) do
     local loot = take.mail.mailTake ~= taken.mailTake and self.mailLoots[take.mail.mailTake]
@@ -988,7 +997,7 @@ local function begun(self, character, taken, inMail)
   end
   local function isIt(each)
     return each.kind == taken.kind and each.of ~= nil and each.of > each.units and each.of - each.units == inMail
-      and (each.name or taken.name) == taken.name and not isWaiting[each]
+      and (each.name or taken.name) == taken.name and (each == restOf or not isWaiting[each])
   end
   local postings = self:saved().postings
   local posting, mail = Settling.find(postings, from, function(each)
@@ -998,6 +1007,33 @@ local function begun(self, character, taken, inMail)
     posting, mail = Settling.find(postings, from, isIt)
   end
   return posting, mail
+end
+
+-- The mail begun that a new loot goes on with though another loot of it still
+-- waits, as when the bags were full: the inbox, last seen whole, holds no more
+-- mails with as many units as this one than were begun and have that left.
+local function goneOnWith(self, character, taken)
+  local shown, begunMails, last = 0, 0, nil
+  if not self.sightings:isWhole(character) then
+    return nil
+  end
+  for _, mail in ipairs(self.sightings:mails(character)) do
+    if mail.kind == taken.kind and mail.name == taken.name and mail.itemID == taken.itemID
+      and mail.units == taken.mailUnits then
+      shown = shown + 1
+    end
+  end
+  local from = { character = character, name = taken.name, itemID = taken.itemID }
+  Settling.find(self:saved().postings, from, function(each)
+    local isIt = each.kind == taken.kind and each.of ~= nil and each.of - each.units == taken.mailUnits
+      and (each.name or taken.name) == taken.name
+    if isIt then
+      begunMails = begunMails + 1
+      last = (not last or (each.last or each.at) > (last.last or last.at)) and each or last
+    end
+    return false
+  end)
+  return shown <= begunMails and last or nil
 end
 
 -- Whether a new mail finds no posting, or takes the place of one that finds none:
@@ -1032,7 +1068,7 @@ local function recordReturn(self, take, now, group)
     return each == loot.mail
   end)
   if not posting and inMail then
-    posting, mail = begun(self, take.character, taken, inMail)
+    posting, mail = begun(self, take.character, taken, inMail, take.restOf)
   end
   if posting and mail.units + taken.quantity > math.max(mail.of or 0, mail.units) then
     posting = nil -- more than it held: of another mail like it
@@ -1117,7 +1153,7 @@ local function noteSeen(self, take)
   local mail = take.mail
   for _, other in ipairs(mail.mailTake and self.takes:waiting() or {}) do
     if other ~= take and other.mail.mailTake == mail.mailTake then
-      take.seenAt = other.seenAt
+      take.seenAt, take.restOf = other.seenAt, other.restOf
       return
     end
   end
@@ -1129,6 +1165,8 @@ local function noteSeen(self, take)
     local _, rest
     if mail.kind ~= SOLD and mail.mailUnits then
       _, rest = begun(self, take.character, mail, mail.mailUnits)
+      take.restOf = not rest and goneOnWith(self, take.character, mail) or nil
+      rest = rest or take.restOf
     end
     if rest then
       take.begunAt = rest.last or rest.at
@@ -1405,6 +1443,7 @@ function Sales:ownedAuctions(character, rows)
     end
     return a.id < b.id
   end)
+  local again = {}
   for _, posting in ipairs(own) do
     local shown = {}
     for _, auctionID in ipairs(posting.auctionIDs or {}) do
@@ -1421,13 +1460,15 @@ function Sales:ownedAuctions(character, rows)
       posting.seenListedAt = now
       posting.endsAt = ends or posting.endsAt
       if posting.auctionIDs then
-        Settling.seenUp(posting, #shown, function(auctionID)
+        local isFailed = Settling.seenUp(posting, #shown, function(auctionID)
           return activeIDs[auctionID] ~= nil
         end, now)
-        reseat(self, Settling.seatAgain(postings, posting))
+        self.lookAgain.failed[posting] = isFailed or self.lookAgain.failed[posting]
+        table.insert(again, posting)
       end
     end
   end
+  seatAgain(self, again)
 end
 
 -- Whether a posting or an event is of the character, or of any when
