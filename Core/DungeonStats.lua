@@ -3,7 +3,7 @@
 -- sessions that hold it (Core/Runs.lua). Only the tracker calls it.
 --
 -- sessions: stored sessions, and current ones shaped alike as far as
--- Runs.summary reads them, each with its character and, when stored, its
+-- Runs.list reads them, each with its character and, when stored, its
 -- key's fields. Sessions from before runs were kept have none.
 
 local _, ns = ...
@@ -18,7 +18,7 @@ local function runsOf(sessions, character)
   local list = {}
   for _, session in ipairs(sessions) do
     if session.runs and (character == nil or session.character == character) then
-      for _, run in ipairs(ns.Runs.summary(session).list) do
+      for _, run in ipairs(ns.Runs.list(session) or {}) do
         run.character = session.character
         run.sessionKey = session.stoppedAt and ns.StoredSession.key(session) or nil
         run.sessionId, run.isAside = ns.StoredSession.id(session), session.isAside
