@@ -85,13 +85,20 @@ function ns.openListings(character, mailSeen)
   return ns.sales:openListings(character, mailSeen)
 end
 
+function ns.endedAuctions(character, mailSeen)
+  if not ns.sales then
+    return {}
+  end
+  return ns.sales:endedUnseen(character, mailSeen)
+end
+
 ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
     return
   end
   ns.sales = ns.Sales.new({
     savedState = KezanDB,
-    clock = { now = time },
+    clock = { now = ns.now },
     sessions = function(character, itemID)
       return ns.tracker:sessionsThatLooted(character, itemID)
     end,
@@ -103,7 +110,9 @@ ns.on("ADDON_LOADED", function(loadedName)
       return ns.outcomes:comeBack(key, itemID, units)
     end,
   })
-  ns.sales:prune()
+  if ns.isClockSure() then
+    ns.sales:prune()
+  end
   listed = #ns.sales:openListings()
   -- Every change of the record is told as it is made (changed); between
   -- two, only the clock takes a posting off the listings.

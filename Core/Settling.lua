@@ -308,6 +308,19 @@ function Settling.overUnits(posting, now)
   return units
 end
 
+-- How many units of a posting are still in mails that brought them back, as
+-- far as those are known: begun, or seen in the inbox. Settling.over counts
+-- them too.
+function Settling.unitsInMail(posting)
+  local units = 0
+  for _, mail in ipairs(posting.mails or {}) do
+    if mail.kind ~= SOLD then
+      units = units + unitsOf(mail) - mail.units
+    end
+  end
+  return units
+end
+
 -- The player asked to cancel the auction with this ID: once for each, as one
 -- can be asked for twice before the server answers.
 function Settling.cancelAsked(posting, auctionID, now)

@@ -31,7 +31,8 @@
 -- the sales store, which Kezan reads through ns.openListings(character):
 -- a list of { itemID, quantity, link } listings, link optional, or nil.
 -- Without that function the report has no listings. A posting whose
--- auction has ended is not in it: what it became waits in the mail.
+-- auction has ended is not in it: what it became waits in the mail, and
+-- counts at its item value (ns.endedAuctions) until Kezan sees it there.
 --
 -- A report values each item once, by its link and binding, and without
 -- its sales unless the slow-seller rule needs them (Tracker:itemValue).
@@ -44,7 +45,10 @@
 -- with its gold and items for the change split, a little after login and
 -- at each report after that, so a character's first report of the day
 -- sets it; a character whose items are still loading waits for a later
--- one: one more try after login, then the next report.
+-- one: one more try after login, then the next report. The first time ever
+-- Kezan sees the bank or the mailbox of a character, a report is built at
+-- once, so that the day's snapshot has what was there before the player
+-- takes any of it (NetWorth:keepSnapshots).
 --
 -- For other modules:
 --   ns.netWorth, the session core's net worth, nil until the saved
@@ -66,6 +70,7 @@ local SNAPSHOT_RETRY = 60 -- seconds to the one more try while items load
 
 local bankOpen = false
 local readPending = false
+local snapshotSoon -- defined below; the first look at a bank or a mailbox asks for a snapshot
 
 function ns.inventoryChanged()
   ns.changed("holdings")
@@ -150,8 +155,8 @@ local function readNow(closing)
   if not ns.netWorth then
     return
   end
-  local character, now = ns.characterKey(), time()
-  local changed = false
+  local character, now = ns.characterKey(), ns.now()
+  local changed, hadBank = false, ns.netWorth:hasSeen(ns.characterKey(), "bank")
   -- The backpack always has slots once the client has loaded the bags: a
   -- read with none, as just after login, keeps the last one.
   local bags, slots = readContainers(bagContainers())
@@ -169,6 +174,9 @@ local function readNow(closing)
   end
   if changed then
     ns.inventoryChanged()
+  end
+  if not hadBank and ns.netWorth:hasSeen(character, "bank") then
+    snapshotSoon(0, true)
   end
 end
 
@@ -263,8 +271,12 @@ local function readMailGold()
     mails[index] = money and { copper = money, sale = sale } or returnedAt(index)
   end
   local partial = type(totalItems) == "number" and totalItems > numItems
-  if ns.netWorth:seenInbox(ns.characterKey(), mails, numItems, time(), partial) then
+  local hadMailGold = ns.netWorth:hasSeen(ns.characterKey(), "mailGold")
+  if ns.netWorth:seenInbox(ns.characterKey(), mails, numItems, ns.now(), partial) then
     ns.inventoryChanged()
+    if not hadMailGold then
+      ns.netWorthReport()
+    end
   end
 end
 
@@ -299,7 +311,7 @@ end)
 
 -- The day it is in the player's time, as snapshots are keyed.
 local function today()
-  return date("%Y-%m-%d")
+  return date("%Y-%m-%d", ns.now())
 end
 
 -- The open listings of a character as a holding, from the sales store,
@@ -308,6 +320,13 @@ end
 local function listingsOf(character)
   local ok, listings = pcall(ns.openListings, character, ns.netWorth:mailSeen(character))
   return ok and type(listings) == "table" and ns.NetWorth.listingsHolding(listings) or nil
+end
+
+-- The character's units whose auction ended and whose mail Kezan has not
+-- seen, from the sales store. Called only when ns.endedAuctions exists.
+local function endedOf(character)
+  local ok, ended = pcall(ns.endedAuctions, character, ns.netWorth:mailSeen(character))
+  return ok and type(ended) == "table" and ended or {}
 end
 
 -- The value port: the item value the tracker gives, by the item's link,
@@ -341,8 +360,10 @@ function ns.netWorthReport()
     fullNames = ns.Characters.fullNames(ns.db),
     syndicator = ns.syndicatorCharacters and ns.syndicatorCharacters() or nil,
     listings = type(ns.openListings) == "function" and listingsOf or nil,
+    ended = type(ns.endedAuctions) == "function" and endedOf or nil,
     itemValue = itemValue,
     today = day,
+    now = ns.now(),
   })
   ns.netWorth:keepSnapshots(report, day)
   return report
@@ -351,7 +372,7 @@ end
 -- Snapshots after login, trying once more while items are still loading.
 -- A character still loading after that waits for the next report, as when
 -- the Net worth section is shown.
-local function snapshotSoon(delay, retry)
+function snapshotSoon(delay, retry)
   C_Timer.After(delay, function()
     local report = ns.netWorthReport()
     if report and report.pending > 0 and retry then
@@ -366,7 +387,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   end
   -- Built here rather than in Kezan.lua; Kezan.lua's handler, which sets
   -- KezanDB, runs first, since Kezan.lua loads first.
-  ns.netWorth = ns.NetWorth.new({ savedState = KezanDB })
+  ns.netWorth = ns.NetWorth.new({ savedState = KezanDB, mayPrune = ns.isClockSure })
 end)
 
 ns.on("PLAYER_LOGIN", function()

@@ -29,7 +29,7 @@ local SHOWN_DROPS = 6
 local GREY = { r = 0.6, g = 0.6, b = 0.6 }
 
 -- How each place an item is held in reads.
-local PLACE_TEXT = { bags = "bags", bank = "bank", mail = "mail", listings = "listed" }
+local PLACE_TEXT = { bags = "bags", bank = "bank", mail = "mail", listings = "listed", ended = "in the mail" }
 
 local DROP_WIDTHS = { 48, 60, 72, 44 }
 local SOLD_WIDTHS = { 72, 50, 68, 68, 48 }
@@ -120,7 +120,7 @@ local function seenText(place)
   elseif place.seenAt then
     return "seen " .. ns.agoText(place.seenAt)
   end
-  return "your open listings"
+  return place.group == "ended" and "your auctions that ended" or "your open listings"
 end
 
 local function addHeld(add, page, held, view)

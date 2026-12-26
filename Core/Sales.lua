@@ -248,6 +248,17 @@ local function countShares(posting)
   end
 end
 
+-- Whether a share of a posting lacks a counter: one stored before the shares
+-- kept them, or damaged since.
+local function lacksCounters(posting)
+  for _, share in ipairs(posting.shares or {}) do
+    if not (share.sold and share.expired and share.cancelled) then
+      return true
+    end
+  end
+  return false
+end
+
 -- KezanDB.sales, made on first use.
 function Sales:saved()
   local saved = self.ports.savedState.sales
@@ -270,6 +281,9 @@ function Sales:saved()
   if not self.isRead then
     self.isRead = true
     for _, posting in ipairs(saved.postings) do
+      if lacksCounters(posting) then
+        countShares(posting)
+      end
       Settling.readOld(posting, self.ports.clock.now())
     end
     self.sightings = Sightings.new(saved)
@@ -1613,8 +1627,7 @@ end
 -- (awaited), shaped as openListings'. A posting has a row for each time some of
 -- it was over: endsAt says when, and `cancelled` is true for auctions the
 -- player cancelled.
--- Not in net worth as a listing: what it became is in the mail, as money,
--- which net worth counts once Kezan sees the inbox, or items.
+-- Not in net worth as a listing, but apart (Sales:endedUnseen).
 function Sales:awaitingMail(character)
   local now, list = self.ports.clock.now(), {}
   eachOpen(self:saved().postings, character, function(posting)
@@ -1625,6 +1638,26 @@ function Sales:awaitingMail(character)
       row.endIsUnknown = over.at == ends and isUnknown or nil
       row.cancelled = over.kind == CANCELLED or nil
       table.insert(list, row)
+    end
+  end)
+  return list
+end
+
+-- The character's units awaiting mail that Kezan has not seen in its mailbox
+-- yet, { itemID, link, quantity } each, for net worth: their auction is over,
+-- and what they became is on its way. mailSeen as openListings takes it: the
+-- units of those mails are left out, as net worth has what they became, and so
+-- are the units a look at the whole inbox shows no mail for, lost track of.
+function Sales:endedUnseen(character, mailSeen)
+  local now, postings, list = self.ports.clock.now(), self:saved().postings, {}
+  if mailSeen and mailSeen[1] then
+    postings = withMailSeen(self, character, mailSeen)
+  end
+  local lookedAt = self.sightings:lookedAt(character)
+  eachOpen(postings, character, function(posting)
+    local units = Settling.overUnits(posting, now) - Settling.unitsInMail(posting)
+    if units > 0 and not isLookedOver(posting, lookedAt) and now - endOf(posting) <= MAIL_KEPT then
+      table.insert(list, { itemID = posting.itemID, link = posting.link, quantity = units })
     end
   end)
   return list
