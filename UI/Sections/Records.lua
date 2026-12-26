@@ -164,7 +164,7 @@ local function showTooltip(owner)
   GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
   if row.kind == Records.GOAL then
     GameTooltip:SetText(row.name or "Gold goal")
-    GameTooltip:AddLine(("%s, %s"):format(whoseText(row), GetMoneyString(row.target or 0)), 1, 1, 1)
+    GameTooltip:AddLine(("%s, %s"):format(whoseText(row), ns.signedMoneyText(row.target or 0)), 1, 1, 1)
     GameTooltip:AddLine(Records.goalText(row) .. ".", 1, 1, 1, true)
     GameTooltip:AddLine(("Added %s, reached %s."):format(ns.timestampText(row.addedAt),
       ns.timestampText(row.reachedAt)), 1, 1, 1, true)

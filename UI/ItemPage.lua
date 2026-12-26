@@ -180,7 +180,7 @@ local function dropLine(nameOf, each, open)
       tooltip = function(tooltip)
         tooltip:SetText(name)
         tooltip:AddLine(("%d looted from %d of %s, worth %s per %s"):format(row.units, row.drops,
-          ns.countText(row.kills or row.opened, each), GetMoneyString(row.valueEach), each), 1, 1, 1, true)
+          ns.countText(row.kills or row.opened, each), ns.signedMoneyText(row.valueEach), each), 1, 1, 1, true)
         if row.estimated then
           tooltip:AddLine("Some sessions are from before Kezan counted each one that gave it: their units"
             .. " stand in.", 0.6, 0.6, 0.6, true)
@@ -266,7 +266,7 @@ local function soldLine(row)
     tooltip = function(tooltip)
       tooltip:SetText(row.name)
       tooltip:AddLine(("Sold %d of %d posted for %s. %d expired, %d cancelled, %d still listed,"
-        .. " %d awaiting mail%s."):format(row.sold, row.posted, GetMoneyString(row.received), row.expired,
+        .. " %d awaiting mail%s."):format(row.sold, row.posted, ns.signedMoneyText(row.received), row.expired,
         row.cancelled, row.open - row.awaiting, row.awaiting,
         row.lost > 0 and (", %d lost track of"):format(row.lost) or ""), 1, 1, 1, true)
       if row.itemIDs then

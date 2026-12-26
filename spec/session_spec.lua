@@ -82,7 +82,7 @@ describe("the figures of a running session", function()
     assert.are.equal(60, tracker:frameFigures().activeTime)
   end)
 
-  it("shows GPH 0 while active time is 0", function()
+  it("shows no GPH while active time is 0", function()
     local tracker = support.newTracker()
     tracker:start()
     tracker:chatLine("coin", "You loot 8 Gold")
@@ -91,7 +91,7 @@ describe("the figures of a running session", function()
 
     assert.are.equal(0, figures.activeTime)
     assert.are.equal(80000, figures.rawGold)
-    assert.are.equal(0, figures.gph)
+    assert.is_nil(figures.gph)
   end)
 
   it("counts lines that arrived unreadable", function()

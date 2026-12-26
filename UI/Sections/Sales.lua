@@ -191,7 +191,7 @@ local function lostDepositLine(row)
   elseif row.lostDepositUnits == 0 then
     return "Lost deposits: not known, as Kezan didn't see what these auctions cost to post."
   end
-  local line = ("Lost deposits: %s on %d expired or cancelled."):format(GetMoneyString(row.lostDeposit),
+  local line = ("Lost deposits: %s on %d expired or cancelled."):format(ns.signedMoneyText(row.lostDeposit),
     row.lostDepositUnits)
   if row.lostDepositUnits < returned then
     line = ("%s The deposit of %d more isn't known."):format(line, returned - row.lostDepositUnits)

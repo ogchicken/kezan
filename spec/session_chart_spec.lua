@@ -269,6 +269,35 @@ describe("the session chart's marks", function()
     assert.are.same({ b, d }, ns.SessionChart.spaced({ a, b, c, d }, 100))
     assert.are.same({ a, b, c, d }, ns.SessionChart.spaced({ a, b, c, d }, 60))
   end)
+
+  it("are at most 8, the best by quality, then value, then the earlier", function()
+    local ns = support.loadCore()
+    local marks = {}
+    for index = 1, 8 do
+      marks[index] = { at = index * 60, quality = 2, value = 100 }
+    end
+    assert.are.equal(marks, ns.SessionChart.notable(marks))
+
+    marks[9] = { at = 540, quality = 2, value = 900 }
+    marks[10] = { at = 600, quality = 4, value = 1 }
+    local at = {}
+    for index, mark in ipairs(ns.SessionChart.notable(marks)) do
+      at[index] = mark.at / 60
+    end
+    assert.are.same({ 1, 2, 3, 4, 5, 6, 9, 10 }, at)
+  end)
+end)
+
+describe("the session chart's line as drawn", function()
+  it("has a peak past the top on the top, and a loss on the foot, and what is between them follows", function()
+    local ns = support.loadCore()
+    local points = { { at = 0, gph = 100 }, { at = 100, gph = 900 }, { at = 200, gph = -300 } }
+    local drawn = ns.SessionChart.drawn(points, 300)
+    assert.are.same({ { at = 0, gph = 100 }, { at = 100, gph = 300 }, { at = 200, gph = 0 } }, drawn)
+    assert.are.equal(200, ns.SessionChart.gphAt(drawn, 50))
+    assert.are.equal(150, ns.SessionChart.gphAt(drawn, 150))
+    assert.are.equal(900, points[2].gph)
+  end)
 end)
 
 describe("the session chart's top", function()

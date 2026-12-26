@@ -4,9 +4,11 @@
 -- priced as the player reads them, the name of the zone the player is in,
 -- and a session as text to copy. The text the session core can build is
 -- built there (Core/SessionText.lua); this file adds what only the client
--- knows, such as a price source's label. GetMoneyString formats money;
--- money that can be a loss, or missing, and money in a table's narrow
--- cells need the helpers here.
+-- knows, such as a price source's label.
+--
+-- Every amount of money the player reads is written here, and nowhere else
+-- with the game's GetMoneyString: how much of it shows goes by where it is
+-- (KEEPS below), and thousands are parted as the client's language has them.
 
 local _, ns = ...
 
@@ -44,60 +46,63 @@ function ns.agoText(seconds)
   return ("%dd ago"):format(math.floor(age / SECONDS_PER_DAY))
 end
 
--- An amount of money with its smaller coins dropped: copper from 1 gold
--- up, and silver too from 100 gold up, so that it fits a narrow cell and a
--- figure that changes every few seconds keeps its width.
-local function shortened(copper)
-  if copper >= 100 * COPPER_PER_GOLD then
-    return copper - copper % COPPER_PER_GOLD
-  elseif copper >= COPPER_PER_GOLD then
-    return copper - copper % COPPER_PER_SILVER
-  end
-  return copper
-end
+-- Which coins an amount keeps, by where it is read: its silver while it is
+-- below `silver` copper, its copper while it is below `copper`.
+-- - full: a tooltip, a chat line, a setting. Every coin.
+-- - short: a figure, a headline, a card, a table's cell. Two kinds of coin at
+--   most, and gold alone from 100 gold, so that it fits, and so that a figure
+--   that changes every few seconds keeps its width.
+-- - whole: the narrowest cells, such as the Zones and Net worth tables'. One
+--   kind of coin.
+-- - feed: a panel of another addon's, whose width a copper would change
+--   every few seconds.
+local KEEPS = {
+  full = { silver = math.huge, copper = math.huge },
+  short = { silver = 100 * COPPER_PER_GOLD, copper = COPPER_PER_GOLD },
+  whole = { silver = COPPER_PER_GOLD, copper = COPPER_PER_SILVER },
+  feed = { silver = 100 * COPPER_PER_GOLD, copper = COPPER_PER_SILVER },
+}
 
--- Money with a minus sign for a loss, since GetMoneyString takes no
--- negative amount, shortened when `short` is true. Nil, a figure a session
--- stored before it was counted doesn't have, reads "—".
-local function moneyText(copper, short)
+-- An amount as `keeps` has it. A loss has a minus sign, since GetMoneyString
+-- takes no negative amount. Nil, a figure a session stored before it was
+-- counted doesn't have, or a rate it is too soon for, reads "—".
+local function moneyText(copper, keeps)
   if copper == nil then
     return "—"
   end
-  local sign = copper < 0 and "-" or ""
-  copper = math.abs(copper)
-  if short then
-    copper = shortened(copper)
+  local size = math.abs(copper)
+  if size >= keeps.silver then
+    size = size - size % COPPER_PER_GOLD
+  elseif size >= keeps.copper then
+    size = size - size % COPPER_PER_SILVER
   end
-  return sign .. GetMoneyString(copper)
+  return (copper < 0 and "-" or "") .. GetMoneyString(size, true)
 end
 
--- Money that can be a loss, such as net gold, or missing, in full.
+-- Money in full: "1,234g 56s 7c".
 function ns.signedMoneyText(copper)
-  return moneyText(copper, false)
+  return moneyText(copper, KEEPS.full)
 end
 
--- Money for a table cell, the LibDataBroker feed or anything else narrow:
--- "1g 20s" for 1g 20s 5c, "123g" for 123g 45s, in full under 1 gold. A
--- loss and nil read as ns.signedMoneyText's.
+-- Money for a figure or a table's cell: "1,234g", "12g 34s", "56s 7c".
 function ns.shortMoneyText(copper)
-  return moneyText(copper, true)
+  return moneyText(copper, KEEPS.short)
 end
 
--- Money for the narrowest cells, such as the Net worth and Raids tables:
--- whole gold from 1 gold up ("45g" for 45g 23s), whole silver under it,
--- copper under 1 silver. A loss and nil read as ns.signedMoneyText's.
+-- Money for the narrowest cells: "45g" for 45g 23s, "23s", "7c".
 function ns.wholeMoneyText(copper)
-  if copper == nil then
-    return "—"
-  end
-  local sign = copper < 0 and "-" or ""
-  copper = math.abs(copper)
-  if copper >= COPPER_PER_GOLD then
-    copper = copper - copper % COPPER_PER_GOLD
-  elseif copper >= COPPER_PER_SILVER then
-    copper = copper - copper % COPPER_PER_SILVER
-  end
-  return sign .. GetMoneyString(copper)
+  return moneyText(copper, KEEPS.whole)
+end
+
+-- Money for the LibDataBroker feed (Integrations/DataBroker.lua).
+function ns.feedMoneyText(copper)
+  return moneyText(copper, KEEPS.feed)
+end
+
+-- The tone (UI/Design.lua) an amount is read in: the design's for a loss, or
+-- `tone`, "value" unless given.
+function ns.moneyTone(copper, tone)
+  return copper and copper < 0 and "worse" or tone or "value"
 end
 
 -- A moment, such as a session's start or stop, in seconds since the epoch,
@@ -207,7 +212,7 @@ end
 -- value", "Fixed: 1g 20s", "Ignored" or "83% of its value".
 function ns.ruleText(rule)
   if rule.kind == "fixed" then
-    return "Fixed: " .. GetMoneyString(rule.copper)
+    return "Fixed: " .. ns.signedMoneyText(rule.copper)
   elseif rule.kind == "ignore" then
     return "Ignored"
   elseif rule.kind == "realised" then

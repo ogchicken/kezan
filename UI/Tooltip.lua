@@ -242,9 +242,9 @@ local function valueLine(link, count, bound, isAgeSaid, label)
   if pricing == "ignored" or pricing == "unpriced" then
     return label .. pricing, detail, pricing
   end
-  local text = GetMoneyString(copper) .. (pricing == "fixed" and " fixed" or " each")
+  local text = ns.signedMoneyText(copper) .. (pricing == "fixed" and " fixed" or " each")
   if count > 1 then
-    text = ("%s, %s for %d"):format(text, GetMoneyString(copper * count), count)
+    text = ("%s, %s for %d"):format(text, ns.signedMoneyText(copper * count), count)
   end
   if pricing ~= "fixed" then
     local isAgeUnknown = (pricing == "ah" or pricing == "stale") and not detail.ageDays and not isAgeSaid

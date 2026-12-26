@@ -52,6 +52,10 @@ SessionChart.MAX_TOP = 4
 -- The least quality of an item the chart marks (Enum.ItemQuality): uncommon.
 SessionChart.MARKED_QUALITY = 2
 
+-- The most items it marks: over hours of farming a dot for each would hide
+-- the line and say nothing.
+SessionChart.MOST_MARKS = 8
+
 -- Begins the session's chart if it has none, at the active time it had at
 -- its last pause or reload, as Timeline.ensure does and for the same reason.
 function SessionChart.ensure(session)
@@ -260,6 +264,45 @@ function SessionChart.top(chart, usual)
     return steady * SessionChart.MAX_TOP, true
   end
   return highest, false
+end
+
+-- The line as it is drawn: `points` with each rate brought to between 0 and
+-- `top`, so that what lies along it, its shading, is worked out from the same
+-- line the eye sees and not from peaks and losses that aren't on it.
+function SessionChart.drawn(points, top)
+  local drawn = {}
+  for index, point in ipairs(points) do
+    drawn[index] = { at = point.at, gph = math.max(0, math.min(top, point.gph)) }
+  end
+  return drawn
+end
+
+-- The MOST_MARKS most notable of the marks, in order: those of the highest
+-- quality, then of the highest value, then the earliest.
+function SessionChart.notable(marks)
+  if #marks <= SessionChart.MOST_MARKS then
+    return marks
+  end
+  local ranked = {}
+  for index, mark in ipairs(marks) do
+    ranked[index] = mark
+  end
+  table.sort(ranked, function(a, b)
+    if a.quality ~= b.quality then
+      return a.quality > b.quality
+    elseif a.value ~= b.value then
+      return a.value > b.value
+    end
+    return a.at < b.at
+  end)
+  local kept = {}
+  for index = 1, SessionChart.MOST_MARKS do
+    kept[index] = ranked[index]
+  end
+  table.sort(kept, function(a, b)
+    return a.at < b.at
+  end)
+  return kept
 end
 
 -- The marks at least `apart` seconds from each other, in order: of two

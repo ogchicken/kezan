@@ -168,11 +168,11 @@ local ITEM_COLUMNS = {
   },
   {
     heading = "Each", width = 92, justify = "RIGHT",
-    text = function(item) return item.itemValue and GetMoneyString(item.itemValue) or "" end,
+    text = function(item) return item.itemValue and ns.shortMoneyText(item.itemValue) or "" end,
   },
   {
     heading = "Value", width = 92, justify = "RIGHT",
-    text = function(item) return GetMoneyString(item.value) end,
+    text = function(item) return ns.shortMoneyText(item.value) end,
   },
   {
     heading = "Priced", width = 94, justify = "RIGHT", optional = true,

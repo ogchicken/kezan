@@ -1,17 +1,18 @@
 -- In-game layer: the session chart (tracker:sessionChart, Core/SessionChart.lua)
 -- as the player sees it: the current session's net GPH along its active time,
 -- a shaded line, with a dashed one at your usual here and a dot, in the
--- colour of its quality, where an uncommon or better item dropped. Hovering a
--- dot shows the item, hovering the chart says how to read it. Under it a
--- line says where it starts and ends. The Session section
+-- colour of its quality, where an uncommon or better item dropped, the most
+-- notable alone once there are many. Hovering a dot shows the item, hovering
+-- the chart says how to read it. At its left stand what its top and its foot
+-- are, under it where it starts and ends. The Session section
 -- (UI/SessionFigures.lua) and the GPH frame's Live layout (UI/LiveView.lua)
 -- show it, in the colours of the design chosen (UI/Design.lua).
 --
 -- ns.ChartView.new(parent) builds one, for the caller to place by its
 -- frame's top left corner:
 --   view.frame, its frame;
---   view:setSize(width, height), its size, that of the chart itself:
---     AXIS_HEIGHT more is under it;
+--   view:setSize(width, height), its size, what stands at its left
+--     included: AXIS_HEIGHT more is under it;
 --   view:refresh(detail, usual) draws the current session's chart again.
 --     detail: its session detail, nil with no session; usual: your usual
 --     here (tracker:usualHere), nil when there is none.
@@ -31,6 +32,8 @@ local DASH_WIDTH, DASH_EVERY = 5, 9
 -- A dot, the region its tooltip answers to, and how close two may be.
 local MARK_SIZE, MARK_HOVER, MARK_APART = 10, 14, 9
 local AXIS_GAP = 3
+-- What keeps the chart from the amounts at its left.
+local SCALE_GAP = 5
 
 local NO_SESSION = "No session. Press Start where you farm."
 local TOO_SOON = "The chart starts after 3 minutes."
@@ -56,9 +59,14 @@ local function hoverOnly(frame, onEnter)
   end)
 end
 
--- A minute of active time on the chart's foot: "87 min".
-local function minutesText(seconds)
-  return ("%d min"):format(math.floor(seconds / 60))
+-- A moment of active time on the chart's foot, in whole minutes: "53 min",
+-- "5h 53m".
+local function momentText(seconds)
+  local minutes = math.floor(seconds / 60)
+  if minutes < 60 then
+    return ("%d min"):format(minutes)
+  end
+  return ("%dh %dm"):format(math.floor(minutes / 60), minutes % 60)
 end
 
 local function showChartTooltip(plot)
@@ -72,7 +80,10 @@ local function showChartTooltip(plot)
       .. " sessions that started in this zone."):format(ns.signedMoneyText(view.usual.median), view.usual.sessions),
       1, 1, 1, true)
   end
-  GameTooltip:AddLine("A dot is an uncommon or better item: hover it.", 1, 1, 1, true)
+  local most = ns.SessionChart.MOST_MARKS
+  GameTooltip:AddLine(view.chart and #view.chart.marks > most
+    and ("A dot is one of the %d best items, by quality and then by worth: hover it."):format(most)
+    or "A dot is an uncommon or better item: hover it.", 1, 1, 1, true)
   if view.chart and view.chart.isCut then
     GameTooltip:AddLine("What goes past the top is cut off, so that the rest can be read.", 0.6, 0.6, 0.6, true)
   end
@@ -84,8 +95,8 @@ local function showMarkTooltip(hover)
   ns.showItemTooltip(hover, mark.link, function(tooltip)
     tooltip:AddLine(" ")
     tooltip:AddLine(("%s by %s of the session, worth %s."):format(
-      mark.quantity == 1 and "Looted" or ("%d looted"):format(mark.quantity), minutesText(mark.at),
-      GetMoneyString(mark.value)), 1, 1, 1, true)
+      mark.quantity == 1 and "Looted" or ("%d looted"):format(mark.quantity), momentText(mark.at),
+      ns.signedMoneyText(mark.value)), 1, 1, 1, true)
   end)
 end
 
@@ -110,13 +121,25 @@ function ChartView:showMessage(message)
   end
   self.message:SetText(message)
   self.message:Show()
-  self.fromText:SetText("")
-  self.toText:SetText("")
+  for _, text in ipairs({ self.fromText, self.toText, self.topText, self.footText }) do
+    text:SetText("")
+  end
   self.legend:Hide()
+  self:placePlot(0)
 end
 
-function ChartView:drawLine(chart, xOf, yOf)
-  local plot, points, tone = self.plot, chart.points, ns.color("accent")
+-- Gives the chart the view's width but for `scaleWidth` at its left.
+function ChartView:placePlot(scaleWidth)
+  self.scaleWidth = scaleWidth
+  if self.width then
+    self.plotWidth = self.width - scaleWidth
+    self.plot:SetPoint("TOPLEFT", scaleWidth, 0)
+    self.plot:SetSize(self.plotWidth, self.height)
+  end
+end
+
+function ChartView:drawLine(points, xOf, yOf)
+  local plot, tone = self.plot, ns.color("accent")
   for index = 2, #points do
     local piece = pooled(self.pieces, index - 1, function()
       local line = plot:CreateLine(nil, "ARTWORK")
@@ -133,16 +156,16 @@ function ChartView:drawLine(chart, xOf, yOf)
   hideFrom(self.pieces, #points)
 end
 
-function ChartView:drawShade(chart, yOf)
+function ChartView:drawShade(chart, points, yOf)
   local tone = ns.color("accent")
-  local count = math.floor(self.width / COLUMN_WIDTH + 0.5)
-  local width = self.width / count
+  local count = math.floor(self.plotWidth / COLUMN_WIDTH + 0.5)
+  local width = self.plotWidth / count
   for index = 1, count do
     local shade = pooled(self.shades, index, function()
       return self.plot:CreateTexture(nil, "BORDER")
     end)
     local at = chart.from + (chart.to - chart.from) * (index - 0.5) / count
-    local height = yOf(ns.SessionChart.gphAt(chart.points, at))
+    local height = yOf(ns.SessionChart.gphAt(points, at))
     shade:SetShown(height > 0)
     if height > 0 then
       shade:SetPoint("BOTTOMLEFT", (index - 1) * width, 0)
@@ -158,7 +181,7 @@ end
 function ChartView:drawUsual(yOf)
   local usual, tone = self.usual, ns.color("dim")
   self.legend:SetShown(usual ~= nil)
-  local count = usual and math.floor(self.width / DASH_EVERY) or 0
+  local count = usual and math.floor(self.plotWidth / DASH_EVERY) or 0
   for index = 1, count do
     local dash = pooled(self.dashes, index, function()
       local texture = self.plot:CreateTexture(nil, "ARTWORK")
@@ -174,7 +197,8 @@ end
 
 function ChartView:drawMarks(chart, xOf, yOf)
   local plot = self.plot
-  local marks = ns.SessionChart.spaced(chart.marks, MARK_APART * (chart.to - chart.from) / self.width)
+  local marks = ns.SessionChart.spaced(ns.SessionChart.notable(chart.marks),
+    MARK_APART * (chart.to - chart.from) / self.plotWidth)
   for index, mark in ipairs(marks) do
     local hover = pooled(self.marks, index, function()
       local frame = CreateFrame("Frame", nil, plot)
@@ -187,6 +211,7 @@ function ChartView:drawMarks(chart, xOf, yOf)
     end)
     hover.mark = mark
     local color = ns.qualityColor(mark.quality)
+    color = ns.toneOf(color.r, color.g, color.b)
     hover.dot:SetVertexColor(color.r, color.g, color.b)
     hover:ClearAllPoints()
     hover:SetPoint("CENTER", plot, "BOTTOMLEFT", xOf(mark.at), yOf(mark.gph))
@@ -202,19 +227,23 @@ function ChartView:draw()
     return
   end
   self.message:Hide()
+  self.topText:SetText(ns.wholeMoneyText(chart.top))
+  self.footText:SetText("0")
+  self:placePlot(math.ceil(self.topText:GetStringWidth()) + SCALE_GAP)
   local function xOf(at)
-    return (at - chart.from) / (chart.to - chart.from) * self.width
+    return (at - chart.from) / (chart.to - chart.from) * self.plotWidth
   end
   -- A loss lies on the chart's foot, and a cut peak on its top.
   local function yOf(gph)
     return math.max(0, math.min(1, gph / chart.top)) * self.height
   end
-  self:drawShade(chart, yOf)
-  self:drawLine(chart, xOf, yOf)
+  local points = ns.SessionChart.drawn(chart.points, chart.top)
+  self:drawShade(chart, points, yOf)
+  self:drawLine(points, xOf, yOf)
   self:drawUsual(yOf)
   self:drawMarks(chart, xOf, yOf)
-  self.fromText:SetText(chart.from == 0 and "Start" or minutesText(chart.from))
-  self.toText:SetText(minutesText(chart.to))
+  self.fromText:SetText(chart.from == 0 and "Start" or momentText(chart.from))
+  self.toText:SetText(momentText(chart.to))
 end
 
 function ChartView:refresh(detail, usual)
@@ -226,7 +255,7 @@ end
 function ChartView:setSize(width, height)
   self.width, self.height = width, height
   self.frame:SetSize(width, height + ChartView.AXIS_HEIGHT)
-  self.plot:SetSize(width, height)
+  self:placePlot(self.scaleWidth or 0)
 end
 
 function ChartView.new(parent)
@@ -246,6 +275,10 @@ function ChartView.new(parent)
   view.fromText:SetPoint("TOPLEFT", view.plot, "BOTTOMLEFT", 0, -AXIS_GAP)
   view.toText = newText(view.frame, "small", "RIGHT")
   view.toText:SetPoint("TOPRIGHT", view.plot, "BOTTOMRIGHT", 0, -AXIS_GAP)
+  view.topText = newText(view.frame, "small", "RIGHT")
+  view.topText:SetPoint("TOPRIGHT", view.plot, "TOPLEFT", -SCALE_GAP, 2)
+  view.footText = newText(view.frame, "small", "RIGHT")
+  view.footText:SetPoint("BOTTOMRIGHT", view.plot, "BOTTOMLEFT", -SCALE_GAP, -2)
   view.legend = newText(view.frame, "small", "CENTER")
   view.legend:SetPoint("TOP", view.plot, "BOTTOM", 0, -AXIS_GAP)
   view.legend:SetText("- - your usual here")

@@ -45,12 +45,14 @@ end
 -- many it is of; change the session's net GPH over it as a share, 0.12 for
 -- 12% more, nil when the median is 0 or below, since a share of a loss
 -- says nothing; tooShort true while the session is under MIN_SECONDS, and
--- then it has no change or tone; tone "better" or "worse", nil with fewer
+-- then it has no change or tone, and netGph is nil under a minute
+-- (Money.withoutEarlyRates); tone "better" or "worse", nil with fewer
 -- than SOLID_SESSIONS sessions or no difference to see. Nil for a raid
 -- night, an unknown start zone, a session with no net GPH, and with fewer
 -- than MIN_SESSIONS earlier sessions.
 function Compare.usual(history, session)
-  if session.startZone == nil or session.netGph == nil or ns.Raid.isRaidNight(session) then
+  local hasNoRateYet = session.activeTime < ns.Money.RATE_SECONDS
+  if session.startZone == nil or session.netGph == nil and not hasNoRateYet or ns.Raid.isRaidNight(session) then
     return nil
   end
   local amounts = {}

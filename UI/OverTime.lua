@@ -66,8 +66,8 @@ local function showRowTooltip(row)
   local shown = row.element
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:SetText(shown.label .. " of the session")
-  GameTooltip:AddLine(("Loot worth %s in %s of active time: %s an hour"):format(GetMoneyString(shown.value),
-    ns.activeTimeText(shown.activeTime), GetMoneyString(shown.gph)), 1, 1, 1, true)
+  GameTooltip:AddLine(("Loot worth %s in %s of active time: %s an hour"):format(ns.signedMoneyText(shown.value),
+    ns.activeTimeText(shown.activeTime), ns.signedMoneyText(shown.gph)), 1, 1, 1, true)
   if shown.kills > 0 then
     -- A session kept before corpses went with their kills can hold more.
     local corpses = math.min(shown.corpses, shown.kills)

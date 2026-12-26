@@ -371,7 +371,7 @@ local function addMerchantWarning(category)
   local function options()
     local container = Settings.CreateControlTextContainer()
     for _, copper in ipairs(MERCHANT_WARNING_GAINS) do
-      container:Add(copper, GetMoneyString(copper))
+      container:Add(copper, ns.signedMoneyText(copper))
     end
     return container:GetData()
   end
@@ -596,11 +596,11 @@ local function addValuableDrops(category)
     local current = threshold()
     local isPreset = false
     for _, copper in ipairs(VALUABLE_DROP_THRESHOLDS) do
-      container:Add(copper, GetMoneyString(copper))
+      container:Add(copper, ns.signedMoneyText(copper))
       isPreset = isPreset or copper == current
     end
     if not isPreset then
-      container:Add(current, GetMoneyString(current))
+      container:Add(current, ns.signedMoneyText(current))
     end
     return container:GetData()
   end

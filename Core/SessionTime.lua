@@ -275,7 +275,8 @@ end
 -- than 900, or, for the last bucket a session keeps (MAX_BUCKETS), every
 -- second from 705 minutes on, which can be far more. value is its coin
 -- and its items at the session's item values (an item opened since
--- counts 0), gph that over the bucket's active time, corpsesPer100 its
+-- counts 0), gph that over the bucket's active time (nil under a minute of
+-- it, Money.withoutEarlyRates), corpsesPer100 its
 -- corpses with any drop per 100 kills (nil with no kills). Nil for a
 -- session with no buckets, as one from before them.
 function SessionTime.rows(stored)
@@ -309,7 +310,7 @@ function SessionTime.rows(stored)
     -- A last bucket with no time in it, as when the session stopped on
     -- the quarter hour, is no row.
     if not (index == last and seconds == 0 and empty and index > first) then
-      table.insert(rows, {
+      table.insert(rows, ns.Money.withoutEarlyRates({
         index = index,
         label = SessionTime.label(index),
         activeTime = seconds,
@@ -319,7 +320,7 @@ function SessionTime.rows(stored)
         gph = ns.Money.perHour(value, seconds),
         corpses = bucket.corpses or 0,
         corpsesPer100 = per100(bucket.corpses or 0, bucket.kills or 0),
-      })
+      }))
     end
   end
   return rows

@@ -159,7 +159,7 @@ local function showTooltip(row)
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:SetText(nodeName(shown))
   GameTooltip:AddLine(("Opened %d in %d session%s, %s each"):format(shown.opened, shown.sessions,
-    shown.sessions == 1 and "" or "s", GetMoneyString(shown.valuePerNode)), 1, 1, 1)
+    shown.sessions == 1 and "" or "s", ns.signedMoneyText(shown.valuePerNode)), 1, 1, 1)
   if shown.secondsPerNode then
     GameTooltip:AddLine(("One every %s of active time, %s an hour"):format(ns.perNodeTimeText(shown.secondsPerNode),
       ns.nodesPerHourText(shown.nodesPerHour)), 1, 1, 1)

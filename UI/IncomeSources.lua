@@ -56,14 +56,14 @@ end
 local COLUMNS = {
   { heading = "Source", width = 150, justify = "LEFT", text = function(row) return ns.incomeSourceText(row.kind) end },
   {
-    heading = "Value", width = 100, justify = "RIGHT", text = function(row) return GetMoneyString(row.value) end,
+    heading = "Value", width = 100, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.value) end,
     barValue = function(row) return row.value end,
   },
   { heading = "Share", width = 50, justify = "RIGHT", text = function(row) return ns.incomeShareText(row.share) end },
-  { heading = "Coin", width = 100, justify = "RIGHT", text = function(row) return GetMoneyString(row.coin) end },
+  { heading = "Coin", width = 100, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.coin) end },
   {
     heading = "Items", width = 100, justify = "RIGHT",
-    text = function(row) return GetMoneyString(row.itemValue) end,
+    text = function(row) return ns.shortMoneyText(row.itemValue) end,
   },
 }
 
@@ -76,14 +76,14 @@ function ns.addIncomeSourceLines(tooltip, shown)
   end
   for index = 1, math.min(TOOLTIP_ITEMS, #shown.items) do
     local item = shown.items[index]
-    tooltip:AddDoubleLine(("%s x%d"):format(item.link, item.quantity), GetMoneyString(item.value),
+    tooltip:AddDoubleLine(("%s x%d"):format(item.link, item.quantity), ns.signedMoneyText(item.value),
       1, 1, 1, 1, 1, 1)
   end
   if #shown.items > TOOLTIP_ITEMS then
     tooltip:AddLine(("and %d more"):format(#shown.items - TOOLTIP_ITEMS), 0.6, 0.6, 0.6)
   end
   if shown.coin > 0 then
-    tooltip:AddDoubleLine("Coin", GetMoneyString(shown.coin), 1, 1, 1, 1, 1, 1)
+    tooltip:AddDoubleLine("Coin", ns.signedMoneyText(shown.coin), 1, 1, 1, 1, 1, 1)
   end
 end
 

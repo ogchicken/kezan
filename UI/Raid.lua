@@ -374,7 +374,7 @@ local function betweenRow(raid)
 end
 
 local function costText(row)
-  return row.cost and GetMoneyString(row.cost) or "—"
+  return row.cost and ns.shortMoneyText(row.cost) or "—"
 end
 
 local BOSS_COLUMNS = {
@@ -444,14 +444,14 @@ local function showCostTooltip(owner, row)
   if row.cost == nil then
     GameTooltip:AddLine("Its costs are unknown: the session was kept before Kezan counted them.", 1, 1, 1, true)
   else
-    GameTooltip:AddDoubleLine("Consumables used", GetMoneyString(row.consumedValue), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Repairs", GetMoneyString(row.repairs), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Other spending", GetMoneyString(row.spent - row.repairs), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Consumables used", ns.signedMoneyText(row.consumedValue), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Repairs", ns.signedMoneyText(row.repairs), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Other spending", ns.signedMoneyText(row.spent - row.repairs), 1, 0.82, 0, 1, 1, 1)
   end
   if row.consumed and #row.consumed > 0 then
     GameTooltip:AddLine(" ")
     for _, item in ipairs(row.consumed) do
-      GameTooltip:AddDoubleLine(("%s x%d"):format(item.link, item.quantity), GetMoneyString(item.value),
+      GameTooltip:AddDoubleLine(("%s x%d"):format(item.link, item.quantity), ns.signedMoneyText(item.value),
         1, 1, 1, 1, 1, 1)
     end
   end

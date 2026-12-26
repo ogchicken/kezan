@@ -88,34 +88,34 @@ local MAIN_BUTTONS = { start = true, resume = true }
 -- all.
 local ROWS = {
   { label = "Active time", text = function(f) return ns.activeTimeText(f.activeTime) end },
-  { label = "Raw gold", text = function(f) return GetMoneyString(f.rawGold) end },
-  { label = "Looted item value", text = function(f) return GetMoneyString(f.lootedItemValue) end },
+  { label = "Raw gold", text = function(f) return ns.shortMoneyText(f.rawGold) end },
+  { label = "Looted item value", text = function(f) return ns.shortMoneyText(f.lootedItemValue) end },
   -- Reals (UI/Reals.lua), in the total, only while the session has any.
   {
     label = "Reals", group = "reals",
     available = function(f) return f ~= nil and ns.Currency.hasReals(f) end,
     text = function(f) return ns.Currency.hasReals(f) and ns.realsText(f) or "" end,
   },
-  { label = "Total", text = function(f) return ns.signedMoneyText(f.total) end },
-  { label = "GPH", text = function(f) return ns.signedMoneyText(f.gph) end },
+  { label = "Total", text = function(f) return ns.shortMoneyText(f.total) end },
+  { label = "GPH", text = function(f) return ns.shortMoneyText(f.gph) end },
   -- The recent rate: GPH over the last 10 minutes of active time.
   {
     label = "Last 10 min", group = "recent",
-    text = function(f) return ns.signedMoneyText(f.recentGph) end,
+    text = function(f) return ns.shortMoneyText(f.recentGph) end,
   },
   {
     label = "GPH w/o top drop", group = "withoutTop",
-    text = function(f) return ns.signedMoneyText(f.gphWithoutTop) end,
+    text = function(f) return ns.shortMoneyText(f.gphWithoutTop) end,
   },
   -- Costs: spending and consumables used, so that Total less Costs is
   -- net gold.
   {
     label = "Costs", group = "costs",
-    text = function(f) return GetMoneyString(f.spent + f.consumedValue) end,
+    text = function(f) return ns.shortMoneyText(f.spent + f.consumedValue) end,
   },
   {
     label = "Net GPH", group = "costs",
-    text = function(f) return ns.signedMoneyText(f.netGph) end,
+    text = function(f) return ns.shortMoneyText(f.netGph) end,
   },
   -- XP per hour (Game/Experience.lua), below the level cap only.
   {

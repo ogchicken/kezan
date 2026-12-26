@@ -891,7 +891,7 @@ function Tracker:asideFigures()
   figures.kind, figures.instance = session.kind, session.instance
   figures.isWaiting = ns.SetAside.isWaiting(session)
   figures.returnsOnLeaving = self.dungeon ~= nil and ns.SetAside.returnsOnLeaving(self)
-  return figures
+  return ns.Money.withoutEarlyRates(figures)
 end
 
 -- Every character's session set aside as if it had stopped when it was set
@@ -1544,13 +1544,15 @@ local COMMANDS = {
 -- The figures the frame shows, with `commands`: the commands that apply
 -- now (see COMMANDS), and `recentGph`: the recent rate, GPH over the last
 -- 10 minutes of active time (see Core/Timeline.lua), which the history
--- doesn't keep. Read after refresh, so that item values are current.
+-- doesn't keep. Under a minute of active time there are no rates per hour
+-- (Money.withoutEarlyRates). Read after refresh, so that item values are
+-- current.
 function Tracker:frameFigures()
   local session = self:currentSession() or NO_SESSION_RECORD
   local figures = figuresOf(session, self.ports.clock.now())
   figures.commands = COMMANDS[session.state]
   figures.recentGph = ns.Money.perHour(ns.Timeline.recent(session, figures.activeTime))
-  return figures
+  return ns.Money.withoutEarlyRates(figures)
 end
 
 -- The current session's chart, its net GPH over its active time (see

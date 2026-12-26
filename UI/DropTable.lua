@@ -132,8 +132,8 @@ local FIGURES = {
       { label = "Sessions", text = function(e) return tostring(e.sessions) end },
     },
     {
-      { label = "Value per kill", text = function(e) return ns.signedMoneyText(e.valuePerKill) end },
-      { label = "Loot value", text = function(e) return GetMoneyString(e.value) end },
+      { label = "Value per kill", text = function(e) return ns.shortMoneyText(e.valuePerKill) end },
+      { label = "Loot value", text = function(e) return ns.shortMoneyText(e.value) end },
     },
   },
   node = {
@@ -143,9 +143,9 @@ local FIGURES = {
       { label = "Nodes/h", text = function(e) return ns.nodesPerHourText(e.nodesPerHour) end },
     },
     {
-      { label = "Value per node", text = function(e) return ns.signedMoneyText(e.valuePerNode) end },
+      { label = "Value per node", text = function(e) return ns.shortMoneyText(e.valuePerNode) end },
       { label = "Time per node", text = function(e) return ns.perNodeTimeText(e.secondsPerNode) end },
-      { label = "Loot value", text = function(e) return GetMoneyString(e.value) end },
+      { label = "Loot value", text = function(e) return ns.shortMoneyText(e.value) end },
     },
   },
 }
@@ -237,8 +237,8 @@ function DropDetail:showRowTooltip(row)
       local color = MARK_COLORS[shown.mark]
       tooltip:AddLine(("Chance per %s: %s (%s)"):format(each, chance, shown.mark), color.r, color.g, color.b)
     end
-    tooltip:AddLine(("Worth %s per %s, %s in all"):format(GetMoneyString(shown.valueEach), each,
-      GetMoneyString(shown.value)), 1, 1, 1)
+    tooltip:AddLine(("Worth %s per %s, %s in all"):format(ns.signedMoneyText(shown.valueEach), each,
+      ns.signedMoneyText(shown.value)), 1, 1, 1)
     if shown.estimated then
       tooltip:AddLine("Some sessions are from before Kezan counted each one that gave it: their units"
         .. " stand in.", 0.6, 0.6, 0.6, true)

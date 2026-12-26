@@ -790,6 +790,6 @@ describe("a session's kills as text to copy", function()
       timestamp = tostring,
     })
 
-    assert.truthy(text:find("Net GPH: 0c\nKills: 1 (<1/h), 10c per kill\nSources: mobs 10c\nTop items:", 1, true))
+    assert.truthy(text:find("Net GPH: —\nKills: 1 (—/h), 10c per kill\nSources: mobs 10c\nTop items:", 1, true))
   end)
 end)

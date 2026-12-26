@@ -167,7 +167,7 @@ local function announceReached()
     return
   end
   for _, entry in ipairs(takeUntold()) do
-    ns.print(("Goal reached: %s, %s (%s)."):format(entry.name, GetMoneyString(entry.target), scopeText(entry)))
+    ns.print(("Goal reached: %s, %s (%s)."):format(entry.name, ns.signedMoneyText(entry.target), scopeText(entry)))
   end
 end
 
@@ -205,10 +205,10 @@ end
 -- A goal's progress and ETA as one line of chat, for /kz goal.
 local function goalLine(entry)
   if entry.reached then
-    return ("%s (%s): %s, reached."):format(entry.name, scopeText(entry), GetMoneyString(entry.target))
+    return ("%s (%s): %s, reached."):format(entry.name, scopeText(entry), ns.signedMoneyText(entry.target))
   end
   return ("%s (%s): %s of %s, %d%%. %s."):format(entry.name, scopeText(entry),
-    GetMoneyString(entry.progress), GetMoneyString(entry.target), entry.percent,
+    ns.signedMoneyText(entry.progress), ns.signedMoneyText(entry.target), entry.percent,
     Goals.etaText(entry, ns.shortMoneyText))
 end
 
@@ -245,7 +245,7 @@ local function confirmRemoveGoal(entry)
   local id = entry.id
   ns.ask({
     id = "removeGoal", accept = "Remove", title = "Remove this goal?",
-    text = ("%s, %s.%s"):format(entry.name, GetMoneyString(entry.target),
+    text = ("%s, %s.%s"):format(entry.name, ns.signedMoneyText(entry.target),
       entry.inRecords and " It also leaves Records' Goals reached. This can't be undone." or ""),
     run = function()
       removeGoal(id)
@@ -330,10 +330,10 @@ local function showRowTooltip(row)
     or "Every character's gold"
   GameTooltip:AddLine(whose, 1, 1, 1, true)
   if entry.reached then
-    GameTooltip:AddLine(("Reached: %s."):format(GetMoneyString(entry.target)), 1, 1, 1, true)
+    GameTooltip:AddLine(("Reached: %s."):format(ns.signedMoneyText(entry.target)), 1, 1, 1, true)
   else
-    GameTooltip:AddLine(("%s of %s (%d%%), %s left."):format(GetMoneyString(entry.progress),
-      GetMoneyString(entry.target), entry.percent, GetMoneyString(entry.remaining)), 1, 1, 1, true)
+    GameTooltip:AddLine(("%s of %s (%d%%), %s left."):format(ns.signedMoneyText(entry.progress),
+      ns.signedMoneyText(entry.target), entry.percent, ns.signedMoneyText(entry.remaining)), 1, 1, 1, true)
     GameTooltip:AddLine(Goals.etaText(entry, ns.shortMoneyText) .. ".", 1, 1, 1, true)
     if entry.rateFrom == "session" then
       GameTooltip:AddLine("At the running session's net GPH.", 0.6, 0.6, 0.6, true)

@@ -1138,6 +1138,7 @@ describe("two sessions, over random play", function()
     "realsValue",
   }
   local LINKS = { LINEN, BLADE, POTION }
+  local Money = support.loadCore().Money
 
   local function figuresOf(figures)
     local kept = {}
@@ -1391,7 +1392,8 @@ describe("two sessions, over random play", function()
       local total = game.tracker:mobTotal(BANDIT)
       assert.are.equal(kills, total and total.kills or 0)
       for index, figures in ipairs(stopped) do
-        assert.are.same(figures, figuresOf(game.saved.history[index]))
+        -- The history keeps the rates a detail of under a minute leaves out.
+        assert.are.same(figures, Money.withoutEarlyRates(figuresOf(game.saved.history[index])))
       end
     end)
   end

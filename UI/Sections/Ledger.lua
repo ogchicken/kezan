@@ -58,14 +58,14 @@ local SCOPES = {
 local COLUMNS = {
   { heading = "Category", width = 140, justify = "LEFT", text = function(row) return row.label end },
   {
-    heading = "Income", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.gained) end,
+    heading = "Income", width = 120, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.gained) end,
     barValue = function(row) return row.category and row.gained end,
   },
   {
-    heading = "Spending", width = 120, justify = "RIGHT", text = function(row) return GetMoneyString(row.spent) end,
+    heading = "Spending", width = 120, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.spent) end,
     barValue = function(row) return row.category and row.spent end,
   },
-  { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return ns.signedMoneyText(row.net) end },
+  { heading = "Net", width = 120, justify = "RIGHT", text = function(row) return ns.shortMoneyText(row.net) end },
 }
 local NET_COLUMN = #COLUMNS
 

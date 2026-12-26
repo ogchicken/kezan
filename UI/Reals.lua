@@ -90,7 +90,7 @@ local function showRealsTooltip(frame)
   GameTooltip:AddDoubleLine("Gained", tostring(detail.realsEarned), 1, 0.82, 0, 1, 1, 1)
   GameTooltip:AddDoubleLine("Spent", tostring(detail.realsEarned - detail.reals), 1, 0.82, 0, 1, 1, 1)
   if detail.realValue ~= nil then
-    GameTooltip:AddDoubleLine("Each worth", GetMoneyString(detail.realValue), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Each worth", ns.signedMoneyText(detail.realValue), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddDoubleLine("Value", ns.signedMoneyText(detail.realsValue), 1, 0.82, 0, 1, 1, 1)
   else
     GameTooltip:AddLine(("A Real has no value yet, so Reals count 0. Open a %s in a session, or set a value"
