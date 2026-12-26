@@ -761,6 +761,26 @@ describe("two stacks a few copper apart in all", function()
   end)
 end)
 
+describe("a sale asked for twice", function()
+  it("leaves the sighting of another like it when its money comes last", function()
+    post(5, { 1 })
+    at(3 * HOUR)
+    inbox({ saleIn(1), saleIn(1) })
+    at(5 * HOUR)
+    for ask = 1, 2 do
+      local mail = support.saleMail(NAME, 1, 60)
+      mail.signature, mail.inInbox, mail.take = "alike", 2, tostring(ask)
+      sales:mailTaken(MAIN, mail)
+    end
+    sales:inboxChanged(function() return 1 end)
+    inbox({ saleIn(1) })
+    sales:moneyChanged(MAIN, support.saleMail(NAME, 1, 60).money, "auction")
+    inbox({ saleIn(1) })
+    local _, seen = next(ports.savedState.sales.inbox[MAIN].mails)
+    assert.are.same({ postedAt + 3 * HOUR }, seen)
+  end)
+end)
+
 describe("what was seen before a mail", function()
   -- Two stacks of five, and one posting of ten the mail can be of as well.
   local function twoStacks(extra)
@@ -896,6 +916,55 @@ describe("a returned mail taken in part", function()
     assert.are.same({ postedAt + 3 * HOUR }, seen)
     at(30 * HOUR)
     back("expired", 5, 5)
+    assert.are.same({ { 0, 20, 0 }, { 0, 5, 0 }, { 0, 0, 0 } }, { counts(older), counts(other), counts(newer) })
+  end)
+
+  it("leaves the sighting of a third when two alike are gone on with at once", function()
+    post(20, { 1 }, { duration = 1 })
+    post(20, { 2 }, { duration = 1 })
+    local function five(count, ...)
+      local all = { ... }
+      for _ = 1, count do
+        table.insert(all, { kind = "expired", units = 5 })
+      end
+      inbox(all)
+    end
+    at(3 * HOUR)
+    back("expired", 15, 20)
+    five(1, { kind = "expired", units = 20 })
+    at(4 * HOUR)
+    back("expired", 15, 20)
+    five(2)
+    at(10 * HOUR)
+    five(3)
+    for loot = 1, 2 do
+      sales:mailTaken(MAIN, { kind = "expired", name = NAME, itemID = SILK_ID, quantity = 5, signature = "five",
+        inInbox = 3, mailUnits = 5, mailTake = "loot " .. loot, take = tostring(loot) })
+    end
+    sales:inboxChanged(function() return 1 end)
+    five(1)
+    local _, seen = next(ports.savedState.sales.inbox[MAIN].mails)
+    assert.are.same({ postedAt + 10 * HOUR }, seen)
+  end)
+
+  it("isn't mistaken for another with as many units as it had left, taken with it", function()
+    local older = post(20, { 1 }, { duration = 1 })
+    local other = post(5, { 2 }, { duration = 1 })
+    at(3 * HOUR)
+    inbox({ { kind = "expired", units = 20 }, { kind = "expired", units = 5 } })
+    at(4 * HOUR)
+    local newer = post(5, { 3 }, { duration = 3 })
+    back("expired", 15, 20)
+    inbox({ { kind = "expired", units = 5 }, { kind = "expired", units = 5 } })
+    at(30 * HOUR)
+    for loot = 1, 2 do
+      sales:mailTaken(MAIN, { kind = "expired", name = NAME, itemID = SILK_ID, quantity = 5, signature = "five",
+        inInbox = 2, mailUnits = 5, mailTake = "loot " .. loot, take = tostring(loot) })
+    end
+    -- Alike, the one asked for last counts first.
+    for left = 1, 0, -1 do
+      sales:inboxChanged(function() return left end)
+    end
     assert.are.same({ { 0, 20, 0 }, { 0, 5, 0 }, { 0, 0, 0 } }, { counts(older), counts(other), counts(newer) })
   end)
 end)

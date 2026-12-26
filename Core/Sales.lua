@@ -835,13 +835,10 @@ local function depositPaid(self, character, copper)
   return nil
 end
 
--- A take waits no more: its mail was taken (isTaken), or wasn't.
+-- A take waits no more: its mail was taken (isTaken), or wasn't. Whether one
+-- asked for as the rest of a mail begun was that, recordReturn knows.
 function Sales:takeEnded(take, isTaken)
-  if take.begunAt then
-    if isTaken then
-      self.sightings:restTaken(take.character, take.key, take.begunAt)
-    end
-  elseif take.key then
+  if take.key and not take.begunAt then
     self.sightings:asked(take.character, take.key, isTaken)
   end
 end
@@ -1041,9 +1038,17 @@ local function recordReturn(self, take, now, group)
     posting = nil -- more than it held: of another mail like it
   end
   if posting then
+    if take.begunAt then
+      self.sightings:restTaken(take.character, take.key, mail.last or mail.at)
+    end
     Settling.takeMore(posting, mail, taken.quantity, now)
     countShares(posting)
   else
+    if take.begunAt then
+      -- Another like it was the rest: this one is the first seen of those there.
+      take.seenAt = self.sightings:at(take.character, take.key, 1)
+      self.sightings:restTaken(take.character, take.key, take.seenAt or now)
+    end
     mail = {
       kind = taken.kind, units = taken.quantity, of = inMail, at = take.seenAt or now, last = take.seenAt and now,
       name = taken.name, isFull = taken.isFull or nil,
