@@ -79,6 +79,7 @@ function Repricing.reprice(stored, context, now, consumedContext, realValue)
     stored.consumedValue = ns.Items.value(stored.consumed)
   end
   costsChanged(stored)
+  ns.PriceDoubt.mark(stored)
   stored.repricedAt = now
   return left
 end

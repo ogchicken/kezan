@@ -328,8 +328,16 @@ _Avoid_: AH fee, deposit
 **stale price**:
 An AH value last seen more than 3 days ago, or of unknown age. A price source that can't tell ages at all, such as TradeSkillMaster or Goldwright, gives no stale prices; nor does AuctionMaster's market price, though the lowest price it gives when it has no market price can be stale. The bag plan counts a price from such a source as of unknown age, and says so; the full-bags line may still name a stack to auction or disenchant at one. A stale price is used, or, if the player chooses, gives way to the vendor value when the item has one.
 
+**doubtful price**:
+An AH value that what Kezan knows of the item speaks against, as one absurd listing gives: over 10 times the highest of its AH values in the player's earlier sessions, or, with none to go by, over 10,000 times its vendor value. The item keeps the value. A session a quarter or more of whose total is made of such items is itself doubtful: it says "Check price" on them, sets no personal record and counts in no rate made of several sessions, such as a zone's GPH or a goal's farms, until the player accepts the price, or gives the item a rule and re-prices the session (ADR 0012).
+_Avoid_: wrong price, fake price, outlier
+
+**accepted price**:
+A price the player said is true for an item, by its menu, for every character. Kezan doubts no value of the item up to 10 times it.
+_Avoid_: confirmed price
+
 **price detail**:
-Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored, unpriced or disenchant), the price source and age of its AH value, the item rule applied, whether it is a slow seller, was worth more to a merchant than on the AH or was taken at the buying price, and its sale rate and sales per day. Kept with each item of a session and frozen at stop.
+Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored, unpriced or disenchant), the price source and age of its AH value, the item rule applied, whether it is a slow seller, was worth more to a merchant than on the AH or was taken at the buying price, whether that value is a doubtful price, whether the price source has no price for it though it can be sold on the AH, and its sale rate and sales per day. Kept with each item of a session and frozen at stop.
 
 **sale rate**:
 The share of an item's auctions that sell, from TradeSkillMaster's region data, read whatever the price source while TradeSkillMaster is loaded. Unknown when TradeSkillMaster is not loaded or has no data for the item; never shown for soulbound or bound items.

@@ -43,6 +43,7 @@ local Items = {}
 -- The fields of its price detail an entry keeps (see Valuation.itemValue).
 local DETAIL_FIELDS = {
   "source", "ageDays", "rule", "rulePercent", "slowSeller", "belowVendor", "buyingPrice", "saleRate", "soldPerDay",
+  "doubt", "noPrice",
 }
 
 local function setValue(entry, itemValue, pricing, detail)

@@ -28,7 +28,7 @@ The settings hide each of these, and the Reals row.
 
 A session you set aside has a row of its own while there is one, in every layout and with no setting, so that you don't forget it.
 
-A line under the title says how the number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a stale price or values are vendor values only.
+A line under the title says how the number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a stale price, no price or a [price to check](loot-and-values.md#prices-to-check), or when values are vendor values only.
 
 A pinned gold goal shows as a line at the frame's foot, such as "Epic riding 640g / 1000g · 6h 20m".
 
@@ -83,7 +83,7 @@ Copy shows the session as plain text, selected, for Ctrl+C and a paste into Disc
 
 The history by start zone, for this character or all characters: sessions, active time, total, GPH, best GPH, net GPH, Today (the GPH of those sessions at today's item values), and your deaths there outside raid nights.
 
-Best GPH counts sessions of 15 minutes or more. A zone you played less than that in all has a `*` beside its GPH and comes after the others by any rate, so a lucky two minutes doesn't lead the list.
+Best GPH counts sessions of 15 minutes or more. A zone you played less than that in all has a `*` beside its GPH and comes after the others by any rate, so a lucky two minutes doesn't lead the list. A session with a [price to check](loot-and-values.md#prices-to-check) is left out of the rates; hover the row to see that there is one.
 
 Click a heading to sort by it. Hover a row for when the zone was last played and the items that fell and rose most in value since.
 
@@ -159,7 +159,7 @@ Under each goal not yet reached, Kezan plans it.
 
 Your personal bests, for this character or all characters: best GPH and net GPH overall and in each start zone, most kills in a session, biggest top drop, longest session, the best value per kill of the 10 mobs you killed most (in sessions with 20 kills of it or more), and each gold goal reached after you added it, with how long it took.
 
-A session under 15 minutes of active time sets no record.
+A session under 15 minutes of active time sets no record, nor does one with a [price to check](loot-and-values.md#prices-to-check).
 
 Click a record for its session's detail; Back returns here.
 
@@ -171,7 +171,7 @@ Your item rules, each valuing one item at its vendor value, at a fixed price, at
 
 ## The item menu
 
-Right-click an item for the same menu everywhere, in a session's detail, the Bag plan, Items and item pages, Sales, Net worth, Item rules, zone pages and the drop tables: open its page, always keep it, give it an item rule or remove its rule, and watch it for dry streaks or stop watching.
+Right-click an item for the same menu everywhere, in a session's detail, the Bag plan, Items and item pages, Sales, Net worth, Item rules, zone pages and the drop tables: open its page, always keep it, accept its price when Kezan asks you to check it, give it an item rule or remove its rule, and watch it for dry streaks or stop watching.
 
 ## Since a hotfix
 

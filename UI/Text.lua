@@ -245,12 +245,16 @@ ns.PRICING_COLORS = {
 function ns.pricedByText()
   local tracker = ns.tracker
   local priceSource, noPriceAddon = tracker:priceSource()
+  local counts, toCheck = tracker:pricingCounts()
   return ns.SessionText.pricedBy({
     priceSource = priceSource,
     noPriceAddon = noPriceAddon ~= nil,
     sourceLabel = sourceText,
     ahCut = tracker:ahCut(),
-    staleItems = tracker:pricingCounts().stale or 0,
+    staleItems = counts.stale or 0,
+    withPrice = (counts.ah or 0) + (counts.stale or 0),
+    withoutPrice = counts.noPrice,
+    toCheck = toCheck,
   })
 end
 
@@ -299,6 +303,8 @@ local function valueExplanation(pricing, detail)
     return "Vendor value, as a slow seller: its sale rate is below your threshold."
   elseif pricing == "vendor" and detail.belowVendor then
     return "Vendor value: a merchant pays more than the auction house would bring."
+  elseif pricing == "vendor" and detail.noPrice then
+    return "Vendor value: the price source has no price for it."
   elseif pricing == "vendor" then
     return ruled and "Vendor value, by your item rule." or "Vendor value."
   elseif pricing == "fixed" then

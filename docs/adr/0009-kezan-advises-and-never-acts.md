@@ -47,7 +47,7 @@ Postings folded into the archive keep these counts from now on, by item ID, as t
 
 ## What it can get wrong
 
-- An auction price can be one seller's fancy. Kezan shows its source and age, and can't tell a strange price from a true one.
+- An auction price can be one seller's fancy. Kezan shows its source and age, and knows only the crassest of them for what they are (ADR 0012, added 26 December 2026).
 - The disenchant values are the classic table's, and Kezan doesn't check that the enchanter's skill is high enough for the item, nor how fast the materials sell.
 - Tools are known by a list of item IDs. One not on it is judged as any other item.
 - An item bound to the player that no merchant buys has no answer but No price.

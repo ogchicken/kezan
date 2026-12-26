@@ -27,6 +27,7 @@ Core\Timeline.lua
 Core\SessionTime.lua
 Core\SessionChart.lua
 Core\ValuableDrop.lua
+Core\PriceDoubt.lua
 Core\Valuation.lua
 Core\Items.lua
 Core\Sources.lua
@@ -126,6 +127,7 @@ UI\PageView.lua
 UI\SessionFigures.lua
 UI\Purchases.lua
 UI\SessionDetail.lua
+UI\PriceChecks.lua
 UI\Raid.lua
 UI\Reals.lua
 UI\OtherGold.lua

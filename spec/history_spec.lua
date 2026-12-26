@@ -52,7 +52,7 @@ describe("the history of stopped sessions", function()
         netGph = 1590,
         topDropValue = 13,
         gphWithoutTop = 1512,
-        items = { [LINEN] = { quantity = 5, itemValue = 13, pricing = "vendor" } },
+        items = { [LINEN] = { quantity = 5, itemValue = 13, pricing = "vendor", noPrice = true } },
         consumed = {},
         spending = {},
         kills = 0,

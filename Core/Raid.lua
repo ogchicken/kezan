@@ -376,7 +376,7 @@ end
 function Raid.farmingRate(history, character, before)
   local net, seconds = 0, 0
   for _, stored in ipairs(history) do
-    if stored.character == character and not Raid.isRaidNight(stored) and stored.net ~= nil
+    if stored.character == character and not Raid.isRaidNight(stored) and stored.net ~= nil and not stored.doubtful
       and stored.stoppedAt <= before and stored.stoppedAt > before - FARMING_DAYS * DAY then
       net = net + stored.net
       seconds = seconds + stored.activeTime

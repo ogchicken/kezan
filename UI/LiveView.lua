@@ -97,6 +97,7 @@ local function rowTooltip(row)
       if item.pricing then
         local color = ns.PRICING_COLORS[item.pricing]
         tooltip:AddLine(ns.pricedExplanation(item.pricing, item), color.r, color.g, color.b, true)
+        ns.addPriceCheckLines(tooltip, item)
         local credit = ns.priceCredit(item.pricing, item)
         if credit and not ns.tooltipHasCredit(tooltip, credit) then
           tooltip:AddLine(credit, 0.6, 0.6, 0.6, true)
@@ -113,7 +114,8 @@ local function rowClicked(row, button)
   if button == "RightButton" then
     local itemID = element.item and ns.ItemLinks.itemID(element.item.link)
     if itemID then
-      ns.openItemMenu(row, itemID, element.item.link)
+      ns.openItemMenu(row, itemID, element.item.link,
+        { doubtfulValue = element.item.doubt and element.item.itemValue })
     end
   elseif element.onClick then
     element.onClick()
@@ -169,6 +171,9 @@ local LOOT_COLUMNS = columnsOf({
   { heading = "Qty", width = 30, justify = "RIGHT" },
   { heading = "Value", width = 72, justify = "RIGHT" },
 })
+
+-- An item's value when its price should be checked: its tooltip says why.
+local CHECK_VALUE = "|cffff9933%s ?|r"
 
 local EVERYONE = { scopeLabel = "All characters" }
 
@@ -254,7 +259,10 @@ local TABS = {
       local elements = {}
       for _, item in ipairs(ns.StoredSession.newestFirst(detail.items, detail.lootOrder)) do
         table.insert(elements, {
-          cells = { item.link, tostring(item.quantity), ns.shortMoneyText(item.value) },
+          cells = {
+            item.link, tostring(item.quantity),
+            item.doubt and CHECK_VALUE:format(ns.shortMoneyText(item.value)) or ns.shortMoneyText(item.value),
+          },
           item = item, picture = item.link,
         })
       end

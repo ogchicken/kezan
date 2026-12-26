@@ -30,7 +30,8 @@ TodayValues.MIN_CHANGE = 0.01
 -- Valuation.itemValue), or nil when it can't be known now
 -- (Valuation.knownNow): the item is unpriced because its facts have not
 -- loaded, as for an item the client has not seen since login, or its
--- disenchant value reads a material whose facts have not loaded. Each item is valued once, however many
+-- disenchant value reads a material whose facts have not loaded; or when it
+-- is a price to check (Core/PriceDoubt.lua), which says nothing yet. Each item is valued once, however many
 -- sessions and links hold it (ItemLinks.sameItemKey). Sale rates are
 -- asked only when the slow-seller rule needs them for the value.
 function TodayValues.valuer(context)
@@ -46,7 +47,7 @@ function TodayValues.valuer(context)
     local key = ns.ItemLinks.sameItemKey(link)
     if known[key] == nil then
       local copper, pricing, detail = ns.Valuation.itemValue(link, valueContext)
-      known[key] = ns.Valuation.knownNow(link, valueContext, pricing, detail) and copper
+      known[key] = ns.Valuation.knownNow(link, valueContext, pricing, detail) and not detail.doubt and copper
     end
     return known[key] or nil
   end

@@ -15,7 +15,8 @@
 --   spent = <copper>, consumedValue = <copper>, net = <copper>,
 --   netGph = <copper>, topDropValue = <copper>, gphWithoutTop = <copper>,
 --   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule,
---     rulePercent, slowSeller, belowVendor, buyingPrice, saleRate, soldPerDay } },
+--     rulePercent, slowSeller, belowVendor, buyingPrice, saleRate, soldPerDay,
+--     doubt, noPrice } },
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
 --   purchases = { { copper, itemID, at, run, leftOut } } or nil: its
@@ -48,6 +49,8 @@
 --     its Reals figures, kept only when it has any (see Core/Currency.lua),
 --     and stopRealsValue, its realsValue at stop, kept from the first
 --     re-pricing on (see Core/Repricing.lua),
+--   doubtful = true or nil: its figures rest on a price to check (see
+--     Core/PriceDoubt.lua),
 -- }
 --
 -- Sessions stored before price detail (spec #34) have no source, ageDays
@@ -55,7 +58,9 @@
 -- stored before sale rates (#52) have no slowSeller, saleRate or
 -- soldPerDay, which read as nil, as for an item of unknown sales. Those
 -- stored before an AH value gave way to a better vendor value have no
--- belowVendor and keep the AH value.
+-- belowVendor and keep the AH value; those stored before prices were
+-- checked have no doubt, no noPrice and no doubtful: nothing in them is
+-- asked about.
 -- Sessions stored before spending was counted (spec #37) have none of
 -- spent, consumedValue, net, netGph, topDropValue, gphWithoutTop,
 -- consumed and spending. Their detail works out the top drop and GPH
@@ -192,6 +197,32 @@ local function spendingByAmount(spending)
   return list
 end
 
+-- What there is to say of the prices of a session's items, to its detail:
+-- `doubtfulItems`, the items whose price should be checked, most valuable
+-- first, when the session is doubtful (Core/PriceDoubt.lua), else nil, and
+-- then no item in it is marked; and `withoutPrice`, how many of its items
+-- the price source had no price for, though they can be sold on the AH, nil
+-- for none, with `withPrice`, how many it had one for.
+local function addPriceNotes(detail, stored)
+  local doubtful, without, with = {}, 0, 0
+  for _, item in ipairs(detail.items) do
+    if not stored.doubtful then
+      item.doubt = nil
+    elseif item.doubt then
+      table.insert(doubtful, item)
+    end
+    if item.noPrice then
+      without = without + 1
+    elseif item.pricing == "ah" or item.pricing == "stale" then
+      with = with + 1
+    end
+  end
+  detail.doubtfulItems = doubtful[1] and doubtful or nil
+  if without > 0 then
+    detail.withoutPrice, detail.withPrice = without, with
+  end
+end
+
 -- A stored session's top drop, the GPH without it, and the top drop's
 -- link, worked out from its items: a session stored before the top drop
 -- was one unit's value kept that of all its units together. The figures
@@ -234,6 +265,7 @@ function StoredSession.new(session, figures, character, now)
       stored[key] = value
     end
   end
+  ns.PriceDoubt.mark(stored)
   return stored
 end
 
@@ -373,6 +405,7 @@ function StoredSession.detail(stored)
     overTime = ns.SessionTime.rows(stored),
     runs = ns.Runs.summary(stored),
   }
+  addPriceNotes(detail, stored)
   ns.Raid.addToDetail(detail, stored)
   ns.Currency.addToDetail(detail, stored)
   return detail

@@ -79,6 +79,7 @@ local function saySummary(stopped, isLate, isLeaving)
   if usual then
     print("  " .. usual)
   end
+  ns.sayPriceChecks(stopped)
   ns.printRecordsBeaten(stopped.key)
   if not isLeaving then
     ns.sayAhCutOnce(stopped)

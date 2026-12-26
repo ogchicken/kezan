@@ -149,6 +149,31 @@ describe("the priced-by line", function()
     assert.is_true(warning)
   end)
 
+  it("counts the items with no price, and those to check, as warnings", function()
+    local function text(state)
+      state.priceSource, state.sourceLabel, state.ahCut = "auctionator", sourceLabel, 5
+      state.staleItems = state.staleItems or 0
+      return { SessionText.pricedBy(state) }
+    end
+
+    assert.are.same({ "Auctionator · AH cut 5% · 2 without a price", true }, text({ withoutPrice = 2, withPrice = 4 }))
+    assert.are.same({ "Auctionator · 2 without a price · 3 stale", true },
+      text({ withoutPrice = 2, withPrice = 4, staleItems = 3 }))
+    assert.are.same({ "Auctionator · 1 to check · 2 without a price", true },
+      text({ toCheck = 1, withoutPrice = 2, withPrice = 4, staleItems = 3 }))
+  end)
+
+  it("says that a source has no prices when none of several items has one", function()
+    local function text(withoutPrice, withPrice)
+      return (SessionText.pricedBy({ priceSource = "auctionator", sourceLabel = sourceLabel, ahCut = 5, staleItems = 0,
+        withoutPrice = withoutPrice, withPrice = withPrice }))
+    end
+
+    assert.are.equal("Auctionator has no prices for your loot yet", text(3, 0))
+    assert.are.equal("Auctionator · AH cut 5% · 2 without a price", text(2, 0))
+    assert.are.equal("Auctionator · AH cut 5% · 9 without a price", text(9, 1))
+  end)
+
   it("says when values are vendor values only, as a warning", function()
     local noAddon, warning = SessionText.pricedBy({
       priceSource = "none", noPriceAddon = true, sourceLabel = sourceLabel, ahCut = 5, staleItems = 0,
@@ -331,12 +356,12 @@ describe("the current session's items by pricing", function()
       tracker:chatLine("loot", "You receive loot: " .. link .. "x2")
     end
 
-    assert.are.same({ ah = 1, stale = 1, vendor = 1 }, tracker:pricingCounts())
+    assert.are.same({ ah = 1, stale = 1, vendor = 1, noPrice = 1 }, (tracker:pricingCounts()))
 
     priceSource.set(SILK, 400, 7)
     tracker:refresh()
 
-    assert.are.same({ stale = 2, vendor = 1 }, tracker:pricingCounts())
+    assert.are.same({ stale = 2, vendor = 1, noPrice = 1 }, (tracker:pricingCounts()))
   end)
 end)
 

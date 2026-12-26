@@ -161,8 +161,13 @@ local function marketValue(link, facts, context, sales)
     local staleGivesWay = pricing == Valuation.STALE
       and context.stalePrices == Valuation.VENDOR_FOR_STALE and hasVendorValue(facts)
     if copper and not staleGivesWay then
+      detail.doubt = ns.PriceDoubt.ofItem(link, copper, facts.vendorValue, context)
       return copper, pricing, detail
     end
+    local noPrice = not copper and not context.buyingPrice or nil
+    copper, pricing, detail = vendorValue(facts)
+    detail.noPrice = noPrice
+    return copper, pricing, detail
   end
   return vendorValue(facts)
 end
@@ -281,6 +286,8 @@ end
 --   AH value with no AH cut taken off, the slow-seller rule and the gear
 --   value policy left out. Item rules, greys, soulbound items, stale
 --   prices and the vendor value fallback are as for any item.
+-- - earlierValues(itemID), optional: { highest, count, accepted }, what the
+--   player's earlier sessions say of the item (Core/PriceDoubt.lua);
 -- - belowVendor: true to keep an AH value below the vendor value, as for
 --   the value a realised rule's percent is measured on; a realised rule
 --   itself always takes its percent of that one.
@@ -293,7 +300,9 @@ end
 -- for a realised rule, `slowSeller` (true) when a slow seller took its
 -- vendor value, `belowVendor` (true) when the AH value would bring less
 -- than the vendor value it took, `buyingPrice` (true) when an AH value was taken at the
--- buying price, `saleRate` and `soldPerDay` when the sale-rate port
+-- buying price, `doubt` when that value should be checked
+-- (Core/PriceDoubt.lua), `noPrice` (true) when the price source has no price
+-- for an item that can be sold on the AH, `saleRate` and `soldPerDay` when the sale-rate port
 -- knows them, whatever the pricing, for any item that is not soulbound,
 -- and `materialsUnknown` (true) when the gear value policy read the
 -- item's disenchant value while the client had not loaded the facts of
@@ -359,10 +368,12 @@ end
 -- - rule: the kind of its item rule, or nil;
 -- - vendor: its vendor value in copper, nil when a merchant pays nothing;
 -- - auction: nil when it is bound or soulbound, or has no AH value, else
---   { copper, pricing, source, ageDays }: its AH value net of the AH cut,
+--   { copper, pricing, source, ageDays, doubt }: its AH value net of the AH cut,
 --   a grey's too, though itemValue never takes that. A fixed price takes
 --   the AH value's place, with no cut taken, its pricing "fixed"; a
---   realised rule takes its percent of it;
+--   realised rule takes its percent of it. doubt: "earlier" or "vendor"
+--   when that AH value should be checked, as the session's is, and why
+--   (Core/PriceDoubt.lua), else nil;
 -- - disenchant: nil when the disenchant table doesn't cover it, else
 --   { copper, materialsUnknown, pricing, ageDays, unpriced }, bound or not;
 --   materialsUnknown as itemValue's detail; pricing and ageDays the worst of
@@ -396,11 +407,14 @@ function Valuation.routes(link, valuationContext)
       routes.auction = { copper = rule.copper, pricing = Valuation.FIXED }
     elseif context.priceSource then
       local copper, pricing, detail = ahValue(link, context)
+      local doubt = copper and ns.PriceDoubt.ofItem(link, copper, facts.vendorValue, context) or nil
       if copper and rule and rule.kind == ns.ItemRules.REALISED then
         copper = math.floor(copper * (rule.percent or 100) / 100)
       end
       if copper then
-        routes.auction = { copper = copper, pricing = pricing, source = detail.source, ageDays = detail.ageDays }
+        routes.auction = {
+          copper = copper, pricing = pricing, source = detail.source, ageDays = detail.ageDays, doubt = doubt,
+        }
       end
     end
   end

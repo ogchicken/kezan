@@ -56,7 +56,7 @@ function Compare.usual(history, session)
   local amounts = {}
   for _, stored in ipairs(history) do
     if stored.startZone == session.startZone and stored.startedAt < session.startedAt and stored.netGph ~= nil
-      and stored.activeTime >= Compare.MIN_SECONDS and not ns.Raid.isRaidNight(stored) then
+      and stored.activeTime >= Compare.MIN_SECONDS and not ns.Raid.isRaidNight(stored) and not stored.doubtful then
       table.insert(amounts, stored.netGph)
     end
   end

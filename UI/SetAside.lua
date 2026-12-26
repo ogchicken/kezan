@@ -60,6 +60,7 @@ function ns.saySessionStopped(stopped)
     return
   end
   ns.print(("Your %s is stopped and in the history: %s net."):format(SetAside.name(stopped), figuresText(stopped)))
+  ns.sayPriceChecks(stopped)
   ns.printRecordsBeaten(stopped.key)
 end
 

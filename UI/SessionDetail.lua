@@ -188,7 +188,7 @@ local PRICED_COLUMN = #ITEM_COLUMNS
 -- The order of the blocks and of the tabs, top to bottom and left to
 -- right, by id.
 local BLOCK_ORDER = {
-  "reals", "otherGold", "unreadable", "hiddenLoot", "sold", "outcomes", "today", "runs", "raid", "note",
+  "reals", "otherGold", "unreadable", "hiddenLoot", "prices", "sold", "outcomes", "today", "runs", "raid", "note",
   "raidNight",
 }
 local TAB_ORDER = { "items", "outcomes", "spending", "sources", "overTime", "runs", "bosses", "pulls", "mobs" }
@@ -242,7 +242,7 @@ local function rowClicked(row, button)
   local link = row.item.link
   local itemID = link and ns.ItemLinks.itemID(link)
   if itemID then
-    ns.openItemMenu(row, itemID, link)
+    ns.openItemMenu(row, itemID, link, { doubtfulValue = row.item.doubt and row.item.itemValue })
   end
 end
 
@@ -270,6 +270,7 @@ local function initItemRow(row, item)
       ns.showItemTooltip(self, shown.link, function(tooltip)
         tooltip:AddLine(" ")
         tooltip:AddLine(ns.pricedExplanation(shown.pricing, shown), color.r, color.g, color.b, true)
+        ns.addPriceCheckLines(tooltip, shown)
         -- The item tooltip's own value lines may carry the same credit.
         local credit = ns.priceCredit(shown.pricing, shown)
         if credit and not ns.tooltipHasCredit(tooltip, credit) then
@@ -297,7 +298,7 @@ local function initItemRow(row, item)
   end
   row.item = item
   ListView.fill(row.cells, ITEM_COLUMNS, item)
-  local color = PRICING_COLORS[item.pricing] or PRICING_COLORS.ah
+  local color = item.doubt and PRICING_COLORS.stale or PRICING_COLORS[item.pricing] or PRICING_COLORS.ah
   row.cells[PRICED_COLUMN]:SetTextColor(color.r, color.g, color.b)
 end
 

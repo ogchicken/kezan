@@ -287,11 +287,13 @@ end
 -- when that is under MIN_RATE_SECONDS too. Empty when
 -- there is neither. Raid nights are left out, as the farming rate leaves
 -- them out (Raid.farmingRate): they cost gold rather than make it. So are
--- sessions stored before net gold was counted, since theirs is unknown.
+-- sessions stored before net gold was counted, since theirs is unknown, and
+-- those whose figures rest on a price to check (Core/PriceDoubt.lua), here
+-- as in the plan.
 local function recentRate(goals, character)
   local running = goals.ports.runningSession()
   if running and (character == nil or running.character == character) and not running.raidNight
-      and running.activeTime >= Goals.MIN_RATE_SECONDS then
+      and not running.doubtful and running.activeTime >= Goals.MIN_RATE_SECONDS then
     return { rate = ns.Money.perHour(running.net, running.activeTime), from = "session",
       seconds = running.activeTime, sessions = 1 }
   end
@@ -299,7 +301,7 @@ local function recentRate(goals, character)
   local net, seconds, count = 0, 0, 0
   for stored in eachSession(goals) do
     if (character == nil or stored.character == character) and not ns.Raid.isRaidNight(stored)
-        and type(stored.net) == "number" and type(stored.activeTime) == "number"
+        and not stored.doubtful and type(stored.net) == "number" and type(stored.activeTime) == "number"
         and (stored.stoppedAt or 0) >= since then
       net = net + stored.net
       seconds = seconds + stored.activeTime
@@ -337,7 +339,8 @@ local function farmsOf(goals, character, remaining)
   local since = goals.ports.clock.now() - Goals.FARM_DAYS * SECONDS_PER_DAY
   local zoneByName, zones = {}, {}
   for stored in eachSession(goals) do
-    if inScope(stored, character) and not ns.Raid.isRaidNight(stored) and type(stored.startZone) == "string"
+    if inScope(stored, character) and not ns.Raid.isRaidNight(stored) and not stored.doubtful
+        and type(stored.startZone) == "string"
         and type(stored.net) == "number" and type(stored.activeTime) == "number" and stoppedSince(stored, since) then
       local zone = zoneByName[stored.startZone]
       if not zone then
@@ -399,7 +402,7 @@ local function weeklyOf(goals, character, remaining)
       if ns.Raid.isRaidNight(stored) then
         raidNights = raidNights + 1
         raidCost = raidCost + (tonumber(stored.spent) or 0) + (tonumber(stored.consumedValue) or 0)
-      elseif type(stored.net) == "number" then
+      elseif type(stored.net) == "number" and not stored.doubtful then
         farmed = farmed + stored.net
       end
     end

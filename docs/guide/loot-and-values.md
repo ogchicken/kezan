@@ -97,6 +97,20 @@ Tradable uncommon and rare armor and weapons can take their disenchant value or 
 
 The cut is 5%, the faction auction houses', until you choose another or none, in the settings or with `/kz cut`. If you used Kezan before version 0.8.0 and never chose a cut, none is taken off until you do; Kezan tells you so once, when you stop a session with items at their AH value.
 
+### Prices to check
+
+A single absurd auction, such as a cloth at 1000g, can make a session look like the best of your life. When an item's AH value is over 10 times the most it was worth in your earlier sessions, or, for an item you never had, over 10,000 times what a vendor pays, and it makes a quarter of the session's total or more, Kezan asks you to check it. The item says "Check price", and the session's detail and the chat name it.
+
+Kezan doesn't change the value, but until you settle it the session sets no record and counts in no zone's GPH, nor in your goals' farms and ETA.
+
+Right-click the item. "Accept its price" says it is true, once for all your characters. Or give it a rule there, such as its vendor value; a stopped session takes the rule when you re-price it.
+
+### Items without a price
+
+When your price source has no price for an item that could be sold at auction, the item takes its vendor value, or 0. The frame's line under the title and the session's detail then say how many, such as "2 without a price", in orange.
+
+When it has none for any of your loot, as before its first scan, they say that instead. Scan or search the auction house with your price addon, or update its prices; then the running session follows, and a stopped one does when you re-price it.
+
 ### Slow sellers
 
 With TradeSkillMaster loaded, whatever your price source, an item's price detail and tooltip say how fast it sells, such as "Sells 3.2/day · sale rate 12% (TSM region)". Turn on "Value slow sellers at vendor value" and a tradable item whose sale rate is below the threshold you pick (5% by default) takes its vendor value, marked "Slow seller".

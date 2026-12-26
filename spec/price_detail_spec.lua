@@ -289,7 +289,7 @@ describe("price detail", function()
     tracker:chatLine("loot", "You receive loot: " .. SILK)
 
     assert.are.same({
-      link = SILK, quantity = 1, itemValue = 37, value = 37, pricing = "vendor",
+      link = SILK, quantity = 1, itemValue = 37, value = 37, pricing = "vendor", noPrice = true,
     }, detailItem(tracker:stop(), SILK))
   end)
 

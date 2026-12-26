@@ -248,7 +248,51 @@ function Tracker:valuationContext()
     gearValue = self:gearValue(),
     saleRates = self.ports.saleRates,
     slowSellersBelow = slowSellersOn and threshold or nil,
+    earlierValues = function(itemID) return self:earlierValues(itemID) end,
   }
+end
+
+-- What the player's stopped sessions say an item is worth on the AH, for
+-- Core/PriceDoubt.lua: { highest, count, accepted }. The index behind it is
+-- kept until the history changes.
+function Tracker:earlierValues(itemID)
+  local key = ns.PriceHistory.indexKey(self.saved.history)
+  if not self.earlierIndex or self.earlierIndex.key ~= key then
+    self.earlierIndex = { key = key, byItem = ns.PriceDoubt.index(self.saved.history) }
+  end
+  local known = self.earlierIndex.byItem[itemID]
+  return {
+    highest = known and known.highest, count = known and known.count,
+    accepted = self.saved.acceptedPrices and self.saved.acceptedPrices[itemID],
+  }
+end
+
+-- Why the AH value now of the item with this link should be checked,
+-- PriceDoubt.EARLIER or VENDOR, and the value; nil when nothing speaks
+-- against it, or it has none.
+function Tracker:priceDoubt(link)
+  local copper, _, detail = self:itemValue(link, nil, true)
+  if detail.doubt then
+    return detail.doubt, copper
+  end
+  return nil
+end
+
+-- The player accepts `copper` a unit as a true price of the item with this
+-- ID, for every character: it counts as an earlier value of it from now on,
+-- and the sessions that held it in doubt, stopped or not, no longer do: one
+-- that hasn't stopped values its items again at its next refresh.
+function Tracker:acceptPrice(itemID, copper)
+  self.saved.acceptedPrices = self.saved.acceptedPrices or {}
+  self.saved.acceptedPrices[itemID] = math.max(copper, self.saved.acceptedPrices[itemID] or 0)
+  for _, stored in ipairs(self.saved.history) do
+    if stored.doubtful then
+      ns.PriceDoubt.accept(stored.items, itemID, copper)
+      ns.PriceDoubt.mark(stored)
+    end
+  end
+  self.earlierIndex = nil
+  self:refresh()
 end
 
 -- What the bag plan values its items in (Core/BagPlan.lua): the valuation
@@ -915,6 +959,7 @@ function Tracker:setAsideAsStored()
     table.insert(list, {
       character = character, startZone = session.startZone, kind = session.kind, stoppedAt = session.aside.at,
       activeTime = figures.activeTime, net = figures.net, spent = figures.spent, consumedValue = figures.consumedValue,
+      doubtful = ns.PriceDoubt.isDoubtful(session.items, figures.total) or nil,
     })
   end
   return list
@@ -1095,7 +1140,7 @@ function Tracker:reprice(key)
   local stillLoading = ns.Repricing.reprice(stored, self:valuationContext(), self.ports.clock.now(),
     self:consumedContext(), self:realValue())
   -- The history is as long as it was, but worth something else.
-  self.farmTotals = nil
+  self.farmTotals, self.earlierIndex = nil, nil
   return ns.StoredSession.detail(stored), stillLoading
 end
 
@@ -1584,14 +1629,26 @@ end
 -- by pricing ("ah", "stale", "vendor" and so on; see Core/Items.lua), each
 -- item counted once however many units were looted: the frame says how
 -- many are stale. Empty with no current session. Read after refresh, so
--- that pricing is current.
+-- that pricing is current. Then, as a second value, how many items' prices
+-- should be checked, when the session is doubtful (Core/PriceDoubt.lua),
+-- else 0. counts.noPrice: how many the price source has no price for.
 function Tracker:pricingCounts()
-  local counts = {}
+  local counts, toCheck = {}, 0
   local session = self:currentSession()
   for _, entry in pairs(session and session.items or {}) do
     counts[entry.pricing] = (counts[entry.pricing] or 0) + 1
+    if entry.noPrice then
+      counts.noPrice = (counts.noPrice or 0) + 1
+    end
+    toCheck = toCheck + (entry.doubt and 1 or 0)
   end
-  return counts
+  return counts, toCheck > 0 and self:isDoubtful() and toCheck or 0
+end
+
+-- Whether the current session's figures rest on a price to check.
+function Tracker:isDoubtful()
+  local session = self:currentSession()
+  return session ~= nil and ns.PriceDoubt.isDoubtful(session.items, self:frameFigures().total)
 end
 
 -- The commands that apply in each state, in the order the frame shows

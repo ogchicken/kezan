@@ -48,7 +48,7 @@ describe("the session detail", function()
       quantity = 5,
       itemValue = 30,
       value = 150,
-      pricing = "vendor",
+      pricing = "vendor", noPrice = true,
     }, detail.items[1])
   end)
 
@@ -122,11 +122,13 @@ describe("the session detail", function()
       topDropLink = LINEN,
       gphWithoutTop = 1008,
       items = {
-        { link = LINEN, quantity = 5, itemValue = 13, value = 65, pricing = "vendor" },
+        { link = LINEN, quantity = 5, itemValue = 13, value = 65, pricing = "vendor", noPrice = true },
       },
       consumed = {},
       spending = {},
       purchases = {},
+      withoutPrice = 1,
+      withPrice = 0,
       kills = 0,
       killsPerHour = 0,
       deaths = 0,

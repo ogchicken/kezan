@@ -15,7 +15,9 @@
 --
 -- A zone whose sessions last under 15 minutes in all (`isShort`) has a "*"
 -- beside its GPH and comes after the others whichever rate the table is
--- sorted by, since a few lucky minutes would lead it. Best GPH is "—" for a
+-- sorted by, since a few lucky minutes would lead it. So does a zone all of
+-- whose sessions have a price to check (`isUnranked`; Core/PriceDoubt.lua).
+-- Best GPH is "—" for a
 -- zone with no session that long.
 --
 -- Net GPH is the net gold of the zone's sessions over their active time,
@@ -53,11 +55,11 @@ local BUTTON_HEIGHT = 24
 local SECTION_GAP = 10
 local SHORT_MARK = "*"
 
--- A rate a zone played long enough is sorted by; none for one that wasn't,
--- so that it comes last either way.
+-- A rate a zone is sorted by; none for one that isn't ranked, so that it
+-- comes last either way.
 local function ranked(rate)
   return function(row)
-    if row.isShort then
+    if row.isUnranked then
       return nil
     end
     return rate(row)
@@ -90,7 +92,7 @@ local COLUMNS = {
   },
   {
     heading = "GPH", width = 48, justify = "RIGHT",
-    text = function(row) return ns.wholeMoneyText(row.gph) .. (row.isShort and SHORT_MARK or "") end,
+    text = function(row) return ns.wholeMoneyText(row.gph) .. (row.isUnranked and SHORT_MARK or "") end,
     sortValue = ranked(function(row) return row.gph end),
     barValue = ranked(function(row) return row.gph end),
   },
@@ -230,6 +232,9 @@ local function initRow(row, entry)
       if self.entry.isShort then
         GameTooltip:AddLine((SHORT_MARK .. " Under %d minutes in all: too little to rank, so it comes after the"
           .. " others."):format(ns.Records.MIN_SECONDS / 60), 1, 1, 1, true)
+      end
+      if self.entry.toCheck > 0 then
+        GameTooltip:AddLine(ns.zonePriceCheckText(self.entry), 1, 0.6, 0.2, true)
       end
       GameTooltip:AddLine(("Best GPH: of one session of %d minutes or more."):format(ns.Records.MIN_SECONDS / 60),
         0.6, 0.6, 0.6, true)

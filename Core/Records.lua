@@ -83,9 +83,11 @@ local function isNumber(value)
 end
 
 -- Whether a stored session can set a record: one long enough, with the
--- figures every session has. One edited into nonsense can't.
+-- figures every session has. One edited into nonsense can't, nor one whose
+-- figures rest on a price to check (Core/PriceDoubt.lua).
 function Records.isEligible(stored)
   return type(stored) == "table" and isNumber(stored.activeTime) and stored.activeTime >= Records.MIN_SECONDS
+    and not stored.doubtful
 end
 
 local function inScope(stored, character)
