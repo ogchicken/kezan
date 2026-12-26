@@ -1,0 +1,26 @@
+name: An idea
+description: Something Kezan should do, show or say.
+labels: [enhancement, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Kezan advises and never acts: it won't sell, post, buy, move or delete anything for you, or scan the auction house.
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: What you were doing in the game, and what you wanted to know or decide there.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should Kezan do?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you manage today?
+      description: Another addon, a spreadsheet, by heart, not at all.

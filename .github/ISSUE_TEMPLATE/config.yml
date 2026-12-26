@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting
+    url: https://github.com/ogchicken/kezan/blob/main/docs/guide/troubleshooting.md
+    about: No prices, a gold per hour that looks wrong, loot that isn't counted, a frame that has gone, a crash, backups.
+  - name: Player guide
+    url: https://github.com/ogchicken/kezan/blob/main/docs/guide/README.md
+    about: What each figure, window, command and setting is.

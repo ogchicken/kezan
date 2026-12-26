@@ -44,8 +44,6 @@ A session splits its loot into mob loot, skinning, Pick Pocket, herbalism, minin
 
 The Sources tab of a session's detail lists each source with its value, its share of the loot, its coin and its items' value; hover a row for its items. The copied session gets a line such as "Sources: mobs 41g · herbalism 23g · skinning 12g".
 
-A session stopped before version 0.5.0 has no Sources tab.
-
 ## Dry streaks
 
 Type `/kz watch` and shift-click an item, such as a pattern you farm for, and Kezan counts the kills since it last dropped, while a session runs.
@@ -67,8 +65,6 @@ The Over time tab of a session's detail has a row per quarter hour of active tim
 A mob's drop table adds "Over session time": the same rate in the first 15 minutes of your sessions, 15–30, 30–60 and past 60 minutes, and a verdict: "fewer drops late in sessions", "more drops late in sessions", "no sign of a change" or "too few kills to tell".
 
 It counts corpses, not value, so a price move can't fake a decline.
-
-A session stopped before version 0.5.0 has no Over time tab.
 
 ## Raid nights
 

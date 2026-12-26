@@ -1,37 +1,57 @@
 name: Release
 
-# A pushed tag such as v0.3.0 builds the addon zip with the BigWigs
-# packager, as .pkgmeta says, and attaches it to a GitHub release. Only a
-# v* tag starts it: never a pull request or a branch push. luacheck and
-# busted (ci.yml) run first, and a failure stops the release.
+# A pushed tag such as v0.8.0 builds the addon zip with the BigWigs
+# packager, as .pkgmeta says, attaches it to a GitHub release and uploads
+# it to each store that is set up. Only a v* tag starts it: never a pull
+# request or a branch push. docs/RELEASING.md has the owner's steps.
+#
+# A tag with "beta" in it, such as v0.8.0-beta1, makes a GitHub pre-release
+# and a beta file on the stores: the packager reads that from the tag.
 on:
   push:
     tags:
       - "v*"
 
-# Creating the release and uploading the zip writes to the repository.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  # Seconds, and first: a tag that isn't the TOC's version stops here.
+  version:
+    name: Tag and version agree
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - run: sh .github/check-version.sh "$GITHUB_REF_NAME"
+
+  # luacheck and busted, as on a pull request; a failure stops the release.
   test:
+    needs: version
     uses: ./.github/workflows/ci.yml
 
   release:
     name: Package and release
     needs: test
     runs-on: ubuntu-latest
+    # Creating the release and uploading the zip writes to the repository.
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The whole history and its tags, from which the packager reads
           # the version.
           fetch-depth: 0
 
-      # A GitHub release only. CurseForge and Wago uploads need each site's
-      # project ID (## X-Curse-Project-ID and ## X-Wago-ID in Kezan.toc)
-      # and an API token secret (CF_API_KEY, WAGO_API_TOKEN), and the owner
-      # hasn't made either project yet. Add both here once they exist.
-      - uses: BigWigsMods/packager@v2
+      # The packager uploads to a store when Kezan.toc names the project
+      # (## X-Curse-Project-ID, ## X-Wago-ID) and the secret below exists;
+      # a secret that doesn't is an empty string, and with either missing
+      # it skips that store and goes on. It uploads to CurseForge first,
+      # and an upload that fails there stops the rest, the GitHub release
+      # too; run the job again once it is put right.
+      - uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
         env:
-          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
+          GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}

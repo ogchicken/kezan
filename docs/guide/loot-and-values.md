@@ -27,7 +27,7 @@ Hover a row for what each way pays. Right-click one to always keep the item, on 
 
 ### At a merchant
 
-A small panel beside the merchant's window names what in your bags is worth clearly more at the auction house or disenchanted, 50s a stack or more unless you choose another amount, the most first.
+A small panel beside the merchant's window names what in your bags is worth clearly more at the auction house or disenchanted, 50s a stack or more unless you choose another amount, the most first. It names six items at most, and says how many more the Bag plan has.
 
 It also names Bind on Equip items of rare quality or better that have no auction price, and warns of what can't be undone: buying back a Bind on Equip item makes it soulbound, and a grey worth posting goes with Sell All Junk and can't be bought back.
 
@@ -90,6 +90,8 @@ Safe is the raw gold and the items valued at their vendor value; AH values, fixe
 ## Item values
 
 An item's item rule comes first. Without one, a poor-quality or soulbound item takes its vendor value. Any other item takes its auction house value from the price source you choose, net of the auction house cut, or its vendor value when the source has no price for it or no price addon is installed.
+
+An auction house value is **stale** when your price addon last saw it more than 3 days ago, or can't say when. It still counts, unless you choose in the settings that stale prices give way to the vendor value; scan the auction house again to refresh it. TradeSkillMaster and Goldwright tell no ages at all, so their prices are never called stale.
 
 Tradable uncommon and rare armor and weapons can take their disenchant value or their vendor value instead, as you choose.
 

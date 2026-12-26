@@ -2,12 +2,19 @@
 ## Title: Kezan
 ## Notes: Gold per hour, what to do with your loot and what it sold for, on WoW Forever.
 ## IconTexture: Interface\AddOns\Kezan\Media\Kezan
+## Category: Auctions
 ## Author: ogchicken
-## Version: 0.7.0
+## Version: 0.8.0
 ## SavedVariables: KezanDB
 ## OptionalDeps: Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever, AuctionMaster, Syndicator
 ## X-License: MIT
 ## X-Website: https://github.com/ogchicken/kezan
+
+# The store projects the release workflow uploads to. Give each its number
+# once the project exists, without the leading "# " (docs/RELEASING.md); a
+# line that starts with "# " is a comment to the game and to the packager.
+# ## X-Curse-Project-ID: 000000
+# ## X-Wago-ID: xxxxxxxx
 
 # The files load in this order, and the order is load order, not grouping:
 # a file may use at load what an earlier one defined. Where several files
