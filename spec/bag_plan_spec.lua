@@ -479,8 +479,9 @@ describe("the bag plan's answer", function()
       local cheap = { quality = GREEN, vendorValue = 1000 }
       for _, age in ipairs({ "never told", "failed" }) do
         assert.are.same({ "look", "less" }, answerOf(cheap, { price = 950, age = age, rate = 1 }))
-        -- A session goes on taking it as fresh.
-        local entry = item(cheap)
+        -- A session goes on taking it as fresh, here for an item a merchant
+        -- pays less for.
+        local entry = item({ quality = GREEN, vendorValue = 900 })
         local context = contextFor(entry, { price = 950, age = age })
         assert.are.equal("ah", select(2, ns.Valuation.itemValue(entry.link, context.valuation)))
       end
@@ -1620,7 +1621,7 @@ describe("the keep list", function()
   end)
 
   it("changes no item value", function()
-    local entry = item()
+    local entry = item({ vendorValue = 400 })
     local savedState = { keepItems = { [entry.facts.itemID] = true } }
     local tracker = support.newTracker({
       itemFacts = support.fakeItemFacts({ [entry.link] = entry.facts }),

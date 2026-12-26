@@ -151,10 +151,10 @@ Net gold divided by the session's active time in hours. Of a start zone, the net
 Value per kill less the session's costs shared over its kills; on a session detail, "34s per kill · 6s costs · 28s net". Of a mob in the Mobs section, its value per kill less each session's costs per kill, over the sessions that killed it.
 
 **top drop**:
-A session's single most valuable item: of its drops added up per item, the one with the highest quantity times item value.
+The most valuable single thing a session looted: the highest item value of one unit, however many of the item dropped.
 
 **GPH without top drop (GPH w/o top drop)**:
-GPH with the session's top drop left out, so that one lucky drop doesn't flatter it.
+GPH with the session's top drop, that one unit, left out, so that one lucky drop doesn't flatter it.
 
 **recent rate**:
 GPH over the last 10 minutes of a session's active time: the raw gold and looted item value received in that window, divided by the active time in it. Paused time doesn't count. The GPH frame shows it as "Last 10 min"; the history doesn't keep it.
@@ -303,7 +303,7 @@ An item's auction house price from a price source. Missing when the item has not
 The price a merchant pays for one unit of an item. Zero for items that cannot be sold. Not the price a merchant charges for it.
 
 **item value**:
-The per-unit worth Kezan gives an item. Its item rule comes first; a realised rule takes its percent of the value the item would have without it. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing. A slow seller may take its vendor value instead. Tradable uncommon and rare armor and weapons may take their disenchant value or their vendor value instead, as the player chooses. Consumables used take their buying price unless the player chooses their item value.
+The per-unit worth Kezan gives an item. Its item rule comes first; a realised rule takes its percent of the value the item would have without it. Without one: its vendor value if it is of poor quality or soulbound, otherwise its AH value net of the AH cut, falling back to its vendor value when the AH value is missing or, net of the cut, below it, as a merchant then pays more. A percent rule takes its percent of the AH value even then. A slow seller may take its vendor value instead. Tradable uncommon and rare armor and weapons may take their disenchant value or their vendor value instead, as the player chooses. Consumables used take their buying price unless the player chooses their item value.
 
 **item rule**:
 The player's overrule of how one item, by item ID, is valued: at its vendor value, at a fixed price the player gives, at a percent of its value (a realised rule), or ignored (worth zero but still listed). It changes item values from the moment it is set; stopped sessions keep theirs.
@@ -318,14 +318,14 @@ An item's own values per unit at stop, from the latest 10 stopped sessions of an
 _Avoid_: price trend (said of a price addon's data)
 
 **AH cut**:
-The share of a sale the auction house keeps: none, 5% at a faction auction house or 15% at Blackwater, as the player chooses. AH values are taken net of it, except at the buying price; vendor values and fixed prices are not.
+The share of a sale the auction house keeps: none, 5% at a faction auction house or 15% at Blackwater, as the player chooses. A new save starts with 5%; one made before that has none until the player chooses. AH values are taken net of it, except at the buying price; vendor values and fixed prices are not.
 _Avoid_: AH fee, deposit
 
 **stale price**:
 An AH value last seen more than 3 days ago, or of unknown age. A price source that can't tell ages at all, such as TradeSkillMaster or Goldwright, gives no stale prices; nor does AuctionMaster's market price, though the lowest price it gives when it has no market price can be stale. The bag plan counts a price from such a source as of unknown age, and says so; the full-bags line may still name a stack to auction or disenchant at one. A stale price is used, or, if the player chooses, gives way to the vendor value when the item has one.
 
 **price detail**:
-Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored, unpriced or disenchant), the price source and age of its AH value, the item rule applied, whether it is a slow seller or was taken at the buying price, and its sale rate and sales per day. Kept with each item of a session and frozen at stop.
+Why an item has its item value: how it was priced (AH, stale, vendor, fixed, ignored, unpriced or disenchant), the price source and age of its AH value, the item rule applied, whether it is a slow seller, was worth more to a merchant than on the AH or was taken at the buying price, and its sale rate and sales per day. Kept with each item of a session and frozen at stop.
 
 **sale rate**:
 The share of an item's auctions that sell, from TradeSkillMaster's region data, read whatever the price source while TradeSkillMaster is loaded. Unknown when TradeSkillMaster is not loaded or has no data for the item; never shown for soulbound or bound items.

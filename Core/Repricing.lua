@@ -63,7 +63,7 @@ function Repricing.reprice(stored, context, now, consumedContext, realValue)
   stored.lootedItemValue = ns.Items.value(stored.items)
   stored.total = stored.rawGold + stored.lootedItemValue + (stored.realsValue or 0)
   stored.gph = ns.Money.perHour(stored.total, seconds)
-  stored.topDropValue = ns.Items.topValue(stored.items)
+  stored.topDropValue = ns.Items.topDrop(stored.items)
   stored.gphWithoutTop = ns.Money.perHour(stored.total - stored.topDropValue, seconds)
   if stored.spent ~= nil then
     stored.consumedValue = ns.Items.value(stored.consumed)

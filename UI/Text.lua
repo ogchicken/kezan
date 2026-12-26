@@ -297,6 +297,8 @@ local function valueExplanation(pricing, detail)
     return text .. ", of unknown age."
   elseif pricing == "vendor" and detail.slowSeller then
     return "Vendor value, as a slow seller: its sale rate is below your threshold."
+  elseif pricing == "vendor" and detail.belowVendor then
+    return "Vendor value: a merchant pays more than the auction house would bring."
   elseif pricing == "vendor" then
     return ruled and "Vendor value, by your item rule." or "Vendor value."
   elseif pricing == "fixed" then

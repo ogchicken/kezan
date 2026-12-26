@@ -15,7 +15,7 @@
 --   spent = <copper>, consumedValue = <copper>, net = <copper>,
 --   netGph = <copper>, topDropValue = <copper>, gphWithoutTop = <copper>,
 --   items = { [itemLink] = { quantity, itemValue, pricing, source, ageDays, rule,
---     slowSeller, saleRate, soldPerDay, buyingPrice, rulePercent } },
+--     rulePercent, slowSeller, belowVendor, buyingPrice, saleRate, soldPerDay } },
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
 --   otherGold = { [category] = <copper> } or nil: what quests and trades
@@ -51,7 +51,9 @@
 -- Sessions stored before price detail (spec #34) have no source, ageDays
 -- or rule on their items; those read as nil, as for a vendor value. Those
 -- stored before sale rates (#52) have no slowSeller, saleRate or
--- soldPerDay, which read as nil, as for an item of unknown sales.
+-- soldPerDay, which read as nil, as for an item of unknown sales. Those
+-- stored before an AH value gave way to a better vendor value have no
+-- belowVendor and keep the AH value.
 -- Sessions stored before spending was counted (spec #37) have none of
 -- spent, consumedValue, net, netGph, topDropValue, gphWithoutTop,
 -- consumed and spending. Their detail works out the top drop and GPH
@@ -131,32 +133,21 @@ function StoredSession.restoreIds(saved)
 end
 
 -- The stored session's items as a list, most valuable first. Each is
--- { link, quantity, itemValue, value, pricing, source, ageDays, rule,
--- fromPurchase, slowSeller, saleRate, soldPerDay, buyingPrice,
--- rulePercent }, value being quantity
--- times item value, less the units bought during the session for a
--- consumable used; the fields after pricing are nil when the item has
+-- { link, quantity, value, fromPurchase }, with its item value, pricing
+-- and price detail (Items.copyValue), value being quantity times item
+-- value, less the units bought during the session for a consumable used;
+-- fromPurchase and the price detail's fields are nil when the item has
 -- none (see Core/Items.lua).
 -- Items of equal value keep a fixed order, by link.
 local function itemsByValue(items)
   local list = {}
   for link, entry in pairs(items or {}) do
-    table.insert(list, {
+    table.insert(list, ns.Items.copyValue(entry, {
       link = link,
       quantity = entry.quantity,
-      itemValue = entry.itemValue,
       value = ns.Items.valuedQuantity(entry) * entry.itemValue,
-      pricing = entry.pricing,
-      source = entry.source,
-      ageDays = entry.ageDays,
-      rule = entry.rule,
       fromPurchase = entry.fromPurchase,
-      slowSeller = entry.slowSeller,
-      saleRate = entry.saleRate,
-      soldPerDay = entry.soldPerDay,
-      buyingPrice = entry.buyingPrice,
-      rulePercent = entry.rulePercent,
-    })
+    }))
   end
   table.sort(list, function(a, b)
     if a.value ~= b.value then
@@ -170,20 +161,7 @@ end
 local function copyItems(items)
   local copy = {}
   for link, entry in pairs(items or {}) do
-    copy[link] = {
-      quantity = entry.quantity,
-      itemValue = entry.itemValue,
-      pricing = entry.pricing,
-      source = entry.source,
-      ageDays = entry.ageDays,
-      rule = entry.rule,
-      fromPurchase = entry.fromPurchase,
-      slowSeller = entry.slowSeller,
-      saleRate = entry.saleRate,
-      soldPerDay = entry.soldPerDay,
-      buyingPrice = entry.buyingPrice,
-      rulePercent = entry.rulePercent,
-    }
+    copy[link] = ns.Items.copyValue(entry, { quantity = entry.quantity, fromPurchase = entry.fromPurchase })
   end
   return copy
 end
@@ -212,14 +190,16 @@ local function spendingByAmount(spending)
   return list
 end
 
--- The top drop and GPH without it, as kept at stop or, for a session
--- stored before they were, worked out from its items.
-local function topDropFigures(stored)
-  if stored.topDropValue then
-    return stored.topDropValue, stored.gphWithoutTop
+-- A stored session's top drop, the GPH without it, and the top drop's
+-- link, worked out from its items: a session stored before the top drop
+-- was one unit's value kept that of all its units together. The figures
+-- it kept, and no link, when its items are no longer there.
+function StoredSession.topDrop(stored)
+  if stored.topDropValue and next(stored.items or {}) == nil then
+    return stored.topDropValue, stored.gphWithoutTop, nil
   end
-  local top = ns.Items.topValue(stored.items)
-  return top, ns.Money.perHour(stored.total - top, stored.activeTime)
+  local top, link = ns.Items.topDrop(stored.items)
+  return top, ns.Money.perHour(stored.total - top, stored.activeTime), link
 end
 
 -- What the history keeps of a session stopped at `now`, given its final
@@ -327,7 +307,7 @@ end
 -- Currency.addToDetail). New tables throughout, so a caller can't change
 -- the history through it.
 function StoredSession.detail(stored)
-  local topDropValue, gphWithoutTop = topDropFigures(stored)
+  local topDropValue, gphWithoutTop, topDropLink = StoredSession.topDrop(stored)
   local detail = {
     key = StoredSession.key(stored),
     id = StoredSession.id(stored),
@@ -347,6 +327,7 @@ function StoredSession.detail(stored)
     netGph = stored.netGph,
     topDropValue = topDropValue,
     gphWithoutTop = gphWithoutTop,
+    topDropLink = topDropLink,
     items = itemsByValue(stored.items),
     consumed = itemsByValue(stored.consumed),
     spending = spendingByAmount(stored.spending),

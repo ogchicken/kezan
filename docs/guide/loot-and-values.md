@@ -21,7 +21,7 @@ That includes anything the game doesn't tell it of a stack and, for uncommon or 
 
 Uncommon or better gear you can't auction, because it is bound or your character is Self-Found, is yours to wear or sell, so it is never Vendor unless your item rule says so. A Self-Found character can't sell the materials of such gear either, so it gets no Disenchant answer: Kezan says it can disenchant the piece for its own use.
 
-An auction counts after the auction house cut (5% until you choose one) and the deposits you are likely to lose, by how often your own auctions of the item sold and, with TradeSkillMaster loaded, its region sale rate. When it can't tell how often an item sells, it says how often it has to.
+An auction counts after the auction house cut (5% until you choose another) and the deposits you are likely to lose, by how often your own auctions of the item sold and, with TradeSkillMaster loaded, its region sale rate. When it can't tell how often an item sells, it says how often it has to.
 
 Hover a row for what each way pays. Right-click one to always keep the item, on all your characters.
 
@@ -91,9 +91,11 @@ Safe is the raw gold and the items valued at their vendor value; AH values, fixe
 
 An item's item rule comes first. Without one, a poor-quality or soulbound item takes its vendor value. Any other item takes its auction house value from the price source you choose, net of the auction house cut, or its vendor value when the source has no price for it or no price addon is installed.
 
+When a merchant pays more than the auction house would bring after its cut, the item takes its vendor value too, and its price detail says so.
+
 Tradable uncommon and rare armor and weapons can take their disenchant value or their vendor value instead, as you choose.
 
-Until you choose a cut, in the settings or with `/kz cut`, none is taken off; Kezan tells you so once, when you stop a session with items at their AH value.
+The cut is 5%, the faction auction houses', until you choose another or none, in the settings or with `/kz cut`. If you used Kezan before version 0.8.0 and never chose a cut, none is taken off until you do; Kezan tells you so once, when you stop a session with items at their AH value.
 
 ### Slow sellers
 

@@ -304,10 +304,11 @@ end
 
 -- The item value per unit of the item with this link as it would be with
 -- no item rule: what a realised rule's percent is taken of (see
--- ItemRules.realisedPercent), so that a rule never measures itself.
+-- ItemRules.realisedPercent), so that a rule never measures itself. An AH
+-- value stays one here though a merchant pays more, as the rule takes it.
 function Tracker:baseItemValue(link)
   local context = self:valuationContext()
-  context.rules = nil
+  context.rules, context.belowVendor = nil, true
   return ns.Valuation.itemValue(link, context)
 end
 
@@ -353,7 +354,8 @@ function Tracker:setItemRule(itemID, rule)
 end
 
 -- The AH cut: the whole percent the auction house keeps of a sale, which
--- AH values are taken net of. 0 until set.
+-- AH values are taken net of. A new save starts with one (Kezan.lua); 0 in
+-- one made before that whose player never chose.
 function Tracker:ahCut()
   return self.saved.ahCut or 0
 end
@@ -598,7 +600,7 @@ local function figuresOf(session, now)
   local spent = spentOf(session)
   local consumedValue = ns.Items.value(session.consumed)
   local net = total - spent - consumedValue
-  local topDropValue = ns.Items.topValue(session.items)
+  local topDropValue = ns.Items.topDrop(session.items)
   local figures = ns.Kills.addFigures({
     state = session.state,
     activeTime = seconds,

@@ -344,28 +344,24 @@ end)
 describe("a session in one line for chat", function()
   it("says where, how long, the total, net GPH and the top drop", function()
     assert.are.equal("Kezan: Elwynn Forest, 1h 3m active, total 9g, net GPH 8g, top drop [Black Lotus] 5g",
-      SessionText.reportLine(detail({ items = {
-        { link = LOTUS, quantity = 1, value = 50123 }, { link = SILK, quantity = 30, value = 30000 },
-      } })))
+      SessionText.reportLine(detail({ topDropLink = LOTUS, topDropValue = 50123 })))
   end)
 
-  it("goes by the note, says so far of the current session, and counts a stack", function()
-    assert.are.equal("Kezan: herbs, 1h 3m active so far, total 9g, net GPH -24s, top drop [Silk Cloth] x30 3g",
-      SessionText.reportLine(detail({ note = "herbs", current = true, netGph = -2400, items = {
-        { link = SILK, quantity = 30, value = 30000 },
-      } })))
+  it("goes by the note, and says so far of the current session", function()
+    assert.are.equal("Kezan: herbs, 1h 3m active so far, total 9g, net GPH -24s, top drop [Silk Cloth] 10s",
+      SessionText.reportLine(detail({ note = "herbs", current = true, netGph = -2400, topDropLink = SILK,
+        topDropValue = 1000 })))
   end)
 
   it("leaves out what isn't known", function()
-    local old = detail({ startZone = false, items = { { link = SILK, quantity = 1, value = 0 } } })
+    local old = detail({ startZone = false, items = { { link = SILK, quantity = 1, value = 0 } }, topDropValue = 0 })
     old.netGph = nil
     assert.are.equal("Kezan: Unknown zone, 1h 3m active, total 9g, GPH 8g", SessionText.reportLine(old))
   end)
 
   it("fits a chat message, cutting the note between characters", function()
-    local line = SessionText.reportLine(detail({ note = ("\240\159\146\176"):rep(60), items = {
-      { link = support.itemLink(1, ("Long name "):rep(5)), quantity = 20, value = 50000 },
-    } }))
+    local line = SessionText.reportLine(detail({ note = ("\240\159\146\176"):rep(60),
+      topDropLink = support.itemLink(1, ("Long name "):rep(5)), topDropValue = 50000 }))
     assert.is_true(#line <= 255)
     assert.matches("^Kezan: \240\159\146\176.*\240\159\146\176, 1h 3m active, ", line)
   end)

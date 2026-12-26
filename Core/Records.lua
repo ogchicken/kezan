@@ -2,7 +2,7 @@
 -- or every character, has done, worked out from the history whenever it
 -- is read and never stored:
 -- - overall: best GPH, best net GPH, most kills in a session, biggest top
---   drop and longest session;
+--   drop (the most valuable single unit looted) and longest session;
 -- - per start zone: best GPH and best net GPH;
 -- - per mob: best value per kill in one session, over sessions with at
 --   least MOB_MIN_KILLS kills of it, for the MOB_COUNT mobs killed most
@@ -87,20 +87,6 @@ local function inScope(stored, character)
   return character == nil or stored.character == character
 end
 
--- A stored session's top drop: the link and value of its most valuable
--- item (quantity times item value), equal values by link; nil when it
--- looted no item of value.
-local function topDrop(items)
-  local link, value
-  for itemLink, entry in pairs(items or {}) do
-    local itemValue = isNumber(entry.quantity) and isNumber(entry.itemValue) and entry.quantity * entry.itemValue
-    if itemValue and itemValue > 0 and (not value or itemValue > value or (itemValue == value and itemLink < link)) then
-      link, value = itemLink, itemValue
-    end
-  end
-  return link, value
-end
-
 -- The records one stored session would set alone, each { id, group, kind,
 -- value, zone, npcID, kills, link }: every figure it has.
 local function candidates(stored)
@@ -117,7 +103,7 @@ local function candidates(stored)
   if isNumber(stored.kills) and stored.kills > 0 then
     add({ id = Records.KILLS, group = "overall", kind = Records.KILLS, value = stored.kills })
   end
-  local link, value = topDrop(stored.items)
+  local value, link = ns.Items.topDrop(stored.items)
   if link then
     add({ id = Records.TOP_DROP, group = "overall", kind = Records.TOP_DROP, value = value, link = link })
   end

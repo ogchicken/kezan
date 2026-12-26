@@ -197,7 +197,7 @@ local function addAhCut(category)
     variable = AH_CUT_VARIABLE,
     varType = Settings.VarType.Number,
     name = "Auction house cut",
-    default = 0,
+    default = ns.Valuation.DEFAULT_PLAN_CUT,
     get = function()
       return ns.tracker:ahCut()
     end,
@@ -209,8 +209,8 @@ local function addAhCut(category)
       return ("%d%%"):format(percent)
     end,
     tooltip = "AH values are taken net of the share of a sale the auction house keeps."
-      .. " Vendor values and fixed prices are not. Stopped sessions keep their values. Until you choose a cut, the"
-      .. " advice on what to do with an item counts 5%. /kz cut sets any cut, 0 included.",
+      .. " Vendor values and fixed prices are not. Stopped sessions keep their values. With None, unless you chose it,"
+      .. " the advice on what to do with an item still counts 5%. /kz cut sets any cut, 0 included.",
   })
   hooksecurefunc(ns, "setAhCut", function()
     setting:NotifyUpdate()
@@ -667,7 +667,7 @@ ns.on("ADDON_LOADED", function(loadedName)
     "Costs: the session's spending (vendor purchases, repairs and flights) and the value of its"
       .. " consumables used, so that Total less Costs is its net gold. Net GPH: net gold per hour.")
   addFrameRows(category, frameShownInitializer, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH w/o top drop",
-    "GPH w/o top drop: the session's GPH with its single most valuable item left out,"
+    "GPH w/o top drop: the session's GPH with its most valuable single drop left out,"
       .. " so one lucky drop doesn't flatter it.")
   addFrameRows(category, frameShownInitializer, FRAME_RECENT_VARIABLE, "recent", "Show the last 10 minutes' GPH",
     "Last 10 min: GPH over the last 10 minutes of active time, so you see how the farm goes now."

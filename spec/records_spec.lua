@@ -356,7 +356,7 @@ describe("personal records", function()
           mobs = { [GHOUL] = { kills = 30, coin = 0, items = { [TOOTH] = 30 } } },
         }),
         stored(10000, {
-          kills = 40, activeTime = 2 * HOUR, items = { [TOOTH] = { quantity = 80, itemValue = GOLD } },
+          kills = 40, activeTime = 2 * HOUR, items = { [TOOTH] = { quantity = 80, itemValue = 2 * GOLD } },
           mobs = { [GHOUL] = { kills = 40, coin = 0, items = { [TOOTH] = 80 } } },
         }),
       })

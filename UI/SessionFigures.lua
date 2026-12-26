@@ -116,7 +116,7 @@ local GROUPS = {
   rate = {
     title = "Gold per hour", ids = { "gph", "withoutTop", "netGph", "active" },
     about = "Over the active time, which leaves pauses out. GPH is before costs, net GPH after them. Without the"
-      .. " top drop, GPH leaves out the item worth most.",
+      .. " top drop, GPH leaves out its most valuable single drop.",
   },
   kills = {
     title = "Kills", ids = { "kills", "killsPerHour", "valuePerKill", "costsPerKill", "netPerKill", "nodes", "deaths" },

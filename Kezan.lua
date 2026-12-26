@@ -297,7 +297,9 @@ ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
     return
   end
-  KezanDB = KezanDB or { schemaVersion = DB_SCHEMA_VERSION }
+  -- A new save starts with the faction auction houses' cut. One made before
+  -- that keeps what it has: none until the player chooses.
+  KezanDB = KezanDB or { schemaVersion = DB_SCHEMA_VERSION, ahCut = ns.Valuation.DEFAULT_PLAN_CUT }
   ns.db = KezanDB
   ns.Design.load()
   ns.tracker = ns.Tracker.new({

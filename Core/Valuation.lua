@@ -2,7 +2,7 @@
 -- and why, by the rules of spec #3 ("Valuation rules"), spec #34 (item
 -- rules, the AH cut and stale prices), #38 (the disenchant value), #52
 -- (sale rates and slow sellers), #49 (the buying price of consumables
--- used) and #75 (the realised rule).
+-- used) and #75 (the realised rule), and never below what a merchant pays.
 -- Internal to the session core; the session's items (Core/Items.lua),
 -- tracker:itemValue, today's values (Core/TodayValues.lua) and, for a
 -- disenchant value's materials, Valuation.itemValue itself call it.
@@ -34,8 +34,9 @@ Valuation.GEAR_DISENCHANT = "disenchant"
 Valuation.GEAR_BEST = "best"
 Valuation.GEAR_VENDOR = "vendor"
 
--- The AH cut the bag plan takes when the player never chose one: a faction
--- auction house's, a whole percent. Item values take none then.
+-- A faction auction house's cut, a whole percent: what a new save starts
+-- with (Kezan.lua), and what the bag plan takes in an older one whose
+-- player never chose. Item values take none then.
 Valuation.DEFAULT_PLAN_CUT = 5
 
 -- How consumables used are valued: at their buying price, or at their
@@ -57,12 +58,22 @@ Valuation.FRESH_DAYS = FRESH_DAYS
 
 -- A price addon's answer as whole copper, or nil when it is no AH value:
 -- not a number, not a positive finite one. Some addons answer with a
--- weighted average, so it is rounded to the nearest copper.
+-- weighted average, so it is rounded to the nearest copper. No more than
+-- the most copper a character can hold: nobody can pay a higher price.
 local function wholeCopper(copper)
   if type(copper) ~= "number" or copper ~= copper or copper <= 0 or copper == math.huge then
     return nil
   end
-  return math.floor(copper + 0.5)
+  return math.min(math.floor(copper + 0.5), ns.Money.MAX_COPPER)
+end
+
+-- A new context holding what this one does, for a change of it.
+local function copyOf(context)
+  local copy = {}
+  for key, value in pairs(context) do
+    copy[key] = value
+  end
+  return copy
 end
 
 local function hasVendorValue(facts)
@@ -130,14 +141,22 @@ end
 -- back to its vendor value. A slow seller (see Core/SaleRate.lua) gives
 -- its AH value up for its vendor value, when it has one and the player
 -- turned the rule on; not at the buying price, since how fast an item
--- sells doesn't change what buying it costs. sales: the item's sales, or
--- nil when unknown. Its pricing and detail as Valuation.itemValue.
+-- sells doesn't change what buying it costs. An AH value that brings less
+-- than the vendor value, once the cut is taken, gives way to it too: a
+-- merchant pays more. Not at the buying price, for the same reason, nor
+-- where a percent is taken of the AH value or measured on it
+-- (`context.belowVendor`). sales: the item's sales, or nil when unknown.
+-- Its pricing and detail as Valuation.itemValue.
 local function marketValue(link, facts, context, sales)
   if context.priceSource then
     local copper, pricing, detail = ahValue(link, context)
     local slowSeller = not context.buyingPrice and ns.SaleRate.isSlow(sales, context.slowSellersBelow)
     if copper and hasVendorValue(facts) and slowSeller then
       return facts.vendorValue, Valuation.VENDOR, { slowSeller = true }
+    end
+    if copper and hasVendorValue(facts) and copper < facts.vendorValue
+      and not context.buyingPrice and not context.belowVendor then
+      return facts.vendorValue, Valuation.VENDOR, { belowVendor = true }
     end
     local staleGivesWay = pricing == Valuation.STALE
       and context.stalePrices == Valuation.VENDOR_FOR_STALE and hasVendorValue(facts)
@@ -180,13 +199,12 @@ end
 -- gear, so a material never asks for a disenchant value of its own; the
 -- context is cleared of the gear value policy all the same.
 local function disenchantValue(facts, context)
-  local materialContext = {}
-  for key, value in pairs(context) do
-    materialContext[key] = value
-  end
+  local materialContext = copyOf(context)
   materialContext.gearValue = nil
   -- What comes of a bound item is not bound itself.
   materialContext.bound = nil
+  -- A percent is of the gear's value, not of each material's.
+  materialContext.belowVendor = nil
   local materialsUnknown = false
   local worst, unpriced
   local value = ns.Disenchant.expectedValue(facts, function(itemID)
@@ -263,6 +281,9 @@ end
 --   AH value with no AH cut taken off, the slow-seller rule and the gear
 --   value policy left out. Item rules, greys, soulbound items, stale
 --   prices and the vendor value fallback are as for any item.
+-- - belowVendor: true to keep an AH value below the vendor value, as for
+--   the value a realised rule's percent is measured on; a realised rule
+--   itself always takes its percent of that one.
 -- - forAdvice: true for Valuation.routes, to which a price is stale when its
 --   source tells ages and failed to tell this one's.
 -- Returns the item value in whole copper, how it was priced, and the
@@ -270,7 +291,8 @@ end
 -- AH value's age in days, nil when unknown) when an AH value was used,
 -- `rule` (the rule's kind) when an item rule applied, with `rulePercent`
 -- for a realised rule, `slowSeller` (true) when a slow seller took its
--- vendor value, `buyingPrice` (true) when an AH value was taken at the
+-- vendor value, `belowVendor` (true) when the AH value would bring less
+-- than the vendor value it took, `buyingPrice` (true) when an AH value was taken at the
 -- buying price, `saleRate` and `soldPerDay` when the sale-rate port
 -- knows them, whatever the pricing, for any item that is not soulbound,
 -- and `materialsUnknown` (true) when the gear value policy read the
@@ -285,7 +307,8 @@ end
 -- items take their vendor value: noisy AH prices for vendor trash, and
 -- gear that can't be sold on the AH. Other items take their AH value, net
 -- of the AH cut, falling back to the vendor value; a slow seller may take
--- its vendor value instead, as the player chooses. Tradable uncommon and
+-- its vendor value instead, as the player chooses, and an AH value that
+-- would bring less than a merchant pays always does. Tradable uncommon and
 -- rare gear may take its disenchant value instead, as the gear value
 -- policy says; a disenchant value of 0, when none of its materials has a
 -- value, never does. The policy can also ask for its vendor value, which it
@@ -298,8 +321,13 @@ function Valuation.itemValue(link, context)
   if rule and rule.kind ~= ns.ItemRules.REALISED then
     return withSales(sales, ruled(rule, facts))
   end
+  local isRealised = rule ~= nil and not context.buyingPrice
+  if isRealised and not context.belowVendor then
+    context = copyOf(context)
+    context.belowVendor = true
+  end
   local copper, pricing, detail = unruledValue(link, facts, bound, sales, context)
-  if rule and not context.buyingPrice then
+  if isRealised then
     local percent = rule.percent or 100
     detail.rule, detail.rulePercent = rule.kind, percent
     copper = math.floor(copper * percent / 100)
@@ -346,10 +374,7 @@ end
 -- An ignore or vendor rule changes no figure: `rule` names it, and the
 -- caller decides.
 function Valuation.routes(link, valuationContext)
-  local context = {}
-  for key, value in pairs(valuationContext) do
-    context[key] = value
-  end
+  local context = copyOf(valuationContext)
   context.stalePrices, context.forAdvice = nil, true
   local facts = context.itemFacts.lookup(link)
   if not facts then

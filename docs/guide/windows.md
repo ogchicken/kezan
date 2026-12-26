@@ -18,7 +18,7 @@ The small movable window with the running session's figures and its Start, Pause
 Its rows are active time, raw gold, looted item value, **Reals** (while the session has gained or spent any: how many, and about what they are worth, such as "13 (about 17g)"), total and GPH, then:
 
 - **Last 10 min**: GPH over the last 10 minutes of active time, so you see how the farm goes now;
-- **GPH w/o top drop**: GPH without the session's most valuable item, so one lucky drop doesn't flatter it;
+- **GPH w/o top drop**: GPH without the session's most valuable single drop, so one lucky drop doesn't flatter it;
 - **Costs**: spending plus consumables used, so that Total less Costs is net gold, and **Net GPH**;
 - **XP per hour**: the experience you gain per hour of active time and the time to your next level at that rate, below the level cap;
 - **Watched**: the first item you watch, while you watch one: its dry streak beside the average one, such as "Pattern: Rune…: dry 61 · avg 38"; the item's tooltip says how often a streak that long happens;

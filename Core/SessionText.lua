@@ -405,10 +405,8 @@ function SessionText.reportLine(detail)
   else
     figures = figures .. "GPH " .. wholeText(detail.gph)
   end
-  local top = detail.items[1]
-  if top and top.value > 0 then
-    figures = ("%s, top drop [%s]%s %s"):format(figures, itemName(top.link),
-      top.quantity > 1 and " x" .. top.quantity or "", wholeText(top.value))
+  if detail.topDropLink then
+    figures = ("%s, top drop [%s] %s"):format(figures, itemName(detail.topDropLink), wholeText(detail.topDropValue))
   end
   local start = "Kezan: "
   local name = detail.note or detail.startZone or "Unknown zone"
