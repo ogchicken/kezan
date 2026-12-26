@@ -19,7 +19,7 @@ local function newGame(prices, savedState)
   local clock = support.fakeClock(0)
   local game = { prices = prices }
   local source = { ahValue = function(link)
-    return game.prices[link], 0
+    return game.prices[link], game.age or 0
   end, label = "Auctionator" }
   local ports
   game.tracker, ports = support.newTracker({
@@ -32,6 +32,10 @@ local function newGame(prices, savedState)
       game.tracker:chatLine("loot", "You receive loot: " .. link .. "x" .. quantity)
     end
     at = at + (seconds or 3600)
+    clock.set(at)
+  end
+  function game.pass(seconds)
+    at = at + seconds
     clock.set(at)
   end
   function game.stop()
@@ -171,6 +175,38 @@ describe("a session with a doubtful price", function()
     assert.are.equal("earlier", (game.tracker:priceDoubt(CLOTH)))
   end)
 
+  it("is no longer doubtful once the price is accepted under a percent rule, however low its percent", function()
+    for _, percent in ipairs({ 1, 9, 60 }) do
+      local game = newGame({ [CLOTH] = 1000 * GOLD })
+      local PriceDoubt = support.loadCore().PriceDoubt
+      game.tracker:setItemRule(2589, { kind = "realised", percent = percent })
+      local detail = game.session("Westfall", { [CLOTH] = 1 })
+      game.farm("Westfall", { [CLOTH] = 1 })
+      local item = game.tracker:currentDetail().doubtfulItems[1]
+      assert.are.equal(10 * GOLD * percent, item.itemValue)
+      assert.are.equal(1000 * GOLD, PriceDoubt.price(item))
+      assert.are.same({ "vendor", 1000 * GOLD }, { game.tracker:priceDoubt(CLOTH) })
+
+      game.tracker:acceptPrice(2589, PriceDoubt.price(item))
+
+      assert.is_nil(game.tracker:currentDetail().doubtfulItems)
+      assert.is_nil(game.tracker:sessionDetail(detail.key).doubtfulItems)
+      assert.is_nil((game.tracker:priceDoubt(CLOTH)))
+      assert.are.equal(1000 * GOLD, game.saved.acceptedPrices[2589])
+    end
+  end)
+
+  it("has a price to accept wherever the bag plan asks about it, unless a rule values the item without it", function()
+    local game = newGame({})
+    game.age = 9
+    game.prices[CLOTH] = 1000 * GOLD
+    game.tracker:setStalePrices("vendor")
+    assert.are.equal("vendor", select(2, game.tracker:itemValue(CLOTH)))
+    assert.are.same({ "vendor", 1000 * GOLD }, { game.tracker:priceDoubt(CLOTH) })
+    game.tracker:setItemRule(2589, { kind = "fixed", copper = 100 })
+    assert.is_nil((game.tracker:priceDoubt(CLOTH)))
+  end)
+
   it("is no longer doubtful once re-priced with a rule for the item", function()
     local game = newGame({ [CLOTH] = 1000 * GOLD })
     local key = game.session("Westfall", { [CLOTH] = 1 }).key
@@ -219,6 +255,170 @@ describe("a session with a doubtful price", function()
     game.tracker:consumed(CLOTH, 1)
 
     assert.is_nil(game.tracker:currentDetail().consumed[1].doubt)
+  end)
+end)
+
+-- Mobs, nodes and dungeon runs over several sessions, some of which rest on an
+-- absurd listing.
+describe("figures made of several sessions", function()
+  local BANDIT, VEIN, ZF = 116, 1731, 209
+  local game, spawn
+
+  local function open(kind, id, how, link)
+    spawn = spawn + 1
+    game.tracker:lootSources(how, {
+      { guid = ("%s-0-5250-0-1429-%d-%d"):format(kind, id, spawn), link = link, quantity = 1 },
+    })
+    game.tracker:chatLine("loot", "You receive loot: " .. link)
+  end
+
+  -- A run of Zul'Farrak: a bandit, a vein and a boss that give `link`.
+  local function run(link)
+    game.farm("Westfall", {}, 60)
+    game.tracker:placeSeen("party", ZF, "Zul'Farrak", 1)
+    open("Creature", BANDIT, nil, link)
+    open("GameObject", VEIN, "mining", link)
+    game.tracker:encounterEnded(594, "Gahz'rilla", 1, 5, true)
+    game.tracker:chatLine("loot", "You receive loot: " .. link)
+    game.pass(600)
+    game.tracker:placeSeen("none")
+    game.tracker:systemLine("Zul'Farrak has been reset.")
+    return game.stop()
+  end
+
+  -- What a kill, a node, a boss and a run are worth, wherever it is said, and
+  -- how many sessions rest on a price to check.
+  local function assertWorth(copper, toCheck, sessions)
+    local tracker = game.tracker
+    local mob, node = tracker:mobStats()[1], tracker:nodeStats()[1]
+    assert.are.same({ copper, copper, copper }, { mob.valuePerKill, mob.netPerKill, mob.bestValuePerKill })
+    assert.are.equal(copper, node.valuePerNode)
+    assert.are.same({ toCheck, toCheck, sessions, sessions },
+      { mob.toCheck, node.toCheck, mob.sessions, node.sessions })
+    local total, isAll = tracker:mobTotal(BANDIT), toCheck == sessions
+    assert.are.same({ copper, isAll, sessions }, { total.valuePerKill, total.isToCheck, total.kills })
+    local mobTable, nodeTable = tracker:mobDropTable(BANDIT), tracker:nodeDropTable(VEIN)
+    assert.are.same({ copper, toCheck }, { mobTable.valuePerKill, mobTable.toCheck })
+    assert.are.same({ copper, toCheck }, { nodeTable.valuePerNode, nodeTable.toCheck })
+    local page = tracker:zonePage("Westfall")
+    assert.are.same({ copper, copper }, { page.mobs[1].valuePerKill, page.nodes[1].valuePerNode })
+    local dungeon = tracker:dungeonDetail(tracker:dungeonStats()[1].key)
+    assert.are.equal(toCheck, dungeon.toCheck)
+    assert.are.same({ copper, toCheck }, { dungeon.bosses[1].valuePerKill, dungeon.bosses[1].toCheck })
+    return mobTable, dungeon
+  end
+
+  before_each(function()
+    game, spawn = newGame({ [LOTUS] = 100 * GOLD, [CLOTH] = 1000 * GOLD }), 0
+    game.tracker:placeSeen("none")
+  end)
+
+  it("leave out those with a price to check, and count them once it is accepted", function()
+    for _ = 1, 3 do
+      run(LOTUS)
+    end
+    assertWorth(100 * GOLD, 0, 3)
+    run(CLOTH)
+
+    local mobTable, dungeon = assertWorth(100 * GOLD, 1, 4)
+    assert.are.equal(1300 * GOLD, mobTable.value)
+    assert.are.same({ 4, 300 * GOLD, 300 * GOLD }, { dungeon.complete, dungeon.medianNet, dungeon.best.net })
+    -- An item only they have has no worth a kill that can be told.
+    assert.are.same({ LOTUS, 100 * GOLD }, { mobTable.drops[1].link, mobTable.drops[1].valueEach })
+    assert.are.equal(CLOTH, mobTable.drops[2].link)
+    assert.is_nil(mobTable.drops[2].valueEach)
+    assert.are.equal(1000 * GOLD, mobTable.drops[2].value)
+    assert.are.equal(4, mobTable.drops[2].chance)
+    local cloth = game.tracker:itemPage(2589, nil, 5).drops
+    assert.is_nil(cloth.mobs[1].valueEach)
+    assert.is_false(cloth.mobs[1].isToCheck)
+
+    game.tracker:acceptPrice(2589, 1000 * GOLD)
+
+    mobTable, dungeon = assertWorth(325 * GOLD, 0, 4)
+    assert.are.equal(3000 * GOLD, dungeon.best.net)
+    assert.are.equal(250 * GOLD, mobTable.drops[1].valueEach)
+    assert.are.equal(250 * GOLD, game.tracker:itemPage(2589, nil, 5).drops.mobs[1].valueEach)
+  end)
+
+  it("count them, and say so, while there are no others", function()
+    run(CLOTH)
+    run(CLOTH)
+
+    local mobTable = assertWorth(1000 * GOLD, 2, 2)
+    assert.are.equal(1000 * GOLD, mobTable.drops[1].valueEach)
+    assert.is_true(game.tracker:itemPage(2589, nil, 5).drops.mobs[1].isToCheck)
+  end)
+
+  it("leave out the session that hasn't stopped too, while it has one", function()
+    run(LOTUS)
+    game.tracker:start("Westfall")
+    open("Creature", BANDIT, nil, CLOTH)
+
+    local mob = game.tracker:mobStats()[1]
+    assert.are.same({ 100 * GOLD, 1, 2 }, { mob.valuePerKill, mob.toCheck, mob.kills })
+    assert.are.equal(100 * GOLD, game.tracker:mobTotal(BANDIT).valuePerKill)
+    local row = game.tracker:farmList()[1]
+    assert.are.same({ 1000 * GOLD, 100 * GOLD, 2, false }, { row.worth, row.allWorth, row.allCount, row.isToCheck })
+    game.tracker:acceptPrice(2589, 1000 * GOLD)
+    assert.are.equal(550 * GOLD, game.tracker:mobStats()[1].valuePerKill)
+    assert.are.equal(550 * GOLD, game.tracker:farmList()[1].allWorth)
+  end)
+
+  it("rank no mob by what only a price to check says", function()
+    game.farm("Westfall", {}, 60)
+    for _ = 1, 10 do
+      open("Creature", BANDIT, nil, CLOTH)
+    end
+    local row = game.tracker:farmList()[1]
+    assert.are.same({ true, 0 }, { row.isToCheck, row.ranked })
+    assert.is_nil(row.place)
+    game.tracker:acceptPrice(2589, 1000 * GOLD)
+    assert.are.equal(1, game.tracker:farmList()[1].place)
+  end)
+end)
+
+describe("a value that is learned or held", function()
+  it("teaches the crate rate nothing while a price in the crate is to be checked", function()
+    local game = newGame({ [CLOTH] = 1000 * GOLD, [LOTUS] = 100 * GOLD })
+    local crate = 226405
+    game.tracker:start("Westfall")
+    game.tracker:lootWindowOpened(crate)
+    game.tracker:chatLine("loot", "You receive loot: " .. LOTUS)
+    game.tracker:chatLine("loot", "You receive loot: " .. CLOTH)
+    game.tracker:chatLine("coin", "You loot 50 Silver")
+    game.tracker:lootWindowClosed()
+    assert.is_nil(game.saved.realRate)
+
+    game.tracker:acceptPrice(2589, 1000 * GOLD)
+    game.tracker:lootWindowOpened(crate)
+    game.tracker:chatLine("loot", "You receive loot: " .. CLOTH)
+    game.tracker:lootWindowClosed()
+    assert.are.same({ crates = 1, value = 1000 * GOLD }, game.saved.realRate)
+  end)
+
+  it("counts at its vendor value in net worth until the price is accepted, and says so", function()
+    local game = newGame({ [CLOTH] = 1000 * GOLD, [LOTUS] = 100 * GOLD })
+    assert.are.same({ 13, "vendor" }, { game.tracker:heldValue(CLOTH) })
+    assert.are.same({ 100 * GOLD }, { game.tracker:heldValue(LOTUS) })
+    assert.is_nil(game.tracker:heldValue(support.itemLink(1, "Unknown")))
+    -- An item no merchant buys, known from earlier sessions.
+    game.prices[EGG] = 1 * GOLD
+    game.session("Westfall", { [EGG] = 1 })
+    game.session("Westfall", { [EGG] = 1 })
+    game.prices[EGG] = 500 * GOLD
+    assert.are.same({ 0, "earlier" }, { game.tracker:heldValue(EGG) })
+
+    game.tracker:acceptPrice(2589, 1000 * GOLD)
+    assert.are.same({ 1000 * GOLD }, { game.tracker:heldValue(CLOTH) })
+  end)
+
+  it("is reported with the drop the alert is about", function()
+    local game = newGame({ [CLOTH] = 1000 * GOLD, [LOTUS] = 100 * GOLD })
+    game.tracker:start("Westfall")
+    assert.are.equal("vendor", game.tracker:chatLine("loot", "You receive loot: " .. CLOTH).doubt)
+    assert.is_nil(game.tracker:chatLine("loot", "You receive loot: " .. LOTUS).doubt)
+    assert.are.equal("vendor", select(4, game.tracker:itemValueKnown(CLOTH)))
   end)
 end)
 

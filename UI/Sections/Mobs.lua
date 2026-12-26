@@ -240,7 +240,8 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tool
   end
   local total, dropsText = mobTotal(npcID)
   if total.kills > 0 then
-    tooltip:AddLine(("Kezan: %s per kill (%s)"):format(ns.signedMoneyText(total.valuePerKill), killsText(total.kills)))
+    tooltip:AddLine(("Kezan: %s per kill (%s%s)"):format(ns.signedMoneyText(total.valuePerKill),
+      killsText(total.kills), total.isToCheck and ", check the price" or ""))
     if dropsText then
       tooltip:AddLine(dropsText, 1, 1, 1, true)
     end
@@ -384,6 +385,7 @@ local function initRow(row, entry)
       end
       GameTooltip:AddLine(("Best in %s, %s per kill"):format(ns.startZoneText(shown.bestZone),
         ns.signedMoneyText(shown.bestValuePerKill)), 1, 1, 1)
+      ns.addRateCheckLine(GameTooltip, shown.toCheck, shown.sessions, "session", "kill")
       GameTooltip:AddLine(" ")
       GameTooltip:AddLine("Click for its drop table.", 0.6, 0.6, 0.6)
       GameTooltip:Show()

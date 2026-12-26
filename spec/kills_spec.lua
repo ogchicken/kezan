@@ -675,7 +675,7 @@ describe("a session's mobs", function()
     assert.is_nil(repriced.kills)
     assert.is_nil(stored.kills)
     assert.are.same({}, tracker:mobStats())
-    assert.are.same({ kills = 0, value = 0 }, tracker:mobTotal(BANDIT))
+    assert.are.same({ kills = 0, value = 0, isToCheck = false }, tracker:mobTotal(BANDIT))
   end)
 
   it("counts from now in a session started before kills were counted", function()
@@ -720,17 +720,17 @@ describe("the history by mob", function()
 
     assert.are.same({
       { npcID = BANDIT, kills = 6, sessions = 2, value = 120, valuePerKill = 20, netPerKill = 20,
-        bestZone = "Elwynn Forest", bestValuePerKill = 40, bestLink = LINEN },
+        bestZone = "Elwynn Forest", bestValuePerKill = 40, bestLink = LINEN, toCheck = 0 },
       { npcID = KOBOLD, kills = 4, sessions = 2, value = 40, valuePerKill = 10, netPerKill = 10,
-        bestZone = "Elwynn Forest", bestValuePerKill = 10, bestLink = LINEN },
+        bestZone = "Elwynn Forest", bestValuePerKill = 10, bestLink = LINEN, toCheck = 0 },
     }, main:mobStats())
     assert.are.same({
       { npcID = KOBOLD, kills = 3, sessions = 1, value = 30, valuePerKill = 10, netPerKill = 10,
-        bestZone = "Elwynn Forest", bestValuePerKill = 10, bestLink = LINEN },
+        bestZone = "Elwynn Forest", bestValuePerKill = 10, bestLink = LINEN, toCheck = 0 },
     }, alt:mobStats("Fizzle-"))
     assert.are.equal(2, #main:mobStats("Grimble-"))
-    assert.are.same({ kills = 4, value = 40, valuePerKill = 10 }, main:mobTotal(KOBOLD))
-    assert.are.same({ kills = 0, value = 0 }, main:mobTotal(9999))
+    assert.are.same({ kills = 4, value = 40, valuePerKill = 10, isToCheck = false }, main:mobTotal(KOBOLD))
+    assert.are.same({ kills = 0, value = 0, isToCheck = false }, main:mobTotal(9999))
   end)
 
   it("names an unknown start zone last among zones of equal value per kill", function()
@@ -758,10 +758,10 @@ describe("the history by mob", function()
 
     assert.are.same({
       { npcID = BANDIT, kills = 3, sessions = 3, value = 40, valuePerKill = 13, netPerKill = 13,
-        bestZone = "Elwynn Forest", bestValuePerKill = 30, bestLink = LINEN },
+        bestZone = "Elwynn Forest", bestValuePerKill = 30, bestLink = LINEN, toCheck = 0 },
     }, main:mobStats())
     assert.are.equal(2, main:mobStats("Grimble-")[1].kills)
-    assert.are.same({ kills = 3, value = 40, valuePerKill = 13 }, main:mobTotal(BANDIT))
+    assert.are.same({ kills = 3, value = 40, valuePerKill = 13, isToCheck = false }, main:mobTotal(BANDIT))
   end)
 end)
 

@@ -798,6 +798,7 @@ function Kills.withCurrent(history, currentSessions, activeTimeOf, setAside)
       mobs = session.mobs, objects = session.objects, sources = session.sources,
       items = session.items, activeTime = activeTimeOf and activeTimeOf(session) or 0,
       kills = session.kills, spent = spent, consumedValue = ns.Items.value(session.consumed),
+      doubtful = ns.PriceDoubt.isInDoubt(session) or nil,
     })
   end
   return list
@@ -861,10 +862,38 @@ end
 
 -- What sessions add up to for each mob they killed, with none added yet:
 -- { list, byNpc }, the same totals in both, each { npcID, kills, sessions,
--- value, ... }. Read as one row per mob by Kills.rowsOfMobs. The tracker keeps
--- the history's between reads (Core/HistoryIndex.lua).
+-- value, toCheck, sure, unsure }: toCheck how many of the sessions rest on a
+-- price to check (Core/PriceDoubt.lua), 0 for none; sure what the rates per
+-- kill are made of (newSums), without those sessions; and unsure the same of
+-- those alone, nil with none, for a mob no other session killed. Read as one
+-- row per mob by Kills.rowsOfMobs. The tracker keeps the history's between
+-- reads (Core/HistoryIndex.lua).
 function Kills.newMobTotals()
   return { list = {}, byNpc = {} }
+end
+
+local function newSums()
+  return { kills = 0, value = 0, costs = 0, costedKills = 0, zones = {}, gave = {} }
+end
+
+-- Adds a session's tally of a mob, worth `value`, to such sums.
+local function addToSums(sums, session, tally, value)
+  sums.kills = sums.kills + tally.kills
+  sums.value = sums.value + value
+  local share = costsShare(session, tally.kills)
+  if share then
+    sums.costs = sums.costs + share
+    sums.costedKills = sums.costedKills + tally.kills
+  end
+  local key = session.startZone or UNKNOWN
+  local zone = sums.zones[key]
+  if not zone then
+    zone = { name = session.startZone, kills = 0, value = 0 }
+    sums.zones[key] = zone
+  end
+  zone.kills = zone.kills + tally.kills
+  zone.value = zone.value + value
+  addGiven(sums.gave, tally, session.items)
 end
 
 -- Adds a session's mobs, stored or as withCurrent gives it, to mob totals.
@@ -873,9 +902,7 @@ function Kills.addMobs(totals, session)
     if tally.kills > 0 then
       local total = totals.byNpc[npcID]
       if not total then
-        total = {
-          npcID = npcID, kills = 0, sessions = 0, value = 0, costs = 0, costedKills = 0, zones = {}, gave = {},
-        }
+        total = { npcID = npcID, kills = 0, sessions = 0, value = 0, toCheck = 0, sure = newSums() }
         totals.byNpc[npcID] = total
         table.insert(totals.list, total)
       end
@@ -883,20 +910,11 @@ function Kills.addMobs(totals, session)
       total.kills = total.kills + tally.kills
       total.sessions = total.sessions + 1
       total.value = total.value + value
-      local share = costsShare(session, tally.kills)
-      if share then
-        total.costs = total.costs + share
-        total.costedKills = total.costedKills + tally.kills
+      if session.doubtful then
+        total.toCheck = total.toCheck + 1
+        total.unsure = total.unsure or newSums()
       end
-      local key = session.startZone or UNKNOWN
-      local zone = total.zones[key]
-      if not zone then
-        zone = { name = session.startZone, kills = 0, value = 0 }
-        total.zones[key] = zone
-      end
-      zone.kills = zone.kills + tally.kills
-      zone.value = zone.value + value
-      addGiven(total.gave, tally, session.items)
+      addToSums(session.doubtful and total.unsure or total.sure, session, tally, value)
       total.row = nil
     end
   end
@@ -906,6 +924,15 @@ local function shallowCopy(from)
   local copy = {}
   for key, value in pairs(from) do
     copy[key] = value
+  end
+  return copy
+end
+
+local function copySums(sums)
+  local copy = shallowCopy(sums)
+  copy.gave, copy.zones = shallowCopy(sums.gave), {}
+  for key, zone in pairs(sums.zones) do
+    copy.zones[key] = shallowCopy(zone)
   end
   return copy
 end
@@ -923,12 +950,7 @@ function Kills.withMobsOf(totals, sessions)
   for index, total in ipairs(totals.list) do
     if isTheirs[total.npcID] then
       total = shallowCopy(total)
-      total.gave = shallowCopy(total.gave)
-      local zones = {}
-      for key, zone in pairs(total.zones) do
-        zones[key] = shallowCopy(zone)
-      end
-      total.zones = zones
+      total.sure, total.unsure = copySums(total.sure), total.unsure and copySums(total.unsure)
     end
     all.list[index], all.byNpc[total.npcID] = total, total
   end
@@ -941,21 +963,25 @@ end
 -- A mob's total as its row, worked out once until more is added to it.
 local function rowOfMob(total)
   if not total.row then
-    local best = bestZone(total.zones)
-    local valuePerKill = perKill(total.value, total.kills)
+    local sums = total.sure.kills > 0 and total.sure or total.unsure
+    local best = bestZone(sums.zones)
+    local valuePerKill = perKill(sums.value, sums.kills)
     total.row = {
       npcID = total.npcID, kills = total.kills, sessions = total.sessions, value = total.value,
+      toCheck = total.toCheck,
       valuePerKill = valuePerKill, bestZone = best.name, bestValuePerKill = best.valuePerKill,
-      bestLink = mostGiven(total.gave),
-      netPerKill = total.costedKills > 0 and valuePerKill - math.floor(total.costs / total.costedKills) or nil,
+      bestLink = mostGiven(sums.gave),
+      netPerKill = sums.costedKills > 0 and valuePerKill - math.floor(sums.costs / sums.costedKills) or nil,
     }
   end
   return shallowCopy(total.row)
 end
 
 -- Mob totals as one row per mob: { npcID, kills, sessions, value,
--- valuePerKill, netPerKill, bestZone, bestValuePerKill, bestLink }, bestLink
--- being the item it gave most value of (nil when it
+-- valuePerKill, netPerKill, bestZone, bestValuePerKill, bestLink, toCheck },
+-- toCheck how many of the sessions rest on a price to check, 0 for none: the
+-- figures per kill and the best ones leave those out, unless no other session
+-- killed it; bestLink being the item it gave most value of (nil when it
 -- gave none worth anything), bestZone the start zone where its kills were worth most (nil
 -- when unknown), netPerKill the value per kill less the costs per kill
 -- it carries: each session's costs shared out over its kills (see
@@ -987,18 +1013,26 @@ function Kills.mobRows(history)
 end
 
 -- The kills of the mob with this NPC ID over every stored session in
--- `history`, of every character: { kills, value, valuePerKill }, kills 0
--- and valuePerKill nil when the history has none.
+-- `history`, of every character: { kills, value, valuePerKill, isToCheck },
+-- kills 0 and valuePerKill nil when the history has none. The value per kill
+-- leaves out sessions with a price to check, as a row's (Kills.rowsOfMobs);
+-- isToCheck when they are all there is.
 function Kills.mobTotal(history, npcID)
   local total = { kills = 0, value = 0 }
+  local sureKills, sureValue = 0, 0
   for _, stored in ipairs(history) do
     local tally = stored.mobs and stored.mobs[npcID]
     if tally and tally.kills > 0 then
+      local value = valueOf(tally, stored.items)
       total.kills = total.kills + tally.kills
-      total.value = total.value + valueOf(tally, stored.items)
+      total.value = total.value + value
+      if not stored.doubtful then
+        sureKills, sureValue = sureKills + tally.kills, sureValue + value
+      end
     end
   end
-  total.valuePerKill = perKill(total.value, total.kills)
+  total.valuePerKill = perKill(sureValue, sureKills) or perKill(total.value, total.kills)
+  total.isToCheck = total.kills > 0 and sureKills == 0
   return total
 end
 

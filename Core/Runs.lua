@@ -766,32 +766,39 @@ local function median(values)
 end
 
 -- The figures of one dungeon's runs, `list`, in the order entered: { runs,
--- complete, sample, medianNet, medianTime, cycles, medianCycle, netGph,
+-- complete, toCheck, sample, medianNet, medianTime, cycles, medianCycle, netGph,
 -- best }. Complete runs are those the session saw whole and that are
--- over. The medians are of the last SAMPLE complete runs, `sample` of
+-- over; toCheck how many of them are of a session with a price to check
+-- (Core/PriceDoubt.lua), `doubtful` on the run: the other figures leave those
+-- out, unless there are no others. The medians are of the last SAMPLE complete runs, `sample` of
 -- them, and nil with fewer than MIN_RUNS; medianCycle is of the `cycles`
 -- among those whose full cycle is known, nil with fewer than MIN_CYCLES;
 -- netGph is the median net per hour of it. best: the complete run with the
 -- highest net, or nil.
 function Runs.stats(list)
-  local complete, best = {}, nil
+  local complete, sure, best = {}, {}, nil
   for _, run in ipairs(list) do
     if not run.partial and not run.running then
       table.insert(complete, run)
-      if not best or run.net > best.net then
-        best = run
-      end
+      table.insert(sure, not run.doubtful and run or nil)
+    end
+  end
+  local counted = #sure > 0 and sure or complete
+  for _, run in ipairs(counted) do
+    if not best or run.net > best.net then
+      best = run
     end
   end
   local stats = {
-    runs = #list, complete = #complete, sample = math.min(#complete, Runs.SAMPLE), cycles = 0, best = best,
+    runs = #list, complete = #complete, toCheck = #complete - #sure, sample = math.min(#counted, Runs.SAMPLE),
+    cycles = 0, best = best,
   }
-  if #complete < Runs.MIN_RUNS then
+  if #counted < Runs.MIN_RUNS then
     return stats
   end
   local nets, times, cycles = {}, {}, {}
-  for position = #complete - stats.sample + 1, #complete do
-    local run = complete[position]
+  for position = #counted - stats.sample + 1, #counted do
+    local run = counted[position]
     table.insert(nets, run.net)
     table.insert(times, run.activeTime)
     if run.cycle then

@@ -9,13 +9,21 @@
 --   ns.addPriceCheckLines(tooltip, item) says in an item's tooltip why its
 --     price should be checked, and what to do; nothing when it needn't be.
 --   ns.addAcceptPriceButton(rootDescription, itemID, link, value) adds the
---     button that accepts a doubtful price to an item's menu: `value`, the
---     value a session holds it at, or its value now when nil; none when that
---     is not doubtful.
+--     button that accepts a doubtful price to an item's menu: `value`, the AH
+--     value a session holds it at (PriceDoubt.price), or its AH value now when
+--     nil; none when that is not doubtful.
 --   ns.sayPriceChecks(detail) says in chat which prices of a stopped session
 --     should be checked.
 --   ns.zonePriceCheckText(row) says what sessions with a price to check do
 --     to a start zone's GPH, given its row (Core/ZoneStats.lua).
+--   ns.addRateCheckLine(tooltip, toCheck, count, noun, each) says what sessions
+--     with a price to check do to figures made of several: `toCheck` of their
+--     `count` sessions, runs or kills (`noun`, "session") are of such ones;
+--     nothing when none is. The figures are of one `each`, a `noun` when nil.
+--   ns.addDropCheckLine(tooltip, row) says of an item a mob or node gave that
+--     only sessions with a price to check have it, when so (Core/DropTables.lua).
+--   ns.addHeldCheckLine(tooltip, item) says that an item held counts at its
+--     vendor value for now; nothing when its price needn't be checked.
 --   ns.withoutPriceText(without, with, isStopped) says that the price source
 --     had no price for `without` items, though it had one for `with`.
 
@@ -30,12 +38,45 @@ local function whatToDo(isStopped)
     or "Right-click the item to accept the price or to give it a rule."
 end
 
+local function addWarning(tooltip, text)
+  tooltip:AddLine(text, WARNING.r, WARNING.g, WARNING.b, true)
+end
+
 function ns.addPriceCheckLines(tooltip, item)
   if item.doubt then
-    tooltip:AddLine(("Check this price: %s each is %s. It may be one absurd listing."):format(
-      ns.signedMoneyText(item.itemValue), ns.PriceDoubt.text(item.doubt)), WARNING.r, WARNING.g, WARNING.b, true)
+    addWarning(tooltip, ("Check this price: %s each is %s. It may be one absurd listing."):format(
+      ns.signedMoneyText(ns.PriceDoubt.price(item)), ns.PriceDoubt.text(item.doubt)))
     tooltip:AddLine("Until you accept it, or give the item a rule and re-price a stopped session, the session"
       .. " sets no record and isn't a best farm.", 1, 1, 1, true)
+  end
+end
+
+function ns.addRateCheckLine(tooltip, toCheck, count, noun, each)
+  if toCheck == 0 then
+    return
+  end
+  local text = "Every session behind these figures has a price to check, so they may rest on one absurd listing."
+    .. " Each session's detail names the item."
+  if toCheck < count then
+    local one = toCheck == 1
+    local of = noun == "session" and (one and "has" or "have")
+      or one and "is from a session with" or "are from sessions with"
+    text = ("%d of the %d %ss %s a price to check, which the session's detail names. What a %s is worth leaves %s out"
+      .. " until you accept it."):format(toCheck, count, noun, of, each or noun, one and "it" or "them")
+  end
+  addWarning(tooltip, text)
+end
+
+function ns.addDropCheckLine(tooltip, row)
+  if row.isToCheck or not row.valueEach then
+    addWarning(tooltip, "Every session that gave it has a price to check, which the session's detail names.")
+  end
+end
+
+function ns.addHeldCheckLine(tooltip, item)
+  if item.doubt then
+    addWarning(tooltip, "Check its auction price: it may be one absurd listing. Until you accept it, or give the item"
+      .. " a rule, what is held counts at what a vendor pays.")
   end
 end
 
@@ -57,7 +98,7 @@ end
 -- times what it was worth in your sessions before".
 local function doubtText(detail)
   local first = detail.doubtfulItems[1]
-  local text = ("%s at %s each is %s"):format(first.link, ns.signedMoneyText(first.itemValue),
+  local text = ("%s at %s each is %s"):format(first.link, ns.signedMoneyText(ns.PriceDoubt.price(first)),
     ns.PriceDoubt.text(first.doubt))
   local more = #detail.doubtfulItems - 1
   if more > 0 then

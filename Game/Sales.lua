@@ -163,6 +163,17 @@ local function postedItem(location)
   return itemID, link, name, try(C_Item.GetStackCount, location)
 end
 
+-- Kezan's value of a unit posted, by the tracker's `method`, or nil when its
+-- price should be checked (Core/PriceDoubt.lua): what it sells for is measured
+-- against it for good, and a percent rule offered from that.
+local function estimateOf(method, link)
+  if not ns.tracker then
+    return nil
+  end
+  local copper, _, detail = ns.tracker[method](ns.tracker, link)
+  return not detail.doubt and copper or nil
+end
+
 -- What a post call asked for, as the sales record takes it, or nil.
 local function postOf(location, duration, call, expectedDeposit)
   local itemID, link, name, stackSize = postedItem(location)
@@ -186,8 +197,8 @@ local function postOf(location, duration, call, expectedDeposit)
     auctionPrice = auctionPrice,
     pricedBy = pricedBy,
     openingBid = openingBid,
-    estimate = ns.tracker and (ns.tracker:itemValue(link)) or nil,
-    baseEstimate = ns.tracker and (ns.tracker:baseItemValue(link)) or nil,
+    estimate = estimateOf("itemValue", link),
+    baseEstimate = estimateOf("baseItemValue", link),
     expectedDeposit = expectedDeposit,
   }
 end

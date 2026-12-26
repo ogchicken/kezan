@@ -9,7 +9,8 @@
 --   BLOCK_ORDER's order: the figures (a mob's kills, sessions, value per
 --   kill and loot value; a node's opened, sessions, nodes per hour, value
 --   per node, time per node and loot value), a line when they mix both
---   sides of a hotfix (UI/PatchFilter.lua), a grey note when a chance
+--   sides of a hotfix (UI/PatchFilter.lua), a note when sessions behind them
+--   have a price to check (Core/PriceDoubt.lua), a grey one when a chance
 --   was worked out from units, and a mob's drops over session time
 --   (UI/OverTime.lua);
 -- - the drop table, one row per item, sorted by any column, most
@@ -60,7 +61,7 @@ local BUTTON_WIDTH = 80
 local BUTTON_HEIGHT = 24
 local SECTION_GAP = 10
 
-local BLOCK_ORDER = { "figures", "patch", "estimated", "overTime" }
+local BLOCK_ORDER = { "figures", "patch", "priceCheck", "estimated", "overTime" }
 local COLUMN_ORDER = { "item", "units", "chance", "mark", "value", "dry" }
 
 -- The colour of each mark: how far to trust a chance. The item page
@@ -171,6 +172,29 @@ ns.addDropDetailBlock({
 })
 
 ns.addDropDetailBlock({
+  id = "priceCheck",
+  build = function(frame)
+    local color = ns.PRICING_COLORS.stale
+    frame.text = ns.text(frame, "value")
+    frame.text:SetPoint("LEFT")
+    frame.text:SetPoint("RIGHT")
+    frame.text:SetJustifyH("LEFT")
+    frame.text:SetWordWrap(false)
+    frame.text:SetTextColor(color.r, color.g, color.b)
+  end,
+  fill = function(frame, entry, kind)
+    if entry.toCheck == 0 then
+      return 0
+    end
+    frame.text:SetText((entry.toCheck == entry.sessions
+      and "Every session here has a price to check: a %s's value may rest on one absurd listing."
+      or "What a %s is worth leaves out %s with a price to check."):format(EACH[kind],
+      ns.countText(entry.toCheck, "session")))
+    return LINE_HEIGHT
+  end,
+})
+
+ns.addDropDetailBlock({
   id = "estimated",
   build = function(frame)
     frame.text = ns.text(frame, "dim")
@@ -239,6 +263,7 @@ function DropDetail:showRowTooltip(row)
     end
     tooltip:AddLine(("Worth %s per %s, %s in all"):format(ns.signedMoneyText(shown.valueEach), each,
       ns.signedMoneyText(shown.value)), 1, 1, 1)
+    ns.addDropCheckLine(tooltip, shown)
     if shown.estimated then
       tooltip:AddLine("Some sessions are from before Kezan counted each one that gave it: their units"
         .. " stand in.", 0.6, 0.6, 0.6, true)

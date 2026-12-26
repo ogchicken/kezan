@@ -132,7 +132,8 @@ end
 -- places } each, most units first, places { group, count, seenAt,
 -- fromSyndicator } in the order of NetWorth.GROUPS; accountBank is {
 -- count, value, seenAt }, nil when it holds none; count and value are all
--- of them.
+-- of them. doubt on a row or the bank: true when its price should be checked,
+-- as NetWorth.valueHolding's.
 function ItemPage.held(report, accountBank, itemID, itemValue)
   local held = { rows = {}, count = 0, value = 0 }
   for _, entry in ipairs(report and report.characters or {}) do
@@ -143,6 +144,7 @@ function ItemPage.held(report, accountBank, itemID, itemValue)
         if item.itemID == itemID and item.group == group then
           count = count + item.count
           row.value = row.value + item.value
+          row.doubt = row.doubt or item.doubt
         end
       end
       if count > 0 then
@@ -169,7 +171,9 @@ function ItemPage.held(report, accountBank, itemID, itemValue)
     local valued = ns.NetWorth.valueHolding({
       items = { [itemID] = inBank }, bound = { [itemID] = accountBank.bound and accountBank.bound[itemID] },
     }, itemValue)
-    held.accountBank = { count = inBank, value = valued.value, seenAt = accountBank.seenAt }
+    held.accountBank = {
+      count = inBank, value = valued.value, seenAt = accountBank.seenAt, doubt = valued.items[1].doubt,
+    }
     held.count, held.value = held.count + inBank, held.value + valued.value
   end
   return held

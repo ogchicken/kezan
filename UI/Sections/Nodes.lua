@@ -164,6 +164,7 @@ local function showTooltip(row)
     GameTooltip:AddLine(("One every %s of active time, %s an hour"):format(ns.perNodeTimeText(shown.secondsPerNode),
       ns.nodesPerHourText(shown.nodesPerHour)), 1, 1, 1)
   end
+  ns.addRateCheckLine(GameTooltip, shown.toCheck, shown.sessions, "session", "node")
   GameTooltip:AddLine(" ")
   GameTooltip:AddLine("Click for what it gives.", 0.6, 0.6, 0.6)
   GameTooltip:Show()

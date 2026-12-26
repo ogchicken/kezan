@@ -252,7 +252,7 @@ local function rowClicked(row, button)
   local link = row.item.link
   local itemID = link and ns.ItemLinks.itemID(link)
   if itemID then
-    ns.openItemMenu(row, itemID, link, { doubtfulValue = row.item.doubt and row.item.itemValue })
+    ns.openItemMenu(row, itemID, link, { doubtfulValue = row.item.doubt and ns.PriceDoubt.price(row.item) })
   end
 end
 
@@ -288,9 +288,10 @@ local function initItemRow(row, item)
         end
         if shown.fromPurchase and shown.fromPurchase > 0 then
           local one = shown.fromPurchase == 1
-          tooltip:AddLine(("%d of the %d used %s bought during the session. %s cost is in Vendor"
-            .. " purchases, so %s 0 here."):format(shown.fromPurchase, shown.quantity, one and "was" or "were",
-            one and "Its" or "Their", one and "it counts" or "they count"), 1, 1, 1, true)
+          tooltip:AddLine(("%d of the %d used %s bought during the session, so %s 0 here. %s"):format(
+            shown.fromPurchase, shown.quantity, one and "was" or "were", one and "it counts" or "they count",
+            shown.purchaseLeftOut and "You left a purchase of this item out of the costs."
+              or one and "Its cost is in Vendor purchases." or "Their cost is in Vendor purchases."), 1, 1, 1, true)
         end
         if shown.sold then
           local looted = shown.soldOf or shown.quantity

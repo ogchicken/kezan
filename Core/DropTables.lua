@@ -84,7 +84,7 @@ end
 -- A drop row with nothing in it. The link first seen names the item, so
 -- that it stays the same as sessions are added.
 local function newDrop(itemID, link)
-  return { itemID = itemID, link = link, units = 0, drops = 0, value = 0 }
+  return { itemID = itemID, link = link, units = 0, drops = 0, value = 0, sureUnits = 0, sureValue = 0 }
 end
 
 -- Adds to a drop row the `units` a session's tally of `count` kills or
@@ -94,6 +94,9 @@ local function addDrop(row, session, tally, link, units, count)
   local value = entry and (tally.items and tally.items[link] or 0) * entry.itemValue or 0
   row.units = row.units + units
   row.value = row.value + value
+  if not session.doubtful then
+    row.sureUnits, row.sureValue = row.sureUnits + units, row.sureValue + value
+  end
   local drops = tally.drops and tally.drops[link]
   if drops then
     row.drops = row.drops + drops
@@ -104,19 +107,32 @@ local function addDrop(row, session, tally, link, units, count)
   return value
 end
 
--- Works out a drop row's figures per kill or node, `count` of them in all.
-local function finishDrop(row, count)
+-- Works out a drop row's figures per kill or node, `count` of them in all and
+-- `sureCount` in sessions with no price to check (Core/PriceDoubt.lua), whose
+-- values alone make its value each: nil, unknown, when none of them gave it.
+-- With no such session all of them do.
+local function finishDrop(row, count, sureCount)
   row.unitsEach = row.units / count
-  row.valueEach = perEach(row.value, count)
+  if sureCount == 0 then
+    row.valueEach = perEach(row.value, count)
+  else
+    row.valueEach = row.sureUnits > 0 and perEach(row.sureValue, sureCount) or nil
+  end
+  row.sureUnits, row.sureValue = nil, nil
   row.chance = row.drops > 0 and count / row.drops or nil
   row.mark = DropTables.mark(row.drops)
 end
 
 -- What tallies of one mob or kind of node add up to, with none added yet:
--- { count, sessions, value, coin, activeTime, drops, byItem }, drops a list
--- of drop rows and byItem the same ones by item ID.
+-- { count, sessions, value, coin, activeTime, drops, byItem, toCheck, sure },
+-- drops a list of drop rows and byItem the same ones by item ID; toCheck how
+-- many of the sessions rest on a price to check (Core/PriceDoubt.lua), and
+-- sure, { opened, value }, the count and the value without those.
 local function newTotals()
-  return { count = 0, sessions = 0, value = 0, coin = 0, activeTime = 0, drops = {}, byItem = {} }
+  return {
+    count = 0, sessions = 0, value = 0, coin = 0, activeTime = 0, drops = {}, byItem = {}, toCheck = 0,
+    sure = { opened = 0, value = 0 },
+  }
 end
 
 -- Adds a session's tally of it to those totals, `count` being its kills or
@@ -125,7 +141,7 @@ local function addTally(totals, session, tally, count)
   totals.count = totals.count + count
   totals.sessions = totals.sessions + 1
   totals.coin = totals.coin + (tally.coin or 0)
-  totals.value = totals.value + (tally.coin or 0)
+  local value = tally.coin or 0
   totals.activeTime = totals.activeTime + (session.activeTime or 0)
   for link, units in pairs(ns.Kills.lootedUnits(tally)) do
     local itemID = ns.HistoryIndex.itemID(link)
@@ -136,20 +152,32 @@ local function addTally(totals, session, tally, count)
         totals.byItem[itemID] = row
         table.insert(totals.drops, row)
       end
-      totals.value = totals.value + addDrop(row, session, tally, link, units, count)
+      value = value + addDrop(row, session, tally, link, units, count)
     end
+  end
+  totals.value = totals.value + value
+  if session.doubtful then
+    totals.toCheck = totals.toCheck + 1
+  else
+    totals.sure.opened, totals.sure.value = totals.sure.opened + count, totals.sure.value + value
   end
 end
 
+-- The value per kill or node of some totals: without the sessions with a price
+-- to check, unless there are no others.
+local function valueEachOf(totals)
+  return perEach(totals.sure.value, totals.sure.opened) or perEach(totals.value, totals.count)
+end
+
 -- Works out the totals' drop rows and sorts them: most valuable per kill
--- first, then most units, then by item ID.
+-- first, those of unknown value last, then most units, then by item ID.
 local function finishTotals(totals)
   for _, row in ipairs(totals.drops) do
-    finishDrop(row, totals.count)
+    finishDrop(row, totals.count, totals.sure.opened)
   end
   table.sort(totals.drops, function(a, b)
     if a.valueEach ~= b.valueEach then
-      return a.valueEach > b.valueEach
+      return (a.valueEach or -1) > (b.valueEach or -1)
     elseif a.units ~= b.units then
       return a.units > b.units
     end
@@ -186,7 +214,10 @@ end
 -- per item, most valuable per kill first: drops the corpses that gave
 -- it, unitsEach its units per kill, valueEach its value per kill in whole
 -- copper, chance N of "1 in N" (nil when no corpse gave it), value its
--- value in all. Nil when the sessions have no kill of it.
+-- value in all; and toCheck, how many of the sessions rest on a price to check
+-- (Core/PriceDoubt.lua), 0 for none: valuePerKill and valueEach leave those
+-- out, unless there are no others, and valueEach is nil for an item no other
+-- session has. Nil when the sessions have no kill of it.
 function DropTables.mob(sessions, npcID, character)
   local totals = collect(sessions, "mobs", "kills", npcID, character)
   if not totals then
@@ -194,7 +225,7 @@ function DropTables.mob(sessions, npcID, character)
   end
   return {
     npcID = npcID, kills = totals.count, sessions = totals.sessions, value = totals.value,
-    valuePerKill = perEach(totals.value, totals.count), coin = totals.coin, drops = totals.drops,
+    toCheck = totals.toCheck, valuePerKill = valueEachOf(totals), coin = totals.coin, drops = totals.drops,
   }
 end
 
@@ -202,8 +233,8 @@ end
 local function nodeRow(objectID, totals)
   local row = {
     objectID = objectID, opened = totals.count, sessions = totals.sessions, value = totals.value,
-    valuePerNode = perEach(totals.value, totals.count), coin = totals.coin, activeTime = totals.activeTime,
-    drops = totals.drops,
+    valuePerNode = valueEachOf(totals), coin = totals.coin, activeTime = totals.activeTime,
+    toCheck = totals.toCheck, drops = totals.drops,
   }
   if totals.activeTime > 0 then
     row.secondsPerNode = math.floor(totals.activeTime / totals.count + 0.5)
@@ -225,8 +256,8 @@ end
 -- secondsPerNode, nodesPerHour, topLink, drops }: activeTime that of the
 -- sessions that opened it, secondsPerNode and nodesPerHour the nodes
 -- opened over it (nil without active time), topLink the link of the item
--- it gave most units of (nil when it gave only coin), drops as in a mob's
--- drop table, per node. Nil when the sessions opened none.
+-- it gave most units of (nil when it gave only coin), drops and toCheck as in
+-- a mob's drop table, per node. Nil when the sessions opened none.
 function DropTables.node(sessions, objectID, character)
   local totals = collect(sessions, "objects", "count", objectID, character)
   return totals and nodeRow(objectID, totals)
@@ -245,11 +276,12 @@ function DropTables.addNodes(totals, session)
 end
 
 -- Those totals as the farm list reads them (Core/FarmList.lua): a list of {
--- objectID, opened, value } each.
+-- objectID, opened, value, sure } each, sure { opened, value } without the
+-- sessions with a price to check.
 function DropTables.nodeCounts(totals)
   local list = {}
   for objectID, each in pairs(totals) do
-    table.insert(list, { objectID = objectID, opened = each.count, value = each.value })
+    table.insert(list, { objectID = objectID, opened = each.count, value = each.value, sure = each.sure })
   end
   return list
 end
@@ -262,7 +294,7 @@ function DropTables.rowsOfNodes(totals, sessions, isWanted)
   for objectID, kept in pairs(totals) do
     if not isWanted or isWanted[objectID] then
       local copy = shallowCopy(kept)
-      copy.drops, copy.byItem = {}, {}
+      copy.drops, copy.byItem, copy.sure = {}, {}, shallowCopy(kept.sure)
       for index, drop in ipairs(kept.drops) do
         drop = shallowCopy(drop)
         copy.drops[index], copy.byItem[drop.itemID] = drop, drop
@@ -294,11 +326,14 @@ function DropTables.nodeRows(sessions)
 end
 
 -- What gave one item, with no session added yet: { mobs, nodes }, each {
--- counts, byID }, counts the kills of every mob (or the nodes opened of every
--- kind), whether it gave the item or not, and byID the drop row of each that
--- did.
+-- counts, sureCounts, byID }, counts the kills of every mob (or the nodes
+-- opened of every kind), whether it gave the item or not, sureCounts those in
+-- sessions with no price to check (Core/PriceDoubt.lua), and byID the drop row
+-- of each that did.
 function DropTables.newItemTotals()
-  return { mobs = { counts = {}, byID = {} }, nodes = { counts = {}, byID = {} } }
+  return {
+    mobs = { counts = {}, sureCounts = {}, byID = {} }, nodes = { counts = {}, sureCounts = {}, byID = {} },
+  }
 end
 
 -- The fields of a tally that name what it gave (Kills.lootedUnits).
@@ -321,6 +356,9 @@ local function addItemTallies(totals, session, tallies, countField, itemID)
     local count = tally[countField]
     if count > 0 then
       totals.counts[id] = (totals.counts[id] or 0) + count
+      if not session.doubtful then
+        totals.sureCounts[id] = (totals.sureCounts[id] or 0) + count
+      end
       if gaveItem(tally, itemID) then
         for link, units in pairs(ns.Kills.lootedUnits(tally)) do
           if ns.HistoryIndex.itemID(link) == itemID then
@@ -342,8 +380,9 @@ end
 local function itemRows(totals, idField, countName)
   local rows = {}
   for id, row in pairs(totals.byID) do
-    row[idField], row[countName] = id, totals.counts[id]
-    finishDrop(row, row[countName])
+    local sureCount = totals.sureCounts[id] or 0
+    row[idField], row[countName], row.isToCheck = id, totals.counts[id], sureCount == 0
+    finishDrop(row, row[countName], sureCount)
     table.insert(rows, row)
   end
   table.sort(rows, function(a, b)
@@ -358,12 +397,13 @@ end
 -- What gave the item with this item ID in its totals and in `sessions`: {
 -- mobs, nodes }. mobs lists the mobs whose drop tables hold it, each the
 -- item's row there (DropTables.mob) with the mob's npcID and kills; nodes the
--- kinds of node that yield it, with objectID and opened. Most units first,
+-- kinds of node that yield it, with objectID and opened. isToCheck on a row:
+-- its value rests on sessions with a price to check alone. Most units first,
 -- then by ID. The totals stay as they are.
 function DropTables.ofItem(totals, sessions, itemID)
   local all = DropTables.newItemTotals()
   for kind, kept in pairs(totals) do
-    all[kind].counts = shallowCopy(kept.counts)
+    all[kind].counts, all[kind].sureCounts = shallowCopy(kept.counts), shallowCopy(kept.sureCounts)
     for id, row in pairs(kept.byID) do
       all[kind].byID[id] = shallowCopy(row)
     end

@@ -146,6 +146,7 @@ local function addHeld(add, page, held, view)
           tooltip:AddDoubleLine(("%s %d"):format(PLACE_TEXT[place.group] or place.group, place.count),
             seenText(place), 1, 1, 1, 0.6, 0.6, 0.6)
         end
+        ns.addHeldCheckLine(tooltip, row)
       end,
     })
   end
@@ -156,6 +157,7 @@ local function addHeld(add, page, held, view)
       tooltip = function(tooltip)
         tooltip:SetText("Account bank")
         tooltip:AddLine("Seen " .. ns.agoText(accountBank.seenAt), 0.6, 0.6, 0.6)
+        ns.addHeldCheckLine(tooltip, accountBank)
       end,
     })
   end
@@ -181,6 +183,7 @@ local function dropLine(nameOf, each, open)
         tooltip:SetText(name)
         tooltip:AddLine(("%d looted from %d of %s, worth %s per %s"):format(row.units, row.drops,
           ns.countText(row.kills or row.opened, each), ns.signedMoneyText(row.valueEach), each), 1, 1, 1, true)
+        ns.addDropCheckLine(tooltip, row)
         if row.estimated then
           tooltip:AddLine("Some sessions are from before Kezan counted each one that gave it: their units"
             .. " stand in.", 0.6, 0.6, 0.6, true)

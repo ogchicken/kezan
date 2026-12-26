@@ -74,18 +74,25 @@ function PriceDoubt.ofItem(link, copper, vendorValue, context)
   return PriceDoubt.reason(copper, vendorValue, itemID and context.earlierValues and context.earlierValues(itemID))
 end
 
--- An item's value per unit as the AH gave it, or nil when its value is no AH
--- value to go by: not one, a doubtful one, or one at the buying price. A
--- percent rule's share is made whole again. One edited into nonsense is none.
+-- The AH value per unit behind an item's value, an entry of a session or a
+-- table that shows one: a percent rule's share made whole again. It is what is
+-- doubted, and what the player accepts.
+function PriceDoubt.price(entry)
+  if entry.rulePercent and entry.rulePercent > 0 then
+    return math.floor(entry.itemValue * 100 / entry.rulePercent + 0.5)
+  end
+  return entry.itemValue
+end
+
+-- An item's value per unit as the AH gave it (PriceDoubt.price), or nil when
+-- its value is no AH value to go by: not one, a doubtful one, or one at the
+-- buying price. One edited into nonsense is none.
 local function auctionValue(entry)
   if (entry.pricing ~= "ah" and entry.pricing ~= "stale") or entry.doubt or entry.buyingPrice
     or type(entry.itemValue) ~= "number" then
     return nil
   end
-  if entry.rulePercent and entry.rulePercent > 0 then
-    return math.floor(entry.itemValue * 100 / entry.rulePercent + 0.5)
-  end
-  return entry.itemValue
+  return PriceDoubt.price(entry)
 end
 
 -- Adds the AH values of a stored session's items to `index`, an index of a
@@ -136,17 +143,30 @@ function PriceDoubt.isDoubtful(items, total)
   return value > 0 and value >= (total or 0) * PriceDoubt.DOUBTFUL_SHARE
 end
 
+-- The same of a session that has not stopped, whose total is not kept. Asked at
+-- every unit hovered, and hardly any session has an item in doubt.
+function PriceDoubt.isInDoubt(session)
+  for _, entry in pairs(session.items or {}) do
+    if entry.doubt then
+      return PriceDoubt.isDoubtful(session.items,
+        session.rawGold + ns.Items.value(session.items) + ns.Currency.value(session))
+    end
+  end
+  return false
+end
+
 -- Marks a stored session as doubtful, or not, by its items as they are now.
 function PriceDoubt.mark(stored)
   stored.doubtful = PriceDoubt.isDoubtful(stored.items, stored.total) or nil
 end
 
--- The player accepts `copper` a unit for the item with this ID: a session's
--- entries of it lose their doubt, but for one worth more than that by far.
+-- The player accepts `copper` a unit, an AH value (PriceDoubt.price), for the
+-- item with this ID: a session's entries of it lose their doubt, but for one
+-- priced above that by far.
 function PriceDoubt.accept(items, itemID, copper)
   for link, entry in pairs(items or {}) do
     if entry.doubt and ns.ItemLinks.itemID(link) == itemID
-      and entry.itemValue <= copper * PriceDoubt.EARLIER_TIMES then
+      and PriceDoubt.price(entry) <= copper * PriceDoubt.EARLIER_TIMES then
       entry.doubt = nil
     end
   end

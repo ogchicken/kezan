@@ -352,7 +352,9 @@ end
 
 -- The session detail of a stored session: its key, its id, character, start
 -- zone (nil when it wasn't known), start and stop times, figures, `items` and
--- `consumed`, every item by value (see itemsByValue), `spending` (see
+-- `consumed`, every item by value (see itemsByValue), one used with
+-- `purchaseLeftOut` when units of it were bought during the session and the
+-- player left such a purchase out of its costs, `spending` (see
 -- spendingByAmount), its `purchases` (Purchases.list), its other gold (see Core/OtherGold.lua), its note,
 -- when it was re-priced and its values at stop (each nil when it has
 -- none), its kill figures, `mobs`, each mob killed by value, `objects`,
@@ -409,6 +411,10 @@ function StoredSession.detail(stored)
     runs = ns.Runs.summary(stored),
   }
   addPriceNotes(detail, stored)
+  for _, item in ipairs(detail.consumed) do
+    item.purchaseLeftOut = (item.fromPurchase or 0) > 0
+      and ns.Purchases.isAnyLeftOut(stored, ns.ItemLinks.itemID(item.link)) or nil
+  end
   ns.Raid.addToDetail(detail, stored)
   ns.Currency.addToDetail(detail, stored)
   return ns.Money.withoutEarlyRates(detail)
