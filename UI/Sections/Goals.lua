@@ -516,7 +516,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   end
   ns.goals = Goals.new({
     savedState = ns.db,
-    clock = { now = time },
+    clock = { now = ns.now },
     character = ns.tracker.character,
     money = money,
     history = function()

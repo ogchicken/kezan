@@ -33,7 +33,7 @@ end
 
 -- How long ago a moment was: "just now", "5m ago", "3h ago", "2d ago".
 function ns.agoText(seconds)
-  local age = math.max(0, time() - seconds)
+  local age = math.max(0, ns.now() - seconds)
   if age < 2 * SECONDS_PER_MINUTE then
     return "just now"
   elseif age < SECONDS_PER_HOUR then
@@ -128,7 +128,7 @@ end
 -- A moment for a table cell: "11-29 18:05" in the current year, the date
 -- alone, "2025-11-29", in an earlier one.
 function ns.shortTimestampText(seconds)
-  if date("%Y", seconds) == date("%Y") then
+  if date("%Y", seconds) == date("%Y", ns.now()) then
     return date("%m-%d %H:%M", seconds)
   end
   return date("%Y-%m-%d", seconds)
@@ -139,7 +139,7 @@ end
 -- the month without its leading zero has no portable date() format.
 function ns.dayText(seconds)
   local text = ("%s %d %s"):format(date("%a", seconds), tonumber(date("%d", seconds)), date("%b", seconds))
-  if date("%Y", seconds) ~= date("%Y") then
+  if date("%Y", seconds) ~= date("%Y", ns.now()) then
     text = text .. " " .. date("%Y", seconds)
   end
   return text

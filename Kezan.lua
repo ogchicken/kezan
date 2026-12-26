@@ -4,7 +4,11 @@
 -- ns.onPlayerSpellcast for the player's own casts, ns.addCommand for /kz
 -- and ns.registerPriceSource for price addons, as well as ns.savedTable
 -- for the tables they keep in KezanDB and ns.refreshTracker for the
--- displays' periodic refreshes.
+-- displays' periodic refreshes. ns.now is the one clock of what is saved.
+--
+-- When Kezan can't start, ns.notStarted says why, for the player, and nothing
+-- else of it runs: no event reaches a file, and KezanDB is left as it is (see
+-- stayOff).
 
 local addonName, ns = ...
 
@@ -24,16 +28,52 @@ function ns.isSecret(value)
   return issecretvalue ~= nil and issecretvalue(value)
 end
 
+-- The time, in whole seconds since the epoch: the clock of everything Kezan
+-- saves or compares with what it saved. The server's (GetServerTime,
+-- SystemTimeDocumentation.lua), so that a computer whose clock is wrong for a
+-- day neither ages the records nor stretches a session; the computer's where
+-- the client gives none. date() takes it as it takes time().
+local function serverTime()
+  local now = GetServerTime and GetServerTime()
+  return type(now) == "number" and now > 0 and now or nil
+end
+
+function ns.now()
+  return serverTime() or time()
+end
+
+-- Whether the clock can be trusted with what can't be undone, the folding of
+-- old records (Sales:prune, Outcomes:prune, NetWorth:prune): only the server's
+-- can, and only where the computer's agrees to a day. Which of the two is
+-- wrong else can't be told, and a record kept too long does no harm.
+local SECONDS_PER_DAY = 86400
+
+function ns.isClockSure()
+  local now = serverTime()
+  return now ~= nil and math.abs(now - time()) <= SECONDS_PER_DAY
+end
+
 -- Events. ns.on(event, handler) registers the event on first use and calls
 -- each handler with the event's payload. Register only events seen to fire
--- on Forever (CODING_STANDARDS.md).
+-- on Forever (CODING_STANDARDS.md). One that the client has no more after a
+-- patch raises as it is registered: it is noted in ns.missingEvents, a list
+-- of names, and the rest of the file that asked for it runs on.
 local eventFrame = CreateFrame("Frame")
 local handlers = {}
+ns.missingEvents = {}
+
+local function register(event, call)
+  if not pcall(call) then
+    table.insert(ns.missingEvents, event)
+  end
+end
 
 function ns.on(event, handler)
   if not handlers[event] then
     handlers[event] = {}
-    eventFrame:RegisterEvent(event)
+    register(event, function()
+      eventFrame:RegisterEvent(event)
+    end)
   end
   table.insert(handlers[event], handler)
 end
@@ -49,7 +89,14 @@ end
 ns.callEach = callEach
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
-  callEach(handlers[event], ...)
+  -- One by one: the first handler of ADDON_LOADED can say that Kezan stays
+  -- off, and the others must not run then.
+  for _, handler in ipairs(handlers[event]) do
+    if ns.notStarted then
+      return
+    end
+    xpcall(handler, geterrorhandler(), ...)
+  end
 end)
 
 -- The player's own casts. ns.onPlayerSpellcast(handler) calls
@@ -61,7 +108,9 @@ local spellcastHandlers = {}
 
 function ns.onPlayerSpellcast(handler)
   if #spellcastHandlers == 0 then
-    spellcastFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    register("UNIT_SPELLCAST_SUCCEEDED", function()
+      spellcastFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    end)
   end
   table.insert(spellcastHandlers, handler)
 end
@@ -117,10 +166,8 @@ end
 
 -- Ports for the session core (ADR 0003).
 local clock = {
-  -- The wall clock, so that time survives reloads and logouts.
-  now = function()
-    return time()
-  end,
+  now = ns.now, -- a wall clock, so that time survives reloads and logouts
+  steady = GetTime, -- one that nothing sets, for what a change of the first would stretch
 }
 
 local lootStrings = {
@@ -201,16 +248,18 @@ end
 ns.characterKey = characterKey
 
 -- KezanDB[key], an optional table an in-game file keeps there: made on
--- first use as a copy of `defaults`, so it needs no schema change. Call it
--- after ADDON_LOADED.
+-- first use, with a default for each field it lacks, so it needs no schema
+-- change. Call it after ADDON_LOADED.
 function ns.savedTable(key, defaults)
   local saved = ns.db[key]
   if not saved then
     saved = {}
-    for field, value in pairs(defaults) do
+    ns.db[key] = saved
+  end
+  for field, value in pairs(defaults) do
+    if saved[field] == nil then
       saved[field] = value
     end
-    ns.db[key] = saved
   end
   return saved
 end
@@ -291,13 +340,72 @@ function ns.priceSourceCredit(id)
   return credit
 end
 
+-- Keeps Kezan off until the next login: `reason`, whole sentences for the
+-- player, is said once the game has loaded and by /kz. No event reaches any
+-- file from here on, and ns.db and what is built on it are nil, so nothing
+-- changes in KezanDB; the client writes back at logout what it loaded.
+local function stayOff(reason)
+  ns.notStarted = reason
+  eventFrame:UnregisterAllEvents()
+  spellcastFrame:UnregisterAllEvents()
+  ns.db, ns.tracker, ns.ledger = nil, nil, nil
+  local sayer = CreateFrame("Frame")
+  sayer:RegisterEvent("PLAYER_ENTERING_WORLD")
+  sayer:SetScript("OnEvent", function()
+    sayer:UnregisterAllEvents()
+    ns.print(reason)
+  end)
+end
+
+-- Opens KezanDB: made at the first login, its records checked at every one
+-- (Core/SavedData.lua). Returns false for one of a newer version, untouched.
+local movedNow = 0 -- how many records this login set aside
+
+local function openSaved()
+  if KezanDB ~= nil and type(KezanDB) ~= "table" then
+    local moved = { at = ns.now(), from = "KezanDB", data = KezanDB }
+    KezanDB = { schemaVersion = DB_SCHEMA_VERSION, unreadable = { moved } }
+    movedNow = 1
+  end
+  KezanDB = KezanDB or { schemaVersion = DB_SCHEMA_VERSION }
+  if not ns.SavedData.fits(KezanDB, DB_SCHEMA_VERSION) then
+    return false
+  end
+  KezanDB.schemaVersion = DB_SCHEMA_VERSION
+  movedNow = movedNow + ns.SavedData.setAside(KezanDB, ns.now())
+  return true
+end
+
+-- How many damaged records are set aside in KezanDB, 0 before it loads.
+function ns.damagedRecords()
+  return ns.db and ns.SavedData.count(ns.db) or 0
+end
+
+local build -- defined below: makes the tracker and the ledger
+
 -- ns.tracker and ns.ledger are nil until the saved variables load;
 -- handlers check them.
 ns.on("ADDON_LOADED", function(loadedName)
   if loadedName ~= addonName then
     return
   end
-  KezanDB = KezanDB or { schemaVersion = DB_SCHEMA_VERSION }
+  local failure
+  local ok, isOurs = xpcall(function()
+    return openSaved() and build()
+  end, function(message)
+    failure = tostring(message):match("^[^\n]*")
+    return geterrorhandler()(message)
+  end)
+  if not ok then
+    stayOff(("Could not start: %s. Your saved data is kept. Please report this text, and look for a newer version of"
+      .. " Kezan."):format(failure))
+  elseif not isOurs then
+    stayOff("Your saved data was written by a newer version of Kezan than this one, so Kezan stays off and leaves it"
+      .. " as it is. Update Kezan to go on.")
+  end
+end)
+
+function build()
   ns.db = KezanDB
   ns.Design.load()
   ns.tracker = ns.Tracker.new({
@@ -318,12 +426,19 @@ ns.on("ADDON_LOADED", function(loadedName)
     character = resolveCharacter(true),
   })
   ns.ledger = ns.Ledger.new({ savedState = KezanDB })
-end)
+  return true
+end
 
 -- Registered before every other file's, so that they find the key settled.
 ns.on("PLAYER_ENTERING_WORLD", function()
   if ns.tracker then
     characterKey()
+  end
+  if movedNow > 0 then
+    ns.print(("%s of your saved data could not be read. Kezan set %s aside: nothing was deleted, and %s in no"
+      .. " figure."):format(movedNow == 1 and "1 record" or movedNow .. " records", movedNow == 1 and "it" or "them",
+      movedNow == 1 and "it counts" or "they count"))
+    movedNow = 0
   end
 end)
 

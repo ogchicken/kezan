@@ -79,7 +79,7 @@ local scope = "all"
 -- The day `daysBack` days before today, as the ledger keys days. Noon
 -- keeps a daylight saving change from moving it to another day.
 local function dayBefore(daysBack)
-  local now = date("*t")
+  local now = date("*t", ns.now())
   return date("%Y-%m-%d", time({ year = now.year, month = now.month, day = now.day - daysBack, hour = 12 }))
 end
 

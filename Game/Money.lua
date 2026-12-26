@@ -59,7 +59,7 @@ end
 
 -- The day it is in the player's time, as the ledger keys days.
 local function today()
-  return date("%Y-%m-%d")
+  return date("%Y-%m-%d", ns.now())
 end
 
 -- A value from the game, or nil when it arrived secret.
@@ -87,7 +87,7 @@ local function noteCharacter(money)
     money = money,
     faction = readable(faction),
     class = readable(class),
-    seenAt = time(),
+    seenAt = ns.now(),
   })
 end
 

@@ -49,7 +49,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   end
   ns.outcomes = ns.Outcomes.new({
     savedState = KezanDB,
-    clock = { now = time },
+    clock = { now = ns.now },
     sessions = function(character, itemID)
       return ns.tracker:sessionsThatLooted(character, itemID)
     end,
@@ -57,7 +57,7 @@ ns.on("ADDON_LOADED", function(loadedName)
       return ns.sales:unitsTaken(itemID)
     end,
   })
-  if ns.isFollowingLoot() then
+  if ns.isFollowingLoot() and ns.isClockSure() then
     ns.outcomes:prune()
   end
 end)
