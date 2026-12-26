@@ -403,6 +403,11 @@ describe("what is kept of the history", function()
       -- Nothing read yet, so nothing to let go.
       index:leave({ a, b }, { [a] = true })
       index:read({ a, b, c })
+      -- None of these was read, and one of them isn't there at all.
+      index:leave({ a, b, c, d }, { [d] = true, [{}] = true })
+      index:leave({ a, b, c }, {})
+      index:read({ a, b, c })
+      assert.are.equal(3, reads)
       index:leave({ a, b, c }, { [a] = true, [c] = true })
       assert.are.same({ [b] = true }, index:read({ b }))
       assert.are.equal(canRemove and 3 or 4, reads)
@@ -438,6 +443,119 @@ describe("what is kept of the history", function()
     assert.are.equal(2, #tracker:history())
     assert.are.equal(1, #tracker:sessionsThatLooted("Farmer-Realm", 2589))
     assert.are.equal(1, #tracker:priceHistory(2589))
+  end)
+
+  -- What a delete costs: with a long history, reading it all again is a frame
+  -- the player feels.
+  it("is not read again for a session deleted, or one kept late", function()
+    local ns = trackerSupport.loadCore()
+    local reads, add = 0, ns.LootIndex.add
+    ns.LootIndex.add = function(...)
+      reads = reads + 1
+      return add(...)
+    end
+    local clock = trackerSupport.fakeClock(START)
+    local tracker = trackerSupport.newTracker({ core = ns, clock = clock })
+    -- Each stopped session's key, and whose its money is.
+    local function play(hasLoot)
+      tracker:start("Westfall")
+      local owner = tracker:moneyOwner()
+      if hasLoot then
+        tracker:chatLine("loot", "You receive loot: " .. LINKS[1])
+      end
+      clock.set(clock.now() + 2)
+      return tracker:stop().key, owner
+    end
+    -- How many sessions are read to know what looted the item, `count` of them.
+    local function readsFor(count)
+      reads = 0
+      assert.are.equal(count, #tracker:sessionsThatLooted("Farmer-Realm", 2589))
+      return reads
+    end
+    local all = {}
+    for index = 1, 10 do
+      all[index] = play(true)
+    end
+    assert.are.equal(10, readsFor(10))
+
+    tracker:deleteSession(all[4])
+    assert.are.equal(0, readsFor(9))
+    tracker:deleteSessions({ all[1], all[7], all[10] })
+    assert.are.equal(0, readsFor(6))
+    tracker:deleteSessions({ "no such key" })
+    assert.are.equal(0, readsFor(6))
+
+    -- Kept late as the newest, it is read alone; before another, with that one.
+    local _, owner = play(false)
+    tracker:otherMoney("quest", 50, owner)
+    assert.are.equal(1, readsFor(6))
+    _, owner = play(false)
+    play(true)
+    assert.are.equal(1, readsFor(7))
+    tracker:otherMoney("quest", 50, owner)
+    assert.are.equal(2, readsFor(7))
+  end)
+
+  -- Every refresh asks for them, also of an item that never had one.
+  it("looks for an item's earlier AH values only in the sessions stopped since", function()
+    local ns = trackerSupport.loadCore()
+    local looked, valueIn = 0, ns.PriceDoubt.valueIn
+    ns.PriceDoubt.valueIn = function(...)
+      looked = looked + 1
+      return valueIn(...)
+    end
+    local clock, prices = trackerSupport.fakeClock(START), trackerSupport.fakePriceSource()
+    local tracker = trackerSupport.newTracker({
+      core = ns, clock = clock, priceSource = prices,
+      itemFacts = trackerSupport.fakeItemFacts({
+        [LINKS[1]] = { itemID = 2589, quality = 1, soulbound = false, vendorValue = 13 },
+      }),
+    })
+    -- A session with the item at `copper` on the AH, or at its vendor value.
+    local function play(copper)
+      prices.set(LINKS[1], copper, copper and 0)
+      tracker:start("Westfall")
+      tracker:chatLine("loot", "You receive loot: " .. LINKS[1])
+      clock.set(clock.now() + 100)
+      return tracker:stop().key
+    end
+    -- What they are, asked twice, and how many sessions were looked at.
+    local function ask()
+      looked = 0
+      tracker:earlierValues(2589)
+      local first, earlier = looked, tracker:earlierValues(2589)
+      assert.are.equal(first, looked)
+      return { earlier.highest or false, earlier.count or 0, looked }
+    end
+    local cheap = {}
+    for index = 1, 20 do
+      cheap[index] = play(nil)
+    end
+    ask()
+    local dear = play(900)
+    assert.are.same({ 900, 1, 1 }, ask())
+    -- One without an AH value goes: the others say what they said, and as many
+    -- sessions as before are not the same ones.
+    tracker:deleteSession(cheap[3])
+    assert.are.same({ 900, 1, 0 }, ask())
+    tracker:deleteSession(cheap[4])
+    play(50)
+    assert.are.same({ 900, 2, 1 }, ask())
+    for copper = 101, 108 do
+      play(copper)
+    end
+    assert.are.equal(900, ask()[1])
+    play(110)
+    -- The latest 10 now, without the dear one.
+    assert.are.same({ 110, 10 }, { unpack(ask(), 1, 2) })
+    local newest = play(120)
+    assert.are.equal(120, ask()[1])
+    -- With the newest gone, and another, the dear one is among them again.
+    tracker:deleteSessions({ newest, tracker:history()[2].key })
+    assert.are.same({ 900, 10 }, { unpack(ask(), 1, 2) })
+    prices.set(LINKS[1], 95, 0)
+    tracker:reprice(dear)
+    assert.are.same({ 108, 10 }, { unpack(ask(), 1, 2) })
   end)
 
   it("keeps the loot index over an edit, and takes a deleted session out of it", function()

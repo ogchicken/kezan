@@ -69,7 +69,7 @@ function Tracker.new(ports)
   tracker.uncounted = ns.Uncounted.none()
   -- What the history adds up to, by name (ofHistory).
   tracker.kept = {}
-  -- What each stored session could set a record with (Records.addTo).
+  -- What each stored session could set a record with, by session (Records.addTo).
   tracker.couldSet = setmetatable({}, { __mode = "k" })
   -- The sessions just stopped that held nothing worth keeping, each
   -- { stored, position }, for money still to come (keepAfterAll).
@@ -299,7 +299,8 @@ local function lootIndex(self)
 end
 
 -- A stored session changed in its place: what it added to is worked out again
--- when next asked for. Not the loot index, which holds nothing that changes.
+-- when next asked for. Not the loot index, which is told where a value changes
+-- (LootIndex.revalued).
 local function sessionEdited(self, stored)
   self.kept = { loot = self.kept.loot }
   self.couldSet[stored] = nil
@@ -320,7 +321,7 @@ end
 -- What the player's stopped sessions say an item is worth on the AH, for
 -- Core/PriceDoubt.lua: { highest, count, accepted }.
 function Tracker:earlierValues(itemID)
-  local highest, count = ns.PriceDoubt.earlier(lootIndex(self).byItem[itemID], itemID)
+  local highest, count = ns.PriceDoubt.earlier(lootIndex(self).byItem[itemID])
   return {
     highest = highest, count = count,
     accepted = self.saved.acceptedPrices and self.saved.acceptedPrices[itemID],
@@ -363,6 +364,7 @@ function Tracker:acceptPrice(itemID, copper)
       sessionEdited(self, stored)
     end
   end
+  ns.LootIndex.revalued(lootIndex(self), itemID)
   self:refresh()
 end
 
@@ -1320,8 +1322,22 @@ function Tracker:reprice(key)
   if not stored then
     return nil, "That session is not in the history."
   end
-  local stillLoading = ns.Repricing.reprice(stored, self:valuationContext(), self:now(),
-    self:consumedContext(), self:realValue())
+  -- What the history says an item was worth is what it said before: one version
+  -- of an item just re-priced is no earlier value of the next.
+  local loot, before = lootIndex(self), {}
+  for link in pairs(stored.items or {}) do
+    local itemID = ns.HistoryIndex.itemID(link)
+    if itemID and not before[itemID] then
+      before[itemID] = self:earlierValues(itemID)
+      ns.LootIndex.revalued(loot, itemID)
+    end
+  end
+  local function earlierValues(itemID)
+    return before[itemID] or self:earlierValues(itemID)
+  end
+  local context, consumedContext = self:valuationContext(), self:consumedContext()
+  context.earlierValues, consumedContext.earlierValues = earlierValues, earlierValues
+  local stillLoading = ns.Repricing.reprice(stored, context, self:now(), consumedContext, self:realValue())
   sessionEdited(self, stored)
   return ns.StoredSession.detail(stored), stillLoading
 end
