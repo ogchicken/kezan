@@ -1289,9 +1289,10 @@ end
 -- evidence of one posting is seated before the next one's is noted: with two at
 -- odds at once, a move that helps the one can hide that the other got worse.
 -- `known`, kept from one look to the next: { failed = { [posting] = true }, those
--- with such an auction (Settling.seenUp) not looked at yet, tried = { [posting] =
--- <the evidence, summed up> }, those nothing better was found for with a whole
--- mail's share to try, which wait until that changes }.
+-- with such an auction (Settling.seenUp) still to be tried, tried = { [posting] =
+-- <the evidence, summed up> }, those nothing better was found for, which wait
+-- until that changes }. One that used up less than a whole mail's share is not
+-- done: a later look tries it again.
 function Settling.seatAgain(postings, posting, known, change, look)
   local group = look.group
   local item = ("%s %s"):format(tostring(posting.itemID), posting.name)
@@ -1303,7 +1304,6 @@ function Settling.seatAgain(postings, posting, known, change, look)
   if group.left < MOST_SEARCH or not (isGone or known.failed[posting]) then
     return
   end
-  -- With less than a whole mail's share to try, a later look tries again.
   local hasShare = group.left % Settling.MOST_WORK == 0
   local hadFailed = known.failed[posting]
   known.failed[posting] = nil
@@ -1329,7 +1329,7 @@ function Settling.seatAgain(postings, posting, known, change, look)
     return
   end
   group.seats, look.ofItem = {}, {}
-  if hasShare then
+  if hasShare or group.work.left > 0 then
     known.tried[posting] = evidence
   else
     known.failed[posting] = hadFailed

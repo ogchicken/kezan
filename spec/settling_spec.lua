@@ -1552,20 +1552,40 @@ describe("a look that contradicts the mails of two postings at once", function()
 end)
 
 describe("a posting nothing better was found for", function()
-  it("waits for new evidence, but not when there was too little left to try", function()
-    local Settling = ns.Settling
-    local posting = post(10, { 1, 2 }, { auctions = 2 })
-    at(HOUR)
-    sales:auctionCancelled(1)
-    back("cancelled", 5)
-    local function lookedAt(left)
-      local known, again = { failed = { [posting] = true }, tried = {} }, Settling.newLook()
-      again.group.left = left
-      Settling.seatAgain({ posting }, posting, known, function() end, again)
-      return { known.tried[posting] ~= nil, known.failed[posting] ~= nil }
+  local Settling = ns.Settling
+
+  -- Of `count` alike postings, all sold, the auctions of the last are seen still
+  -- up. Whether it is done with after a look with `left` to try, and whether it
+  -- is still to be tried. More postings take more to try.
+  local function lookedAt(count, left)
+    local postings = {}
+    for index = 1, count do
+      at(index)
+      postings[index] = post(10, { 2 * index - 1, 2 * index }, { auctions = 2, duration = 3 })
     end
-    assert.are.same({ true, false }, lookedAt(Settling.MOST_WORK))
-    assert.are.same({ false, true }, lookedAt(Settling.MOST_WORK * 1.5))
+    for index = 1, 2 * count do
+      at(HOUR + index)
+      sold(5)
+    end
+    at(2 * HOUR)
+    look({ 2 * count - 1, 2 * count })
+    local posting, again = postings[count], Settling.newLook()
+    local known = { failed = { [posting] = true }, tried = {} }
+    again.group.left = left
+    Settling.seatAgain(postings, posting, known, function() end, again)
+    return { isDone = known.tried[posting] ~= nil, isToTry = known.failed[posting] ~= nil }
+  end
+
+  it("waits for new evidence, even when all there was to try was used up", function()
+    assert.are.same({ isDone = true, isToTry = false }, lookedAt(5, Settling.MOST_WORK))
+  end)
+
+  it("waits for it when less than a whole share was more than enough", function()
+    assert.are.same({ isDone = true, isToTry = false }, lookedAt(2, Settling.MOST_WORK * 1.5))
+  end)
+
+  it("is tried again when less than a whole share was used up", function()
+    assert.are.same({ isDone = false, isToTry = true }, lookedAt(5, Settling.MOST_WORK * 1.5))
   end)
 end)
 
