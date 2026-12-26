@@ -56,6 +56,7 @@ Core\ZoneStats.lua
 Core\TodayValues.lua
 Core\Haul.lua
 Core\HistoryIndex.lua
+Core\LootIndex.lua
 Core\PriceHistory.lua
 Core\Raid.lua
 Core\Runs.lua

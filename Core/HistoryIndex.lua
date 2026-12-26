@@ -6,11 +6,13 @@
 -- An index is built by adding the stored sessions one by one, in the
 -- history's order. A session joins the history at its end, so one that
 -- stopped since is added to what is there, by the same call as in an index
--- built afresh: the two can't differ. Whatever else became of the history,
--- such as a session deleted, or one kept only once its quest's gold was told
--- (Tracker:otherMoney), has it built again. A stored session changed in
--- its place, as by a re-price, can't be seen from here: the tracker, which does
--- that, forgets the indexes then (sessionEdited in Core/Tracker.lua).
+-- built afresh: the two can't differ. Whatever else becomes of the history, or
+-- of a session in its place, can't be seen from here: the tracker, which does
+-- that, says so. Sessions about to leave the history, as when they are deleted,
+-- are taken out (HistoryIndex:leave) where the index can do that exactly, and
+-- else it is built again when next read. For a session changed in its place,
+-- as by a re-price, the tracker forgets the indexes that hold what changed
+-- (sessionEdited in Core/Tracker.lua).
 
 local _, ns = ...
 
@@ -18,9 +20,12 @@ local HistoryIndex = {}
 HistoryIndex.__index = HistoryIndex
 
 -- An index with nothing read yet. newData() makes what it holds of an empty
--- history; add(data, stored) adds one stored session to that.
-function HistoryIndex.new(newData, add)
-  return setmetatable({ newData = newData, add = add }, HistoryIndex)
+-- history; add(data, stored) adds one stored session to that. remove(data,
+-- gone), optional, takes the sessions of `gone`, { [stored] = true }, out
+-- again, which leaves it as if they had never been added; one that wasn't is
+-- passed over.
+function HistoryIndex.new(newData, add, remove)
+  return setmetatable({ newData = newData, add = add, remove = remove }, HistoryIndex)
 end
 
 local function forget(self)
@@ -45,6 +50,28 @@ function HistoryIndex:read(history, count)
   end
   self.data, self.count, self.last = data, count, history[count]
   return data
+end
+
+-- The sessions of `gone`, { [stored] = true }, are about to leave `history`,
+-- which still has them. To be called each time, before: what is kept is told
+-- to be the history's by its length and last session alone.
+function HistoryIndex:leave(history, gone)
+  local data, read = self.data, self.count
+  if not data then
+    return
+  end
+  local canRemove = self.remove and history[read] == self.last
+  forget(self)
+  if canRemove then
+    local count, last = 0, nil
+    for position = 1, read do
+      if not gone[history[position]] then
+        count, last = count + 1, history[position]
+      end
+    end
+    self.remove(data, gone)
+    self.data, self.count, self.last = data, count, last
+  end
 end
 
 -- The item ID of a link a session holds, as ItemLinks.itemID gives it,

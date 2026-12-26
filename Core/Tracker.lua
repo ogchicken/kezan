@@ -69,6 +69,8 @@ function Tracker.new(ports)
   tracker.uncounted = ns.Uncounted.none()
   -- What the history adds up to, by name (ofHistory).
   tracker.kept = {}
+  -- What each stored session could set a record with (Records.addTo).
+  tracker.couldSet = setmetatable({}, { __mode = "k" })
   -- The sessions just stopped that held nothing worth keeping, each
   -- { stored, position }, for money still to come (keepAfterAll).
   tracker.notKept = {}
@@ -287,11 +289,28 @@ local function scopeName(name, character, since)
   return ("%s|%s|%s"):format(name, character or "", since or "")
 end
 
+-- Which stopped sessions know an item, and by which links
+-- (Core/LootIndex.lua). Items leaving the bags ask for it
+-- (Core/Outcomes.lua), and each arrow shot is one.
+local function lootIndex(self)
+  self.kept.loot = self.kept.loot
+    or ns.HistoryIndex.new(ns.LootIndex.new, ns.LootIndex.add, ns.LootIndex.remove)
+  return self.kept.loot:read(self.saved.history)
+end
+
 -- A stored session changed in its place: what it added to is worked out again
--- when next asked for. Not what the sessions looted (lootIndex), which nothing
--- changes.
-local function sessionEdited(self)
+-- when next asked for. Not the loot index, which holds nothing that changes.
+local function sessionEdited(self, stored)
   self.kept = { loot = self.kept.loot }
+  self.couldSet[stored] = nil
+end
+
+-- The sessions of `gone`, { [stored] = true }, are about to leave the history:
+-- to be called before every change to it but a session joining at its end.
+local function sessionsLeaving(self, gone)
+  for _, index in pairs(self.kept) do
+    index:leave(self.saved.history, gone)
+  end
 end
 
 local function newIndex()
@@ -301,7 +320,7 @@ end
 -- What the player's stopped sessions say an item is worth on the AH, for
 -- Core/PriceDoubt.lua: { highest, count, accepted }.
 function Tracker:earlierValues(itemID)
-  local highest, count = ns.PriceDoubt.earlier(ofHistory(self, "earlier", newIndex, ns.PriceDoubt.add), itemID)
+  local highest, count = ns.PriceDoubt.earlier(lootIndex(self).byItem[itemID], itemID)
   return {
     highest = highest, count = count,
     accepted = self.saved.acceptedPrices and self.saved.acceptedPrices[itemID],
@@ -341,9 +360,9 @@ function Tracker:acceptPrice(itemID, copper)
     if stored.doubtful or stored.stopValues then
       ns.PriceDoubt.accept(stored, itemID, copper)
       ns.PriceDoubt.mark(stored)
+      sessionEdited(self, stored)
     end
   end
-  sessionEdited(self)
   self:refresh()
 end
 
@@ -601,32 +620,6 @@ function Tracker:lootedQuantity(itemID)
   return ns.Items.quantity(session.items, itemID)
 end
 
--- Adds what a stored session looted to the loot index.
-local function addLoot(byItem, stored)
-  local quantities = {}
-  for link, item in pairs(stored.items or {}) do
-    local itemID = ns.HistoryIndex.itemID(link)
-    if itemID then
-      quantities[itemID] = (quantities[itemID] or 0) + item.quantity
-    end
-  end
-  for itemID, quantity in pairs(quantities) do
-    local looted = byItem[itemID] or { sessions = {}, quantities = {} }
-    byItem[itemID] = looted
-    table.insert(looted.sessions, stored)
-    table.insert(looted.quantities, quantity)
-  end
-end
-
--- What the stopped sessions looted, by item ID: { [itemID] = { sessions,
--- quantities } }, the stored sessions in the history's order and how many
--- each looted, in two lists as a long history has tens of thousands. A
--- stopped session's quantities never change. Items leaving the bags ask for
--- it (Core/Outcomes.lua), and each arrow shot is one.
-local function lootIndex(self)
-  return ofHistory(self, "loot", newIndex, addLoot)
-end
-
 -- Every session of `character` ("Name-Realm") that looted the item with
 -- this item ID, its stopped sessions, its current one and the one it set
 -- aside, oldest first:
@@ -637,9 +630,10 @@ end
 function Tracker:sessionsThatLooted(character, itemID, after)
   local list = {}
   after = after or -math.huge
-  local looted = lootIndex(self)[itemID]
-  for index, stored in ipairs(looted and looted.sessions or {}) do
-    local id, quantity = ns.StoredSession.id(stored), looted.quantities[index]
+  local known = lootIndex(self).byItem[itemID]
+  for index = 1, known and known.count or 0 do
+    local stored, quantity = known.sessions[index], known.quantities[index]
+    local id = ns.StoredSession.id(stored)
     if stored.character == character and quantity > 0 and id > after then
       table.insert(list, { id = id, quantity = quantity })
     end
@@ -1225,6 +1219,7 @@ function Tracker:deleteSession(key)
   if not stored then
     return nil, "That session is not in the history."
   end
+  sessionsLeaving(self, { [stored] = true })
   table.remove(self.saved.history, index)
   return true
 end
@@ -1238,10 +1233,14 @@ function Tracker:deleteSessions(keys)
     isNamed[key] = true
   end
   local history = self.saved.history
-  local count, kept = #history, 0
+  local count, kept, gone = #history, 0, {}
+  for _, stored in ipairs(history) do
+    gone[stored] = isNamed[ns.StoredSession.key(stored)]
+  end
+  sessionsLeaving(self, gone)
   for index = 1, count do
     local stored = history[index]
-    if not isNamed[ns.StoredSession.key(stored)] then
+    if not gone[stored] then
       kept = kept + 1
       history[kept] = stored
     end
@@ -1305,7 +1304,7 @@ function Tracker:setZone(zone, key, here)
   end
   look(here)
   session.startZone = known or typed
-  sessionEdited(self)
+  sessionEdited(self, session)
   return true, session.startZone, known ~= nil
 end
 
@@ -1323,7 +1322,7 @@ function Tracker:reprice(key)
   end
   local stillLoading = ns.Repricing.reprice(stored, self:valuationContext(), self:now(),
     self:consumedContext(), self:realValue())
-  sessionEdited(self)
+  sessionEdited(self, stored)
   return ns.StoredSession.detail(stored), stillLoading
 end
 
@@ -1757,7 +1756,7 @@ function Tracker:leaveOutPurchase(key, purchase, isLeftOut, id)
   end
   if key then
     ns.Repricing.respend(session)
-    sessionEdited(self)
+    sessionEdited(self, session)
   elseif isLeftOut then
     ns.SessionChart.takeSpending(session, own.at, own.copper)
   else
@@ -1776,7 +1775,13 @@ local function keepAfterAll(tracker, id, category, delta)
       if ns.StoredSession.isWorthKeeping(each.stored) then
         table.remove(tracker.notKept, index)
         local history = tracker.saved.history
-        table.insert(history, math.min(each.position, #history + 1), each.stored)
+        local position, after = math.min(each.position, #history + 1), {}
+        for place = position, #history do
+          after[history[place]] = true
+        end
+        -- To be read again, after it.
+        sessionsLeaving(tracker, after)
+        table.insert(history, position, each.stored)
         -- Those stopped after it come after it.
         for later = index, #tracker.notKept do
           tracker.notKept[later].position = tracker.notKept[later].position + 1
@@ -2094,7 +2099,7 @@ end
 -- session that holds it, of every character, oldest first, the latest 10
 -- (see PriceHistory.of). Item tooltips ask on every hover.
 function Tracker:priceHistory(itemID)
-  return ns.PriceHistory.of(ofHistory(self, "prices", newIndex, ns.PriceHistory.add), itemID)
+  return ns.PriceHistory.of(lootIndex(self).byItem[itemID], itemID)
 end
 
 -- A current session's active time now. Another character's session left
@@ -2177,7 +2182,7 @@ local function itemIndex(self)
   self.index = self.index or ns.ItemIndex.new(function(itemID)
     return self.itemName and self.itemName(itemID)
   end)
-  self.index:sync(self.saved.history)
+  self.index:sync(lootIndex(self))
   return self.index
 end
 
@@ -2206,7 +2211,7 @@ function Tracker:readItems(held, sales, itemName)
           counted[itemID] = counted[itemID] or looted
         end
       end
-      ns.ItemIndex.eachOtherLink(session, function(link)
+      ns.LootIndex.eachOtherLink(session, function(link)
         local itemID = ns.ItemLinks.itemID(link)
         if itemID then
           table.insert(list, { itemID = itemID, link = link, looted = false })
@@ -2869,7 +2874,7 @@ end
 -- (Records.newStanding).
 local function standing(self, character, count)
   return ofHistory(self, scopeName("records", character), ns.Records.newStanding, function(kept, stored)
-    ns.Records.addTo(kept, stored, character)
+    ns.Records.addTo(kept, stored, character, self.couldSet)
   end, count)
 end
 
@@ -2877,9 +2882,6 @@ end
 -- hovered, looted or leaving the bags, and a session stopping. To be called as
 -- the game loads: with a long history the first of each would hold up a frame.
 function Tracker:readHistory()
-  local noItem = 0
-  self:priceHistory(noItem)
-  self:earlierValues(noItem)
   lootIndex(self)
   standing(self, self.character)
 end
