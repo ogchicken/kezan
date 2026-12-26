@@ -143,6 +143,16 @@ function Currency.read(session, currencyID, quantity, now, risesOnly)
   return change
 end
 
+-- The session's run, which started at `before`, has another start now, as the
+-- clock was changed (Tracker:now): what was read in it still is.
+function Currency.runMoved(session, before)
+  for _, entry in pairs(session.currencies or {}) do
+    if entry.run == before then
+      entry.run = session.runStartedAt
+    end
+  end
+end
+
 -- The session is set aside: its next read is a baseline, even one in the
 -- same second, so that what the character's other session gains or spends
 -- meanwhile is never its own.

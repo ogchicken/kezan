@@ -203,6 +203,7 @@ describe("the addon's files", function()
       encounterStarted = "a pull is counted when it ends",
       readCurrencies = "it tells the Reals it finds through realsCounted",
       moneyOwner = "it only reads",
+      now = "it reads the clock, and moves no figure",
       gameLoaded = "the clock of a session found at login, before any page is open",
     }
     -- A call that asks for the session running, or the one spending goes to,

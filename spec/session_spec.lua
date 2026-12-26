@@ -82,6 +82,46 @@ describe("the figures of a running session", function()
     assert.are.equal(60, tracker:frameFigures().activeTime)
   end)
 
+  it("goes on from the last read when the clock is set back", function()
+    local clock = support.fakeClock(10000)
+    local tracker = support.newTracker({ clock = clock })
+    tracker:start()
+    clock.set(11800)
+    assert.are.equal(1800, tracker:frameFigures().activeTime)
+    clock.set(8200)
+    assert.are.equal(1800, tracker:frameFigures().activeTime)
+    clock.set(8260)
+    assert.are.equal(1860, tracker:frameFigures().activeTime)
+
+    local detail = tracker:stop()
+    assert.are.equal(1860, detail.activeTime)
+    assert.are.equal(10000, detail.stoppedAt)
+  end)
+
+  it("counts the time that passed when the clock is changed, where a steady clock tells", function()
+    local steady = 50.5
+    local clock = support.fakeClock(10000)
+    clock.steady = function() return steady end
+    local reals = 0
+    local tracker = support.newTracker({ clock = clock, currencies = { quantity = function() return reals end } })
+    tracker:start()
+    local function pass(seconds, clockTo)
+      steady = steady + seconds
+      clock.set(clockTo)
+      return tracker:frameFigures().activeTime
+    end
+
+    assert.are.equal(600, pass(600, 10600))
+    -- Three hours forward, then five back.
+    reals = 4
+    assert.are.equal(660, pass(60, 10660 + 3 * 3600))
+    assert.are.equal(720, pass(60, 10720 - 2 * 3600))
+    -- A long wait with nothing read, as with the frame hidden, is time played.
+    assert.are.equal(4320, pass(3600, 14320 - 2 * 3600))
+    tracker:refresh()
+    assert.are.equal(4, tracker:frameFigures().reals)
+  end)
+
   it("shows GPH 0 while active time is 0", function()
     local tracker = support.newTracker()
     tracker:start()
