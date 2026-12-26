@@ -79,6 +79,8 @@ Hover one for its start zone and time in full, and its total, GPH and net GPH to
 
 Copy shows the session as plain text, selected, for Ctrl+C and a paste into Discord or a forum. Re-price and Delete ask first.
 
+**Delete old...**, on the list, deletes many at once: those the list shows, by the character and the filter you chose, that were started more than 30 days, 90 days, 6 months or a year ago. It says how many each is and asks first. Deleted sessions are gone from Records and from every table made of sessions, such as Zones and Mobs; your sales, the ledger and net worth stay as they are.
+
 ### Zones
 
 The history by start zone, for this character or all characters: sessions, active time, total, GPH, best GPH, net GPH, Today (the GPH of those sessions at today's item values), and your deaths there outside raid nights.
@@ -134,9 +136,13 @@ Income, spending and net by money category, such as loot, vendor, auction house 
 
 Each character's gold and the value of its bags, its bank and, where Kezan has them, its mail and AH listings, with how the sum changed over 7 and 30 days; totals per faction and overall, and an Account bank line, when your account has one, that counts in the overall total only.
 
-The mail is what you last saw in that character's mailbox, less what you took since; an inbox shows at most 100 mails, and the figure says so when there are more.
+The mail is what you last saw in that character's mailbox, less what you took since; an inbox shows at most 100 mails, and the figure says so when there are more. The gold of a mailbox not opened for more than 30 days no longer counts, as mail lasts that long; the character's page says so.
+
+An auction that ended counts at its item's value until Kezan sees its mail, as part of the mail ("Ended" on the character's page), so that your net worth doesn't dip while a sale is on its way.
 
 Hover a row or a total for what each change was made of, such as "Last 7 days +210g: gold +140g · goods +70g, of which price moves -30g": price moves are the part that came only from item values moving. A change from more than 31 days back, or from before version 0.5.0, shows without the split.
+
+A change is what you gained or lost, not what Kezan came to see: a bank or a mailbox opened for the first time since adds nothing to it, and the tooltip says "bank not seen then". A change from before version 0.8.0 can't tell, and then says that it "may count a bank or mail first seen since".
 
 Click a row for every item the character holds, most valuable first.
 
