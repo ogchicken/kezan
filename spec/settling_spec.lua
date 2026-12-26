@@ -834,6 +834,17 @@ describe("the rest of a returned mail when the bags were full", function()
     update(true)
     assert.are.same({ { 0, 15, 0 }, { 0, 5, 0 } }, { counts(first), counts(second) })
   end)
+
+  it("isn't taken for what the inbox shows when it showed every mail in the same second", function()
+    takeHalf()
+    update()
+    others = { { kind = "expired", units = 15 } }
+    update(true)
+    ask("other", 3)
+    others[1].units = 10
+    update(true)
+    assert.are.same({ { 0, 15, 0 }, { 0, 5, 0 } }, { counts(first), counts(second) })
+  end)
 end)
 
 describe("a sale asked for twice", function()
@@ -1537,6 +1548,24 @@ describe("a look that contradicts the mails of two postings at once", function()
     sold(5)
     local totals = sales:itemTotals(MAIN)[1]
     assert.are.same({ 20, 20, 10 }, { totals.sold, totals.expired, totals.cancelled })
+  end)
+end)
+
+describe("a posting nothing better was found for", function()
+  it("waits for new evidence, but not when there was too little left to try", function()
+    local Settling = ns.Settling
+    local posting = post(10, { 1, 2 }, { auctions = 2 })
+    at(HOUR)
+    sales:auctionCancelled(1)
+    back("cancelled", 5)
+    local function lookedAt(left)
+      local known, again = { failed = { [posting] = true }, tried = {} }, Settling.newLook()
+      again.group.left = left
+      Settling.seatAgain({ posting }, posting, known, function() end, again)
+      return { known.tried[posting] ~= nil, known.failed[posting] ~= nil }
+    end
+    assert.are.same({ true, false }, lookedAt(Settling.MOST_WORK))
+    assert.are.same({ false, true }, lookedAt(Settling.MOST_WORK * 1.5))
   end)
 end)
 
