@@ -116,7 +116,9 @@ The cut is 5%, the faction auction houses', until you choose another or none, in
 
 A single absurd auction, such as a cloth at 1000g, can make a session look like the best of your life. When an item's AH value is over 10 times the most it was worth in your earlier sessions, or, for an item you never had, over 10,000 times what a vendor pays, and it makes a quarter of the session's total or more, Kezan asks you to check it. The item says "Check price", and the session's detail and the chat name it.
 
-Kezan doesn't change the value, but until you settle it the session sets no record and counts in no zone's GPH, nor in your goals' farms and ETA.
+Kezan doesn't change the value, but until you settle it the session sets no record and counts in no zone's GPH, nor in your goals' farms and ETA, nor in what a mob, a gathering node or a dungeon run is worth. When you have no other session with that mob, node or dungeon, its tooltip says the figure rests on a price to check.
+
+Net worth counts such an item at its vendor value until you accept the price, and an alert for it says to check the price.
 
 Right-click the item. "Accept its price" says it is true, once for all your characters. Or give it a rule there, such as its vendor value; a stopped session takes the rule when you re-price it.
 

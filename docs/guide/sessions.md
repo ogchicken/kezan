@@ -10,7 +10,7 @@ If you forget, Kezan says so in chat at the third corpse or node you loot: once 
 
 Vendor purchases, repairs and flights paid while it runs, and the consumables and ammunition you use up, are its costs. An item you sold to a vendor and buy back is no cost.
 
-Bought a mount or a recipe on the way? Click it under Vendor purchases in the session's Spending tab to leave it out of the costs; net gold, net GPH, records and goals follow. Click it again to count it. It works while the session runs and after it stopped, for its 8 largest purchases.
+Bought a mount or a recipe on the way? Click it under Vendor purchases in the session's Spending tab to leave it out of the costs; net gold, net GPH, records and goals follow. Click it again to count it. It works while the session runs and after it stopped, for its 8 largest purchases. Units of it you used up in the session still count 0 among the consumables.
 
 `/kz stop` ends it, prints its figures one per line and opens its detail. `/kz discard` ends it without keeping it in the history, after asking. A session you stop within a minute with nothing in it isn't kept either.
 
@@ -131,7 +131,7 @@ Entering a raid also says, with that reminder on, that nothing counts there when
 
 Tarnished Undermine Reals, which dungeon bosses drop, count in a session's total and GPH: those you gain while it runs, less those you spend, times the value of a Real.
 
-That value is your crate rate: what the Damaged Undermine Supply Crates you open in sessions gave, divided by the 5 Reals each costs. `/kz real 1g28s` sets a value of your own, and `/kz real auto` goes back to the crate rate. Until there is either, Reals are counted but worth 0. `/kz real` says on how many crates your rate rests, and `/kz real reset` forgets those you opened so far, for when they no longer give what they did.
+That value is your crate rate: what the Damaged Undermine Supply Crates you open in sessions gave, divided by the 5 Reals each costs. A crate with a [price to check](loot-and-values.md#prices-to-check) in it is left out. `/kz real 1g28s` sets a value of your own, and `/kz real auto` goes back to the crate rate. Until there is either, Reals are counted but worth 0. `/kz real` says on how many crates your rate rests, and `/kz real reset` forgets those you opened so far, for when they no longer give what they did.
 
 A crate bought and opened in the same session counts its contents as loot and the Reals it cost as spent.
 
