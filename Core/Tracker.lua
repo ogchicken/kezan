@@ -307,17 +307,28 @@ function Tracker:earlierValues(itemID)
 end
 
 -- Why the AH value now of the item with this link should be checked,
--- PriceDoubt.EARLIER or VENDOR, and the value; nil when nothing speaks
--- against it, or it has none.
+-- PriceDoubt.EARLIER or VENDOR, and that value, before a percent rule's share
+-- is taken of it; nil when nothing speaks against it, it has none, or a rule
+-- values the item without it. It is the one the bag plan reads
+-- (Valuation.routes), so that a price the plan asks about can be accepted even
+-- where the player's choices, as for stale prices, value the item otherwise.
 function Tracker:priceDoubt(link)
-  local copper, _, detail = self:itemValue(link, nil, true)
-  if detail.doubt then
-    return detail.doubt, copper
+  local rule = self:itemRule(ns.ItemLinks.itemID(link))
+  if rule and rule.kind ~= ns.ItemRules.REALISED then
+    return nil
+  end
+  local context = self:valuationContext()
+  context.rules = nil
+  local routes = ns.Valuation.routes(link, context)
+  local auction = routes and routes.auction
+  if auction and auction.doubt then
+    return auction.doubt, auction.copper
   end
   return nil
 end
 
--- The player accepts `copper` a unit as a true price of the item with this
+-- The player accepts `copper` a unit, an AH value before a percent rule's share
+-- is taken of it (PriceDoubt.price), as a true price of the item with this
 -- ID, for every character: it counts as an earlier value of it from now on,
 -- and the sessions that held it in doubt, stopped or not, no longer do: one
 -- that hasn't stopped values its items again at its next refresh.
@@ -378,11 +389,25 @@ end
 -- (Valuation.knownNow): not while the client has not loaded the item, or
 -- a disenchant material it reads. For the valuable-drop alert, which
 -- waits for a drop's value to be known, and net worth, which waits to
--- keep a day's snapshot. Then how it was priced.
+-- keep a day's snapshot. Then how it was priced, and why its price should be
+-- checked, if it should (Core/PriceDoubt.lua).
 function Tracker:itemValueKnown(link, bound, valueOnly)
   local context = itemValueContext(self, bound, valueOnly)
   local copper, pricing, detail = ns.Valuation.itemValue(link, context)
-  return copper, ns.Valuation.knownNow(link, context, pricing, detail), pricing
+  return copper, ns.Valuation.knownNow(link, context, pricing, detail), pricing, detail.doubt
+end
+
+-- What a unit of an item held counts for in net worth, and why its price should
+-- be checked, if it should: it then counts at its vendor value, 0 without one,
+-- as nothing says what it would sell for. Nil while its value can't be known.
+function Tracker:heldValue(link, bound)
+  local copper, known, _, doubt = self:itemValueKnown(link, bound, true)
+  if not known then
+    return nil
+  elseif doubt then
+    return self.ports.itemFacts.lookup(link).vendorValue or 0, doubt
+  end
+  return copper
 end
 
 -- The item value per unit of the item with this link as it would be with
@@ -1035,7 +1060,7 @@ function Tracker:setAsideAsStored()
     table.insert(list, {
       character = character, startZone = session.startZone, kind = session.kind, stoppedAt = session.aside.at,
       activeTime = figures.activeTime, net = figures.net, spent = figures.spent, consumedValue = figures.consumedValue,
-      doubtful = ns.PriceDoubt.isDoubtful(session.items, figures.total) or nil,
+      doubtful = ns.PriceDoubt.isInDoubt(session) or nil,
     })
   end
   return list
@@ -1390,13 +1415,14 @@ end
 --
 -- A drop the session counts is reported, so that the in-game layer can
 -- alert the player to a valuable one: { link, quantity, value, pricing,
--- valuable, pending, watch }, value being quantity times the item value
+-- valuable, pending, doubt, watch }, value being quantity times the item value
 -- it was given now, pricing how it was priced ("unpriced" while the info
 -- of an item the session did not hold has not loaded), pending true while
 -- its value can't be known yet, so that it may change once the client
 -- loads the item (an item the session holds priced already keeps its
 -- last value meanwhile), valuable whether the valuable-drop alert is on and the
--- value is at or above its threshold (see Tracker:isValuableDrop) and
+-- value is at or above its threshold (see Tracker:isValuableDrop), doubt
+-- why its price should be checked, if it should (Core/PriceDoubt.lua), and
 -- watch, for a watched item, the streak it ended (see
 -- Tracker:watchedDrop; nil otherwise). Nothing is reported for coin, or
 -- when the line doesn't count. Each counted line also goes in the
@@ -1461,6 +1487,7 @@ function Tracker:chatLine(kind, text)
         pricing = entry.pricing,
         pending = pending or nil,
         valuable = self:isValuableDrop(value),
+        doubt = entry.doubt,
         watch = self:watchedDrop(session, link, credits, now),
       }
     end
@@ -1843,7 +1870,7 @@ end
 -- Whether the current session's figures rest on a price to check.
 function Tracker:isDoubtful()
   local session = self:currentSession()
-  return session ~= nil and ns.PriceDoubt.isDoubtful(session.items, self:frameFigures().total)
+  return session ~= nil and ns.PriceDoubt.isInDoubt(session)
 end
 
 -- The commands that apply in each state, in the order the frame shows
@@ -1992,7 +2019,7 @@ end
 
 -- The kills of the mob with this NPC ID over the history and the current
 -- sessions of every character, those set aside too, { kills, value,
--- valuePerKill }, for its unit tooltip (see Kills.mobTotal).
+-- valuePerKill, isToCheck }, for its unit tooltip (see Kills.mobTotal).
 function Tracker:mobTotal(npcID)
   return ns.Kills.mobTotal(
     ns.Kills.withCurrent(self.saved.history, self.saved.currentSessions, nil, self.saved.setAside), npcID)
@@ -2750,7 +2777,7 @@ local function sessionsWithRuns(tracker)
           startedAt = session.startedAt, activeTime = seconds,
           runs = ns.Runs.copy(session, seconds), items = session.items, consumed = session.consumed,
           spending = session.spending, rawGold = session.rawGold, currencies = session.currencies,
-          deaths = session.deaths,
+          deaths = session.deaths, doubtful = ns.PriceDoubt.isInDoubt(session) or nil,
         })
       end
     end
@@ -2876,7 +2903,8 @@ end
 
 -- The value in copper of a chat line, coin or a drop, as the session
 -- would count it now, for a crate's window: 0 when the line is not the
--- player's loot, or is a share of split coin, which no crate holds.
+-- player's loot, or is a share of split coin, which no crate holds. Then why
+-- a drop's price should be checked, if it should (Core/PriceDoubt.lua).
 function Tracker:lineValue(kind, text)
   if kind == "coin" then
     local copper, share = self.lines:ownCoinCopper(text)
@@ -2886,7 +2914,8 @@ function Tracker:lineValue(kind, text)
   if not link then
     return 0
   end
-  return quantity * self:itemValue(link, nil, true)
+  local copper, _, detail = self:itemValue(link, nil, true)
+  return quantity * copper, detail.doubt
 end
 
 -- The value of a Real in whole copper, how it was found, "fixed" or

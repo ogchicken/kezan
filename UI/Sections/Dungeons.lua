@@ -320,6 +320,7 @@ local function dungeonTooltip(tooltip, row)
     tooltip:AddLine(("Best run: %s net, %s."):format(ns.signedMoneyText(row.best.net),
       ns.timestampText(row.best.enteredAt)), 1, 1, 1, true)
   end
+  ns.addRateCheckLine(tooltip, row.toCheck, row.complete, "run")
   ns.addMedianLines(tooltip)
   tooltip:AddLine("Wings the game counts as one dungeon, such as Scarlet Monastery's, count together.",
     0.6, 0.6, 0.6, true)
@@ -329,6 +330,10 @@ end
 local function runTooltip(tooltip, run)
   tooltip:SetText(("%s · %s"):format(ns.dungeonName(run), ns.timestampText(run.enteredAt)))
   ns.addRunLines(tooltip, run)
+  if run.doubtful then
+    local color = ns.PRICING_COLORS.stale
+    tooltip:AddLine("Its session has a price to check, which its detail names.", color.r, color.g, color.b, true)
+  end
   if canOpen(run) then
     tooltip:AddLine("Click for its session.", 0.6, 0.6, 0.6)
   elseif run.character == ns.tracker.character then
@@ -340,6 +345,7 @@ local function bossTooltip(tooltip, boss)
   tooltip:SetText(boss.name or "Unknown boss")
   tooltip:AddLine(("About %s a kill over %s."):format(ns.signedMoneyText(boss.valuePerKill),
     ns.countText(boss.kills, "kill")), 1, 1, 1, true)
+  ns.addRateCheckLine(tooltip, boss.toCheck, boss.kills, "kill")
   tooltip:AddLine("A boss's value is what came in the two minutes after its kill, at its sessions' item values.",
     0.6, 0.6, 0.6, true)
 end

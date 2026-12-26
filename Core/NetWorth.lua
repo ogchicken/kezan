@@ -443,20 +443,24 @@ end
 -- Values a holding. itemValue(itemID, link, bound) is the value port: the
 -- per-unit item value in whole copper, or nil while the item's info has
 -- not reached the client; `link` may be nil, and `bound` is true for the
--- units bound to the character, which can't be sold on the AH. Returns {
+-- units bound to the character, which can't be sold on the AH. A second value
+-- of its says that the item's price should be checked and why
+-- (Core/PriceDoubt.lua): the value is then what a vendor pays. Returns {
 -- value, pending, items }: pending counts the items not valued yet (at 0
 -- meanwhile), and items lists { itemID, link, versions, count, value, bound,
--- boundValue } each, bound being how many of its units are bound and
+-- boundValue, doubt } each, bound being how many of its units are bound and
 -- boundValue their part of its value; versions as the holding's, nil
--- when no link is known.
+-- when no link is known; doubt true when some of its units have a price to
+-- check, else nil.
 function NetWorth.valueHolding(holding, itemValue)
   local valued = { value = 0, pending = 0, items = {} }
   for itemID, count in pairs(holding.items) do
     local parts, link, bound = partsOf(holding, itemID, count)
-    local value, boundValue, pending = 0, 0, false
+    local value, boundValue, pending, isDoubtful = 0, 0, false, nil
     for _, part in ipairs(parts) do
       if part.units > 0 then
-        local unitValue = itemValue(itemID, part.link, part.bound)
+        local unitValue, doubt = itemValue(itemID, part.link, part.bound)
+        isDoubtful = isDoubtful or doubt ~= nil or nil
         if unitValue == nil then
           pending = true
         else
@@ -473,7 +477,7 @@ function NetWorth.valueHolding(holding, itemValue)
     valued.value = valued.value + value
     table.insert(valued.items, {
       itemID = itemID, link = link, versions = holding.versions and holding.versions[itemID], count = count,
-      value = value, bound = bound, boundValue = boundValue,
+      value = value, bound = bound, boundValue = boundValue, doubt = isDoubtful,
     })
   end
   return valued
@@ -1077,10 +1081,11 @@ local function valuedOnce(itemValue)
     local key = ("%s|%s|%s"):format(tostring(itemID), tostring(link), tostring(bound))
     local known = values[key]
     if not known then
-      known = { value = itemValue(itemID, link, bound) }
+      known = {}
+      known.value, known.doubt = itemValue(itemID, link, bound)
       values[key] = known
     end
-    return known.value
+    return known.value, known.doubt
   end
 end
 
@@ -1132,7 +1137,8 @@ end
 --   oldest data Kezan saw itself ("mailGold" for the mail gold), nil when
 --   all of it is Syndicator's;
 --   items every item it holds, each { itemID, link, count, value, bound,
---   boundValue, group } (see NetWorth.valueHolding), most valuable first; change by period, nil where unknown; split by
+--   boundValue, doubt, group } (see NetWorth.valueHolding), most valuable first;
+--   change by period, nil where unknown; split by
 --   period as NetWorth.splitChange's, nil where its snapshot from then
 --   has no items, or while some of its items are still loading; loading
 --   true by period where only the items still loading keep it from a

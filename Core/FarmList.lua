@@ -12,8 +12,9 @@ local FarmList = {}
 FarmList.MIN_RANKED = 10
 
 -- The rows of `stopped` and `unstopped` as one per mob or node: { [id
--- field], [count field], value, [worth field] }, its worth the value over
--- the count, whole copper as each gives it.
+-- field], [count field], value, sureCount, sureValue, [worth field] }, its
+-- worth the value over the count, whole copper as each gives it, of the
+-- sessions with no price to check (Core/PriceDoubt.lua) or, with none, of all.
 local function added(stopped, unstopped, fields)
   local rows, byID = {}, {}
   for _, list in ipairs({ stopped, unstopped }) do
@@ -21,27 +22,30 @@ local function added(stopped, unstopped, fields)
       local id = each[fields.id]
       local row = byID[id]
       if not row then
-        row = { [fields.id] = id, [fields.allCount] = 0, value = 0 }
+        row = { [fields.id] = id, [fields.allCount] = 0, value = 0, sureCount = 0, sureValue = 0 }
         byID[id] = row
         table.insert(rows, row)
       end
       row[fields.allCount] = row[fields.allCount] + each[fields.allCount]
       row.value = row.value + each.value
+      row.sureCount = row.sureCount + each.sure[fields.allCount]
+      row.sureValue = row.sureValue + each.sure.value
     end
   end
   for _, row in ipairs(rows) do
-    row[fields.worth] = math.floor(row.value / row[fields.allCount])
+    row[fields.worth] = row.sureCount > 0 and math.floor(row.sureValue / row.sureCount)
+      or math.floor(row.value / row[fields.allCount])
   end
   return rows, byID
 end
 
--- The place of each row of `rows` with MIN_RANKED or more by its worth, the
+-- The place of each row of `rows` whose worth rests on MIN_RANKED or more, by it, the
 -- highest first, equal ones sharing a place: { [id] = place }, and how many
 -- are ranked.
 local function placesOf(rows, fields)
   local ranked, worth, idField = {}, fields.worth, fields.id
   for _, row in ipairs(rows) do
-    if row[fields.allCount] >= FarmList.MIN_RANKED then
+    if row.sureCount >= FarmList.MIN_RANKED then
       table.insert(ranked, row)
     end
   end
@@ -96,7 +100,7 @@ local function addKind(list, kind, own, stopped, unstopped, watched)
       table.insert(rows, {
         kind = kind, id = id, topLink = each.topLink,
         count = each[fields.count], worth = each[fields.worth],
-        allCount = total[fields.allCount], allWorth = total[fields.worth],
+        allCount = total[fields.allCount], allWorth = total[fields.worth], isToCheck = total.sureCount == 0,
         place = places[id], ranked = ranked, best = each.drops[1],
         waiting = kind == "mob" and waitingOn(watched, id) or {},
       })
@@ -117,15 +121,18 @@ end
 -- each kind of node it opened, most opened first: { kind = "mob" | "node",
 -- id (the NPC or object ID), topLink (a node's, for its name), count and
 -- worth (kills and value per kill in this session, or nodes and value per
--- node), allCount and allWorth (the same over the history and this session),
--- place and ranked (its place by allWorth of how many; place nil under
--- MIN_RANKED), best (the item worth most of what it gave this session, {
+-- node), allCount and allWorth (the same over the history and this session,
+-- allWorth without the sessions with a price to check unless there are no
+-- others: isToCheck then),
+-- place and ranked (its place by allWorth of how many; place nil when that
+-- rests on fewer than MIN_RANKED), best (the item worth most of what it gave this session, {
 -- link, quantity, value }, nil when it gave none), waiting (the watched
 -- items that wait on it, { itemID, link, kills }) }.
 -- stopped and unstopped: what the history and the sessions that have not
 -- stopped, this one among them, say of every mob and node, of every
--- character: { mobs, nodes }, a list of { npcID, kills, value } and one of {
--- objectID, opened, value }; watched: KezanDB.watched.
+-- character: { mobs, nodes }, a list of { npcID, kills, value, sure } and one
+-- of { objectID, opened, value, sure }, sure the count and value again without
+-- the sessions with a price to check; watched: KezanDB.watched.
 function FarmList.rows(session, stopped, unstopped, watched)
   local list = {}
   addKind(list, "mob", ns.Kills.mobList(session), stopped.mobs, unstopped.mobs, watched)

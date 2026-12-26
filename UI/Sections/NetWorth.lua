@@ -358,7 +358,7 @@ local function itemElement(item, character)
   return {
     versions = isOfSeveral and item.versions or nil,
     itemID = item.itemID, link = link, count = item.count, value = item.value, group = item.group,
-    text = link or ("Item %d"):format(item.itemID),
+    text = link or ("Item %d"):format(item.itemID), doubt = item.doubt,
     known = {
       holding = not isOfSeveral and { count = item.count, bound = item.bound } or nil,
       inBags = item.group == "bags" and character == ns.characterKey(),
@@ -382,6 +382,7 @@ local function initItemRow(row, item)
         if self.item.versions then
           addVersions(tooltip, self.item.versions)
         end
+        ns.addHeldCheckLine(tooltip, self.item)
         tooltip:AddLine(ns.ITEM_MENU_HINT, 0.6, 0.6, 0.6, true)
       end, self.item.known)
     end)

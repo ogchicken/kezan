@@ -102,6 +102,7 @@ local function mobLine(view)
       cells = { tostring(row.kills), ns.shortMoneyText(row.valuePerKill), ns.shortMoneyText(row.value) },
       tooltip = function(tooltip)
         tooltip:SetText(ns.mobName(row.npcID))
+        ns.addRateCheckLine(tooltip, row.toCheck, row.sessions, "session", "kill")
       end,
       hint = "Click for its drop table, over every zone.",
       onClick = function()
@@ -118,6 +119,7 @@ local function nodeLine(view)
       cells = { tostring(row.opened), ns.shortMoneyText(row.valuePerNode), ns.shortMoneyText(row.value) },
       tooltip = function(tooltip)
         tooltip:SetText(ns.nodeName(row))
+        ns.addRateCheckLine(tooltip, row.toCheck, row.sessions, "session", "node")
       end,
       hint = "Click for what it gives, over every zone.",
       onClick = function()

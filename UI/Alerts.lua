@@ -14,6 +14,9 @@
 -- GET_ITEM_INFO_RECEIVED until its value can be known, whatever its value
 -- on arrival.
 --
+-- One whose price should be checked (Core/PriceDoubt.lua) says so: the alert is
+-- where an absurd listing is seen first.
+--
 -- The alert's on/off and threshold are the tracker's, account-wide.
 -- /kz alert and the settings both go through ns.setValuableDrops.
 
@@ -25,9 +28,10 @@ local MESSAGE_SECONDS = 6
 -- How long a drop waits for its value to be known, in seconds.
 local WAIT_SECONDS = 10
 
-local function announce(link, quantity, value)
+local function announce(link, quantity, value, doubt)
   local item = quantity > 1 and ("%s x%d"):format(link, quantity) or link
-  local text = ("Valuable drop: %s, worth %s"):format(item, ns.signedMoneyText(value))
+  local text = ("Valuable drop: %s, worth %s%s"):format(item, ns.signedMoneyText(value),
+    doubt and " (check this price)" or "")
   if SOUNDKIT and SOUNDKIT.RAID_WARNING then
     pcall(PlaySound, SOUNDKIT.RAID_WARNING)
   end
@@ -51,7 +55,7 @@ function ns.dropLooted(drop)
       waitUntil = GetTime() + WAIT_SECONDS,
     })
   elseif drop.valuable then
-    announce(drop.link, drop.quantity, drop.value)
+    announce(drop.link, drop.quantity, drop.value, drop.doubt)
   end
 end
 
@@ -67,12 +71,12 @@ ns.on("GET_ITEM_INFO_RECEIVED", function()
     if now > drop.waitUntil then
       table.remove(waiting, index)
     else
-      local copper, known = ns.tracker:itemValueKnown(drop.link)
+      local copper, known, _, doubt = ns.tracker:itemValueKnown(drop.link)
       if known then
         table.remove(waiting, index)
         local value = drop.quantity * copper
         if ns.tracker:isValuableDrop(value) then
-          announce(drop.link, drop.quantity, value)
+          announce(drop.link, drop.quantity, value, doubt)
         end
       end
     end

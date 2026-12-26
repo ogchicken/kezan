@@ -203,16 +203,19 @@ function Currency.crateWindow(itemID)
   return nil
 end
 
--- Adds a line's value, in copper, to a crate's window.
-function Currency.addCrateLoot(window, copper)
+-- Adds a line's value, in copper, to a crate's window. doubt: why its price
+-- should be checked, nil when it needn't be (Core/PriceDoubt.lua).
+function Currency.addCrateLoot(window, copper, doubt)
   window.value = window.value + copper
+  window.isDoubtful = window.isDoubtful or doubt ~= nil
 end
 
 -- A crate's window closed: what it gave goes into the crate rate, kept in
 -- `saved` (KezanDB). A window that gave nothing of value, as when its
--- lines couldn't be read, teaches nothing.
+-- lines couldn't be read, teaches nothing, nor does one with a price to check:
+-- the rate is a sum that one absurd listing would spoil for good.
 function Currency.learnCrate(saved, window)
-  if window.value <= 0 then
+  if window.value <= 0 or window.isDoubtful then
     return
   end
   local rate = saved.realRate or { crates = 0, value = 0 }

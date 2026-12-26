@@ -56,7 +56,9 @@
 --   ns.netWorthReport() builds the report (NetWorth:report), keeping
 --     today's snapshots; nil before the saved variables load.
 --   ns.heldItemValue(itemID, link, bound) is the value a report gives a
---     unit of an item, nil while the client has not loaded it.
+--     unit of an item, nil while the client has not loaded it, and why its
+--     price should be checked, if it should: the value is then what a vendor
+--     pays (Tracker:heldValue).
 --   ns.inventoryChanged() tells the pages on screen that Kezan or
 --     Syndicator saw an inventory change (Game/Changes.lua).
 
@@ -329,9 +331,9 @@ local function endedOf(character)
   return ok and type(ended) == "table" and ended or {}
 end
 
--- The value port: the item value the tracker gives, by the item's link,
+-- The value port: the value the tracker gives an item held, by its link,
 -- or nil while the client has not loaded the item, or a disenchant
--- material its value reads (Tracker:itemValueKnown). Asking for either
+-- material its value reads (Tracker:heldValue). Asking for either
 -- has its arrival told (Game/ItemFacts.lua).
 local function itemValue(itemID, link, bound)
   if not link then
@@ -343,8 +345,7 @@ local function itemValue(itemID, link, bound)
   if not ns.itemFacts.lookup(link) then
     return nil
   end
-  local copper, known = ns.tracker:itemValueKnown(link, bound, true)
-  return known and copper or nil
+  return ns.tracker:heldValue(link, bound)
 end
 
 ns.heldItemValue = itemValue

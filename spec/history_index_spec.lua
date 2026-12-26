@@ -298,7 +298,7 @@ end
 
 describe("what is kept of the history", function()
   it("is what the whole history says, whatever became of it", function()
-    local sessions, beaten = 0, 0
+    local sessions, beaten, toCheck = 0, 0, 0
     for seed = 1, SEEDS do
       math.randomseed(seed)
       local game = newGame()
@@ -314,11 +314,15 @@ describe("what is kept of the history", function()
             assert.are.same(answer, kept[what], ("seed %d, step %d (%s): %s"):format(seed, step, name, what))
           end
           sessions, beaten = math.max(sessions, #game.saved.history), beaten + #(kept["beaten 1"] or {})
+          for _, row in ipairs(kept["mobs false"]) do
+            toCheck = math.max(toCheck, row.toCheck)
+          end
         end
       end
     end
     -- The play got somewhere.
-    assert.is_true(sessions > 15 and beaten > 10, ("%d sessions, %d records beaten"):format(sessions, beaten))
+    assert.is_true(sessions > 15 and beaten > 10 and toCheck > 2,
+      ("%d sessions, %d records beaten, %d to check"):format(sessions, beaten, toCheck))
   end)
 
   it("reads only the session that joined, and all of them again once one is gone", function()

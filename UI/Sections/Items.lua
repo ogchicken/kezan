@@ -32,8 +32,9 @@
 --     then the watch list, always in this order. link may be nil, and then
 --     an item not watched can't be. options, or nil: percent, a realised
 --     rule to offer (Sales); npcID, the mob whose kills Watch counts (a
---     drop table); doubtfulValue, the value to accept of an item whose price
---     should be checked, as the session listing it holds it, where the item's
+--     drop table); doubtfulValue, the AH value to accept of an item whose
+--     price should be checked, as the session listing it holds it
+--     (PriceDoubt.price), where the item's
 --     value now is not the one meant (UI/PriceChecks.lua); onPage, true on the item's own page, whose menu needs no
 --     way there.
 --   ns.ITEM_MENU_HINT is what the tooltip of a row with that menu ends on.

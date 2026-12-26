@@ -31,7 +31,7 @@ local function prices()
 end
 
 -- A net worth on `savedState`, with the value port the in-game layer
--- gives it: the tracker's item value, by the item's link or its item
+-- gives it: what the tracker counts an item held for, by the item's link or its item
 -- string. Returns the net worth, its value port and the tracker.
 local function newNetWorth(savedState)
   savedState = savedState or {}
@@ -43,7 +43,7 @@ local function newNetWorth(savedState)
     if not tracker.ports.itemFacts.lookup(link) then
       return nil
     end
-    return (tracker:itemValue(link, bound))
+    return tracker:heldValue(link, bound)
   end
   return netWorth, itemValue, tracker, ns.NetWorth
 end
@@ -767,6 +767,31 @@ describe("net worth", function()
           gold = 5, items = { [SILK] = { count = 1, value = 2000 } }, groups = { bags = 2000 },
         } },
       }, savedState.netWorthDetail)
+    end)
+
+    it("keeps an item with a price to check at the value it is given meanwhile, and marks it", function()
+      local savedState = {}
+      local netWorth, itemValue, tracker, NetWorth = newNetWorth(savedState)
+      tracker.priceSources.auctionator = support.fakePriceSource({
+        ["item:" .. SILK] = { copper = 100000000, ageDays = 0 },
+      })
+      netWorth:seen(MAIN, "bags", holding(NetWorth, { { SILK, 2 } }), NOW)
+      netWorth:seen(MAIN, "bank", holding(NetWorth, { { SILK, 1 } }), NOW)
+      local function report()
+        return netWorth:report({ known = { { character = MAIN, money = 5 } }, itemValue = itemValue })
+      end
+      local first = report()
+      netWorth:keepSnapshots(first, TODAY)
+
+      local vendorValue = 150
+      assert.are.same({ true, true }, { first.characters[1].items[1].doubt, first.characters[1].items[2].doubt })
+      assert.are.equal(5 + 3 * vendorValue, first.total.worth)
+      assert.are.same({ [TODAY] = 5 + 3 * vendorValue }, savedState.netWorth[MAIN])
+
+      tracker:acceptPrice(SILK, 100000000)
+      local second = report()
+      assert.is_nil(second.characters[1].items[1].doubt)
+      assert.are.equal(5 + 3 * 100000000, second.total.worth)
     end)
 
     it("keeps each item of a snapshot once, its units and value added up across its groups", function()

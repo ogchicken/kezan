@@ -115,7 +115,7 @@ local function rowClicked(row, button)
     local itemID = element.item and ns.ItemLinks.itemID(element.item.link)
     if itemID then
       ns.openItemMenu(row, itemID, element.item.link,
-        { doubtfulValue = element.item.doubt and element.item.itemValue })
+        { doubtfulValue = element.item.doubt and ns.PriceDoubt.price(element.item) })
     end
   elseif element.onClick then
     element.onClick()
@@ -172,7 +172,8 @@ local LOOT_COLUMNS = columnsOf({
   { heading = "Value", width = 72, justify = "RIGHT" },
 })
 
--- An item's value when its price should be checked: its tooltip says why.
+-- An item's value when its price should be checked: its tooltip says why. And
+-- what a kill is worth where every session behind it has such a price.
 local CHECK_VALUE = "|cffff9933%s ?|r"
 
 local EVERYONE = { scopeLabel = "All characters" }
@@ -189,7 +190,9 @@ local function addFarmLines(elements, row)
     element.cells, element.tone = { label, session, allTime }, element.tone or "label"
     table.insert(elements, element)
   end
-  line(isMob and "Worth per kill" or "Worth per node", ns.shortMoneyText(row.worth), ns.shortMoneyText(row.allWorth))
+  local allWorth = ns.shortMoneyText(row.allWorth)
+  line(isMob and "Worth per kill" or "Worth per node", ns.shortMoneyText(row.worth),
+    row.isToCheck and CHECK_VALUE:format(allWorth) or allWorth)
   if row.place then
     line("Rank by worth", nil, ("#%d of %d"):format(row.place, row.ranked))
   end

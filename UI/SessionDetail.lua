@@ -252,7 +252,7 @@ local function rowClicked(row, button)
   local link = row.item.link
   local itemID = link and ns.ItemLinks.itemID(link)
   if itemID then
-    ns.openItemMenu(row, itemID, link, { doubtfulValue = row.item.doubt and row.item.itemValue })
+    ns.openItemMenu(row, itemID, link, { doubtfulValue = row.item.doubt and ns.PriceDoubt.price(row.item) })
   end
 end
 
