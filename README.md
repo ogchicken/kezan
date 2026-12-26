@@ -1,54 +1,67 @@
 # Kezan
 
-An open-source gold-making addon for World of Warcraft: Forever. While you farm it shows your gold per hour: what you loot, what that is worth, and what the session costs you. Then it says what to do with your loot, and follows what it actually sold for.
+**Gold per hour, and what to do with the loot, for World of Warcraft: Forever.** While you farm, Kezan shows what you loot, what it is worth and what the session costs you. Then it says what to do with your loot, and follows what it actually sold for.
 
-Kezan is passive: **it advises and never acts.** It sells, moves, uses and deletes nothing, never scans, posts, cancels or buys at the auction house, and opens no mail. It sends a line to chat only when you type `/kz report`.
+**It advises and never acts.** Kezan sells, moves, uses and deletes nothing, never scans, posts, cancels or buys at the auction house, and opens no mail. It sends a line to chat only when you type `/kz report`.
+
+<!-- PICTURES: taken in the game by the owner, in docs/images/ (docs/RELEASING.md says which). Once they are there, take out this line and the comment marks.
+![The Live frame during a farm](docs/images/1-live-frame.png)
+![The four designs](docs/images/3-four-designs.png)
+![The bag plan](docs/images/4-bag-plan.png)
+-->
 
 ## What it does
 
-- **Gold per hour**, live in a small frame: coin, item value, costs and net, with your last 10 minutes and your best drop set apart.
+- **Gold per hour, live**: coin, item value, costs and net in a small frame, against your usual in that zone.
 - **What to do with your loot**: a bag plan sorts your bags into auction, disenchant, vendor and keep, and a panel warns you before you vendor something worth more elsewhere.
 - **Estimated versus sold**: your auctions are tied back to the sessions that looted the items.
-- **What your farms give**: figures for each mob, node, zone and dungeon, with drop chances and dry streaks for the items you watch.
+- **What your farms give**: figures for each mob, node, zone and dungeon, with drop chances, and dry streaks for the items you watch.
 - **Raid nights**: each boss pull and what the night cost you.
-- **Four designs** for its windows, from a brass strongbox to a goblin workshop, changed with a click.
 - **The long view**: session history, a gold ledger, every character's net worth, gold goals and personal records.
-
-The [player guide](docs/guide/README.md) covers all of it.
+- **Four designs** for its windows, from a brass strongbox to a goblin workshop, changed with a click.
 
 ## Install
 
-There is no packaged release yet. To install from source:
+Search for **Kezan** on [CurseForge](https://www.curseforge.com/wow/search?search=kezan) or [Wago Addons](https://addons.wago.io), or in the addon manager you use with them.
 
-1. On GitHub, choose **Code > Download ZIP** and unpack it.
-2. Rename the unpacked folder to `Kezan`, so that `Kezan.toc` is directly inside it.
-3. Move it into `World of Warcraft\_forever_\Interface\AddOns`.
-4. Restart the game.
+If you don't find it there, or would rather do it by hand:
 
-Price addons are optional. Kezan takes auction values from Auctionator, TradeSkillMaster, Goldwright, AHledger, auxForever or AuctionMaster, and uses vendor values without one. With Syndicator, net worth counts your other characters' bags, bank and mail too.
+1. Open the [releases on GitHub](https://github.com/ogchicken/kezan/releases) and download the zip named `Kezan-` and its version, not the source code.
+2. Unpack it into `World of Warcraft\_forever_\Interface\AddOns`, so that `AddOns\Kezan\Kezan.toc` is there.
+3. Restart the game.
+
+To run the newest state of this repository instead, see [Development](docs/DEVELOPMENT.md#install-for-development).
 
 ## Quick start
 
-| Command | What it does |
-|---|---|
-| `/kz start` | Start a session where you farm. |
-| `/kz stop` | Stop it, print what it earned and show its detail. |
-| `/kz open` | Open or close the main window. |
-| `/kz cut 5` | Take the 5% auction house cut off item values. |
-| `/kz help` | List every command. |
+1. Where you farm, press **Start** on Kezan's frame or type `/kz start`.
+2. Farm. The frame counts what you loot.
+3. `/kz stop` ends the session and shows what it earned.
+4. `/kz open` opens the main window: the bag plan, your history and everything else.
 
-The settings are under Options > AddOns > Kezan. See [all commands and settings](docs/guide/commands-and-settings.md).
+`/kz help` lists the commands, and the settings are under Options > AddOns > Kezan. The [player guide](docs/guide/README.md) covers all of it.
 
-## Status
+## Prices
 
-Version 0.7.0; milestones 1 to 6 are done. The [changelog](CHANGELOG.md) says what each one brought. Found a bug? [Open an issue](https://github.com/ogchicken/kezan/issues) with the Kezan version, the game build and the Lua error text.
+Kezan takes auction house values from another addon, so install one of these and scan the auction house as it asks: **Auctionator**, **TradeSkillMaster**, **Goldwright**, **AHledger**, **auxForever** or **AuctionMaster**. Without any, Kezan counts items at what a merchant pays.
 
-## Development
+With **Syndicator**, net worth counts your other characters' bags, bank and mail too.
 
-- [Development](docs/DEVELOPMENT.md): run Kezan from this repository, its tests and lint, and the repository layout.
-- [Project plan](docs/PROJECT_PLAN.md): platform facts, scope, milestones and open questions.
-- [Glossary](GLOSSARY.md), [architectural decisions](docs/adr/) and [coding standards](CODING_STANDARDS.md).
-- [Agent instructions](AGENTS.md), for coding agents.
+## Languages
+
+Kezan's text is English. Counting uses the game's own strings: tested outside the game with German, French, Spanish, Portuguese and Chinese ones; Russian and Korean are untested.
+
+## Help and bugs
+
+The [troubleshooting page](docs/guide/troubleshooting.md) answers the usual questions: no prices, a GPH that looks wrong, loot that isn't counted, a frame that has gone.
+
+Found a bug, or missing something? [Open an issue](https://github.com/ogchicken/kezan/issues/new/choose). For a bug, type `/kz info` in the game, copy the text it opens into the issue, and add the Lua error if there was one.
+
+What each version changed is in the [changelog](CHANGELOG.md).
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how, and [Development](docs/DEVELOPMENT.md) how to run Kezan from this repository, test it and find your way around it.
 
 ## Licence
 
