@@ -113,6 +113,12 @@ local function ahValue(link, context)
   if not copper then
     return nil
   end
+  -- An age that is no finite number is none: compared, it raises an error or
+  -- says nothing, and saved, it has the whole session set aside at the next
+  -- login (Core/SavedData.lua).
+  if type(ageDays) ~= "number" or ageDays - ageDays ~= 0 then
+    ageDays = nil
+  end
   local detail = { source = context.priceSourceId, ageDays = ageDays, buyingPrice = context.buyingPrice }
   -- An unknown age is stale, unless the source can't tell ages at all:
   -- then nothing is marked stale. For advice, a source that tells ages and

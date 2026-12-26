@@ -272,6 +272,21 @@ describe("price detail", function()
     assert.is_nil(item.ageDays)
   end)
 
+  it("takes an age that is no finite number as none, so that the session can be read at the next login", function()
+    for _, age in ipairs({ math.huge, -math.huge, 0 / 0, "3", {} }) do
+      local savedState = {}
+      local tracker = silkTracker({ copper = 1000, ageDays = age }, { savedState = savedState })
+      tracker:start()
+      tracker:chatLine("loot", "You receive loot: " .. SILK)
+      local item = detailItem(tracker:currentDetail(), SILK)
+      assert.are.same({ 1000, "stale" }, { item.itemValue, item.pricing })
+      assert.is_nil(item.ageDays)
+      tracker:stop()
+      assert.are.equal(0, support.loadCore().SavedData.setAside(savedState))
+      assert.are.equal(1, #savedState.history)
+    end
+  end)
+
   it("keeps the rule applied", function()
     local tracker = silkTracker({ copper = 250, ageDays = 0 })
     tracker:setItemRule(4306, { kind = "vendor" })
