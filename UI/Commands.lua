@@ -54,7 +54,7 @@ local STOP_FIGURE = "  |cffffd100%s:|r %s"
 -- isLeaving: the game unloads, so what is said once only waits for a stop
 -- the player can read it at.
 local function saySummary(stopped, isLate, isLeaving)
-  local name = isLate and "Your " .. ns.SetAside.name(stopped) or "Session"
+  local name = isLate and ns.lateSessionName(stopped) or "Session"
   ns.print(("%s stopped after %s of active time."):format(name, ns.activeTimeText(stopped.activeTime)))
   local figures = {
     { "Raw gold", ns.signedMoneyText(stopped.rawGold) },
@@ -104,7 +104,7 @@ function ns.stopSessionAndShowDetail(id)
     -- Read again for what was settled; as it stopped, if deleted since.
     local detail = isLate and ns.tracker:sessionDetail(stopped.key) or stopped
     if detail.notKept then
-      ns.print(ns.notKeptText(isLate and ("Your %s is"):format(ns.SetAside.name(detail)) or "Session"))
+      ns.print(ns.notKeptText(isLate and ns.lateSessionName(detail) .. " is" or "Session"))
       ns.offerSetAside()
       return
     end

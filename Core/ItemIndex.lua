@@ -101,8 +101,9 @@ local function addSession(self, stored)
   end)
 end
 
--- Brings the index up to `history` (KezanDB's history). A session only
--- joins the history at its end, and one deleted shortens it, so the
+-- Brings the index up to `history` (KezanDB's history). A session joins
+-- the history at its end, or just before one stopped since, and one deleted
+-- shortens it, so the
 -- history's length and its newest session tell what changed: nothing, one
 -- stopped, which is added, or anything else, which has it built again.
 function ItemIndex:sync(history)

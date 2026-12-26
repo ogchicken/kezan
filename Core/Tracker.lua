@@ -1777,6 +1777,10 @@ local function keepAfterAll(tracker, id, category, delta)
         table.remove(tracker.notKept, index)
         local history = tracker.saved.history
         table.insert(history, math.min(each.position, #history + 1), each.stored)
+        -- Those stopped after it come after it.
+        for later = index, #tracker.notKept do
+          tracker.notKept[later].position = tracker.notKept[later].position + 1
+        end
       end
       return
     end

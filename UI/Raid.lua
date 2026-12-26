@@ -162,16 +162,19 @@ ns.on("PLAYER_ENTERING_WORLD", function()
   if did == "uncounted" then
     ns.sayRaidUncounted()
   elseif did then
-    if did == "aside" and stopped then
+    -- The last night is said to be in the history, but for one with nothing in it.
+    local isEmpty = did == "restarted" and stopped and stopped.notKept
+    if stopped and (did == "aside" or isEmpty) then
       ns.saySessionStopped(stopped)
     end
     local parts = {}
-    if AUTO_START_MESSAGES[did] then
-      table.insert(parts, (AUTO_START_MESSAGES[did]:format(name or "the raid")))
+    local message = AUTO_START_MESSAGES[isEmpty and "started" or did]
+    if message then
+      table.insert(parts, (message:format(name or "the raid")))
     end
     table.insert(parts, asideText(did))
     ns.print(table.concat(parts, " "))
-    if did == "restarted" and stopped then
+    if did == "restarted" and stopped and not isEmpty then
       ns.printRecordsBeaten(stopped.key)
     end
   end

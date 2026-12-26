@@ -200,6 +200,24 @@ describe("the history of stopped sessions", function()
     assert.are.equal(57, tracker:sessionDetail(detail.key).otherGold.quest)
   end)
 
+  it("keeps two such sessions in the order they stopped, whichever is told first", function()
+    for _, order in ipairs({ { 1, 2 }, { 2, 1 } }) do
+      local savedState, owners = {}, {}
+      local clock = support.fakeClock(1000)
+      local tracker = support.newTracker({ savedState = savedState, clock = clock })
+      for index, zone in ipairs({ "Westfall", "Felwood" }) do
+        tracker:start(zone)
+        owners[index] = tracker:moneyOwner()
+        tracker:stop()
+      end
+      for _, index in ipairs(order) do
+        tracker:otherMoney("quest", 50, owners[index])
+      end
+      assert.are.same({ "Westfall", "Felwood" },
+        { savedState.history[1].startZone, savedState.history[2].startZone })
+    end
+  end)
+
   it("keeps a short session with anything in it", function()
     local saw = {
       coin = function(tracker) tracker:chatLine("coin", "You loot 1 Copper") end,

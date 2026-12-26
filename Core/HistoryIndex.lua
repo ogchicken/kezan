@@ -4,10 +4,11 @@
 -- never saved. Internal to the session core; the tracker keeps the indexes.
 --
 -- An index is built by adding the stored sessions one by one, in the
--- history's order. A session only joins the history at its end, so one that
+-- history's order. A session joins the history at its end, so one that
 -- stopped since is added to what is there, by the same call as in an index
 -- built afresh: the two can't differ. Whatever else became of the history,
--- such as a session deleted, has it built again. A stored session changed in
+-- such as a session deleted, or one kept only once its quest's gold was told
+-- (Tracker:otherMoney), has it built again. A stored session changed in
 -- its place, as by a re-price, can't be seen from here: the tracker, which does
 -- that, forgets the indexes then (sessionEdited in Core/Tracker.lua).
 

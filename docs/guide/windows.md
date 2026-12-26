@@ -46,7 +46,7 @@ The Live layout shows the farm as it goes, under the same state, active time and
 
 - your **net GPH** in large type, the total, and how you stand against your usual here, once 3 earlier sessions started in this zone; hover the net GPH for every figure;
 - a **chart** of net GPH across the session, from 3 minutes on. Each point is the 10 minutes of active time before it, so you see whether the spot is drying up; from 2 hours on a point looks back further, a twelfth of the session, so that a long one stays readable. The dashed line is your usual here, and a dot, in the colour of its quality, is an uncommon or better item: hover it. There are 8 at most, the best by quality and then by worth. A peak from one great drop is cut off at the top, so that the rest can be read, and a stretch at a loss lies on the 0 line;
-- **Mobs & nodes**: what you killed and gathered this session, beside all time. Click one for its worth per kill, its rank by worth among those you killed 10 times or more, the dry streak of the items you watch from it, its best item this session and its drop table;
+- **Mobs & nodes**: what you killed and gathered this session, beside all time. Click one for its worth per kill, its rank by worth among those you killed 10 times or more, the dry streak of the items you watch from it, its best item this session and its drop table. A worth with a `?`, in orange, counts a price to check;
 - **Loot**: what you looted, newest first, with the same tooltip and right-click menu as in a session's detail.
 
 The settings switch between the layouts, can lock the frame in place, and make it smaller or larger, from 70% to 150%.

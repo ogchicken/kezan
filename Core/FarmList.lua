@@ -138,7 +138,7 @@ end
 -- others: isToCheck then),
 -- place and ranked (its place by allWorth of how many; place nil when that
 -- rests on fewer than MIN_RANKED), best (the item worth most of what it gave this session, {
--- link, quantity, value }, nil when it gave none), waiting (the watched
+-- link, quantity, value, doubt }, nil when it gave none), waiting (the watched
 -- items that wait on it, { itemID, link, kills }) }.
 -- stopped and unstopped: what the history and the sessions that have not
 -- stopped, this one among them, say of every mob and node, of every
