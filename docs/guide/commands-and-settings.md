@@ -27,7 +27,7 @@
 | `/kz value <item> vendor\|ignore\|<price>\|<percent>%\|remove` | Give an item an item rule, such as `/kz value <item> 83%` to value it at 83% of its value, or remove it (`auto` also removes it); `/kz value` alone lists the rules. |
 | `/kz cut <percent>` | Set the auction house cut taken off AH values, such as `/kz cut 5`; `/kz cut 0` takes none off. `/kz cut` alone says how it is set. It starts at 5%. |
 | `/kz alert <amount>\|on\|off` | Set the valuable-drop alert's threshold and turn it on, such as `/kz alert 7g50s`, or turn it on or off; `/kz alert` alone says how it is set. |
-| `/kz real <value>\|auto` | Set the value of a Real, such as `/kz real 1g28s`, or go back to your crate rate with `auto`; `/kz real` alone says how it is valued. |
+| `/kz real <value>\|auto\|reset` | Set the value of a Real, such as `/kz real 1g28s`, go back to your crate rate with `auto`, or forget the crates opened so far with `reset`; `/kz real` alone says how it is valued. |
 | `/kz tsm <price string>` | Set the TradeSkillMaster price string; `/kz tsm` alone prints it. |
 
 ## Settings

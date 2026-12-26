@@ -44,8 +44,12 @@ Money a character gained, as the ledger counts it: every rise of its money, in a
 _Avoid_: raw gold, earnings
 
 **spending**:
-Money a character paid, as the ledger counts it: every fall of its money, such as purchases, repairs, flights, AH deposits, postage and training. A session counts only the vendor purchases, repairs and flights paid while it runs, totalled per money category; a raid night that auto-start paused on leaving the raid counts them too while it can still resume.
+Money a character paid, as the ledger counts it: every fall of its money, such as purchases, repairs, flights, AH deposits, postage and training. Buying back an item sold to a vendor is none: it takes its sale off the day's income, as giving a purchase back to the vendor takes it off the day's spending, so that both cancel out. A session counts only the vendor purchases, repairs and flights paid while it runs, totalled per money category, less what the player left out of it; a raid night that auto-start paused on leaving the raid counts them too while it can still resume.
 _Avoid_: cost, loss
+
+**purchase left out**:
+A vendor purchase made during a session that the player left out of its costs, such as a mount bought on the way: it stays listed under the session's spending, but no figure counts it, nor a record or a gold goal, until the player puts it back. A session keeps its 8 largest purchases apart to choose from. The ledger counts it as any other.
+_Avoid_: excluded purchase, ignored purchase
 
 ### Sessions
 
@@ -104,7 +108,7 @@ How far to trust a drop table's chance, by the corpses or nodes that gave the it
 _Avoid_: confidence
 
 **watched item**:
-An item the player asked Kezan to watch with `/kz watch`, shared by all the player's characters. Kezan counts its dry streak while a session runs and says how lucky it is, at the player's own rate of the item or a rate the player typed, such as 1 in 400. Its kills are those of its sources: the mobs whose drop tables hold it, and the bosses it dropped from (a drop credited to nothing, within three minutes of a boss kill). A boss that is both, by its corpse and by its kill, counts each kill once: the first corpse window with a new kill, or hidden window that can be a corpse's (one no cast or item opened), opened within three minutes of a boss kill decides it: a corpse window holding that one kill is the boss's corpse, while such a hidden window or a corpse window with several kills names none.
+An item the player asked Kezan to watch with `/kz watch`, shared by all the player's characters. Kezan counts its dry streak while a session runs and says how lucky it is, at the player's own rate of the item, called rough while it rests on fewer than 5 drops, or a rate the player typed, such as 1 in 400. Its kills are those of its sources: the mobs whose drop tables hold it, and the bosses it dropped from (a drop credited to nothing, within three minutes of a boss kill). A boss that is both, by its corpse and by its kill, counts each kill once: the first corpse window with a new kill, or hidden window that can be a corpse's (one no cast or item opened), opened within three minutes of a boss kill decides it: a corpse window holding that one kill is the boss's corpse, while such a hidden window or a corpse window with several kills names none.
 _Avoid_: tracked item
 
 **dry streak**:
@@ -128,7 +132,7 @@ Tarnished Undermine Reals, Forever currency 3469, looted from dungeon bosses. Th
 _Avoid_: currency (said of every currency), tokens
 
 **crate rate**:
-What a Real is worth unless the player sets a value with `/kz real`: what the Damaged Undermine Supply Crates opened in sessions gave, item value and coin, over the 5 Reals each cost. With neither a crate rate nor a value set, a Real's value is unknown and Reals count 0.
+What a Real is worth unless the player sets a value with `/kz real`: what the Damaged Undermine Supply Crates opened in sessions gave, item value and coin, over the 5 Reals each cost. The Session detail's Reals and `/kz real` say on how many crates it rests, and `/kz real reset` forgets those opened so far, to learn it afresh. With neither a crate rate nor a value set, a Real's value is unknown and Reals count 0.
 
 **gold per hour (GPH)**:
 (Raw gold + looted item value + the value of its Reals), the session's total, divided by its active time in hours. Gross: repairs, reagents and other spending are not subtracted; net GPH subtracts them.
@@ -157,7 +161,7 @@ The most valuable single thing a session looted: the highest item value of one u
 GPH with the session's top drop, that one unit, left out, so that one lucky drop doesn't flatter it.
 
 **recent rate**:
-GPH over the last 10 minutes of a session's active time: the raw gold and looted item value received in that window, divided by the active time in it. Paused time doesn't count. The GPH frame shows it as "Last 10 min"; the history doesn't keep it.
+GPH over the last 10 minutes of a session's active time: the raw gold, looted item value and Reals received in that window, valued as GPH values them, divided by the active time in it. Paused time doesn't count. The GPH frame shows it as "Last 10 min"; the history doesn't keep it.
 _Avoid_: current GPH
 
 **session chart**:
@@ -254,10 +258,10 @@ A sum of gold the player saves toward, such as 1,000 g for epic riding, for one 
 _Avoid_: savings goal, target (said of the sum alone)
 
 **ETA**:
-How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH once it has run 10 minutes of active time, else the net gold of the sessions stopped in the last 30 days over their active time. Raid nights are left out of both, as they are of the farming rate. There is none when that rate is zero or below, or when there are no such sessions.
+How long a gold goal still takes: what is left of it over the recent net GPH of its character, or of every character for a goal of all characters. That is the running session's net GPH once it has run 10 minutes of active time, else the net gold of the sessions stopped in the last 30 days over their active time, 10 minutes at least together. It names the sessions and time it rests on. Raid nights are left out of both, as they are of the farming rate. There is none when that rate is zero or below, or when there is less than that to go by.
 
 **goal plan**:
-What a gold goal not yet reached still takes, worked out from the history and never stored: the hours each of its scope's three start zones of the highest net GPH over the last 30 days would take to make what is left (zones farmed 30 minutes or more, raid nights left out), and the weeks it takes at what the scope netted a week over the last 28 days, less what its raid nights cost a week. A week's share is over the 28 days, or the days since the scope's first session when that is sooner, and at least a week, so a new player's week isn't a quarter of their first sessions.
+What a gold goal not yet reached still takes, worked out from the history and never stored: the hours each of its scope's three start zones of the highest net GPH over the last 30 days would take to make what is left (zones farmed 30 minutes or more, raid nights left out), and the weeks it takes at what the scope netted a week over the last 28 days, less what its raid nights cost a week. Each farm names the sessions and time it rests on. A week's share is over the 28 days, or the days since the scope's first session when that is sooner; in the first week after it, there is no week to go by yet, and the plan says so.
 _Avoid_: ETA (the recent net GPH's estimate)
 
 ### Windows

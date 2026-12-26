@@ -157,12 +157,13 @@ function Raid.died(session)
 end
 
 -- Spending of `copper` in `category`, already added to the session: the
--- pull running keeps it too.
+-- pull running keeps it too. True when one does.
 function Raid.spent(session, category, copper)
   local pull = openPull(session)
   if pull then
     pull.spending[category] = (pull.spending[category] or 0) + copper
   end
+  return pull ~= nil
 end
 
 -- `quantity` units of the consumable the session holds under `link` used,

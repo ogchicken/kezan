@@ -11,7 +11,11 @@
 --   nothing, and the repair cursor (InRepairMode) mark a repair;
 -- - TakeInboxMoney, AutoLootMailItem and, for cash on delivery,
 --   TakeInboxItem mark a mail taken, with its money: "auction" when it is an
---   auction house sale, else "mail";
+--   auction house sale or gives back a bid that was beaten, else "mail";
+-- - BuyMerchantItem marks a purchase, with its item, BuybackItem an item
+--   bought back, and C_Container.ContainerRefundItemPurchase a purchase
+--   given back, each with its price: the last two take back an earlier
+--   change;
 -- - QUEST_TURNED_IN with money marks a quest, CHAT_MSG_MONEY a coin loot
 --   line.
 -- A change nothing explains is checked again a moment later, since the
@@ -19,11 +23,13 @@
 -- The session it belongs to is the one of when the money moved.
 --
 -- For other modules:
---   ns.onMoneyChange(handler) calls handler(category, delta, owner) after
---     each change is recorded, once for each category when it is the money of
---     several mails: category is one of Ledger.CATEGORIES, delta
+--   ns.onMoneyChange(handler) calls handler(category, delta, owner, part)
+--     after each change is recorded, once for each part when it is the money
+--     of several mails or purchases: category is one of Ledger.CATEGORIES, delta
 --     the change in whole copper, positive when gained and negative when
---     spent, and owner whose it was when it moved (tracker:moneyOwner).
+--     spent, owner whose it was when it moved (tracker:moneyOwner), and part
+--     what else is known of it: part.isBack, true when it takes back an
+--     earlier change, and part.itemID, the item bought or refunded.
 --     Handlers run in the order they were added.
 --   ns.whenMoneySettled(id, tell) calls tell(isLate, isLeaving) once, when
 --     the category of all the money that moved in the session with this id
@@ -94,8 +100,8 @@ end
 -- parts: the change by category, as the money context gives it.
 local function record(parts, owner)
   for _, part in ipairs(parts) do
-    local recorded = ns.ledger:record(ns.characterKey(), part.category, part.delta, today())
-    ns.callEach(listeners, recorded, part.delta, owner)
+    local recorded = ns.ledger:record(ns.characterKey(), part.category, part.delta, today(), part.isBack)
+    ns.callEach(listeners, recorded, part.delta, owner, part)
   end
 end
 
@@ -322,6 +328,55 @@ hookAfter("RepairAllItems", function(guildBankRepair)
   end
 end)
 
+-- A number of the game's above nothing, or nil.
+local function amount(value)
+  value = readable(value)
+  return type(value) == "number" and value > 0 and value or nil
+end
+
+-- What the merchant asks for the item at `index`: a stack, or `quantity`
+-- units of it. Nothing is noted when it can't be told, or when the item is
+-- paid for with something else: the purchase then falls in the merchant
+-- window's category, its item unknown.
+hookAfter("BuyMerchantItem", function(index, quantity)
+  if not C_MerchantFrame or not C_MerchantFrame.GetItemInfo or not amount(index) then
+    return
+  end
+  local info = C_MerchantFrame.GetItemInfo(index)
+  local price, stack = info and amount(info.price), info and amount(info.stackCount) or 1
+  local copper = price and price * (amount(quantity) or stack) / stack
+  if copper and copper == math.floor(copper) then
+    local itemID = type(GetMerchantItemID) == "function" and amount(GetMerchantItemID(index)) or nil
+    context:buying(itemID, copper)
+  end
+end)
+
+-- The item is still in the merchant's list, and in the bags, when these
+-- run.
+hookAfter("BuybackItem", function(index)
+  local price = type(GetBuybackItemInfo) == "function" and amount(index)
+    and amount((select(3, GetBuybackItemInfo(index))))
+  if price then
+    context:buyingBack(price)
+  end
+end)
+
+if C_Container and C_Container.ContainerRefundItemPurchase and C_Container.GetContainerItemPurchaseInfo then
+  hooksecurefunc(C_Container, "ContainerRefundItemPurchase", function(bag, slot, isEquipped)
+    local info = C_Container.GetContainerItemPurchaseInfo(bag or 0, slot, isEquipped and true or false)
+    local copper = info and amount(info.money)
+    if copper then
+      local itemID
+      if isEquipped then
+        itemID = amount(GetInventoryItemID("player", slot))
+      else
+        itemID = amount(C_Container.GetContainerItemID(bag, slot))
+      end
+      context:refunding(itemID, copper)
+    end
+  end)
+end
+
 -- A mail's money and cash-on-delivery charge, as whole copper, or nil
 -- when they can't be read.
 local function mailMoney(index)
@@ -332,11 +387,11 @@ local function mailMoney(index)
   return readable(money), readable(cod)
 end
 
--- "auction" for the money of an auction house sale, else "mail". The mail
--- is still in the inbox when the take's hook runs: the server answers
--- later.
+-- "auction" for the money of an auction house sale or of a bid that was
+-- beaten, else "mail". The mail is still in the inbox when the take's hook
+-- runs: the server answers later.
 local function mailCategory(index)
-  if ns.isSaleMail and ns.isSaleMail(index) then
+  if ns.isSaleMail and (ns.isSaleMail(index) or ns.isOutbidMail(index)) then
     return "auction"
   end
   if type(GetInboxInvoiceInfo) ~= "function" then
@@ -351,8 +406,8 @@ end
 
 -- Whether an amount from a mail's header moves money: more than nothing,
 -- or unreadable.
-local function movesMoney(amount)
-  return amount == nil or amount > 0
+local function movesMoney(copper)
+  return copper == nil or copper > 0
 end
 
 -- TakeInboxMoney always takes money. The others take items, and move

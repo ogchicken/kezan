@@ -1410,8 +1410,10 @@ end
 -- spending with no session running, is ignored. The session keeps the
 -- total per category. `owner`, optional: whose money it was when it moved
 -- (Tracker:moneyOwner). A session stopped since keeps the figures it
--- stopped with.
-function Tracker:spent(category, copper, owner)
+-- stopped with. `itemID`, optional: what was bought. The session's largest
+-- purchases are kept one by one too, but for those made during a boss pull,
+-- whose costs are the pull's (Core/Purchases.lua).
+function Tracker:spent(category, copper, owner, itemID)
   local session, isStopped = self:spendingSession(), nil
   if owner then
     session, isStopped = sessionWithId(self, owner.spending)
@@ -1424,9 +1426,60 @@ function Tracker:spent(category, copper, owner)
   end
   session.spending = session.spending or {}
   session.spending[category] = (session.spending[category] or 0) + copper
-  ns.SessionChart.addSpending(session, activeTime(session, self.ports.clock.now()), copper)
-  ns.Raid.spent(session, category, copper)
-  ns.Runs.spent(session, category, copper)
+  local seconds = activeTime(session, self.ports.clock.now())
+  ns.SessionChart.addSpending(session, seconds, copper)
+  local inPull = ns.Raid.spent(session, category, copper)
+  local run = ns.Runs.spent(session, category, copper)
+  if category == "merchant" and not inPull then
+    ns.Purchases.add(session, itemID, copper, seconds, run)
+  end
+end
+
+-- A merchant gave back `copper` for the item with this ID. It comes off the
+-- session's spending when the session bought it; else its money was none of
+-- the session's costs, and giving it back changes nothing. `owner` as for
+-- Tracker:spent.
+function Tracker:refunded(itemID, copper, owner)
+  local session, isStopped = self:spendingSession(), nil
+  if owner then
+    session, isStopped = sessionWithId(self, owner.spending)
+  end
+  local purchase = session and not isStopped and ns.Purchases.refund(session, itemID, copper)
+  if purchase then
+    ns.SessionChart.addSpending(session, purchase.at, -copper)
+  end
+end
+
+-- Leaves a purchase out of a session's costs, or puts it back. key: the
+-- stopped session's, or nil for the current one; `purchase` as its detail
+-- lists it; `id`, optional: the current session's when the player was asked.
+-- Its spending, and with it net gold, net GPH, records and gold goals, follow.
+-- True, or nil and a reason.
+function Tracker:leaveOutPurchase(key, purchase, isLeftOut, id)
+  local session
+  if key == nil then
+    local changed = notCurrent(self, id, "its costs are as they were")
+    if changed then
+      return nil, changed
+    end
+    session = self:currentSession()
+  else
+    session = findStored(self.saved.history, key)
+  end
+  if not session then
+    return nil, "That session is not there any more."
+  end
+  local own = ns.Purchases.leaveOut(session, purchase, isLeftOut)
+  if not own then
+    return nil, "That purchase is not there any more."
+  end
+  if key then
+    ns.Repricing.respend(session)
+    self.farmTotals = nil
+  else
+    ns.SessionChart.addSpending(session, own.at, isLeftOut and -own.copper or own.copper)
+  end
+  return true
 end
 
 -- Other gold: `delta` copper, positive when received and negative when
@@ -2014,8 +2067,8 @@ end
 -- A drop the running session counted, of the item with this link, at
 -- `now`, credited as `credits` says (Kills.creditDrop): ends the streak
 -- of a watched item and adds its source (Watch.dropped). Returns the
--- report, with the rate after the drop, `rate` and `typed`, for the chat
--- line (Watch.dropText); nil when the item is not watched.
+-- report, with the rate after the drop, `rate`, `typed` and `isRough`
+-- (Watch.rate), for the chat line (Watch.dropText); nil when the item is not watched.
 function Tracker:watchedDrop(session, link, credits, now)
   local itemID = ns.ItemLinks.itemID(link)
   if not (itemID and self.saved.watched and self.saved.watched[itemID]) then
@@ -2023,7 +2076,8 @@ function Tracker:watchedDrop(session, link, credits, now)
   end
   local source = ns.Watch.dropSource(credits, session.lastBossKill, now)
   local report = ns.Watch.dropped(self.saved.watched, itemID, source, now)
-  report.rate, report.typed = ns.Watch.rate(self.saved.watched[itemID], itemID, self:sessionsWithCurrent())
+  report.rate, report.typed, report.isRough =
+    ns.Watch.rate(self.saved.watched[itemID], itemID, self:sessionsWithCurrent())
   return report
 end
 
@@ -2463,12 +2517,14 @@ function Tracker:readCurrencies(risesOnly)
   end
 end
 
--- The session gained or spent `change` Reals: its run and its chart get
--- them. A call of its own, so that the in-game layer can hear of it
+-- The session gained or spent `change` Reals: its run, its chart and its
+-- recent rate get them. A call of its own, so that the in-game layer can hear of it
 -- (Game/Changes.lua): readCurrencies runs at every bag update, mostly for
 -- nothing.
 function Tracker:realsCounted(session, change, now)
-  ns.SessionChart.addReals(session, activeTime(session, now), change)
+  local seconds = activeTime(session, now)
+  ns.Timeline.addReals(session, seconds, change)
+  ns.SessionChart.addReals(session, seconds, change)
   ns.Runs.addReals(session, change, now)
 end
 
@@ -2505,6 +2561,16 @@ function Tracker:setRealPrice(copper)
   self.saved.realPrice = copper
   self:refresh()
   return true
+end
+
+-- Forgets what the crates opened so far gave, so that the crate rate is
+-- learned afresh from the next one. A value the player fixed stays.
+-- Returns how many crates it rested on.
+function Tracker:resetCrateRate()
+  local crates = self.saved.realRate and self.saved.realRate.crates or 0
+  self.saved.realRate = nil
+  self:refresh()
+  return crates
 end
 
 ns.Tracker = Tracker

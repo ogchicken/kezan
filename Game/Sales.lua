@@ -52,6 +52,8 @@
 --     none was ever given; for net worth's mail gold (Game/Inventory.lua).
 --   ns.isSaleMail(index) says whether the inbox's mail at `index` is of a
 --     sale, by its subject or its invoice; for the ledger (Game/Money.lua).
+--   ns.isOutbidMail(index) says whether it gives back a bid that was
+--     beaten, by its subject, where the client has that text.
 --   ns.returnedMail(index) gives the auction that came back in the inbox's
 --     mail at `index`, { kind = "expired" | "cancelled", itemID, name,
 --     units, isFull }, or nil when it is none; for net worth's listings.
@@ -297,6 +299,7 @@ local RETURNED = {
   { kind = "cancelled", pattern = subjectPattern(AUCTION_REMOVED_MAIL_SUBJECT) },
 }
 local SOLD_SUBJECT = subjectPattern(AUCTION_SOLD_MAIL_SUBJECT)
+local OUTBID_SUBJECT = subjectPattern(AUCTION_OUTBID_MAIL_SUBJECT)
 
 local withoutCount = ns.Sales.withoutCount
 
@@ -445,6 +448,11 @@ end
 function ns.isSaleMail(index)
   local mail = header(index)
   return mail ~= nil and (isSale(mail) or invoiceAt(index) ~= nil)
+end
+
+function ns.isOutbidMail(index)
+  local mail = OUTBID_SUBJECT and header(index)
+  return mail ~= nil and (mail.money or 0) > 0 and mail.subject:match(OUTBID_SUBJECT) ~= nil
 end
 
 -- A sale taken from the mail at `index`, as the sales record takes it, or nil

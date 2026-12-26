@@ -18,6 +18,8 @@
 --     rulePercent, slowSeller, belowVendor, buyingPrice, saleRate, soldPerDay } },
 --   consumed = { [itemLink] = <as items, with fromPurchase> },
 --   spending = { [category] = <copper> },
+--   purchases = { { copper, itemID, at, run, leftOut } } or nil: its
+--     largest purchases, one by one (see Core/Purchases.lua),
 --   otherGold = { [category] = <copper> } or nil: what quests and trades
 --     brought, in none of the figures (see Core/OtherGold.lua),
 --   note = <text or nil>, repricedAt = <s or nil>,
@@ -216,6 +218,7 @@ function StoredSession.new(session, figures, character, now)
     items = copyItems(session.items),
     consumed = copyItems(session.consumed),
     spending = copySpending(session.spending),
+    purchases = ns.Purchases.copy(session.purchases),
     otherGold = ns.OtherGold.copy(session.otherGold),
   }
   ns.Kills.store(stored, session)
@@ -242,7 +245,8 @@ local MIN_KEPT_SECONDS = 60
 -- it: a minute of active time, or anything counted, seen or noted in it.
 -- One started by mistake has none.
 function StoredSession.isWorthKeeping(stored)
-  if stored.activeTime >= MIN_KEPT_SECONDS or stored.note or stored.otherGold or stored.currencies then
+  if stored.activeTime >= MIN_KEPT_SECONDS or stored.note or stored.otherGold or stored.currencies
+    or stored.purchases then
     return true
   end
   for _, count in ipairs({ stored.rawGold, stored.unreadableLines, stored.spent, stored.kills, stored.nodes,
@@ -315,7 +319,7 @@ end
 -- The session detail of a stored session: its key, its id, character, start
 -- zone (nil when it wasn't known), start and stop times, figures, `items` and
 -- `consumed`, every item by value (see itemsByValue), `spending` (see
--- spendingByAmount), its other gold (see Core/OtherGold.lua), its note,
+-- spendingByAmount), its `purchases` (Purchases.list), its other gold (see Core/OtherGold.lua), its note,
 -- when it was re-priced and its values at stop (each nil when it has
 -- none), its kill figures, `mobs`, each mob killed by value, `objects`,
 -- each kind of gathering node by value (see Kills.mobList and
@@ -351,6 +355,7 @@ function StoredSession.detail(stored)
     items = itemsByValue(stored.items),
     consumed = itemsByValue(stored.consumed),
     spending = spendingByAmount(stored.spending),
+    purchases = ns.Purchases.list(stored),
     otherGold = ns.OtherGold.copy(stored.otherGold),
     note = stored.note,
     repricedAt = stored.repricedAt,

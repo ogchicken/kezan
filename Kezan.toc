@@ -36,6 +36,7 @@ Core\DropTables.lua
 Core\FarmList.lua
 Core\Watch.lua
 Core\OtherGold.lua
+Core\Purchases.lua
 Core\StoredSession.lua
 Core\SessionNote.lua
 Core\Repricing.lua
@@ -123,6 +124,7 @@ UI\SortableTable.lua
 UI\LiveView.lua
 UI\PageView.lua
 UI\SessionFigures.lua
+UI\Purchases.lua
 UI\SessionDetail.lua
 UI\Raid.lua
 UI\Reals.lua

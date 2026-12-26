@@ -93,9 +93,12 @@ end
 -- Adds one change of money to the character's totals for `day`. `delta`
 -- is whole copper, positive when gained and negative when spent; `day` is
 -- "YYYY-MM-DD". A category the ledger does not know goes to "other", and
--- a change of nothing is ignored. Returns the category it was recorded
--- under.
-function Ledger:record(character, category, delta, day)
+-- a change of nothing is ignored. isBack, optional: true when the change
+-- takes back an earlier one, as an item bought back takes back its sale, so
+-- it comes off what the day gained or spent in the category as far as that
+-- goes, and only the rest is spent or gained. The net is the same. Returns
+-- the category it was recorded under.
+function Ledger:record(character, category, delta, day, isBack)
   if not isCategory[category] then
     category = OTHER
   end
@@ -113,6 +116,12 @@ function Ledger:record(character, category, delta, day)
   end
   local total = categories[category] or { gained = 0, spent = 0 }
   categories[category] = total
+  if isBack then
+    local field = delta > 0 and "spent" or "gained"
+    local back = math.min(total[field], math.abs(delta))
+    total[field] = total[field] - back
+    delta = delta > 0 and delta - back or delta + back
+  end
   if delta > 0 then
     total.gained = total.gained + delta
   else

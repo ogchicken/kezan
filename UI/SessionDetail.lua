@@ -20,7 +20,8 @@
 -- - a row of tabs, each as wide as its label, wrapping to a second row when
 --   they would pass the pane's width, over a table in a ScrollBox that shows
 --   the tab chosen: every item looted, or the session's spending (each money
---   category, then each consumable used, most first), or a tab another file
+--   category, the largest purchases under theirs (UI/Purchases.lua), then
+--   each consumable used, most first), or a tab another file
 --   adds (What became of it, Sources, Over time, Runs, the raid night's
 --   Bosses and Pulls, Mobs & nodes).
 --   Looted items are listed by value; the current session's can be listed
@@ -155,12 +156,15 @@ end
 -- The item columns, left to right, as UI/ListView.lua's, reading an element
 -- of the table: a session detail's item (looted, or a consumable used),
 -- or a row with no item, { label, value }, such as a money category's,
--- which has no link, quantity or pricing.
+-- which has no link, quantity or pricing, or a purchase's, which has a state
+-- and an icon too (ns.purchaseRows).
 local ITEM_COLUMNS = {
   {
     heading = "Item", width = 190, justify = "LEFT",
     text = itemCellText,
-    icon = function(item) return item.link and ListView.itemIcon(item.link) or SPENDING_ICONS[item.category] end,
+    icon = function(item)
+      return item.link and ListView.itemIcon(item.link) or item.icon or SPENDING_ICONS[item.category]
+    end,
   },
   {
     heading = "Qty", width = 40, justify = "RIGHT",
@@ -176,7 +180,7 @@ local ITEM_COLUMNS = {
   },
   {
     heading = "Priced", width = 94, justify = "RIGHT", optional = true,
-    text = function(item) return item.pricing and ns.pricedText(item.pricing, item) or "" end,
+    text = function(item) return item.pricing and ns.pricedText(item.pricing, item) or item.state or "" end,
   },
 }
 local PRICED_COLUMN = #ITEM_COLUMNS
@@ -226,8 +230,15 @@ function ns.addSessionDetailTab(tab)
   table.insert(tabs, tab)
 end
 
--- The right-click menu of an item row (UI/Sections/Items.lua).
-local function openItemMenu(row)
+-- The right-click menu of an item row (UI/Sections/Items.lua). A purchase's
+-- opens at a left click too.
+local function rowClicked(row, button)
+  if row.item.purchase then
+    ns.openPurchaseMenu(row, row.item)
+    return
+  elseif button ~= "RightButton" then
+    return
+  end
   local link = row.item.link
   local itemID = link and ns.ItemLinks.itemID(link)
   if itemID then
@@ -245,11 +256,14 @@ local function initItemRow(row, item)
   if not row.cells then
     row.cells = cells(row, ITEM_COLUMNS)
     ns.addRowHighlight(row)
-    row:RegisterForClicks("RightButtonUp")
-    row:SetScript("OnClick", openItemMenu)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", rowClicked)
     row:SetScript("OnEnter", function(self)
       local shown = self.item
-      if not shown.link then
+      if shown.purchase then
+        ns.showPurchaseTooltip(self, shown)
+        return
+      elseif not shown.link then
         return
       end
       local color = PRICING_COLORS[shown.pricing]
@@ -315,11 +329,22 @@ ns.addSessionDetailTab({
     return "Nothing spent."
   end,
   elements = function(detail)
-    local elements = {}
+    local elements, purchases = {}, ns.purchaseRows(detail)
+    local function addPurchases()
+      for _, row in ipairs(purchases) do
+        table.insert(elements, row)
+      end
+      purchases = {}
+    end
     for _, spending in ipairs(detail.spending) do
       local label = SPENDING_TEXT[spending.category] or spending.category
       table.insert(elements, { label = label, category = spending.category, value = spending.copper })
+      if spending.category == "merchant" then
+        addPurchases()
+      end
     end
+    -- Every purchase left out leaves no vendor purchases to stand under.
+    addPurchases()
     for _, item in ipairs(detail.consumed) do
       table.insert(elements, item)
     end

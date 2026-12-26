@@ -130,7 +130,7 @@ Your auction house postings and what became of them, for this character or all, 
 
 ### Ledger
 
-Income, spending and net by money category, such as loot, vendor, auction house and repairs, for today, the last 7 days, the last 30 days or all time, for this character, this faction or all characters.
+Income, spending and net by money category, such as loot, vendor, auction house and repairs, for today, the last 7 days, the last 30 days or all time, for this character, this faction or all characters. An item sold to a vendor and bought back the same day cancels out. Hover Vendor, Auction house, Mail or Other for what falls in it.
 
 ### Net worth
 
@@ -148,12 +148,12 @@ Kezan sees a character's bank only while it is open; with Syndicator, other char
 
 ### Goals
 
-Your gold goals, each a sum of gold for this character or all characters, with a progress bar, what is left and an ETA at your recent net GPH; those you reached are in a list of their own. Add one with the button here or with `/kz goal 1000 Epic riding`; Pin shows it on the frame, and Remove asks first. Kezan says once when a goal is reached.
+Your gold goals, each a sum of gold for this character or all characters, with a progress bar, what is left and an ETA at your recent net GPH, with the sessions and time that rests on (10 minutes at least); those you reached are in a list of their own. Add one with the button here or with `/kz goal 1000 Epic riding`; Pin shows it on the frame, and Remove asks first. Kezan says once when a goal is reached.
 
 Under each goal not yet reached, Kezan plans it.
 
-- "Farms: 6h in Felwood or 9h in Winterspring" is how long it takes in your best start zones of the last 30 days, three at most, each farmed 30 minutes or more.
-- "Weeks: raids cost you 180g a week · about 3 weeks" goes by what your sessions netted a week over the last 28 days, less what your raid nights cost.
+- "Farms: 6h in Felwood (12 sessions, 14h) or 9h in Winterspring (2 sessions, 1h 10m)" is how long it takes in your best start zones of the last 30 days, three at most, each farmed 30 minutes or more.
+- "Weeks: raids cost you 180g a week · about 3 weeks" goes by what your sessions netted a week over the last 28 days, less what your raid nights cost. It is known a week after your first session.
 
 ### Records
 

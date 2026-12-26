@@ -178,7 +178,7 @@ describe("the addon's files", function()
   -- left out would leave them showing the values from before.
   it("hear of every call of the tracker's that values items again", function()
     local tracker, setters = readFile("Core/Tracker.lua"), {}
-    for name, body in tracker:gmatch("\nfunction Tracker:(set%w+)(.-)\nend\n") do
+    for name, body in tracker:gmatch("\nfunction Tracker:(%w+)(.-)\nend\n") do
       if body:find("self:refresh()", 1, true) then
         table.insert(setters, name)
       end

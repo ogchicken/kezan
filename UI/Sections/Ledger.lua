@@ -8,7 +8,8 @@
 -- ledger has counted.
 --
 -- The table has a fixed row per category, in Ledger.CATEGORIES order, so
--- it needs no scrolling; a category with no money is greyed. It is
+-- it needs no scrolling; a category with no money is greyed. Hovering a
+-- category whose name doesn't say what falls in it tells. It is
 -- rebuilt whenever its pane is shown, a choice changes, and, while it is
 -- on screen, after every change of money.
 
@@ -33,6 +34,19 @@ local CATEGORY_TEXT = {
   trade = "Trades",
   training = "Training",
   other = "Other",
+}
+
+-- What falls in a category, for those whose name doesn't say it: all of
+-- MoneyContext's windows and notes but these (ADR 0006).
+local CATEGORY_EXPLANATION = {
+  merchant = "What you sell to vendors, and what you buy from them. An item bought back takes its sale off"
+    .. " the income, and a purchase given back its price off the spending.",
+  auction = "AH sales taken from the mail, against purchases, bids and deposits. A bid that was beaten comes"
+    .. " back here where Kezan can tell its mail, else under Mail.",
+  mail = "Money and cash on delivery from mail that isn't an AH sale, against postage and what you send.",
+  other = "Money that moved with none of the windows above open: resetting talents, bank tabs, stable slots,"
+    .. " the guild bank, guild charters, the barber, crafting orders and duel wagers, and any change Kezan"
+    .. " couldn't place.",
 }
 
 -- The periods, each with how many days before today it starts; All time
@@ -111,12 +125,31 @@ local function filter()
   return chosen
 end
 
--- One cell per column across a row at `y` below the pane's top.
-local function newRow(y)
+local function showExplanation(row)
+  local text = CATEGORY_EXPLANATION[row.category]
+  if text then
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:SetText(CATEGORY_TEXT[row.category])
+    GameTooltip:AddLine(text, 1, 1, 1, true)
+    GameTooltip:Show()
+  end
+end
+
+-- One cell per column across a row at `y` below the pane's top, for a
+-- category or, when it is nil, the total.
+local function newRow(y, category)
   local row = CreateFrame("Frame", nil, pane)
   row:SetPoint("TOPLEFT", 0, y)
   row:SetPoint("TOPRIGHT", 0, y)
   row:SetHeight(ROW_HEIGHT)
+  if CATEGORY_EXPLANATION[category] then
+    row.category = category
+    row:EnableMouse(true)
+    row:SetScript("OnEnter", showExplanation)
+    row:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
+  end
   return ListView.cells(row, COLUMNS)
 end
 
@@ -174,8 +207,8 @@ local function build()
   y = y - HEADING_HEIGHT
 
   categoryRows = {}
-  for index = 1, #ns.Ledger.CATEGORIES do
-    categoryRows[index] = newRow(y - (index - 1) * ROW_HEIGHT)
+  for index, category in ipairs(ns.Ledger.CATEGORIES) do
+    categoryRows[index] = newRow(y - (index - 1) * ROW_HEIGHT, category)
   end
   y = y - #ns.Ledger.CATEGORIES * ROW_HEIGHT
 

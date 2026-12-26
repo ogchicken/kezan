@@ -38,6 +38,16 @@ local function lootValues(items)
   return ns.Sales.lootValues(list)
 end
 
+-- Works out again the net figures of a stored session whose costs are known,
+-- and its kill figures.
+local function costsChanged(stored)
+  if stored.spent ~= nil then
+    stored.net = stored.total - stored.spent - stored.consumedValue
+    stored.netGph = ns.Money.perHour(stored.net, stored.activeTime)
+  end
+  ns.Kills.revalue(stored)
+end
+
 -- Re-values `stored`, a stored session, in `context` (see
 -- Valuation.itemValue), as of `now`: its looted items in `context`, its
 -- consumables used in `consumedContext`, as the player now has them
@@ -67,12 +77,20 @@ function Repricing.reprice(stored, context, now, consumedContext, realValue)
   stored.gphWithoutTop = ns.Money.perHour(stored.total - stored.topDropValue, seconds)
   if stored.spent ~= nil then
     stored.consumedValue = ns.Items.value(stored.consumed)
-    stored.net = stored.total - stored.spent - stored.consumedValue
-    stored.netGph = ns.Money.perHour(stored.net, seconds)
   end
-  ns.Kills.revalue(stored)
+  costsChanged(stored)
   stored.repricedAt = now
   return left
+end
+
+-- Works out again what a stored session spent, and what follows from it,
+-- once a purchase was left out of its costs or put back.
+function Repricing.respend(stored)
+  stored.spent = 0
+  for _, copper in pairs(stored.spending) do
+    stored.spent = stored.spent + copper
+  end
+  costsChanged(stored)
 end
 
 ns.Repricing = Repricing

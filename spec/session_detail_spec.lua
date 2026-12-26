@@ -126,6 +126,7 @@ describe("the session detail", function()
       },
       consumed = {},
       spending = {},
+      purchases = {},
       kills = 0,
       killsPerHour = 0,
       deaths = 0,
@@ -233,6 +234,7 @@ describe("the session detail", function()
       },
       consumed = {},
       spending = {},
+      purchases = {},
       mobs = {},
       objects = {},
     }, detail)

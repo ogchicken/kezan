@@ -64,12 +64,12 @@ local MAX_REST_SECONDS = 30
 -- The tracker's calls that change what an item is worth, or a Real.
 local VALUE_SETTERS = {
   "setItemRule", "setPriceSource", "setAhCut", "setStalePrices", "setGearValue", "setSlowSellers",
-  "setConsumableValue", "setRealPrice",
+  "setConsumableValue", "setRealPrice", "resetCrateRate",
 }
 
 -- Those that count something of the running session.
 local FARM_CALLS = {
-  "lootSources", "hiddenLootWindow", "lootWindowOpened", "spent", "consumed", "encounterEnded", "died",
+  "lootSources", "hiddenLootWindow", "lootWindowOpened", "spent", "refunded", "consumed", "encounterEnded", "died",
   "realsCounted",
 }
 
@@ -78,7 +78,7 @@ local FARM_CALLS = {
 local SESSION_CALLS = {
   "setCurrentSession", "setSessionAside", "pause", "resume", "setNote", "setStoredNote", "markRaidNight",
   "markStoredRaidNight", "placeSeen", "dungeonReset", "startNewRun", "joinRun", "splitRun", "reprice",
-  "deleteSession",
+  "deleteSession", "leaveOutPurchase",
 }
 
 local handlers = {}

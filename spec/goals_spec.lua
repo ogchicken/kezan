@@ -451,6 +451,19 @@ describe("gold goals", function()
           Goals.etaText(entry, goldText))
       end)
 
+    it("has none yet with under 10 minutes farmed in all", function()
+      local goals, state, _, Goals = newGoals({
+        gold = { [MAIN] = 100 * GOLD }, history = { stored(MAIN, 20 * GOLD, 120), stored(MAIN, 20 * GOLD, 479) },
+      })
+      goals:add({ name = "Epic riding", target = 1000 * GOLD })
+      assert.are.equal("No ETA yet: under 10 minutes farmed in the last 30 days",
+        Goals.etaText(goals:list()[1], goldText))
+
+      table.insert(state.history, stored(MAIN, 0, 1))
+      local entry = goals:list()[1]
+      assert.are.same({ 3, 600, 240 * GOLD }, { entry.rateSessions, entry.rateSeconds, entry.rate })
+    end)
+
     it("has none once the goal is reached", function()
       local goals = newGoals({
         gold = { [MAIN] = 1200 * GOLD },
@@ -647,8 +660,9 @@ describe("gold goals", function()
     it("says the ETA, or why there is none", function()
       local _, _, _, Goals = newGoals()
 
-      assert.are.equal("ETA 6h 20m of farming at 55g/h net",
-        Goals.etaText({ rate = 55 * GOLD, etaSeconds = 6 * HOUR + 20 * 60 }, goldText))
+      assert.are.equal("ETA 6h 20m of farming at 55g/h net (3 sessions, 4h 10m)", Goals.etaText({
+        rate = 55 * GOLD, etaSeconds = 6 * HOUR + 20 * 60, rateSessions = 3, rateSeconds = 4 * HOUR + 600,
+      }, goldText))
       assert.are.equal("Reached", Goals.etaText({ reached = true }, goldText))
       assert.are.equal("No ETA: no farming sessions with net gold in the last 30 days", Goals.etaText({}, goldText))
       assert.are.equal("No ETA at 0g/h net", Goals.etaText({ rate = 0 }, goldText))
