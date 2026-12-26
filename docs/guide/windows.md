@@ -28,7 +28,7 @@ The settings hide each of these, and the Reals row.
 
 A session you set aside has a row of its own while there is one, in every layout and with no setting, so that you don't forget it.
 
-A line under the title says how the number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a stale price or values are vendor values only.
+A line under the title says how the number is priced, such as "Auctionator · AH cut 5% · 3 stale", in orange when some items have a [stale price](loot-and-values.md#item-values), one more than 3 days old, or values are vendor values only.
 
 A pinned gold goal shows as a line at the frame's foot, such as "Epic riding 640g / 1000g · 6h 20m".
 
@@ -97,7 +97,7 @@ The history and the current session by mob, for this character or all characters
 
 Click a mob for its drop table: each item it gave, its units per kill, its chance per kill such as "1 in 38", how far to trust that chance (Rough when under 5 corpses gave it, Fair under 20, Solid from 20), its value per kill and, for an item you watch, the kills since it last dropped.
 
-A chance with "~" comes from sessions kept before Kezan counted corpses. An item you opened since, such as a clam, keeps its units and chance, and its value counts only the units you kept.
+An item you opened since, such as a clam, keeps its units and chance, and its value counts only the units you kept.
 
 Under the table, Over session time (see [Drops across session time](sessions.md#drops-across-session-time)). Back returns to the list.
 
@@ -136,7 +136,7 @@ Each character's gold and the value of its bags, its bank and, where Kezan has t
 
 The mail is what you last saw in that character's mailbox, less what you took since; an inbox shows at most 100 mails, and the figure says so when there are more.
 
-Hover a row or a total for what each change was made of, such as "Last 7 days +210g: gold +140g · goods +70g, of which price moves -30g": price moves are the part that came only from item values moving. A change from more than 31 days back, or from before version 0.5.0, shows without the split.
+Hover a row or a total for what each change was made of, such as "Last 7 days +210g: gold +140g · goods +70g, of which price moves -30g": price moves are the part that came only from item values moving. A change from more than 31 days back shows without the split.
 
 Click a row for every item the character holds, most valuable first.
 

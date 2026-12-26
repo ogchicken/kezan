@@ -1,6 +1,6 @@
-# Changelog
+# Development history
 
-What changed in Kezan, newest first, by milestone (docs/PROJECT_PLAN.md, section 5). Versions 0.1.0 and 0.2.0 were not packaged; from 0.3.0 on, a pushed `v*` tag builds the release zip.
+What was built before Kezan's first public release, 0.8.0, newest first, by milestone ([project plan](PROJECT_PLAN.md), section 5). None of these versions was released: they ran from this repository only. From 0.8.0 on, the [changelog](../CHANGELOG.md) says what each version brings, for players.
 
 ## 0.7.0: four designs, and the farm live
 
@@ -24,7 +24,7 @@ Milestone 6, 22 December 2026, built on the `milestone-6` branch (spec #82). Its
 - Sales taken with Open All, or several mails quickly, were mostly missed before and are now recorded: Kezan counts a sale by its money, alone or together with that of other mails, or by its mail leaving the mailbox. An auction whose mail was taken where Kezan didn't see it no longer awaits mail for 90 days: once the open mailbox shows no mail for it, it counts as lost track of (ADR 0007).
 - Two characters who share a first name no longer share their data. The first one played after updating keeps what was saved, unless its class says it is the other's (ADR 0008). Net worth counts a character that Syndicator knows too only once, so the total can drop once after updating.
 - A session shows the gold that quests and trades brought while it ran, in no total.
-- Before going back to a version older than 0.6.0, stop the current session, and bring back and stop one set aside, on every character that has one: a session that the older version stops loses its dungeon runs and its gold from quests and trades for good, and one set aside isn't shown until you update again. If gear is valued at its vendor value, choose another value first too, as the older version doesn't know that one. The player guide has the whole list: https://github.com/ogchicken/kezan/blob/main/docs/guide/older-versions.md
+- Before going back to a version older than 0.6.0, stop the current session, and bring back and stop one set aside, on every character that has one: a session that the older version stops loses its dungeon runs and its gold from quests and trades for good, and one set aside isn't shown until you update again. If gear is valued at its vendor value, choose another value first too, as the older version doesn't know that one. The whole list is in [older versions](older-versions.md).
 - One line at login says what needs the player: a session that logging out paused, one set aside, auctions that ended since a character's mail was last checked, mail that runs out within 5 days, and the gold goals reached meanwhile. A setting turns off the part about the mail.
 - `/kz cut` sets the auction house cut, and a player who never chose one is told once that GPH counts AH values before it. `/kz report` sends one line about a session to chat, only when typed.
 
