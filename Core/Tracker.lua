@@ -69,6 +69,9 @@ function Tracker.new(ports)
   tracker.uncounted = ns.Uncounted.none()
   -- What the history adds up to, by name (ofHistory).
   tracker.kept = {}
+  -- The sessions just stopped that held nothing worth keeping, each
+  -- { stored, position }, for money still to come (keepAfterAll).
+  tracker.notKept = {}
   tracker:playAs(ports.character)
   return tracker
 end
@@ -888,10 +891,15 @@ function Tracker:resume()
   return true
 end
 
+-- How long, in seconds, a session that wasn't kept is held for money whose
+-- category comes late. The in-game layer waits a second for it.
+local LATE_MONEY = 10
+
 -- Keeps `session`, stopped at `now`, in the history, its item values
 -- frozen as they are now, and returns its detail. One with nothing in it
 -- (StoredSession.isWorthKeeping) isn't kept, and its detail says so:
--- `notKept`, true.
+-- `notKept`, true. The money of a quest or a trade may still come for it,
+-- which keeps it after all (keepAfterAll).
 local function keepInHistory(tracker, session, now)
   ns.Runs.close(session, activeTime(session, now), now, "stopped")
   refreshSession(session, tracker:valuationContext(), tracker:consumedContext(), tracker:realValue())
@@ -903,6 +911,14 @@ local function keepInHistory(tracker, session, now)
     table.insert(tracker.saved.history, stored)
   else
     detail.notKept = true
+    local waiting = {}
+    for _, each in ipairs(tracker.notKept) do
+      if math.abs(now - each.stored.stoppedAt) <= LATE_MONEY then
+        table.insert(waiting, each)
+      end
+    end
+    table.insert(waiting, { stored = stored, position = #tracker.saved.history + 1 })
+    tracker.notKept = waiting
   end
   detail.state = session.state
   return detail
@@ -1750,12 +1766,30 @@ function Tracker:leaveOutPurchase(key, purchase, isLeftOut, id)
   return true
 end
 
+-- Other gold that moved in a session stopped since with nothing worth
+-- keeping: the session had something in it, so it goes in the history, where
+-- it would have been. Money of a category no session keeps leaves it out.
+local function keepAfterAll(tracker, id, category, delta)
+  for index, each in ipairs(tracker.notKept) do
+    if ns.StoredSession.id(each.stored) == id and each.stored.character == tracker.character then
+      ns.OtherGold.add(each.stored, category, delta)
+      if ns.StoredSession.isWorthKeeping(each.stored) then
+        table.remove(tracker.notKept, index)
+        local history = tracker.saved.history
+        table.insert(history, math.min(each.position, #history + 1), each.stored)
+      end
+      return
+    end
+  end
+end
+
 -- Other gold: `delta` copper, positive when received and negative when
 -- given, that a money category moved while the session runs. Quests and
 -- trades are kept beside the session's figures, in none of them
 -- (Core/OtherGold.lua); any other category, and money with no session
 -- running, is ignored. `owner`, optional, as Tracker:spent's; the session
--- may have stopped since, as this is in none of its figures.
+-- may have stopped since, as this is in none of its figures, and is kept
+-- in the history for it if it had nothing else in it.
 function Tracker:otherMoney(category, delta, owner)
   local session = self:runningSession()
   if owner then
@@ -1763,6 +1797,8 @@ function Tracker:otherMoney(category, delta, owner)
   end
   if session then
     ns.OtherGold.add(session, category, delta)
+  elseif owner then
+    keepAfterAll(self, owner.running, category, delta)
   end
 end
 

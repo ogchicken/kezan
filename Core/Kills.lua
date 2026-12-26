@@ -676,13 +676,17 @@ function Kills.store(stored, session)
   stored.objects = copyTallies(session.objects, "count")
 end
 
--- A tally's items as { link, quantity, value }, most valuable first, then
--- by link.
+-- A tally's items as { link, quantity, value, doubt }, most valuable first,
+-- then by link. doubt: why the price needs a check (Core/PriceDoubt.lua), nil
+-- when it doesn't.
 local function dropsOf(tally, items)
   local list = {}
   for link, quantity in pairs(tally.items or {}) do
     local entry = heldEntry(items or {}, link)
-    table.insert(list, { link = link, quantity = quantity, value = entry and quantity * entry.itemValue or 0 })
+    table.insert(list, {
+      link = link, quantity = quantity, value = entry and quantity * entry.itemValue or 0,
+      doubt = entry and entry.doubt,
+    })
   end
   table.sort(list, function(a, b)
     if a.value ~= b.value then

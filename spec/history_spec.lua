@@ -173,6 +173,33 @@ describe("the history of stopped sessions", function()
     assert.are.equal(1, #savedState.history)
   end)
 
+  it("keeps a session under a minute after all when the money of a quest in it is told late", function()
+    local savedState = {}
+    local clock = support.fakeClock(1000)
+    local tracker = support.newTracker({ savedState = savedState, clock = clock })
+    tracker:start("Westfall")
+    local owner = tracker:moneyOwner()
+    local detail = tracker:stop()
+    assert.is_true(detail.notKept)
+    tracker:start("Felwood")
+    clock.set(1060)
+    tracker:stop()
+    assert.are.equal(1, #savedState.history)
+
+    -- Money no session keeps changes nothing.
+    tracker:otherMoney("mail", 50, owner)
+    assert.are.equal(1, #savedState.history)
+
+    tracker:otherMoney("quest", 50, owner)
+    assert.are.equal(2, #savedState.history)
+    assert.are.equal("Westfall", savedState.history[1].startZone)
+    assert.are.equal(50, tracker:sessionDetail(detail.key).otherGold.quest)
+
+    tracker:otherMoney("quest", 7, owner)
+    assert.are.equal(2, #savedState.history)
+    assert.are.equal(57, tracker:sessionDetail(detail.key).otherGold.quest)
+  end)
+
   it("keeps a short session with anything in it", function()
     local saw = {
       coin = function(tracker) tracker:chatLine("coin", "You loot 1 Copper") end,

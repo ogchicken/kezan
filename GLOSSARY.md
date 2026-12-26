@@ -185,7 +185,7 @@ Of a start zone's sessions, the highest GPH any one of them reached in 15 minute
 The zone a session started in, by the client's zone name; inside an instance, the instance. A session keeps it even when the player moves on; `/kz zone` corrects it, except a raid night's, which goes by its raid.
 
 **history**:
-Every stopped session, kept with its character and every item, its item values frozen at stop unless the player re-prices it. A discarded session is never in it, nor is one that lasted under a minute with nothing looted, spent, killed or noted.
+Every stopped session, kept with its character and every item, its item values frozen at stop unless the player re-prices it. A discarded session is never in it, nor is one that lasted under a minute with nothing looted, spent, killed or noted and no quest or trade gold.
 
 **raid night**:
 A session played in a raid: one started inside a raid instance, started with `/kz start raid`, or marked as one by the player. It counts loot, spending and consumables used like any session, and its detail also shows its pulls, the player's deaths, the cost per boss and what the night cost in hours of the character's own farming: its costs over the character's farming rate at the night's end (or now, while it runs). Only a raid night keeps its pulls in the history. The Raids section lists stopped raid nights by raid week. An opt-in setting starts one on entering a raid from outside, and pauses it on leaving; going back into the same raid within 12 hours of leaving, in the same raid week, resumes it, and spending meanwhile, such as the repair after the raid, is its cost. Going back in later, or into another raid, stops it and starts a new one.

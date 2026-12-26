@@ -56,7 +56,15 @@ end
 
 function ns.saySessionStopped(stopped)
   if stopped.notKept then
-    ns.print(ns.notKeptText(("Your %s is"):format(SetAside.name(stopped))))
+    -- Money still to come may put it in the history after all.
+    ns.whenMoneySettled(stopped.id, function()
+      local kept = ns.tracker:sessionDetail(stopped.key)
+      if kept then
+        ns.saySessionStopped(kept)
+      else
+        ns.print(ns.notKeptText(("Your %s is"):format(SetAside.name(stopped))))
+      end
+    end)
     return
   end
   ns.print(("Your %s is stopped and in the history: %s net."):format(SetAside.name(stopped), figuresText(stopped)))

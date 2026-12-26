@@ -239,6 +239,31 @@ describe("mails that are alike", function()
     assert.are.same({ 2, 10, 570 }, sold())
   end)
 
+  it("come back as whole mails when one is asked for twice", function()
+    post({ 20, 20 })
+    ports.clock.set(ports.clock.now() + 3 * 86400)
+    -- Two mails of four stacks each. Of the second only three fit in the bags,
+    -- and it is asked for twice.
+    local signature = "expired 20 5"
+    inbox[signature] = 8
+    for loot, stacks in ipairs({ 4, 3, 3 }) do
+      for stack = 1, stacks do
+        assert.is_true(sales:mailTaken(MAIN, {
+          kind = "expired", name = NAME, itemID = SILK_ID, quantity = 5, signature = signature, inInbox = 8,
+          mailUnits = 20, mailTake = "loot " .. loot, take = loot .. " " .. stack,
+        }))
+      end
+    end
+    inbox[signature] = 1
+    sales:inboxChanged(function(each) return inbox[each] or 0 end, MAIN)
+    assert.are.equal(35, sales:itemTotals(MAIN)[1].expired)
+    local matched = 0
+    for _, event in ipairs(sales:recentEvents(MAIN)) do
+      matched = matched + event.matched
+    end
+    assert.are.equal(35, matched)
+  end)
+
   it("count each when one like it comes as one paid for leaves", function()
     post({ 5, 5 })
     local first = saleIn(5)

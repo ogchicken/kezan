@@ -173,8 +173,14 @@ local LOOT_COLUMNS = columnsOf({
 })
 
 -- An item's value when its price should be checked: its tooltip says why. And
--- what a kill is worth where every session behind it has such a price.
+-- what a kill is worth where it counts such a price, in this session, or in
+-- every session behind it.
 local CHECK_VALUE = "|cffff9933%s" .. ns.CHECK_MARK .. "|r"
+
+local function valueText(copper, isToCheck)
+  local text = ns.shortMoneyText(copper)
+  return isToCheck and CHECK_VALUE:format(text) or text
+end
 
 local EVERYONE = { scopeLabel = "All characters" }
 
@@ -182,17 +188,31 @@ local function farmKey(row)
   return row.kind .. row.id
 end
 
--- What Kezan knows of a mob or node, the lines under its row.
-local function addFarmLines(elements, row)
+-- The item of a session's detail with this link, or another link of the same
+-- item, which says how it is priced.
+local function detailItem(detail, link)
+  local key, same = ns.ItemLinks.sameItemKey(link), nil
+  for _, item in ipairs(detail.items) do
+    if item.link == link then
+      return item
+    elseif ns.ItemLinks.sameItemKey(item.link) == key then
+      same = item
+    end
+  end
+  return same
+end
+
+-- What Kezan knows of a mob or node, the lines under its row. detail: the
+-- session's.
+local function addFarmLines(elements, row, detail)
   local isMob = row.kind == "mob"
   local function line(label, session, allTime, more)
     local element = more or {}
     element.cells, element.tone = { label, session, allTime }, element.tone or "label"
     table.insert(elements, element)
   end
-  local allWorth = ns.shortMoneyText(row.allWorth)
-  line(isMob and "Worth per kill" or "Worth per node", ns.shortMoneyText(row.worth),
-    row.isToCheck and CHECK_VALUE:format(allWorth) or allWorth)
+  line(isMob and "Worth per kill" or "Worth per node", valueText(row.worth, row.isWorthToCheck),
+    valueText(row.allWorth, row.isToCheck))
   if row.place then
     line("Rank by worth", nil, ("#%d of %d"):format(row.place, row.ranked))
   end
@@ -200,8 +220,9 @@ local function addFarmLines(elements, row)
     line("Dry: " .. item.link, nil, ns.countText(item.kills, "kill"), { item = item, picture = item.link })
   end
   if row.best then
-    line("Best: " .. ns.countedItemText(row.best.link, row.best.quantity, true), ns.shortMoneyText(row.best.value), nil,
-      { item = row.best, picture = row.best.link })
+    local item = detailItem(detail, row.best.link) or { link = row.best.link }
+    line("Best: " .. ns.countedItemText(row.best.link, row.best.quantity, true),
+      valueText(row.best.value, item.doubt), nil, { item = item, picture = item.link })
   end
   line("Open its drop table", nil, nil, {
     tone = "link",
@@ -226,7 +247,7 @@ local TABS = {
       local text = ns.countText(detail.kills, "kill")
       return detail.nodes > 0 and ("%s · %s"):format(text, ns.countText(detail.nodes, "node")) or text
     end,
-    rows = function(view)
+    rows = function(view, detail)
       local elements = {}
       local list = ns.tracker:farmList()
       -- Until the player opens or closes one, the first is open.
@@ -246,7 +267,7 @@ local TABS = {
           end,
         })
         if key == open then
-          addFarmLines(elements, row)
+          addFarmLines(elements, row, detail)
         end
       end
       return elements
@@ -263,8 +284,7 @@ local TABS = {
       for _, item in ipairs(ns.StoredSession.newestFirst(detail.items, detail.lootOrder)) do
         table.insert(elements, {
           cells = {
-            item.link, tostring(item.quantity),
-            item.doubt and CHECK_VALUE:format(ns.shortMoneyText(item.value)) or ns.shortMoneyText(item.value),
+            item.link, tostring(item.quantity), valueText(item.value, item.doubt),
           },
           item = item, picture = item.link,
         })

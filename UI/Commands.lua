@@ -99,16 +99,24 @@ function ns.stopSessionAndShowDetail(id)
   if not stopped then
     ns.print(reason)
     return nil
-  elseif stopped.notKept then
-    ns.print(ns.notKeptText("Session"))
-    ns.offerSetAside()
-    return true
   end
   ns.whenMoneySettled(stopped.id, function(isLate, isLeaving)
     -- Read again for what was settled; as it stopped, if deleted since.
-    saySummary(isLate and ns.tracker:sessionDetail(stopped.key) or stopped, isLate, isLeaving)
+    local detail = isLate and ns.tracker:sessionDetail(stopped.key) or stopped
+    if detail.notKept then
+      ns.print(ns.notKeptText(isLate and ("Your %s is"):format(ns.SetAside.name(detail)) or "Session"))
+      ns.offerSetAside()
+      return
+    end
+    saySummary(detail, isLate, isLeaving)
+    -- Late money put it in the history after all.
+    if stopped.notKept and not isLeaving then
+      ns.openSessionDetail(detail)
+    end
   end)
-  ns.openSessionDetail(stopped)
+  if not stopped.notKept then
+    ns.openSessionDetail(stopped)
+  end
   return true
 end
 

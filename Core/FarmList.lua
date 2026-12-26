@@ -86,9 +86,20 @@ local KINDS = {
   node = { id = "objectID", count = "count", allCount = "opened", worth = "valuePerNode" },
 }
 
+-- Whether the price of anything in a list of drops needs a check.
+local function hasDoubt(drops)
+  for _, drop in ipairs(drops) do
+    if drop.doubt then
+      return true
+    end
+  end
+  return false
+end
+
 -- Adds to `list` the rows of one kind: those of the session, `own`, with
 -- what the stopped sessions' and the unstopped ones' rows say of each.
-local function addKind(list, kind, own, stopped, unstopped, watched)
+-- isDoubtful: whether the session rests on prices to check.
+local function addKind(list, kind, own, stopped, unstopped, watched, isDoubtful)
   local fields = KINDS[kind]
   local all, byID = added(stopped, unstopped, fields)
   local places, ranked = placesOf(all, fields)
@@ -99,7 +110,7 @@ local function addKind(list, kind, own, stopped, unstopped, watched)
     if total then
       table.insert(rows, {
         kind = kind, id = id, topLink = each.topLink,
-        count = each[fields.count], worth = each[fields.worth],
+        count = each[fields.count], worth = each[fields.worth], isWorthToCheck = isDoubtful and hasDoubt(each.drops),
         allCount = total[fields.allCount], allWorth = total[fields.worth], isToCheck = total.sureCount == 0,
         place = places[id], ranked = ranked, best = each.drops[1],
         waiting = kind == "mob" and waitingOn(watched, id) or {},
@@ -121,7 +132,8 @@ end
 -- each kind of node it opened, most opened first: { kind = "mob" | "node",
 -- id (the NPC or object ID), topLink (a node's, for its name), count and
 -- worth (kills and value per kill in this session, or nodes and value per
--- node), allCount and allWorth (the same over the history and this session,
+-- node), isWorthToCheck (the session is doubtful, and that worth counts a
+-- price to check), allCount and allWorth (the same over the history and this session,
 -- allWorth without the sessions with a price to check unless there are no
 -- others: isToCheck then),
 -- place and ranked (its place by allWorth of how many; place nil when that
@@ -135,8 +147,9 @@ end
 -- the sessions with a price to check; watched: KezanDB.watched.
 function FarmList.rows(session, stopped, unstopped, watched)
   local list = {}
-  addKind(list, "mob", ns.Kills.mobList(session), stopped.mobs, unstopped.mobs, watched)
-  addKind(list, "node", ns.Kills.nodeList(session), stopped.nodes, unstopped.nodes, watched)
+  local isDoubtful = ns.PriceDoubt.isInDoubt(session)
+  addKind(list, "mob", ns.Kills.mobList(session), stopped.mobs, unstopped.mobs, watched, isDoubtful)
+  addKind(list, "node", ns.Kills.nodeList(session), stopped.nodes, unstopped.nodes, watched, isDoubtful)
   return list
 end
 

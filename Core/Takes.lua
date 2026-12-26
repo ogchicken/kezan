@@ -34,6 +34,8 @@ local SOLD = "sold"
 local WINDOW = 30
 -- How many ways to add takes up to a rise are tried at most.
 local MOST_SUMS = 2000
+-- Among how many loots at most whole ones are looked for (wholeLoots).
+local MOST_LOOTS = 10
 
 -- The money a sale's mail holds: the header's, or else the sale price and
 -- the deposit back, less the AH cut.
@@ -307,6 +309,53 @@ local function swapPaid(self, character)
   return takenBack
 end
 
+-- The takes of `character` with this signature whose attachments have gone when
+-- `left` like them are there now, for the case that a mail was asked for twice:
+-- more takes wait than there were attachments. Some takes of each loot would
+-- make two mails of it, so they are whole loots (mail.mailTake) that come to as
+-- many as have gone, the last asked for first. Empty when none do, and in every
+-- other case.
+local function wholeLoots(self, character, signature, left)
+  local loots, byLoot, inInbox, waiting = {}, {}, nil, 0
+  for index = #self.list, 1, -1 do
+    local take = self.list[index]
+    if take.character == character and take.mail.signature == signature and take.inInbox and not take.isGone then
+      if take.mail.kind == SOLD or take.inInbox ~= (inInbox or take.inInbox) then
+        return {}
+      end
+      inInbox, waiting = take.inInbox, waiting + 1
+      local name = take.mail.mailTake or take
+      if not byLoot[name] then
+        byLoot[name] = {}
+        table.insert(loots, byLoot[name])
+      end
+      table.insert(byLoot[name], take)
+    end
+  end
+  if waiting <= (inInbox or 0) or #loots > MOST_LOOTS then
+    return {}
+  end
+  local chosen = {}
+  local function choose(index, gone)
+    if gone <= 0 or not loots[index] then
+      return gone == 0
+    end
+    table.insert(chosen, loots[index])
+    if choose(index + 1, gone - #loots[index]) then
+      return true
+    end
+    table.remove(chosen)
+    return choose(index + 1, gone)
+  end
+  local takes = {}
+  for _, loot in ipairs(choose(1, inInbox - left) and chosen or {}) do
+    for _, take in ipairs(loot) do
+      table.insert(takes, take)
+    end
+  end
+  return takes
+end
+
 -- The inbox of `character`, or of any when it is nil, changed: countOf(signature)
 -- is how many of its mails, or attachments, are like that now. Returns the takes
 -- that proves, oldest first, and those it takes back (swapPaid).
@@ -336,6 +385,13 @@ function Takes:looked(character, countOf, now)
   for _, take in ipairs(self.list) do
     if counts[take.mail.signature] and (character == nil or take.character == character) then
       self:lastCounts(take.character)[take.mail.signature] = counts[take.mail.signature]
+    end
+  end
+  for _, take in ipairs({ unpack(self.list) }) do
+    if not take.isGone and counts[take.mail.signature] and (character == nil or take.character == character) then
+      for _, gone in ipairs(wholeLoots(self, take.character, take.mail.signature, counts[take.mail.signature])) do
+        leave(gone, math.huge)
+      end
     end
   end
   -- Those whose money came have gone before others like them, and then the last

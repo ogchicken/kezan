@@ -98,6 +98,23 @@ describe("a session with a doubtful price", function()
     assert.are.equal("vendor", (game.tracker:priceDoubt(CLOTH)))
   end)
 
+  it("marks what a kill was worth in the Live view, when it counts such a price", function()
+    local game = newGame({ [CLOTH] = 1000 * GOLD, [LOTUS] = 100 * GOLD })
+    game.farm("Westfall", {})
+    for index, link in ipairs({ CLOTH, LOTUS }) do
+      local guid = ("Creature-0-5250-0-1429-%d-1"):format(index)
+      game.tracker:lootSources(nil, { { guid = guid, link = link, quantity = 1 } })
+      game.tracker:chatLine("loot", "You receive loot: " .. link)
+    end
+    local rows = game.tracker:farmList()
+    assert.are.same({ 1, true, 2, false }, { rows[1].id, rows[1].isWorthToCheck, rows[2].id, rows[2].isWorthToCheck })
+
+    -- Of a session little of which rests on it, nothing is asked.
+    game.prices[CLOTH] = 20 * GOLD
+    game.tracker:refresh()
+    assert.is_false(game.tracker:farmList()[1].isWorthToCheck)
+  end)
+
   it("is not asked about when little of it rests on the item", function()
     local game = newGame({ [CLOTH] = 20 * GOLD, [LOTUS] = 100 * GOLD })
     game.farm("Westfall", { [CLOTH] = 1, [LOTUS] = 1 })
