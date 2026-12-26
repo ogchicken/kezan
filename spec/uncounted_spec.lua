@@ -94,8 +94,8 @@ describe("loot that counts nowhere", function()
 
   it("is said once a login with no session, and names the one set aside", function()
     assert.are.same({ false, false, "none", false, false, false }, lootMany(6))
-    assert.are.equal("No session is running, so this loot doesn't count. /kz start begins one.",
-      tracker:uncountedText())
+    assert.are.equal("No session is running, so this loot doesn't count. /kz start begins one. \"Remind me when loot"
+      .. " isn't counted\" in the settings turns this line off.", tracker:uncountedText())
     load("reload")
     assert.are.same({ false, false, false, false }, lootMany(4))
     load("login")
@@ -103,7 +103,8 @@ describe("loot that counts nowhere", function()
     tracker:aside()
     assert.are.same({ false, false, "none" }, lootMany(3))
     assert.are.equal("No session is running, so this loot doesn't count. /kz start begins one; /kz back returns to"
-      .. " your Felwood session.", tracker:uncountedText())
+      .. " your Felwood session. \"Remind me when loot isn't counted\" in the settings turns this line off.",
+      tracker:uncountedText())
     tracker:start()
     tracker:stop()
     assert.are.same({ false, false, false }, lootMany(3))

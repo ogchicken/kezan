@@ -90,7 +90,8 @@ end
 -- What to say with no session, `aside` being the one set aside, or nil.
 function Uncounted.noneText(aside)
   local back = aside and ("; /kz back returns to your %s"):format(ns.SetAside.name(aside)) or ""
-  return ("No session is running, so this loot doesn't count. /kz start begins one%s."):format(back)
+  return ("No session is running, so this loot doesn't count. /kz start begins one%s. \"Remind me when loot isn't"
+    .. " counted\" in the settings turns this line off."):format(back)
 end
 
 ns.Uncounted = Uncounted
