@@ -32,14 +32,14 @@ end
 
 -- The recent rate (#54): GPH over the last 10 minutes of active time.
 describe("the recent rate", function()
-  it("is 0 with no session and at the very start of one", function()
+  it("is none with no session and at the very start of one", function()
     local tracker = newTracker()
-    assert.are.equal(0, recentGph(tracker))
+    assert.is_nil(recentGph(tracker))
 
     tracker:start()
     tracker:chatLine("coin", "You loot 1 Gold")
 
-    assert.are.equal(0, recentGph(tracker))
+    assert.is_nil(recentGph(tracker))
   end)
 
   it("is the session's GPH while the session is shorter than the window", function()
@@ -190,7 +190,7 @@ describe("the recent rate", function()
     assert.is_nil(savedState.history[1].timeline)
     assert.is_nil(savedState.history[1].recentGph)
     assert.is_nil(detail.recentGph)
-    assert.are.equal(0, recentGph(tracker))
+    assert.is_nil(recentGph(tracker))
   end)
 
   it("begins at the next load for a session from before it", function()

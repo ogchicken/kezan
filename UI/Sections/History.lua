@@ -23,7 +23,12 @@
 -- does, the list rebuilt; a refusal prints the tracker's reason. The
 -- dialog goes away whenever the detail view hides (Back, another section,
 -- Escape or the close button) or shows another session.
--- There is no "clear all".
+--
+-- "Delete old...", beside the list, deletes many at once: its menu has
+-- OLDER_THAN, each with how many of the sessions the list shows, by the
+-- scope and filter chosen, were started before then. It asks first as well,
+-- naming how many, whose and from before which day, and deletes just those
+-- it counted, whatever stops meanwhile. There is no "clear all".
 --
 -- Re-price asks for confirmation in a dialog, then asks the tracker to
 -- re-price the session at today's item values and settings (the Item
@@ -64,6 +69,8 @@
 --     where Back returned.
 --   ns.openLinkedSession(key) opens the detail of the stopped session with
 --     this key from a row of another view, where Back returns.
+--   ns.shownStoredSession() is the detail of the stopped session on screen, or
+--     nil.
 --   ns.openOwnSession(id) does so for the logged-in character's session
 --     with this id (StoredSession.id) wherever it is by now: the current
 --     one in the Session section, a stopped one here. No view shows one set
@@ -89,6 +96,14 @@ local CARD_ICON = 32
 -- the list where the player was.
 local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition
 
+-- The money of a session with a price to check is in the warning tone, with
+-- a mark after its net GPH.
+local function moneyTone(field)
+  return function(row)
+    return row.doubtful and "warning" or ns.moneyTone(row[field])
+  end
+end
+
 -- The list's columns, left to right: heading, width, justification and how
 -- a history row's cell reads. A session stored before spending was
 -- counted has no net GPH, which reads "—".
@@ -113,17 +128,29 @@ local LIST_COLUMNS = {
   {
     heading = "Total", width = 64, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.total) end,
+    tone = moneyTone("total"),
   },
   {
     heading = "GPH", width = 64, justify = "RIGHT",
     text = function(row) return ns.shortMoneyText(row.gph) end,
+    tone = moneyTone("gph"),
   },
   {
     heading = "Net GPH", width = 64, justify = "RIGHT",
-    text = function(row) return ns.shortMoneyText(row.netGph) end,
-    barValue = function(row) return row.netGph end,
+    text = function(row) return ns.shortMoneyText(row.netGph) .. (row.doubtful and ns.CHECK_MARK or "") end,
+    tone = moneyTone("netGph"),
+    -- One absurd price would leave every other session a bar too short to see.
+    barValue = function(row) return not row.doubtful and row.netGph or nil end,
   },
 }
+-- The ages "Delete old..." offers, in days.
+local OLDER_THAN = {
+  { days = 30, label = "30 days" },
+  { days = 90, label = "90 days" },
+  { days = 180, label = "6 months" },
+  { days = 365, label = "a year" },
+}
+
 -- The note goes under this column, to the row's right end, past its picture.
 local ZONE_COLUMN, NOTE_INDENT = 3, 22
 
@@ -142,7 +169,7 @@ local SCOPES = {
   },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local listView, filterBox
 -- The two ways the list is shown, by their name in a design's `sessions`:
 -- { frame, scrollBox, empty }.
@@ -155,12 +182,15 @@ local scope = "all"
 local detailView, sessionDetail
 local playedText -- whose session it is and when, beside Back
 local actions = {} -- the detail's buttons, left to right
+local listActions = {} -- the list's
 -- The session detail on screen, nil while the list is shown.
 local shownDetail
 -- The section Back returns to, or nil for the list.
 local backSection
 -- The design the list was last built in: its rows are placed for that one.
 local builtIn
+-- The history rows the list shows.
+local shownRows = {}
 
 local function listShown()
   return ns.design().sessions or "table"
@@ -191,6 +221,10 @@ local function rebuildList(startAtTop)
     list.frame:SetShown(name == listShown())
   end
   builtIn = ns.design()
+  shownRows = rows
+  if listView:IsShown() then
+    ns.placeActions(listActions)
+  end
   local list = lists[listShown()]
   ListView.compare(LIST_COLUMNS, rows)
   list.scrollBox:SetDataProvider(CreateDataProvider(rows), not startAtTop and RETAIN_SCROLL or nil)
@@ -204,11 +238,12 @@ local function showList()
   backSection = nil
   detailView:Hide()
   listView:Show()
+  ns.setMainWindowTitle("history", nil)
+  ns.placeActions(listActions)
   -- The design may have been changed while the detail was shown.
   if builtIn ~= ns.design() then
     rebuildList(true)
   end
-  ns.setMainWindowTitle("history", nil)
 end
 
 -- Back: to the view a link to the detail was followed from (UI/Trail.lua),
@@ -240,8 +275,7 @@ local function showDetail(detail, keepScroll)
   sessionDetail:show(detail, keepScroll)
   playedText:SetText(("%s, %s"):format(ns.characterText(detail.character),
     ns.playedText(detail.startedAt, detail.stoppedAt)))
-  ns.setMainWindowTitle("history", ("%s, %s"):format(ns.startZoneText(detail.startZone),
-    ns.activeTimeText(detail.activeTime)))
+  ns.setMainWindowTitle("history", ns.startZoneText(detail.startZone), nil, nil, ns.activeTimeText(detail.activeTime))
   ns.placeActions(actions)
 end
 
@@ -286,6 +320,52 @@ local function askDelete()
   })
 end
 
+-- The start of the day `days` before today.
+local function dayStart(days)
+  local today = date("*t", ns.now())
+  return time({ year = today.year, month = today.month, day = today.day - days, hour = 0 })
+end
+
+-- The keys of the sessions the list shows that were started before `before`.
+local function shownBefore(before)
+  local keys = {}
+  for _, row in ipairs(shownRows) do
+    if row.startedAt < before then
+      table.insert(keys, row.key)
+    end
+  end
+  return keys
+end
+
+local function askDeleteOld(keys, before)
+  local whose = scope == "all" and "of all characters" or "of " .. ns.characterText(ns.tracker.character)
+  local filter = ns.SessionNote.normalize(filterBox:GetText())
+  local count = ns.countText(#keys, "session")
+  ns.ask({
+    id = "deleteOldSessions", accept = "Delete", title = ("Delete %s?"):format(count),
+    text = ("Those %s started before %s%s. They leave the history, Records and every table made from it, such as"
+      .. " Zones, Dungeons, Mobs and Items. Your sales, the ledger and net worth stay. This can't be undone."):format(
+      whose, ns.dayText(before), filter and (", as the filter \"%s\" finds them"):format(filter) or ""),
+    run = function()
+      ns.print(("%s deleted."):format(ns.countText(ns.tracker:deleteSessions(keys), "session")))
+    end,
+  })
+end
+
+local function openDeleteMenu(owner)
+  GameTooltip:Hide()
+  MenuUtil.CreateContextMenu(owner, function(_, rootDescription)
+    rootDescription:CreateTitle("Delete the sessions listed from more than")
+    for _, age in ipairs(OLDER_THAN) do
+      local before = dayStart(age.days)
+      local keys = shownBefore(before)
+      rootDescription:CreateButton(("%s ago (%s)"):format(age.label, ns.countText(#keys, "session")), function()
+        askDeleteOld(keys, before)
+      end):SetEnabled(#keys > 0)
+    end
+  end)
+end
+
 local function askReprice()
   local key = shownDetail.key
   ns.ask({
@@ -319,6 +399,7 @@ local function showRowTooltip(row)
   for _, figure in ipairs({ { "Total", shown.total }, { "GPH", shown.gph }, { "Net GPH", shown.netGph } }) do
     GameTooltip:AddDoubleLine(figure[1], ns.signedMoneyText(figure[2]), 1, 0.82, 0, 1, 1, 1)
   end
+  ns.addSessionCheckLine(GameTooltip, shown)
   if shown.note then
     GameTooltip:AddLine(shown.note, 1, 1, 1, true)
   end
@@ -367,6 +448,9 @@ end
 local function standingText(entry)
   if ns.Raid.isRaidNight(entry) then
     return "Raid night", "dim"
+  end
+  if entry.doubtful then
+    return "Price to check", "warning"
   end
   local usual = ns.tracker:usualHere(entry)
   if not usual or not usual.change then
@@ -420,8 +504,10 @@ local function initCard(card, entry)
   card.played:SetText(("%s, %s active, %s"):format(ns.shortTimestampText(entry.startedAt),
     ns.activeTimeText(entry.activeTime), ns.characterText(entry.character)))
   card.note:SetText(entry.note or "")
-  card.rate:SetText(("%s|cff999999 net an hour|r"):format(ns.shortMoneyText(entry.netGph)))
+  card.rate:SetText(("%s|cff999999 net GPH|r"):format(ns.shortMoneyText(entry.netGph)))
+  card.rate:SetTone(ns.moneyTone(entry.netGph))
   card.net:SetText(("%s net"):format(ns.shortMoneyText(entry.net)))
+  card.net:SetTone(ns.moneyTone(entry.net, "dim"))
   local standing, tone = standingText(entry)
   card.standing:SetText(standing)
   card.standing:SetTone(tone)
@@ -453,6 +539,14 @@ local function buildList()
     rebuildList(true)
   end)
   scopeRow:SetPoint("TOPLEFT")
+
+  local deleteOld = ns.button(listView, "normal", "Delete old...", openDeleteMenu)
+  deleteOld:SetSize(96, BUTTON_HEIGHT)
+  listActions = { deleteOld }
+  -- Another section, or the window closed, drops its question.
+  listView:SetScript("OnHide", function()
+    ns.withdrawQuestion("deleteOldSessions")
+  end)
 
   filterBox = ns.inputBox(listView, "SearchBoxTemplate")
   filterBox:SetSize(FILTER_WIDTH, FILTER_HEIGHT)
@@ -553,6 +647,10 @@ ns.onChange(function(changes)
     rereadDetail()
   end
 end)
+
+function ns.shownStoredSession()
+  return detailView ~= nil and detailView:IsVisible() and shownDetail or nil
+end
 
 function ns.openSessionDetail(detail, from)
   local sameSession = shownDetail ~= nil and shownDetail.key == detail.key

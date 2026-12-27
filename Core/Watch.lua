@@ -107,24 +107,51 @@ function Watch.parseRate(text)
   return number
 end
 
--- Reads the arguments of /kz watch and /kz unwatch: an item link, as a
--- shift-click puts it in the chat box, then for /kz watch, optionally,
--- a typed rate. Returns the item ID, the link and the rate (nil when none
--- was typed), or nil and a reason.
+-- A typed rate at the end of a text, after white space.
+local RATES = { "^(.-)%s+(1%s*/%s*[%d%.]+)$", "^(.-)%s+(1%s+[iI][nN]%s+[%d%.]+)$" }
+
+-- Reads the arguments of /kz watch and /kz unwatch: an item, then for /kz
+-- watch, optionally, a typed rate. The item is a link, as a shift-click puts
+-- it in the chat box, an item ID, or a name, in brackets or not. Returns {
+-- itemID, link, name }, itemID and link for a link, itemID alone for an item
+-- ID and name alone for a name, and the rate (nil when none was typed), or
+-- nil and a reason.
 function Watch.parseCommand(text)
-  local link, rest = text:match("^%s*(|c[^|]*|H.-|h|r)%s*(.-)%s*$")
-  local itemID = link and ns.ItemLinks.itemID(link)
-  if not itemID then
-    return nil, "Shift-click an item after the command, such as [Pattern: Runecloth Bag]."
+  text = text:match("^%s*(.-)%s*$")
+  local link, rest = text:match("^(|c[^|]*|H.-|h|r)%s*(.-)$")
+  if link then
+    local itemID = ns.ItemLinks.itemID(link)
+    if not itemID then
+      return nil, "That link is not an item's."
+    end
+    local rate, reason
+    if rest ~= "" then
+      rate, reason = Watch.parseRate(rest)
+      if not rate then
+        return nil, reason
+      end
+    end
+    return { itemID = itemID, link = link }, rate
   end
-  if rest == "" then
-    return itemID, link, nil
+  local named, typed
+  for _, pattern in ipairs(RATES) do
+    if not named then
+      named, typed = text:match(pattern)
+    end
   end
-  local rate, reason = Watch.parseRate(rest)
-  if not rate then
-    return nil, reason
+  local rate, reason
+  if named then
+    rate, reason = Watch.parseRate(typed)
+    if not rate then
+      return nil, reason
+    end
   end
-  return itemID, link, rate
+  local name = (named or text):match("^%[(.-)%]$") or named or text
+  if name == "" then
+    return nil, "Shift-click an item after the command, or give its name or item ID."
+  end
+  local itemID = tonumber(name:match("^%d+$"))
+  return { itemID = itemID, name = not itemID and name or nil }, rate
 end
 
 -- Starts watching the item with this item ID and link at `now`, in
@@ -295,7 +322,7 @@ function Watch.historySources(sessions, itemID)
     for npcID, tally in pairs(session.mobs or {}) do
       if not seen[npcID] and (tally.kills or 0) > 0 then
         for link in pairs(ns.Kills.lootedUnits(tally)) do
-          if ns.ItemLinks.itemID(link) == itemID then
+          if ns.HistoryIndex.itemID(link) == itemID then
             seen[npcID] = true
             table.insert(list, npcID)
             break
@@ -312,7 +339,8 @@ end
 -- in N", over `sessions` (every character's): kills of its source mobs
 -- over the corpses that gave it, boss kills over drops for its
 -- encounters added in, a source mob's kills that were a boss kill
--- already counted (bossCorpses) left out. Nil until it has dropped.
+-- already counted (bossCorpses) left out, and how many drops it rests on.
+-- Nil until it has dropped.
 function Watch.ownRate(watch, itemID, sessions)
   local kills, drops = watch.encounterKills or 0, watch.encounterDrops or 0
   local mobs = sourcesOf(watch).mobs
@@ -323,7 +351,7 @@ function Watch.ownRate(watch, itemID, sessions)
       if tally and (tally.kills or 0) > 0 then
         mobKills[npcID] = (mobKills[npcID] or 0) + tally.kills
         for link, units in pairs(ns.Kills.lootedUnits(tally)) do
-          if ns.ItemLinks.itemID(link) == itemID then
+          if ns.HistoryIndex.itemID(link) == itemID then
             drops = drops + (tally.drops and tally.drops[link] or math.min(units, tally.kills))
           end
         end
@@ -337,16 +365,18 @@ function Watch.ownRate(watch, itemID, sessions)
   if drops <= 0 then
     return nil
   end
-  return kills / drops
+  return kills / drops, drops
 end
 
 -- A watch's rate: the typed one, and true; else its own (Watch.ownRate),
--- and false; nil when neither is known.
+-- and false; nil when neither is known. Then whether its own rests on so
+-- few drops that a drop table would call it Rough (DropTables.mark).
 function Watch.rate(watch, itemID, sessions)
   if watch.rate then
-    return watch.rate, true
+    return watch.rate, true, false
   end
-  return Watch.ownRate(watch, itemID, sessions), false
+  local rate, drops = Watch.ownRate(watch, itemID, sessions)
+  return rate, false, rate ~= nil and drops < ns.DropTables.ROUGH_BELOW
 end
 
 -- The luck of a streak of `kills` at a rate of 1 in `rate`: { under =
@@ -368,20 +398,20 @@ end
 
 -- The status of the watched item with this item ID over `sessions`: {
 -- itemID, link, name, addedAt, lastDropAt, killsSince, longest, streaks
--- (how many ended), waiting (true while it has no source), rate, typed,
--- luck }. Nil when the item is not watched.
+-- (how many ended), waiting (true while it has no source), rate, typed and
+-- isRough (Watch.rate), luck }. Nil when the item is not watched.
 function Watch.status(watched, itemID, sessions)
   local watch = watched and watched[itemID]
   if not watch then
     return nil
   end
-  local rate, typed = Watch.rate(watch, itemID, sessions)
+  local rate, typed, isRough = Watch.rate(watch, itemID, sessions)
   local kills = watch.killsSince or 0
   return {
     itemID = itemID, link = watch.link, name = Watch.itemName(watch.link), addedAt = watch.addedAt,
     lastDropAt = watch.lastDropAt, killsSince = kills, longest = watch.longest or 0,
     streaks = #(watch.streaks or {}), waiting = not Watch.hasSources(watch) or nil,
-    rate = rate, typed = typed, luck = Watch.luck(kills, rate),
+    rate = rate, typed = typed, isRough = isRough, luck = Watch.luck(kills, rate),
   }
 end
 
@@ -418,13 +448,14 @@ function Watch.list(watched, sessions)
   return list
 end
 
--- A status's rate as read: "your rate 1 in 38", "rate 1 in 400" when
--- typed; nil when unknown.
+-- A status's rate as read: "your rate 1 in 38", "your rough rate 1 in 2"
+-- from under 5 drops, "rate 1 in 400" when typed; nil when unknown.
 function Watch.rateText(status)
   if not status.rate then
     return nil
   end
-  return ("%s1 in %s"):format(status.typed and "rate " or "your rate ", numberText(status.rate))
+  local whose = status.typed and "rate" or status.isRough and "your rough rate" or "your rate"
+  return ("%s 1 in %s"):format(whose, numberText(status.rate))
 end
 
 -- A status's luck as read: "about 1 streak in 5 lasts this long",

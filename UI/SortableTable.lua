@@ -25,7 +25,7 @@
 local _, ns = ...
 
 local ListView = ns.ListView
-local ARROW_GAP = 2
+local ARROW_GAP = 4
 local SORT_ARROW = "auctionhouse-ui-sortarrow"
 
 local RETAIN_SCROLL = ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition
@@ -54,12 +54,25 @@ function SortableTable:sorted(rows)
   return rows
 end
 
+-- Puts a column's arrow beside its heading's text, as wide as that is now:
+-- measured each time the arrow is shown, not only when the table is built.
+function SortableTable:placeArrow(index)
+  local cell, arrow = self.cells[index], self.arrows[index]
+  arrow:ClearAllPoints()
+  if self.columns[index].justify == "LEFT" then
+    arrow:SetPoint("LEFT", cell, "LEFT", cell:GetStringWidth() + ARROW_GAP, 0)
+  else
+    arrow:SetPoint("RIGHT", cell, "RIGHT", -cell:GetStringWidth() - ARROW_GAP, 0)
+  end
+end
+
 function SortableTable:showSortArrow()
   for index, arrow in pairs(self.arrows) do
     arrow:SetShown(index == self.sortColumn)
   end
   local arrow = self.arrows[self.sortColumn]
   if arrow then
+    self:placeArrow(self.sortColumn)
     if self.descending then
       arrow:SetTexCoord(0, 1, 0, 1)
     else
@@ -121,18 +134,13 @@ end
 
 -- Puts each heading's button over it and its arrow beside its text, where
 -- the design chosen has them.
-function SortableTable:placeHeadings(cells)
+function SortableTable:placeHeadings()
   local places = ListView.place(self.columns)
   for index, button in pairs(self.buttons) do
-    local cell, arrow = cells[index], self.arrows[index]
+    local arrow = self.arrows[index]
     button:SetShown(places[index] ~= nil)
     arrow:SetAlpha(places[index] and 1 or 0)
-    arrow:ClearAllPoints()
-    if self.columns[index].justify == "LEFT" then
-      arrow:SetPoint("LEFT", cell, "LEFT", cell:GetStringWidth() + ARROW_GAP, 0)
-    else
-      arrow:SetPoint("RIGHT", cell, "RIGHT", -cell:GetStringWidth() - ARROW_GAP, 0)
-    end
+    self:placeArrow(index)
     local tone = ns.color("accent")
     arrow:SetVertexColor(tone.r, tone.g, tone.b)
   end
@@ -140,6 +148,7 @@ end
 
 function SortableTable:buildHeadings(parent, y)
   local row, cells = ListView.headings(parent, self.columns, y)
+  self.cells = cells
   for index, cell in ipairs(cells) do
     if self.columns[index].sortValue then
       local button = CreateFrame("Button", nil, row)
@@ -159,7 +168,7 @@ function SortableTable:buildHeadings(parent, y)
     end
   end
   ns.onDesign(function()
-    self:placeHeadings(cells)
+    self:placeHeadings()
   end)
 end
 

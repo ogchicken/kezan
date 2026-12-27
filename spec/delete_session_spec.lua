@@ -113,3 +113,44 @@ describe("deleting a session", function()
     assert.are.same({ "Westfall" }, zones(tracker:history()))
   end)
 end)
+
+-- tracker:deleteSessions(keys), "Delete old..." of the History section.
+describe("deleting several sessions at once", function()
+  it("removes only those named, and says how many it removed", function()
+    local savedState = {}
+    local clock = support.fakeClock(1000)
+    local tracker = support.newTracker({ clock = clock, savedState = savedState })
+    for _, zone in ipairs({ "Elwynn Forest", "Westfall", "Duskwood", "Redridge" }) do
+      farm(tracker, clock, zone, 600)
+    end
+    local rows = tracker:history()
+    local newest = tracker:sessionDetail(rows[1].key)
+
+    assert.are.equal(2, tracker:deleteSessions({ rows[4].key, rows[2].key, "no such session" }))
+
+    assert.are.same({ "Redridge", "Westfall" }, zones(tracker:history()))
+    assert.are.same(newest, tracker:sessionDetail(rows[1].key))
+    assert.are.same({ "Redridge", "Westfall" },
+      zones(support.newTracker({ clock = clock, savedState = savedState }):history()))
+    assert.are.equal(0, tracker:deleteSessions({ rows[2].key }))
+    assert.are.equal(0, tracker:deleteSessions({}))
+  end)
+
+  it("leaves the current session, the sales and the ledger as they are", function()
+    local savedState = { sales = { postings = { { id = 1 } } }, ledger = { totals = {} } }
+    local clock = support.fakeClock(1000)
+    local tracker = support.newTracker({ clock = clock, savedState = savedState })
+    farm(tracker, clock, "Elwynn Forest", 600)
+    local key = tracker:history()[1].key
+    tracker:start("Westfall")
+    tracker:chatLine("coin", "You loot 2 Silver")
+    local before = tracker:frameFigures()
+
+    assert.are.equal(1, tracker:deleteSessions({ key }))
+
+    assert.are.same({}, tracker:history())
+    assert.are.same(before, tracker:frameFigures())
+    assert.are.same({ postings = { { id = 1 } } }, savedState.sales)
+    assert.are.same({ totals = {} }, savedState.ledger)
+  end)
+end)

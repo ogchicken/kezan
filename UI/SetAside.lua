@@ -25,6 +25,10 @@
 --   ns.offerSetAside() says after a stop that one is still set aside.
 --   ns.saySessionStopped(stopped) says that Kezan stopped a session, or that
 --     going back stopped it, given its detail.
+--   ns.lateSessionName(stopped) is what a session stopped a moment ago is
+--     called now, "Your other Felwood session" beside another Felwood one.
+--   ns.notKeptText(name) says that a session stopped with nothing
+--     in it (`notKept`) isn't in the history, `name` starting the sentence.
 --   ns.sayDungeonSession(did, stopped) says what entering or leaving a
 --     dungeon did (tracker:placeSeen, tracker:outsideDungeon).
 --   ns.sayRaidUncounted() says that nothing counts in the raid just entered,
@@ -47,9 +51,38 @@ function ns.canSetAside()
   return ns.tracker:currentSession() ~= nil and (aside == nil or SetAside.isWaiting(aside))
 end
 
-function ns.saySessionStopped(stopped)
-  ns.print(("Your %s is stopped and in the history: %s net."):format(SetAside.name(stopped), figuresText(stopped)))
+function ns.notKeptText(name)
+  return ("%s stopped. It lasted under a minute with nothing looted, spent or killed, so it isn't kept in the"
+    .. " history."):format(name)
+end
+
+function ns.lateSessionName(stopped)
+  local current = ns.tracker:currentSession()
+  return "Your " .. (current and SetAside.otherName(stopped, current) or SetAside.name(stopped))
+end
+
+-- isLate: said a moment later, when another session may be the current one.
+local function saySessionStopped(stopped, isLate)
+  local name = isLate and ns.lateSessionName(stopped) or "Your " .. SetAside.name(stopped)
+  if stopped.notKept then
+    -- Money still to come may put it in the history after all.
+    ns.whenMoneySettled(stopped.id, function(isNowLate)
+      local kept = ns.tracker:sessionDetail(stopped.key)
+      if kept then
+        saySessionStopped(kept, isNowLate)
+      else
+        ns.print(ns.notKeptText((isNowLate and ns.lateSessionName(stopped) or name) .. " is"))
+      end
+    end)
+    return
+  end
+  ns.print(("%s is stopped and in the history: %s net."):format(name, figuresText(stopped)))
+  ns.sayPriceChecks(stopped)
   ns.printRecordsBeaten(stopped.key)
+end
+
+function ns.saySessionStopped(stopped)
+  saySessionStopped(stopped, false)
 end
 
 function ns.setSessionAside(id)
@@ -216,6 +249,9 @@ local function sayPaused(current, aside)
 end
 
 function ns.sayRaidUncounted()
+  if not ns.isUncountedReminderOn() then
+    return
+  end
   ns.print(("Nothing counts in this raid: your %s is paused. /kz resume counts it in that one; %s, then /kz start,"
     .. " starts a new raid night."):format(SetAside.name(ns.tracker:currentSession()),
     ns.canSetAside() and "/kz aside" or "/kz stop"))
@@ -243,7 +279,9 @@ function ns.sayDungeonSession(did, stopped)
   if did == "taken" then
     sayTaken(current, aside)
   elseif did == "uncounted" then
-    sayPaused(current, aside)
+    if ns.isUncountedReminderOn() then
+      sayPaused(current, aside)
+    end
   elseif did == "stays" then
     sayStays(current, aside)
   elseif did == "aside" or did == "continued" then
@@ -284,7 +322,7 @@ function ns.watchDungeonSession()
   if aside and SetAside.isWaiting(aside) then
     -- Just past the hour. One that came back meanwhile and waits again has
     -- a later timer of its own, and this one finds it not over.
-    C_Timer.After(math.max(1, aside.aside.at + SetAside.WAIT_SECONDS + 2 - time()), finishDungeonSession)
+    C_Timer.After(math.max(1, aside.aside.at + SetAside.WAIT_SECONDS + 2 - ns.now()), finishDungeonSession)
   end
 end
 

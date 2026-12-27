@@ -12,13 +12,17 @@
 --   headline: the one figure a view is about.
 -- Beside a font string's own methods it has:
 --   text:SetTone(name) gives it another of the palette's colours, by name;
---   text:SetGround(ground) puts it on another ground.
+--   text:SetGround(ground) puts it on another ground;
+--   text:SetRole(role) has it play another part, for a row that is a heading
+--     at one time and a line at another.
 -- Its SetText and SetTextColor take what the game's take. The colours in a
 -- text's own marks, and one given as numbers, become the design's
 -- (ns.toneOf), an item's name loses its brackets, and coins grow with the
 -- letters. A secret text goes to the game as it is.
 --
--- ns.qualityColor(quality) is the colour of an item quality (Enum.ItemQuality).
+-- ns.qualityColor(quality) is the colour of an item quality
+-- (Enum.ItemQuality): the player's own where they changed it in the game's
+-- settings.
 
 local _, ns = ...
 
@@ -54,7 +58,8 @@ local QUALITY_COLORS = {
 }
 
 function ns.qualityColor(quality)
-  return QUALITY_COLORS[quality] or QUALITY_COLORS[1]
+  local own = ColorManager and ColorManager.GetColorDataForItemQuality(quality)
+  return own or QUALITY_COLORS[quality] or QUALITY_COLORS[1]
 end
 
 local texts = {}
@@ -65,11 +70,7 @@ local function recoloured(given, ground)
   given = given:gsub("|cff(%x%x%x%x%x%x)", function(code)
     return "|cff" .. toneCode(code:lower(), ground)
   end)
-  -- An item's name is coloured by its quality's number, in the player's own
-  -- colours where they can be read.
-  if not ns.design().colors[ground].isLight then
-    return given
-  end
+  -- An item's name is coloured by its quality's number.
   return (given:gsub("|cnIQ(%d+):", function(quality)
     local tone = ns.qualityColor(tonumber(quality))
     return "|cff" .. toneCode(("%02x%02x%02x"):format(tone.r * 255, tone.g * 255, tone.b * 255), ground)
@@ -142,6 +143,14 @@ function ns.text(parent, roleName, ground)
   function text:SetGround(name)
     if state.ground ~= name then
       state.ground = name
+      showFont(state, ns.design())
+      showText(state)
+    end
+  end
+
+  function text:SetRole(name)
+    if state.roleName ~= name then
+      state.role, state.roleName = ROLES[name], name
       showFont(state, ns.design())
       showText(state)
     end

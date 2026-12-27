@@ -4,9 +4,11 @@
 -- priced as the player reads them, the name of the zone the player is in,
 -- and a session as text to copy. The text the session core can build is
 -- built there (Core/SessionText.lua); this file adds what only the client
--- knows, such as a price source's label. GetMoneyString formats money;
--- money that can be a loss, or missing, and money in a table's narrow
--- cells need the helpers here.
+-- knows, such as a price source's label.
+--
+-- Every amount of money the player reads is written here, and nowhere else
+-- with the game's GetMoneyString: how much of it shows goes by where it is
+-- (KEEPS below), and thousands are parted as the client's language has them.
 
 local _, ns = ...
 
@@ -33,7 +35,7 @@ end
 
 -- How long ago a moment was: "just now", "5m ago", "3h ago", "2d ago".
 function ns.agoText(seconds)
-  local age = math.max(0, time() - seconds)
+  local age = math.max(0, ns.now() - seconds)
   if age < 2 * SECONDS_PER_MINUTE then
     return "just now"
   elseif age < SECONDS_PER_HOUR then
@@ -44,60 +46,67 @@ function ns.agoText(seconds)
   return ("%dd ago"):format(math.floor(age / SECONDS_PER_DAY))
 end
 
--- An amount of money with its smaller coins dropped: copper from 1 gold
--- up, and silver too from 100 gold up, so that it fits a narrow cell and a
--- figure that changes every few seconds keeps its width.
-local function shortened(copper)
-  if copper >= 100 * COPPER_PER_GOLD then
-    return copper - copper % COPPER_PER_GOLD
-  elseif copper >= COPPER_PER_GOLD then
-    return copper - copper % COPPER_PER_SILVER
-  end
-  return copper
-end
+-- Which coins an amount keeps, by where it is read: its silver while it is
+-- below `silver` copper, its copper while it is below `copper`.
+-- - full: a tooltip, a chat line, a setting. Every coin.
+-- - short: a figure, a headline, a card, a table's cell. Two kinds of coin at
+--   most, and gold alone from 100 gold, so that it fits, and so that a figure
+--   that changes every few seconds keeps its width.
+-- - whole: the narrowest cells, such as the Zones and Net worth tables'. One
+--   kind of coin.
+-- - feed: a panel of another addon's, whose width a copper would change
+--   every few seconds.
+local KEEPS = {
+  full = { silver = math.huge, copper = math.huge },
+  short = { silver = 100 * COPPER_PER_GOLD, copper = COPPER_PER_GOLD },
+  whole = { silver = COPPER_PER_GOLD, copper = COPPER_PER_SILVER },
+  feed = { silver = 100 * COPPER_PER_GOLD, copper = COPPER_PER_SILVER },
+}
 
--- Money with a minus sign for a loss, since GetMoneyString takes no
--- negative amount, shortened when `short` is true. Nil, a figure a session
--- stored before it was counted doesn't have, reads "—".
-local function moneyText(copper, short)
+-- An amount as `keeps` has it. A loss has a minus sign, since GetMoneyString
+-- takes no negative amount. Nil, a figure a session stored before it was
+-- counted doesn't have, or a rate it is too soon for, reads "—".
+local function moneyText(copper, keeps)
   if copper == nil then
     return "—"
   end
-  local sign = copper < 0 and "-" or ""
-  copper = math.abs(copper)
-  if short then
-    copper = shortened(copper)
+  local size = math.abs(copper)
+  if size >= keeps.silver then
+    size = size - size % COPPER_PER_GOLD
+  elseif size >= keeps.copper then
+    size = size - size % COPPER_PER_SILVER
   end
-  return sign .. GetMoneyString(copper)
+  return (copper < 0 and "-" or "") .. GetMoneyString(size, true)
 end
 
--- Money that can be a loss, such as net gold, or missing, in full.
+-- Money in full: "1,234g 56s 7c".
 function ns.signedMoneyText(copper)
-  return moneyText(copper, false)
+  return moneyText(copper, KEEPS.full)
 end
 
--- Money for a table cell, the LibDataBroker feed or anything else narrow:
--- "1g 20s" for 1g 20s 5c, "123g" for 123g 45s, in full under 1 gold. A
--- loss and nil read as ns.signedMoneyText's.
+-- Money for a figure or a table's cell: "1,234g", "12g 34s", "56s 7c".
 function ns.shortMoneyText(copper)
-  return moneyText(copper, true)
+  return moneyText(copper, KEEPS.short)
 end
 
--- Money for the narrowest cells, such as the Net worth and Raids tables:
--- whole gold from 1 gold up ("45g" for 45g 23s), whole silver under it,
--- copper under 1 silver. A loss and nil read as ns.signedMoneyText's.
+-- Money for the narrowest cells: "45g" for 45g 23s, "23s", "7c".
 function ns.wholeMoneyText(copper)
-  if copper == nil then
-    return "—"
-  end
-  local sign = copper < 0 and "-" or ""
-  copper = math.abs(copper)
-  if copper >= COPPER_PER_GOLD then
-    copper = copper - copper % COPPER_PER_GOLD
-  elseif copper >= COPPER_PER_SILVER then
-    copper = copper - copper % COPPER_PER_SILVER
-  end
-  return sign .. GetMoneyString(copper)
+  return moneyText(copper, KEEPS.whole)
+end
+
+-- Money for the LibDataBroker feed (Integrations/DataBroker.lua).
+function ns.feedMoneyText(copper)
+  return moneyText(copper, KEEPS.feed)
+end
+
+-- What stands after an amount that rests on a price to check
+-- (UI/PriceChecks.lua).
+ns.CHECK_MARK = " ?"
+
+-- The tone (UI/Design.lua) an amount is read in: the design's for a loss, or
+-- `tone`, "value" unless given.
+function ns.moneyTone(copper, tone)
+  return copper and copper < 0 and "worse" or tone or "value"
 end
 
 -- A moment, such as a session's start or stop, in seconds since the epoch,
@@ -107,16 +116,15 @@ function ns.timestampText(seconds)
 end
 
 -- When a session was played, on one line: "2026-11-29 18:05 to 21:40",
--- "since 2026-11-29 18:05" for the current one, which has no stop, and the
--- days alone, "2026-11-29 to 2026-12-01", when it stopped a day or more
--- after it started.
+-- "2026-11-29 22:40 to 2026-11-30 01:15" when it stopped on another day,
+-- and "since 2026-11-29 18:05" for the current one, which has no stop.
 function ns.playedText(startedAt, stoppedAt)
   if not stoppedAt then
     return "since " .. ns.timestampText(startedAt)
-  elseif stoppedAt - startedAt < SECONDS_PER_DAY then
-    return ("%s to %s"):format(ns.timestampText(startedAt), date("%H:%M", stoppedAt))
   end
-  return ("%s to %s"):format(date("%Y-%m-%d", startedAt), date("%Y-%m-%d", stoppedAt))
+  local isSameDay = date("%Y-%m-%d", startedAt) == date("%Y-%m-%d", stoppedAt)
+  return ("%s to %s"):format(ns.timestampText(startedAt),
+    isSameDay and date("%H:%M", stoppedAt) or ns.timestampText(stoppedAt))
 end
 
 -- A count with its noun: "1 kill", "3 kills"; `plural` when the noun
@@ -125,13 +133,19 @@ function ns.countText(count, singular, plural)
   return ("%d %s"):format(count, count == 1 and singular or (plural or singular .. "s"))
 end
 
--- A moment for a table cell: "11-29 18:05" in the current year, the date
--- alone, "2025-11-29", in an earlier one.
+-- An item with how many of it, for one line of limited width: "16x [Silk
+-- Cloth]", so that what a long name loses is never the count. One alone is its
+-- link, unless `always`.
+function ns.countedItemText(link, count, always)
+  return (always or count > 1) and ("%dx %s"):format(count, link) or link
+end
+
+-- A moment for a table cell: "29 Nov 18:05" in the current year, the date
+-- alone, "29 Nov 2025", in an earlier one. The month is a word, as two
+-- numbers don't say which of them it is. Built from parts, as dayText is.
 function ns.shortTimestampText(seconds)
-  if date("%Y", seconds) == date("%Y") then
-    return date("%m-%d %H:%M", seconds)
-  end
-  return date("%Y-%m-%d", seconds)
+  local isThisYear = date("%Y", seconds) == date("%Y", ns.now())
+  return ("%d %s"):format(tonumber(date("%d", seconds)), date(isThisYear and "%b %H:%M" or "%b %Y", seconds))
 end
 
 -- A day with its weekday, for lists of nights and weeks: "Tue 8 Dec", and
@@ -139,7 +153,7 @@ end
 -- the month without its leading zero has no portable date() format.
 function ns.dayText(seconds)
   local text = ("%s %d %s"):format(date("%a", seconds), tonumber(date("%d", seconds)), date("%b", seconds))
-  if date("%Y", seconds) ~= date("%Y") then
+  if date("%Y", seconds) ~= date("%Y", ns.now()) then
     text = text .. " " .. date("%Y", seconds)
   end
   return text
@@ -207,7 +221,7 @@ end
 -- value", "Fixed: 1g 20s", "Ignored" or "83% of its value".
 function ns.ruleText(rule)
   if rule.kind == "fixed" then
-    return "Fixed: " .. GetMoneyString(rule.copper)
+    return "Fixed: " .. ns.signedMoneyText(rule.copper)
   elseif rule.kind == "ignore" then
     return "Ignored"
   elseif rule.kind == "realised" then
@@ -238,6 +252,16 @@ ns.PRICING_COLORS = {
   disenchant = { r = 0.8, g = 0.6, b = 1 },
 }
 
+-- Says in the tooltip of a session's row that the session rests on a price
+-- to check, given its history row; nothing when it doesn't.
+function ns.addSessionCheckLine(tooltip, row)
+  local color = ns.PRICING_COLORS.stale
+  if row.doubtful then
+    tooltip:AddLine("It has a price to check, so its figures may rest on one absurd listing, and it sets no record."
+      .. " Its detail names the item.", color.r, color.g, color.b, true)
+  end
+end
+
 -- How the running session's number is priced, for the frame: "Auctionator
 -- · AH cut 5% · 3 stale", or "Vendor values only: no price addon", and
 -- whether to show it in the stale colour (Core/SessionText.lua). Read
@@ -245,12 +269,16 @@ ns.PRICING_COLORS = {
 function ns.pricedByText()
   local tracker = ns.tracker
   local priceSource, noPriceAddon = tracker:priceSource()
+  local counts, toCheck = tracker:pricingCounts()
   return ns.SessionText.pricedBy({
     priceSource = priceSource,
     noPriceAddon = noPriceAddon ~= nil,
     sourceLabel = sourceText,
     ahCut = tracker:ahCut(),
-    staleItems = tracker:pricingCounts().stale or 0,
+    staleItems = counts.stale or 0,
+    withPrice = (counts.ah or 0) + (counts.stale or 0),
+    withoutPrice = counts.noPrice,
+    toCheck = toCheck,
   })
 end
 
@@ -297,6 +325,10 @@ local function valueExplanation(pricing, detail)
     return text .. ", of unknown age."
   elseif pricing == "vendor" and detail.slowSeller then
     return "Vendor value, as a slow seller: its sale rate is below your threshold."
+  elseif pricing == "vendor" and detail.belowVendor then
+    return "Vendor value: a merchant pays more than the auction house would bring."
+  elseif pricing == "vendor" and detail.noPrice then
+    return "Vendor value: the price source has no price for it."
   elseif pricing == "vendor" then
     return ruled and "Vendor value, by your item rule." or "Vendor value."
   elseif pricing == "fixed" then

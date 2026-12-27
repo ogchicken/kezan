@@ -169,7 +169,7 @@ describe("the disenchant value", function()
       prices = {},
     })
 
-    assert.are.same({ 75, "vendor", {} }, { tracker:itemValue(link) })
+    assert.are.same({ 75, "vendor", { noPrice = true } }, { tracker:itemValue(link) })
   end)
 
   it("leaves gear the table doesn't cover to the usual rules", function()

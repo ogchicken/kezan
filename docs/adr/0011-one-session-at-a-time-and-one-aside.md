@@ -12,7 +12,7 @@ A session set aside is a paused one kept in another place. It gains no time, loo
 
 It has not stopped, so it is not in the history, the zones, the records or the raids table. Everything that already counts the current session counts it too, once: mobs, nodes, drop tables, dungeon runs, item pages, and the sessions that a sale and what else leaves the bags are tied to (ADR 0007). A goal's rate and farms count it as if it had stopped when it was set aside.
 
-The slot is `KezanDB.setAside`, an optional table with one entry per character, removed when empty. A version before it doesn't see it: it neither shows nor harms the session, which is there again after an update. That holds for the slot alone. The current session is stopped by whichever version runs, and 0.5.0 keeps what it knows of one: the dungeon runs and the gold from quests and trades are lost for good. Kezan has no way to recover them, so the player guide (`docs/guide/older-versions.md`) says to stop both sessions, on every character, before going back.
+The slot is `KezanDB.setAside`, an optional table with one entry per character, removed when empty. A version before it doesn't see it: it neither shows nor harms the session, which is there again after an update. That holds for the slot alone. The current session is stopped by whichever version runs, and 0.5.0 keeps what it knows of one: the dungeon runs and the gold from quests and trades are lost for good. Kezan has no way to recover them, so `docs/older-versions.md` says to stop both sessions, on every character, before going back.
 
 ## What was considered
 

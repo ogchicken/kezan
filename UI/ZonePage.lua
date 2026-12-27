@@ -5,14 +5,16 @@
 --   GPH, net GPH, best GPH, GPH at today's prices, and when it was last
 --   played;
 -- - its latest sessions, each opening its detail;
--- - its best mobs and nodes, the ones worth most in all first, each
---   opening its drop table over the same sessions' character and time;
+-- - its best mobs and nodes, the ones worth most in all first (what has a
+--   price to check left out), each opening its drop table over the same
+--   sessions' character and time;
 -- - its income by source, each opening the page of the item it gave most
 --   value of.
 -- Each list shows its first few, and a line under it shows them all. Like
 -- the Zones table it leaves out the current session.
 --
 -- For the Zones section:
+--   ns.bestGphText() says what a zone's best GPH is of.
 --   ns.zonePageLines(page, view) gives the page's lines. view: {
 --     character, scopeLabel, since, expanded, refresh }: whose sessions it
 --     counts and from when, as the drop tables it opens take them, and
@@ -25,6 +27,12 @@ local SHOWN_ROWS = 5
 local TOOLTIP_FALLER = "Biggest faller"
 local TOOLTIP_RISER = "Biggest riser"
 
+-- What a zone's best GPH is of.
+function ns.bestGphText()
+  return ("Best GPH: of one session of %d minutes or more. GPH counts the shorter ones too, so it can be"
+    .. " higher."):format(ns.Records.MIN_SECONDS / 60)
+end
+
 local function figureLines(page)
   local figures, today = page.figures, page.today
   local sessions = tostring(figures.sessions)
@@ -32,21 +40,35 @@ local function figureLines(page)
     sessions = ("%s (%s)"):format(sessions, ns.countText(page.raidNights, "raid night"))
   end
   return {
-    { figures = { { "Sessions", sessions }, { "GPH", ns.signedMoneyText(figures.gph) } } },
+    {
+      figures = { { "Sessions", sessions }, { "GPH", ns.shortMoneyText(figures.gph) } },
+      tooltip = figures.toCheck > 0 and function(tooltip)
+        tooltip:SetText("GPH")
+        tooltip:AddLine(ns.zonePriceCheckText(figures), 1, 1, 1, true)
+      end or nil,
+    },
     {
       figures = {
-        { "Active time", ns.activeTimeText(figures.activeTime) }, { "Net GPH", ns.signedMoneyText(figures.netGph) },
+        { "Active time", ns.activeTimeText(figures.activeTime) },
+        { "Net GPH", ns.shortMoneyText(figures.netGph), ns.moneyTone(figures.netGph) },
       },
     },
     {
       figures = {
-        { "Total", ns.signedMoneyText(figures.total) }, { "Best GPH", ns.signedMoneyText(figures.bestGph) },
+        { "Total", ns.shortMoneyText(figures.total) .. (figures.toCheck > 0 and ns.CHECK_MARK or "") },
+        { "Best GPH", ns.shortMoneyText(figures.bestGph) },
       },
+      tooltip = function(tooltip)
+        tooltip:AddLine(ns.bestGphText(), 1, 1, 1, true)
+        if figures.toCheck > 0 then
+          tooltip:AddLine(ns.zonePriceCheckText(figures), 1, 1, 1, true)
+        end
+      end,
     },
     {
       figures = {
         { "Deaths", tostring(figures.deaths) },
-        { "GPH today", ns.signedMoneyText(today and today.todayGph) },
+        { "GPH today", ns.shortMoneyText(today and today.todayGph) },
       },
       tooltip = function(tooltip)
         tooltip:SetText("GPH today")
@@ -64,7 +86,7 @@ local function figureLines(page)
   }
 end
 
--- "12-20 18:05 · Farmer", and " · Raid night" on one.
+-- "20 Dec 18:05 · Farmer", and " · Raid night" on one.
 local function sessionLine(row)
   local text = ("%s · %s"):format(ns.shortTimestampText(row.startedAt), ns.characterText(row.character))
   if row.raidNight then
@@ -74,10 +96,13 @@ local function sessionLine(row)
     text = text,
     cells = {
       ns.activeTimeText(row.activeTime), ns.shortMoneyText(row.total), ns.shortMoneyText(row.gph),
-      ns.shortMoneyText(row.netGph),
+      ns.shortMoneyText(row.netGph) .. (row.doubtful and ns.CHECK_MARK or ""),
     },
+    colors = row.doubtful and { [2] = "warning", [3] = "warning", [4] = "warning" }
+      or { [4] = ns.moneyTone(row.netGph) },
     tooltip = function(tooltip)
       tooltip:SetText(ns.timestampText(row.startedAt))
+      ns.addSessionCheckLine(tooltip, row)
       if row.note then
         tooltip:AddLine(row.note, 1, 1, 1, true)
       end
@@ -89,13 +114,20 @@ local function sessionLine(row)
   }
 end
 
+-- All a mob or node brought, marked when a price in it is to be checked: what
+-- one is worth leaves that out.
+local function valueText(row)
+  return ns.shortMoneyText(row.value) .. (row.toCheck > 0 and ns.CHECK_MARK or "")
+end
+
 local function mobLine(view)
   return function(row)
     return {
       text = ns.mobName(row.npcID),
-      cells = { tostring(row.kills), ns.shortMoneyText(row.valuePerKill), ns.shortMoneyText(row.value) },
+      cells = { tostring(row.kills), ns.shortMoneyText(row.valuePerKill), valueText(row) },
       tooltip = function(tooltip)
         tooltip:SetText(ns.mobName(row.npcID))
+        ns.addRateCheckLine(tooltip, row.toCheck, row.sessions, "session", "kill")
       end,
       hint = "Click for its drop table, over every zone.",
       onClick = function()
@@ -109,9 +141,10 @@ local function nodeLine(view)
   return function(row)
     return {
       text = ns.nodeName(row),
-      cells = { tostring(row.opened), ns.shortMoneyText(row.valuePerNode), ns.shortMoneyText(row.value) },
+      cells = { tostring(row.opened), ns.shortMoneyText(row.valuePerNode), valueText(row) },
       tooltip = function(tooltip)
         tooltip:SetText(ns.nodeName(row))
+        ns.addRateCheckLine(tooltip, row.toCheck, row.sessions, "session", "node")
       end,
       hint = "Click for what it gives, over every zone.",
       onClick = function()

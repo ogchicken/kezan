@@ -50,9 +50,9 @@ describe("the history of stopped sessions", function()
         consumedValue = 0,
         net = 265,
         netGph = 1590,
-        topDropValue = 65,
-        gphWithoutTop = 1200,
-        items = { [LINEN] = { quantity = 5, itemValue = 13, pricing = "vendor" } },
+        topDropValue = 13,
+        gphWithoutTop = 1512,
+        items = { [LINEN] = { quantity = 5, itemValue = 13, pricing = "vendor", noPrice = true } },
         consumed = {},
         spending = {},
         kills = 0,
@@ -153,6 +153,91 @@ describe("the history of stopped sessions", function()
       savedState.history[1].items[SILK])
     assert.are.equal(500, savedState.history[1].lootedItemValue)
     assert.are.equal(250, later:latestDetail().items[1].itemValue)
+  end)
+
+  it("leaves out a session with nothing in it that lasted under a minute, and its detail says so", function()
+    local savedState = {}
+    local clock = support.fakeClock(1000)
+    local tracker = support.newTracker({ savedState = savedState, clock = clock })
+    tracker:start("Westfall")
+    clock.set(1059)
+    local detail = tracker:stop()
+    assert.is_true(detail.notKept)
+    assert.are.equal(59, detail.activeTime)
+    assert.are.same({}, savedState.history)
+    assert.are.equal("none", tracker:frameFigures().state)
+
+    tracker:start("Westfall")
+    clock.set(1059 + 60)
+    assert.is_nil(tracker:stop().notKept)
+    assert.are.equal(1, #savedState.history)
+  end)
+
+  it("keeps a session under a minute after all when the money of a quest in it is told late", function()
+    local savedState = {}
+    local clock = support.fakeClock(1000)
+    local tracker = support.newTracker({ savedState = savedState, clock = clock })
+    tracker:start("Westfall")
+    local owner = tracker:moneyOwner()
+    local detail = tracker:stop()
+    assert.is_true(detail.notKept)
+    tracker:start("Felwood")
+    clock.set(1060)
+    tracker:stop()
+    assert.are.equal(1, #savedState.history)
+
+    -- Money no session keeps changes nothing.
+    tracker:otherMoney("mail", 50, owner)
+    assert.are.equal(1, #savedState.history)
+
+    tracker:otherMoney("quest", 50, owner)
+    assert.are.equal(2, #savedState.history)
+    assert.are.equal("Westfall", savedState.history[1].startZone)
+    assert.are.equal(50, tracker:sessionDetail(detail.key).otherGold.quest)
+
+    tracker:otherMoney("quest", 7, owner)
+    assert.are.equal(2, #savedState.history)
+    assert.are.equal(57, tracker:sessionDetail(detail.key).otherGold.quest)
+  end)
+
+  it("keeps two such sessions in the order they stopped, whichever is told first", function()
+    for _, order in ipairs({ { 1, 2 }, { 2, 1 } }) do
+      local savedState, owners = {}, {}
+      local clock = support.fakeClock(1000)
+      local tracker = support.newTracker({ savedState = savedState, clock = clock })
+      for index, zone in ipairs({ "Westfall", "Felwood" }) do
+        tracker:start(zone)
+        owners[index] = tracker:moneyOwner()
+        tracker:stop()
+      end
+      for _, index in ipairs(order) do
+        tracker:otherMoney("quest", 50, owners[index])
+      end
+      assert.are.same({ "Westfall", "Felwood" },
+        { savedState.history[1].startZone, savedState.history[2].startZone })
+    end
+  end)
+
+  it("keeps a short session with anything in it", function()
+    local saw = {
+      coin = function(tracker) tracker:chatLine("coin", "You loot 1 Copper") end,
+      item = function(tracker) tracker:chatLine("loot", "You receive loot: " .. NEVER_LOADED) end,
+      unreadable = function(tracker) tracker:unreadableLine() end,
+      cost = function(tracker) tracker:spent("repair", 5) end,
+      quest = function(tracker) tracker:otherMoney("quest", 5) end,
+      note = function(tracker) tracker:setNote("herbs") end,
+      hidden = function(tracker) tracker:hiddenLootWindow() end,
+      kill = function(tracker)
+        tracker:lootSources(nil, { { guid = "Creature-0-1-1-1-8531-0000000001", coin = 0, quantity = 0 } })
+      end,
+    }
+    for name, act in pairs(saw) do
+      local tracker = support.newTracker()
+      tracker:start()
+      act(tracker)
+      assert.is_nil(tracker:stop().notKept, name)
+      assert.are.equal(1, #tracker:history(), name)
+    end
   end)
 
   it("stores an item whose facts never loaded as unpriced, even once they load", function()

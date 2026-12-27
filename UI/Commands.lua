@@ -17,7 +17,7 @@ end
 
 -- A session started in a raid is a raid night (UI/Raid.lua), and so is one
 -- started with /kz start raid.
-sessionCommand("start", "start a session; /kz start raid starts a raid night", function(rest)
+sessionCommand("start", "start a session (/kz start raid: a raid night)", function(rest)
   local kind = (rest or ""):lower()
   if kind ~= "" and kind ~= "raid" then
     ns.print("/kz start starts a session; /kz start raid starts a raid night.")
@@ -30,13 +30,13 @@ sessionCommand("start", "start a session; /kz start raid starts a raid night", f
   return ok
 end)
 
-sessionCommand("pause", "pause the session; loot while paused doesn't count", function()
+sessionCommand("pause", "pause it; loot doesn't count while it is paused", function()
   local ok, reason = ns.tracker:pause()
   ns.print(ok and "Session paused." or reason)
   return ok
 end)
 
-sessionCommand("resume", "resume the paused session", function()
+sessionCommand("resume", "go on with it", function()
   local ok, reason = ns.tracker:resume()
   ns.print(ok and "Session resumed." or reason)
   return ok
@@ -54,11 +54,11 @@ local STOP_FIGURE = "  |cffffd100%s:|r %s"
 -- isLeaving: the game unloads, so what is said once only waits for a stop
 -- the player can read it at.
 local function saySummary(stopped, isLate, isLeaving)
-  local name = isLate and "Your " .. ns.SetAside.name(stopped) or "Session"
+  local name = isLate and ns.lateSessionName(stopped) or "Session"
   ns.print(("%s stopped after %s of active time."):format(name, ns.activeTimeText(stopped.activeTime)))
   local figures = {
-    { "Raw gold", GetMoneyString(stopped.rawGold) },
-    { "Looted item value", GetMoneyString(stopped.lootedItemValue) },
+    { "Raw gold", ns.signedMoneyText(stopped.rawGold) },
+    { "Looted item value", ns.signedMoneyText(stopped.lootedItemValue) },
     { "Total", ns.signedMoneyText(stopped.total) },
     { "GPH", ns.signedMoneyText(stopped.gph) },
     { "Net GPH", ns.signedMoneyText(stopped.netGph) },
@@ -79,6 +79,7 @@ local function saySummary(stopped, isLate, isLeaving)
   if usual then
     print("  " .. usual)
   end
+  ns.sayPriceChecks(stopped)
   ns.printRecordsBeaten(stopped.key)
   if not isLeaving then
     ns.sayAhCutOnce(stopped)
@@ -89,7 +90,8 @@ end
 -- Stops the session, says what it earned (saySummary), a moment later when
 -- the category of some of its money isn't known yet, and opens the main
 -- window on its detail (UI/Sections/History.lua). Returns true, or prints
--- the tracker's reason and returns nil. /kz stop runs it, and so does a
+-- the tracker's reason and returns nil. A session with nothing in it isn't
+-- kept, and it says that instead. /kz stop runs it, and so does a
 -- confirmed Stop, with the id of the session it asked about
 -- (tracker:currentId): it stops no other.
 function ns.stopSessionAndShowDetail(id)
@@ -100,13 +102,25 @@ function ns.stopSessionAndShowDetail(id)
   end
   ns.whenMoneySettled(stopped.id, function(isLate, isLeaving)
     -- Read again for what was settled; as it stopped, if deleted since.
-    saySummary(isLate and ns.tracker:sessionDetail(stopped.key) or stopped, isLate, isLeaving)
+    local detail = isLate and ns.tracker:sessionDetail(stopped.key) or stopped
+    if detail.notKept then
+      ns.print(ns.notKeptText(isLate and ns.lateSessionName(detail) .. " is" or "Session"))
+      ns.offerSetAside()
+      return
+    end
+    saySummary(detail, isLate, isLeaving)
+    -- Late money put it in the history after all.
+    if stopped.notKept and not isLeaving then
+      ns.openSessionDetail(detail)
+    end
   end)
-  ns.openSessionDetail(stopped)
+  if not stopped.notKept then
+    ns.openSessionDetail(stopped)
+  end
   return true
 end
 
-sessionCommand("stop", "stop the session and show what it earned", function()
+sessionCommand("stop", "stop it and show what it earned", function()
   return ns.stopSessionAndShowDetail()
 end)
 
@@ -139,8 +153,15 @@ ns.addCommand("discard", "end the session without keeping it in the history, aft
   ns.confirmDiscardSession()
 end)
 
-ns.addCommand("note", "give the session a short note; /kz note alone clears it", function(rest)
-  local ok, note = ns.tracker:setNote(rest)
+-- /kz note alone only shows the note, so that a look at it loses nothing.
+ns.addCommand("note", "show its note; /kz note Herbs with Ann sets one, /kz note clear clears it", function(rest)
+  local current = ns.tracker:currentSession()
+  if rest == "" and current then
+    ns.print(current.note and ("The session's note: %s"):format(current.note)
+      or "The session has no note. /kz note and a text gives it one.")
+    return
+  end
+  local ok, note = ns.tracker:setNote(rest:lower() ~= "clear" and rest or nil)
   if not ok then
     ns.print(note)
   elseif note then
@@ -150,7 +171,7 @@ ns.addCommand("note", "give the session a short note; /kz note alone clears it",
   end
 end)
 
-ns.addCommand("last", "show your latest session's detail again", function()
+ns.addCommand("last", "show your last session again", function()
   local detail, reason = ns.tracker:latestDetail()
   if detail then
     ns.openSessionDetail(detail)

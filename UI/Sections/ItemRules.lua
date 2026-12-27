@@ -60,7 +60,7 @@ local KINDS = {
   { kind = "ignore", text = "Ignore" },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local scrollBox, noRules
 local itemBox, kindDropdown, priceBox
 local selectedKind = "vendor"

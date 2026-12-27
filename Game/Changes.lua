@@ -21,7 +21,7 @@
 -- - holdings: what a character holds (Game/Inventory.lua);
 -- - sessions: which session is current, set aside or in the history, or
 --   anything but what is counted of one: whether it runs, its note, its
---   runs, a re-price, a raid mark, money told after it stopped
+--   zone, its runs, a re-price, a raid mark, money told after it stopped
 --   (Game/Money.lua). The tracker's own calls are hooked here too, so that
 --   a session Kezan swaps, stops or starts by itself is told like one the
 --   player did;
@@ -49,8 +49,8 @@ local GATHER_SECONDS = 0.5
 local AT_ONCE = { values = true, kept = true, sessions = true, goals = true }
 
 -- The kinds told `first` seconds after the first of a burst, and then no
--- oftener than every `every` seconds: the pages that follow them read the
--- whole history. For a history so long that it takes a while, the wait is
+-- oftener than every `every` seconds: the pages that follow them are put
+-- together whole each time. With a history so long that it takes a while, the wait is
 -- REST times as long as the last telling of the kind took, so that
 -- following a farm takes about a hundredth of the game's time, but
 -- MAX_REST_SECONDS at most.
@@ -64,21 +64,21 @@ local MAX_REST_SECONDS = 30
 -- The tracker's calls that change what an item is worth, or a Real.
 local VALUE_SETTERS = {
   "setItemRule", "setPriceSource", "setAhCut", "setStalePrices", "setGearValue", "setSlowSellers",
-  "setConsumableValue", "setRealPrice",
+  "setConsumableValue", "setRealPrice", "resetCrateRate", "acceptPrice",
 }
 
 -- Those that count something of the running session.
 local FARM_CALLS = {
-  "lootSources", "hiddenLootWindow", "lootWindowOpened", "spent", "consumed", "encounterEnded", "died",
+  "lootSources", "hiddenLootWindow", "lootWindowOpened", "spent", "refunded", "consumed", "encounterEnded", "died",
   "realsCounted",
 }
 
 -- Those that change which session is where, or what is kept of one. Every
 -- start, stop, discard and swap goes through the first two.
 local SESSION_CALLS = {
-  "setCurrentSession", "setSessionAside", "pause", "resume", "setNote", "setStoredNote", "markRaidNight",
-  "markStoredRaidNight", "placeSeen", "dungeonReset", "startNewRun", "joinRun", "splitRun", "reprice",
-  "deleteSession",
+  "setCurrentSession", "setSessionAside", "pause", "resume", "setNote", "setStoredNote", "setZone",
+  "markRaidNight", "markStoredRaidNight", "placeSeen", "dungeonReset", "startNewRun", "joinRun", "splitRun", "reprice",
+  "deleteSession", "deleteSessions", "leaveOutPurchase", "acceptPrice",
 }
 
 local handlers = {}

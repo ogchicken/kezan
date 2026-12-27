@@ -10,8 +10,9 @@
 -- ns.watchTooltipLine) shows whatever the setting.
 --
 -- Under the value, a line of advice says what to do with the item, "Best:
--- vendor" or "Best: auction, if it sells more than 9 times in 20 (you: 9
--- of 10)", in the bag plan's words (Core/BagPlan.lua, ADR 0009). It shows
+-- vendor" or "Best: auction for 24 hours, if it sells more than 9 times in
+-- 20 (you sold 9 of 10)", in the bag plan's words (Core/BagPlan.lua, ADR
+-- 0009). It shows
 -- only where Kezan knows what the plan has to know of the very stack:
 -- - a stack in the bags has the bag plan's own answer;
 -- - an item in one of Kezan's lists has the bag plan's answer for the
@@ -242,9 +243,9 @@ local function valueLine(link, count, bound, isAgeSaid, label)
   if pricing == "ignored" or pricing == "unpriced" then
     return label .. pricing, detail, pricing
   end
-  local text = GetMoneyString(copper) .. (pricing == "fixed" and " fixed" or " each")
+  local text = ns.signedMoneyText(copper) .. (pricing == "fixed" and " fixed" or " each")
   if count > 1 then
-    text = ("%s, %s for %d"):format(text, GetMoneyString(copper * count), count)
+    text = ("%s, %s for %d"):format(text, ns.signedMoneyText(copper * count), count)
   end
   if pricing ~= "fixed" then
     local isAgeUnknown = (pricing == "ah" or pricing == "stale") and not detail.ageDays and not isAgeSaid

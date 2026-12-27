@@ -136,7 +136,7 @@ for _, state in ipairs({ "running", "paused" }) do
       local old = tracker:sessionDetail(tracker:history()[1].key)
       assert.are.equal(500, old.total)
       assert.is_nil(old.net)
-      assert.are.equal(400, old.topDropValue)
+      assert.are.equal(10, old.topDropValue)
       assert.are.same({}, old.consumed)
       assert.are.same({
         link = LINEN, quantity = 40, itemValue = 10, value = 400, pricing = "vendor",

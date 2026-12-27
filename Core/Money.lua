@@ -1,8 +1,9 @@
 -- Money as the player types it, money per hour, and money as plain text.
 -- Plain functions, so that /kz value and the Item rules section read prices
--- the same way, and every per-hour figure is computed alike. Money shown
--- in the game uses the client's GetMoneyString; Money.text is only for
--- text that leaves the game, such as a session copied into Discord.
+-- the same way, and every per-hour figure is computed alike, and shown from
+-- the same moment on. Money shown in the game is written by UI/Text.lua;
+-- Money.text is only for text that leaves the game, such as a session copied
+-- into Discord.
 
 local _, ns = ...
 
@@ -83,14 +84,37 @@ function Money.perHour(copper, seconds)
   return whole
 end
 
+-- The least active time, in seconds, a rate per hour is shown for. Over less,
+-- one drop reads as thousands of gold an hour.
+Money.RATE_SECONDS = 60
+
+-- What a session's figures and details call their rates per hour.
+local RATES = { "gph", "netGph", "gphWithoutTop", "recentGph", "killsPerHour", "realsPerHour" }
+
+-- Figures as the player is to see them: those of less than RATE_SECONDS of
+-- active time lose their rates per hour, which then read "—". Changes
+-- `figures`, which hold their activeTime, and returns them. The history
+-- keeps its rates whatever the time; every table given out of the tracker
+-- goes through here, so that no window decides this for itself.
+function Money.withoutEarlyRates(figures)
+  if figures.activeTime < Money.RATE_SECONDS then
+    for _, name in ipairs(RATES) do
+      figures[name] = nil
+    end
+  end
+  return figures
+end
+
 -- A count's rate per hour as text (Money.perHour rounds it toward zero):
 -- "<1" while some were counted but fewer than one an hour, so that kills
--- or Reals that happened never read as 0 an hour.
+-- or Reals that happened never read as 0 an hour; "—" when there is no rate.
 function Money.rateText(perHour, count)
-  if perHour == 0 and (count or 0) > 0 then
+  if perHour == nil then
+    return "—"
+  elseif perHour == 0 and (count or 0) > 0 then
     return "<1"
   end
-  return tostring(perHour or 0)
+  return tostring(perHour)
 end
 
 -- Money as plain text, without coin textures, for text the player copies

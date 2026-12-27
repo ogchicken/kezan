@@ -82,7 +82,7 @@ function ns.nextWeeklyReset()
   if not ok or isSecret(seconds) or type(seconds) ~= "number" then
     return nil
   end
-  return time() + seconds
+  return ns.now() + seconds
 end
 
 -- Pulls and deaths.
@@ -162,16 +162,19 @@ ns.on("PLAYER_ENTERING_WORLD", function()
   if did == "uncounted" then
     ns.sayRaidUncounted()
   elseif did then
-    if did == "aside" and stopped then
+    -- The last night is said to be in the history, but for one with nothing in it.
+    local isEmpty = did == "restarted" and stopped and stopped.notKept
+    if stopped and (did == "aside" or isEmpty) then
       ns.saySessionStopped(stopped)
     end
     local parts = {}
-    if AUTO_START_MESSAGES[did] then
-      table.insert(parts, (AUTO_START_MESSAGES[did]:format(name or "the raid")))
+    local message = AUTO_START_MESSAGES[isEmpty and "started" or did]
+    if message then
+      table.insert(parts, (message:format(name or "the raid")))
     end
     table.insert(parts, asideText(did))
     ns.print(table.concat(parts, " "))
-    if did == "restarted" and stopped then
+    if did == "restarted" and stopped and not isEmpty then
       ns.printRecordsBeaten(stopped.key)
     end
   end
@@ -291,7 +294,7 @@ end
 -- block's second line, or nil when it has no farming to go by or cost
 -- nothing.
 local function farmingText(detail)
-  local before = detail.current and time() or detail.stoppedAt
+  local before = detail.current and ns.now() or detail.stoppedAt
   local rate = ns.tracker:farmingRate(detail.character, before)
   local hours = ns.Raid.farmingHours(detail.raid.cost, rate)
   if not hours then
@@ -374,7 +377,7 @@ local function betweenRow(raid)
 end
 
 local function costText(row)
-  return row.cost and GetMoneyString(row.cost) or "—"
+  return row.cost and ns.shortMoneyText(row.cost) or "—"
 end
 
 local BOSS_COLUMNS = {
@@ -444,14 +447,14 @@ local function showCostTooltip(owner, row)
   if row.cost == nil then
     GameTooltip:AddLine("Its costs are unknown: the session was kept before Kezan counted them.", 1, 1, 1, true)
   else
-    GameTooltip:AddDoubleLine("Consumables used", GetMoneyString(row.consumedValue), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Repairs", GetMoneyString(row.repairs), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Other spending", GetMoneyString(row.spent - row.repairs), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Consumables used", ns.signedMoneyText(row.consumedValue), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Repairs", ns.signedMoneyText(row.repairs), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Other spending", ns.signedMoneyText(row.spent - row.repairs), 1, 0.82, 0, 1, 1, 1)
   end
   if row.consumed and #row.consumed > 0 then
     GameTooltip:AddLine(" ")
     for _, item in ipairs(row.consumed) do
-      GameTooltip:AddDoubleLine(("%s x%d"):format(item.link, item.quantity), GetMoneyString(item.value),
+      GameTooltip:AddDoubleLine(("%s x%d"):format(item.link, item.quantity), ns.signedMoneyText(item.value),
         1, 1, 1, 1, 1, 1)
     end
   end

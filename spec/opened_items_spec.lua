@@ -136,6 +136,132 @@ describe("lines after an opened item's window closes", function()
   end)
 end)
 
+-- What a window holds: a coin slot when `coin`, and a slot of each link.
+local function slots(coin, ...)
+  local sources = {}
+  if coin then
+    table.insert(sources, { guid = "Item-1-0-1", coin = true })
+  end
+  for _, link in ipairs({ ... }) do
+    table.insert(sources, { guid = "Item-1-0-1", link = link, quantity = 1 })
+  end
+  return sources
+end
+
+describe("what a window from old stock was seen to hold", function()
+  local clock, tracker
+  before_each(function()
+    clock = support.fakeClock(1000)
+    tracker = support.newTracker({ itemFacts = farmItemFacts(), clock = clock })
+    tracker:start()
+    tracker:lootWindowOpened(16883)
+    tracker:lootSources(nil, slots(true, PEARL))
+  end)
+
+  it("doesn't count when its lines come just after the window closed", function()
+    tracker:lootWindowClosed()
+    clock.set(1001)
+    assert.is_nil(tracker:chatLine("loot", "You receive loot: " .. PEARL))
+    tracker:chatLine("coin", "You loot 1 Gold")
+    assert.are.equal(0, tracker:frameFigures().rawGold)
+
+    -- Once each, and nothing it didn't hold.
+    assert.is_truthy(tracker:chatLine("loot", "You receive loot: " .. PEARL))
+    tracker:chatLine("coin", "You loot 5 Copper")
+    assert.are.equal(5, tracker:frameFigures().rawGold)
+  end)
+
+  it("counts nothing off what comes after its lines came in time", function()
+    tracker:chatLine("coin", "You loot 1 Gold")
+    tracker:chatLine("loot", "You receive loot: " .. PEARL)
+    tracker:lootWindowClosed()
+    assert.is_truthy(tracker:chatLine("loot", "You receive loot: " .. PEARL))
+    tracker:chatLine("coin", "You loot 5 Copper")
+    assert.are.equal(5, tracker:frameFigures().rawGold)
+  end)
+
+  it("leaves other loot, a share of split coin and anything later alone", function()
+    tracker:lootWindowClosed()
+    assert.is_truthy(tracker:chatLine("loot", "You receive loot: " .. CLAM))
+    tracker:chatLine("coin", "Your share of the loot is 4 Silver.")
+    assert.are.equal(400, tracker:frameFigures().rawGold)
+    clock.set(1003)
+    assert.is_truthy(tracker:chatLine("loot", "You receive loot: " .. PEARL))
+    tracker:chatLine("coin", "You loot 1 Gold")
+    assert.are.equal(10400, tracker:frameFigures().rawGold)
+  end)
+
+  it("is what its last read showed", function()
+    tracker:lootSources(nil, slots(false, PEARL))
+    tracker:lootWindowClosed()
+    tracker:chatLine("coin", "You loot 1 Gold")
+    assert.are.equal(10000, tracker:frameFigures().rawGold)
+    assert.is_nil(tracker:chatLine("loot", "You receive loot: " .. PEARL))
+  end)
+end)
+
+describe("the coin of an opened item the session held", function()
+  local clock, tracker
+  before_each(function()
+    clock = support.fakeClock(1000)
+    tracker = support.newTracker({ itemFacts = farmItemFacts(), clock = clock })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. CLAM)
+  end)
+
+  local function rawGold()
+    return tracker:frameFigures().rawGold
+  end
+
+  it("counts when the game tells it as money received, once", function()
+    tracker:lootWindowOpened(7973)
+    tracker:lootSources(nil, slots(true))
+    assert.are.equal("coin", tracker:systemLine("Received 3 Silver."))
+    assert.is_nil(tracker:systemLine("Received 3 Silver."))
+    tracker:chatLine("coin", "You loot 3 Silver")
+    assert.are.equal(300, rawGold())
+    tracker:chatLine("coin", "You loot 3 Silver")
+    assert.are.equal(600, rawGold())
+  end)
+
+  it("counts just after the window closed too, and no later", function()
+    tracker:lootWindowOpened(7973)
+    tracker:lootSources(nil, slots(true))
+    tracker:lootWindowClosed()
+    clock.set(1002)
+    assert.are.equal("coin", tracker:systemLine("Received 3 Silver."))
+    assert.are.equal(300, rawGold())
+
+    tracker:chatLine("loot", "You receive loot: " .. CLAM)
+    tracker:lootWindowOpened(7973)
+    tracker:lootSources(nil, slots(true))
+    tracker:lootWindowClosed()
+    clock.set(1005)
+    assert.is_nil(tracker:systemLine("Received 3 Silver."))
+    assert.are.equal(300, rawGold())
+  end)
+
+  it("isn't counted again when a loot line told it", function()
+    tracker:lootWindowOpened(7973)
+    tracker:lootSources(nil, slots(true))
+    tracker:chatLine("coin", "You loot 3 Silver")
+    assert.is_nil(tracker:systemLine("Received 3 Silver."))
+    assert.are.equal(300, rawGold())
+  end)
+
+  it("is never a quest's money, nor that of a window without coin or from old stock", function()
+    assert.is_nil(tracker:systemLine("Received 3 Silver."))
+    tracker:lootWindowOpened(7973)
+    tracker:lootSources(nil, slots(false, PEARL))
+    assert.is_nil(tracker:systemLine("Received 3 Silver."))
+    tracker:lootWindowOpened(16883)
+    tracker:lootSources(nil, slots(true))
+    assert.is_nil(tracker:systemLine("Received 3 Silver."))
+    assert.is_nil(tracker:systemLine("Received a letter."))
+    assert.are.equal(0, rawGold())
+  end)
+end)
+
 describe("a disenchanted drop", function()
   it("is replaced by its materials", function()
     local BLADE = support.itemLink(15213, "Mercenary Blade", "ff1eff00")

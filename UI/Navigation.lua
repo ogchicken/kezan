@@ -32,7 +32,8 @@ local PAGE_ROW = 31
 local GROUP_WIDTH, GROUP_HEIGHT = 74, 30
 local BAR_HEIGHT, BAR_BUTTON = 36, 26
 -- The brass of that bar, and the riveted plate round the window that has one.
-local BAR_TOP, BAR_FOOT = { r = 0.82, g = 0.6, b = 0.2 }, { r = 0.6, g = 0.39, b = 0.12 }
+-- Dark letters are on it down to its foot, so that can't be much darker.
+local BAR_TOP, BAR_FOOT = { r = 0.84, g = 0.63, b = 0.23 }, { r = 0.77, g = 0.53, b = 0.18 }
 local PLATE = 8
 local PAPER = { r = 0.92, g = 0.84, b = 0.64 }
 

@@ -415,11 +415,14 @@ function Runs.addReals(session, change, now)
   end
 end
 
+-- The index of the record it was spent in, or nil when it was outside.
 function Runs.spent(session, category, copper)
   local record = insideRecord(session)
   if record then
     record.spending[category] = (record.spending[category] or 0) + copper
+    return #session.runs
   end
+  return nil
 end
 
 function Runs.consumed(session, link, quantity, fromPurchase)
@@ -672,33 +675,15 @@ local function addCycles(list, records)
   end
 end
 
--- The runs of a session as { list, between, dungeons, full }, or nil when
--- it has none. session: a stored session, or a current one shaped alike,
--- its runs a copy (Runs.copy): items, consumed, spending, rawGold,
--- currencies, deaths and activeTime are read.
---
--- list: its runs in the order entered, each { number, index (its first
--- record's position, for Runs.join), parts = { { index, enteredAt } } (one
--- per entry, for Runs.split), instanceID, name, difficultyID, enteredAt,
--- endedAt, activeTime, coin, itemValue, reals, realsValue, loot, spent,
--- repairs, consumedValue, repairShare, costs, net, deaths, bosses = { {
--- encounterID, name, at, reals, value } }, ended, partial, running,
--- canJoin, cycle }. canJoin is whether Runs.join takes it. loot is coin,
--- items and Reals; costs are what was spent and used inside and
--- repairShare, an equal share of the repairs paid between runs, since the
--- damage was done in them; net is loot less costs.
--- between: the rest of the session, { activeTime, loot, costs, net, deaths,
--- repairsShared }, its costs without the repairs shared out: with the
--- runs it adds up to the session's net gold.
--- dungeons: Runs.stats of each dungeon, in the order first entered, with
--- its instanceID, name and difficultyID.
--- full: true when an entry found no room.
-function Runs.summary(session)
+-- The runs of a session alone, Runs.summary's `list`, for the Dungeons section,
+-- which reads every session's: nil when it has none. Then what the runs add
+-- up to, by figure, and the repairs shared out over them.
+function Runs.list(session)
   local runs = session.runs
   if not runs or #runs == 0 then
     return nil
   end
-  local netReals, realValue = Runs.realsOf(session)
+  local _, realValue = Runs.realsOf(session)
   local list, latest, earlier = {}, {}, {}
   for index, record in ipairs(runs) do
     local run = record.continues and latest[record.instanceID]
@@ -729,7 +714,36 @@ function Runs.summary(session)
     run.net = run.loot - run.costs
     run.activeAt, run.activeEnd = nil, nil
   end
+  return list, inRuns, repairsShared
+end
 
+-- The runs of a session as { list, between, dungeons, full }, or nil when
+-- it has none. session: a stored session, or a current one shaped alike,
+-- its runs a copy (Runs.copy): items, consumed, spending, rawGold,
+-- currencies, deaths and activeTime are read.
+--
+-- list: its runs in the order entered, each { number, index (its first
+-- record's position, for Runs.join), parts = { { index, enteredAt } } (one
+-- per entry, for Runs.split), instanceID, name, difficultyID, enteredAt,
+-- endedAt, activeTime, coin, itemValue, reals, realsValue, loot, spent,
+-- repairs, consumedValue, repairShare, costs, net, deaths, bosses = { {
+-- encounterID, name, at, reals, value } }, ended, partial, running,
+-- canJoin, cycle }. canJoin is whether Runs.join takes it. loot is coin,
+-- items and Reals; costs are what was spent and used inside and
+-- repairShare, an equal share of the repairs paid between runs, since the
+-- damage was done in them; net is loot less costs.
+-- between: the rest of the session, { activeTime, loot, costs, net, deaths,
+-- repairsShared }, its costs without the repairs shared out: with the
+-- runs it adds up to the session's net gold.
+-- dungeons: Runs.stats of each dungeon, in the order first entered, with
+-- its instanceID, name and difficultyID.
+-- full: true when an entry found no room.
+function Runs.summary(session)
+  local list, inRuns, repairsShared = Runs.list(session)
+  if not list then
+    return nil
+  end
+  local netReals, realValue = Runs.realsOf(session)
   local loot = session.rawGold + ns.Items.value(session.items) + netReals * realValue - inRuns.loot
   local costs = sum(session.spending) + ns.Items.value(session.consumed)
     - inRuns.spent - inRuns.consumedValue - repairsShared
@@ -763,32 +777,39 @@ local function median(values)
 end
 
 -- The figures of one dungeon's runs, `list`, in the order entered: { runs,
--- complete, sample, medianNet, medianTime, cycles, medianCycle, netGph,
+-- complete, toCheck, sample, medianNet, medianTime, cycles, medianCycle, netGph,
 -- best }. Complete runs are those the session saw whole and that are
--- over. The medians are of the last SAMPLE complete runs, `sample` of
+-- over; toCheck how many of them are of a session with a price to check
+-- (Core/PriceDoubt.lua), `doubtful` on the run: the other figures leave those
+-- out, unless there are no others. The medians are of the last SAMPLE complete runs, `sample` of
 -- them, and nil with fewer than MIN_RUNS; medianCycle is of the `cycles`
 -- among those whose full cycle is known, nil with fewer than MIN_CYCLES;
 -- netGph is the median net per hour of it. best: the complete run with the
 -- highest net, or nil.
 function Runs.stats(list)
-  local complete, best = {}, nil
+  local complete, sure, best = {}, {}, nil
   for _, run in ipairs(list) do
     if not run.partial and not run.running then
       table.insert(complete, run)
-      if not best or run.net > best.net then
-        best = run
-      end
+      table.insert(sure, not run.doubtful and run or nil)
+    end
+  end
+  local counted = #sure > 0 and sure or complete
+  for _, run in ipairs(counted) do
+    if not best or run.net > best.net then
+      best = run
     end
   end
   local stats = {
-    runs = #list, complete = #complete, sample = math.min(#complete, Runs.SAMPLE), cycles = 0, best = best,
+    runs = #list, complete = #complete, toCheck = #complete - #sure, sample = math.min(#counted, Runs.SAMPLE),
+    cycles = 0, best = best,
   }
-  if #complete < Runs.MIN_RUNS then
+  if #counted < Runs.MIN_RUNS then
     return stats
   end
   local nets, times, cycles = {}, {}, {}
-  for position = #complete - stats.sample + 1, #complete do
-    local run = complete[position]
+  for position = #counted - stats.sample + 1, #counted do
+    local run = counted[position]
     table.insert(nets, run.net)
     table.insert(times, run.activeTime)
     if run.cycle then

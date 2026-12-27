@@ -93,6 +93,9 @@ function ns.labelledLine(parent, place, label)
   line.value:SetPoint("TOPLEFT", VALUE_LEFT, y)
   line.value:SetPoint("TOPRIGHT", 0, y)
   for _, text in pairs(line) do
+    -- Both from the top, so that a value on two rows starts level with its
+    -- label.
+    text:SetJustifyV("TOP")
     text:SetJustifyH("LEFT")
     text:SetWordWrap(false)
   end

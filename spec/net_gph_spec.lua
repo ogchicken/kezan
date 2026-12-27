@@ -79,9 +79,7 @@ describe("spending", function()
     assert.are.equal(0, figures.spent)
     assert.are.equal(0, figures.consumedValue)
     assert.are.equal(0, figures.net)
-    assert.are.equal(0, figures.netGph)
     assert.are.equal(0, figures.topDropValue)
-    assert.are.equal(0, figures.gphWithoutTop)
   end)
 end)
 
@@ -282,7 +280,7 @@ end)
 
 -- The top drop and GPH without it (spec #37).
 describe("the top drop", function()
-  it("is the most valuable item by quantity times item value, and GPH is also given without it", function()
+  it("is the most valuable single drop, whatever a pile of cheaper ones adds up to", function()
     local clock = support.fakeClock(0)
     local tracker = newTracker({ clock = clock })
     tracker:start()
@@ -294,9 +292,23 @@ describe("the top drop", function()
 
     local figures = tracker:frameFigures()
 
-    assert.are.equal(1300, figures.topDropValue)
+    assert.are.equal(1000, figures.topDropValue)
     assert.are.equal(2400 * 2, figures.gph)
-    assert.are.equal(1100 * 2, figures.gphWithoutTop)
+    assert.are.equal(1400 * 2, figures.gphWithoutTop)
+    assert.are.equal(SILK, tracker:currentDetail().topDropLink)
+  end)
+
+  it("is one unit of an item that dropped more than once", function()
+    local clock = support.fakeClock(0)
+    local tracker = newTracker({ clock = clock })
+    tracker:start()
+    tracker:chatLine("loot", "You receive loot: " .. SILK .. "x3")
+    clock.set(3600)
+
+    local figures = tracker:frameFigures()
+
+    assert.are.equal(1000, figures.topDropValue)
+    assert.are.equal(2000, figures.gphWithoutTop)
   end)
 
   it("is 0 in a session with no items, and GPH without it is GPH", function()
@@ -397,6 +409,33 @@ describe("a session stored before spending was counted", function()
 
     assert.are.equal(1000, detail.topDropValue)
     assert.are.equal(800, detail.gphWithoutTop)
+  end)
+
+  it("works them out again where the session kept a whole pile as its top drop", function()
+    local kept = {
+      character = "Farmer-Realm", startedAt = 0, stoppedAt = 3600, activeTime = 3600, rawGold = 100,
+      lootedItemValue = 3000, total = 3100, gph = 3100, unreadableLines = 0, topDropValue = 3000, gphWithoutTop = 100,
+      items = { [SILK] = { quantity = 3, itemValue = 1000, pricing = "ah" } },
+    }
+    local tracker = newTracker({ savedState = { history = { kept } } })
+
+    local detail = tracker:sessionDetail(tracker:history()[1].key)
+
+    assert.are.same({ 1000, 2100 }, { detail.topDropValue, detail.gphWithoutTop })
+  end)
+
+  it("keeps the figures of a session whose items are gone", function()
+    local kept = {
+      character = "Farmer-Realm", startedAt = 0, stoppedAt = 3600, activeTime = 3600, rawGold = 100,
+      lootedItemValue = 3000, total = 3100, gph = 3100, unreadableLines = 0, topDropValue = 3000, gphWithoutTop = 100,
+      items = {},
+    }
+    local tracker = newTracker({ savedState = { history = { kept } } })
+
+    local detail = tracker:sessionDetail(tracker:history()[1].key)
+
+    assert.are.same({ 3000, 100 }, { detail.topDropValue, detail.gphWithoutTop })
+    assert.is_nil(detail.topDropLink)
   end)
 
   it("is left unchanged", function()

@@ -12,26 +12,29 @@
 --   right-click menu of an item in a session detail, the Bag plan, Net
 --   worth, Sales or a drop table. Back returns to the view it was opened from.
 --
--- The tracker keeps its index of the history's items, built when the
--- section is first opened. What the characters hold, the sales, the
--- watched items, the item rules and the keep list are read again each time the pane is
--- shown and after a change of theirs while it is on screen. An item known
--- by its ID alone is named once the client has loaded it. The page on
--- screen follows a session stopping, a value or a rule changing, the
--- sales, what is held, item info arriving, the name of a mob and what the
--- running session counts, as a kill that didn't drop the item changes its
--- chance: every few seconds at most, since it reads the whole history
--- (Game/Changes.lua).
+-- The tracker keeps its index of the history's items. What the characters
+-- hold, the sales, the watched items, the item rules and the keep list are
+-- read again each time the pane is shown and after a change of theirs
+-- while it is on screen. An item known by its ID alone is named once the
+-- client has loaded it. The page on screen follows a session stopping, a
+-- value or a rule changing, the sales, what is held, item info arriving,
+-- the name of a mob and what the running session counts, as a kill that
+-- didn't drop the item changes its chance: every few seconds at most,
+-- since it is put together whole each time (Game/Changes.lua).
 --
 -- For other modules:
 --   ns.openItemPage(itemID, link) opens an item's page, whatever view is on
 --     screen, and Back returns there. link may be nil.
 --   ns.openItemMenu(row, itemID, link, options) opens the one right-click
---     menu every item row has: its page, the keep list, the item rules,
+--     menu every item row has: its page, the keep list, a price to accept
+--     when it should be checked, the item rules,
 --     then the watch list, always in this order. link may be nil, and then
 --     an item not watched can't be. options, or nil: percent, a realised
 --     rule to offer (Sales); npcID, the mob whose kills Watch counts (a
---     drop table); onPage, true on the item's own page, whose menu needs no
+--     drop table); doubtfulValue, the AH value to accept of an item whose
+--     price should be checked, as the session listing it holds it
+--     (PriceDoubt.price), where the item's
+--     value now is not the one meant (UI/PriceChecks.lua); onPage, true on the item's own page, whose menu needs no
 --     way there.
 --   ns.ITEM_MENU_HINT is what the tooltip of a row with that menu ends on.
 --   ns.refreshItems() rebuilds the view if the section is on screen, as
@@ -50,7 +53,7 @@ local SHOWN_SESSIONS = 10
 -- seconds.
 local REBUILD_DELAY = 0.5
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local listView, pageView, searchBox, scrollBox, statusText, emptyText
 -- The item whose page is open, nil while the search is shown: { itemID,
 -- link, expanded }.
@@ -81,13 +84,14 @@ local function itemText(row)
 end
 
 -- A search row's item value now, "from" the lowest where its versions'
--- differ, "—" while unknown or with no price.
+-- differ, "—" while unknown or with no price. Marked when its price should be
+-- checked, which the item's page says.
 local function valueText(row)
-  local lowest, highest = ns.tracker:searchValue(row, linkOf(row))
+  local lowest, highest, isToCheck = ns.tracker:searchValue(row, linkOf(row))
   if not lowest then
     return "—"
   end
-  return (lowest < highest and "from " or "") .. ns.shortMoneyText(lowest)
+  return (lowest < highest and "from " or "") .. ns.shortMoneyText(lowest) .. (isToCheck and ns.CHECK_MARK or "")
 end
 
 -- The search's columns, as UI/ListView.lua's.
@@ -148,9 +152,11 @@ local function heldItems()
   return list, report, accountBank
 end
 
+-- What was sold, as tracker:readItems takes it, with the sales' totals by item
+-- ID it is from.
 local function soldItems()
-  local list = {}
-  for _, row in ipairs(ns.sales and ns.sales:itemTotalsByID() or {}) do
+  local list, totals = {}, ns.sales and ns.sales:itemTotalsByID() or {}
+  for _, row in ipairs(totals) do
     if row.itemID then
       table.insert(list, { itemID = row.itemID, link = row.link, name = row.name })
     end
@@ -160,11 +166,28 @@ local function soldItems()
       end
     end
   end
-  return list
+  return list, totals
 end
 
+-- Has the tracker read the items again. Returns what an item's page shows of
+-- them too: the net worth report, the account bank and the sales' totals.
 local function readItems()
-  ns.tracker:readItems(heldItems(), soldItems(), ns.itemInfo)
+  local held, report, accountBank = heldItems()
+  local sold, totals = soldItems()
+  ns.tracker:readItems(held, sold, ns.itemInfo)
+  return report, accountBank, totals
+end
+
+-- The row of the item meant by a typed name (ItemIndex.meant), with the
+-- item's link once the client has it; or nil and a reason.
+function ns.itemNamed(name)
+  readItems()
+  local result = ns.tracker:searchItems(name, SHOWN_ITEMS)
+  local row, reason = ns.ItemIndex.meant(result.rows, name, result.more)
+  if not row then
+    return nil, reason
+  end
+  return { itemID = row.itemID, name = row.name, link = linkOf(row) }
 end
 
 -- Fills the list from the search box; startAtTop drops the scroll
@@ -195,7 +218,7 @@ local rebuild -- defined below
 local function fillPage(retainScroll, heldOnly)
   local item = shownItem
   -- Its versions are from the sales and what is held too.
-  readItems()
+  local report, accountBank, totals = readItems()
   local limit = item.expanded.sessions and math.huge or SHOWN_SESSIONS
   if not heldOnly or not shownPage then
     local _, link = ns.itemInfo(item.itemID)
@@ -205,9 +228,8 @@ local function fillPage(retainScroll, heldOnly)
     shownPage.versions = ns.tracker:itemVersions(item.itemID, item.link)
   end
   local page = shownPage
-  local _, report, accountBank = heldItems()
   local held = report and ns.ItemPage.held(report, accountBank, item.itemID, ns.heldItemValue) or nil
-  local sold = ns.ItemPage.sold(ns.sales and ns.sales:itemTotalsByID() or {}, item.itemID)
+  local sold = ns.ItemPage.sold(totals, item.itemID)
   -- With several versions the title is the client's name for them all.
   local clientName = ns.itemInfo(item.itemID)
   local only = page.versions[1]
@@ -299,6 +321,7 @@ function ns.openItemMenu(row, itemID, link, options)
     rootDescription:CreateButton(isKept and "Stop keeping it" or "Always keep this item", function()
       ns.setItemKept(itemID, not isKept)
     end)
+    ns.addAcceptPriceButton(rootDescription, itemID, link, options.doubtfulValue)
     ns.addItemRuleChoices(rootDescription, itemID, link, options.percent)
     ns.addWatchButton(rootDescription, itemID, link, options.npcID)
   end)

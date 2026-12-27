@@ -1,8 +1,8 @@
 -- In-game layer: watched items and their dry streaks as the player sees
 -- them (#74, Core/Watch.lua). Watches are account-wide, kept by the
 -- tracker in KezanDB.watched.
--- - /kz watch <item> (shift-click the item), optionally followed by a
---   typed rate, 1/400 or 1 in 400, watches it: Kezan counts the kills of
+-- - /kz watch <item> (shift-clicked, or its name or item ID), optionally
+--   followed by a typed rate, 1/400 or 1 in 400, watches it: Kezan counts the kills of
 --   the mobs whose drop tables hold it, else of the last mob or boss the
 --   current session killed, else from its first drop, and says which.
 --   /kz watch alone lists the watched items with their streaks;
@@ -120,23 +120,74 @@ local function printWatched()
   end
 end
 
-ns.addCommand("watch", "count the kills since an item last dropped: /kz watch <shift-clicked item>, optionally 1/400;"
-  .. " alone, list them",
+-- The link of the item /kz watch names, Watch.parseCommand's; or nil and a
+-- reason, as while the client has not loaded it.
+local function linkOf(item)
+  local found, reason = item, nil
+  if item.name then
+    found, reason = ns.itemNamed(item.name)
+  end
+  if not found then
+    return nil, reason
+  end
+  local link = found.link or select(2, ns.itemInfo(found.itemID))
+  if not link then
+    return nil, ("The game has not sent item %d yet. Try again in a moment; if nothing changes, no item has that ID.")
+      :format(found.itemID)
+  end
+  return link
+end
+
+-- The watched item /kz unwatch names, its item ID and link; or nil and a
+-- reason.
+local function watchedItem(item)
+  if item.itemID then
+    local status = ns.tracker:watchStatus(item.itemID)
+    return item.itemID, item.link or status and status.link or ("Item %d"):format(item.itemID)
+  end
+  local rows, wanted = {}, ns.Letters.lower(item.name)
+  for _, status in ipairs(ns.tracker:watchedItems()) do
+    if ns.Letters.lower(status.name):find(wanted, 1, true) then
+      table.insert(rows, status)
+    end
+  end
+  if #rows == 0 then
+    return nil, ("No watched item is called %s. /kz watch lists them."):format(item.name)
+  end
+  local status, reason = ns.ItemIndex.meant(rows, item.name)
+  if not status then
+    return nil, reason
+  end
+  return status.itemID, status.link
+end
+
+ns.addCommand("watch", "count the kills since an item last dropped: give its name, ID or link, then 1/400 if you"
+  .. " know its rate; alone, list them",
   function(rest)
     if rest == "" then
       printWatched()
       return
     end
-    local itemID, link, rate = ns.Watch.parseCommand(rest)
-    if not itemID then
-      ns.print(link)
+    local item, rate = ns.Watch.parseCommand(rest)
+    if not item then
+      ns.print(rate)
+      return
+    end
+    local link, reason = linkOf(item)
+    if not link then
+      ns.print(reason)
       return
     end
     watch(link, rate)
   end)
 
-ns.addCommand("unwatch", "stop watching an item: /kz unwatch <shift-clicked item>", function(rest)
-  local itemID, link = ns.Watch.parseCommand(rest:match("^%s*(|c[^|]*|H.-|h|r)") or rest)
+ns.addCommand("unwatch", "stop watching an item, by name, ID or link", function(rest)
+  local item, reason = ns.Watch.parseCommand(rest:match("^%s*(|c[^|]*|H.-|h|r)") or rest)
+  if not item then
+    ns.print(reason)
+    return
+  end
+  local itemID, link = watchedItem(item)
   if not itemID then
     ns.print(link)
     return

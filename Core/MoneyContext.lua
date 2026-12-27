@@ -10,10 +10,12 @@
 --   explains one change, the oldest note first, and lapses after a
 --   moment if no change comes. But several mails taken in quick
 --   succession can have their money come as one change, which their notes
---   then explain together, each for its own mail's money. A quest turned in or a coin loot line can
---   come just after the change it reports; when a window has already
---   explained that change, the late note is dropped, so it does not claim
---   the next one;
+--   then explain together, each for its own mail's money. The same goes
+--   for a purchase, an item bought back and a refund, whose price is
+--   known: such a note explains that much money and no other. A quest
+--   turned in or a coin loot line can come just after the change it
+--   reports; when a window has already explained that change, the late
+--   note is dropped, so it does not claim the next one;
 -- - windows: a merchant, flight master, mailbox, auction house, trade,
 --   trainer, quest or loot window. A change while one is open falls in
 --   its category; the window opened last wins. The game can report the
@@ -44,8 +46,11 @@ function MoneyContext.new(ports)
   -- By category: { openedAt = <sequence> } while open, plus closedAt
   -- (seconds) and closedOrder (sequence) once closed.
   context.windows = {}
-  -- { category, at, sign, within, copper } each, oldest first; copper is what
-  -- a mail holds, or nil.
+  -- { category, at, sign, within, copper, isExact, isBack, itemID } each,
+  -- oldest first. copper is the change expected, negative for money paid,
+  -- when it is known; isExact, true when the note explains no other
+  -- amount; isBack, true when the money takes back an earlier change;
+  -- itemID, the item paid for, when known.
   context.notes = {}
   -- By category: when, in seconds, a window last explained a change, for
   -- the note of that change that may still come late.
@@ -105,6 +110,32 @@ function MoneyContext:mailTaken(category, copper)
   self.notes[#self.notes].copper = type(copper) == "number" and copper > 0 and copper or nil
 end
 
+-- The player bought an item from a merchant for `copper`; `itemID` is the
+-- item, or nil when it isn't known.
+function MoneyContext:buying(itemID, copper)
+  self:priceNote({ copper = -copper, itemID = itemID })
+end
+
+-- The player bought back what they had sold for `copper`.
+function MoneyContext:buyingBack(copper)
+  self:priceNote({ copper = -copper, isBack = true })
+end
+
+-- The player gave a purchase back to a merchant, who returns `copper` for
+-- it; `itemID` as for MoneyContext:buying.
+function MoneyContext:refunding(itemID, copper)
+  self:priceNote({ copper = copper, isBack = true, itemID = itemID })
+end
+
+-- A merchant's note whose amount is known. One of nothing moves no money.
+function MoneyContext:priceNote(note)
+  if note.copper ~= 0 then
+    note.category, note.isExact = "merchant", true
+    note.at, note.within = self.clock.now(), GRACE
+    table.insert(self.notes, note)
+  end
+end
+
 -- The player turned in a quest that pays or costs money.
 function MoneyContext:questTurnedIn()
   self:lateNote("quest", nil, GRACE)
@@ -115,7 +146,15 @@ function MoneyContext:lootLine()
   self:lateNote("loot", GAINED, LOOT_LINE)
 end
 
+-- Whether a note is of a mail whose money is known.
+local function isMailMoney(note)
+  return note.copper ~= nil and not note.isExact
+end
+
 local function explains(note, delta)
+  if note.isExact then
+    return false -- MoneyContext:notesOf found none of its amount.
+  end
   return note.sign == nil or (note.sign == GAINED and delta > 0) or (note.sign == SPENT and delta < 0)
 end
 
@@ -123,18 +162,25 @@ end
 -- server is answering: the other mails taken are waited for from now.
 function MoneyContext:useNotes(first, last)
   local now = self.clock.now()
-  local isMail = self.notes[first].copper ~= nil
+  local isMail = isMailMoney(self.notes[first])
   for _ = first, last do
     table.remove(self.notes, first)
   end
   for _, note in ipairs(isMail and self.notes or {}) do
-    note.at = note.copper and now or note.at
+    note.at = isMailMoney(note) and now or note.at
   end
 end
 
--- The mails taken one after the other whose money adds up to `delta`: from
--- which note to which, or nil. One alone comes first.
-function MoneyContext:mailsOf(delta)
+-- Whether two notes' money can come as one change: mails with mails, and
+-- purchases with purchases.
+local function comeTogether(note, other)
+  return other ~= nil and other.copper ~= nil and note.isExact == other.isExact
+    and (note.copper > 0) == (other.copper > 0)
+end
+
+-- The notes made one after the other, such as mails taken, whose money adds
+-- up to `delta`: from which note to which, or nil. One alone comes first.
+function MoneyContext:notesOf(delta)
   local notes = self.notes
   for index, note in ipairs(notes) do
     if note.copper == delta then
@@ -143,7 +189,7 @@ function MoneyContext:mailsOf(delta)
   end
   for first = 1, #notes do
     local sum, last = notes[first].copper or 0, first
-    while sum > 0 and sum < delta and notes[last + 1] and notes[last + 1].copper do
+    while sum * delta > 0 and math.abs(sum) < math.abs(delta) and comeTogether(notes[first], notes[last + 1]) do
       last = last + 1
       sum = sum + notes[last].copper
     end
@@ -154,9 +200,9 @@ function MoneyContext:mailsOf(delta)
   return nil
 end
 
--- What the notes that still count say of `delta`, using them up: a list of {
--- category, delta }, one for each category, or nil when none explains it.
--- Lapsed notes are dropped.
+-- What the notes that still count say of `delta`, using them up: a list of
+-- parts, one for each category, and for each item bought or given back, or
+-- nil when none explains it. Lapsed notes are dropped.
 function MoneyContext:takeNotes(delta)
   local now = self.clock.now()
   for index = #self.notes, 1, -1 do
@@ -164,16 +210,19 @@ function MoneyContext:takeNotes(delta)
       table.remove(self.notes, index)
     end
   end
-  local first, last = self:mailsOf(delta)
+  local first, last = self:notesOf(delta)
   if first then
-    local parts, byCategory = {}, {}
+    local parts, byKey = {}, {}
     for index = first, last do
       local note = self.notes[index]
-      if not byCategory[note.category] then
-        byCategory[note.category] = { category = note.category, delta = 0 }
-        table.insert(parts, byCategory[note.category])
+      local key = ("%s:%s:%s"):format(note.category, tostring(note.itemID), tostring(note.isBack))
+      local part = byKey[key]
+      if not part then
+        part = { category = note.category, delta = 0, isBack = note.isBack, itemID = note.itemID }
+        byKey[key] = part
+        table.insert(parts, part)
       end
-      byCategory[note.category].delta = byCategory[note.category].delta + note.copper
+      part.delta = part.delta + note.copper
     end
     self:useNotes(first, last)
     return parts
@@ -205,8 +254,10 @@ function MoneyContext:windowCategory()
 end
 
 -- The money categories of a change of `delta` copper that the game reports
--- now, as a list of { category, delta } that adds up to it: one, but for the
--- money of several mails. Nil when nothing open or just done explains it: the
+-- now, as a list of { category, delta, isBack, itemID } that adds up to it:
+-- one, but for the money of several mails or purchases. isBack: true when it
+-- takes back an earlier change, a sale bought back or a purchase refunded;
+-- itemID: the item bought or refunded, when known. Nil when nothing open or just done explains it: the
 -- caller may then ask lateCategories a moment later.
 function MoneyContext:categories(delta)
   local parts = self:takeNotes(delta)

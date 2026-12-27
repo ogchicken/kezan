@@ -67,7 +67,7 @@ local SCOPES = {
   { allCharacters = true, text = "All characters" },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local list, scrollBox, noGoals
 local viewRow, addRow, openAdd, nameBox, amountBox
 local allCharactersSelected = false
@@ -167,7 +167,7 @@ local function announceReached()
     return
   end
   for _, entry in ipairs(takeUntold()) do
-    ns.print(("Goal reached: %s, %s (%s)."):format(entry.name, GetMoneyString(entry.target), scopeText(entry)))
+    ns.print(("Goal reached: %s, %s (%s)."):format(entry.name, ns.signedMoneyText(entry.target), scopeText(entry)))
   end
 end
 
@@ -178,9 +178,10 @@ end)
 
 -- A goal's plan as two lines, "Farms: 6h in Felwood or 9h in
 -- Winterspring" and "Weeks: raids cost you 180g a week · about 3 weeks",
--- or nil for a goal with none, as a reached one.
-function planLines(entry)
-  local farms = Goals.farmsText(entry)
+-- or nil for a goal with none, as a reached one. isShort: for a card, whose
+-- tooltip has what the farms' rates rest on.
+function planLines(entry, isShort)
+  local farms = Goals.farmsText(entry, isShort)
   if not farms then
     return nil
   end
@@ -205,10 +206,10 @@ end
 -- A goal's progress and ETA as one line of chat, for /kz goal.
 local function goalLine(entry)
   if entry.reached then
-    return ("%s (%s): %s, reached."):format(entry.name, scopeText(entry), GetMoneyString(entry.target))
+    return ("%s (%s): %s, reached."):format(entry.name, scopeText(entry), ns.signedMoneyText(entry.target))
   end
   return ("%s (%s): %s of %s, %d%%. %s."):format(entry.name, scopeText(entry),
-    GetMoneyString(entry.progress), GetMoneyString(entry.target), entry.percent,
+    ns.signedMoneyText(entry.progress), ns.signedMoneyText(entry.target), entry.percent,
     Goals.etaText(entry, ns.shortMoneyText))
 end
 
@@ -245,7 +246,7 @@ local function confirmRemoveGoal(entry)
   local id = entry.id
   ns.ask({
     id = "removeGoal", accept = "Remove", title = "Remove this goal?",
-    text = ("%s, %s.%s"):format(entry.name, GetMoneyString(entry.target),
+    text = ("%s, %s.%s"):format(entry.name, ns.signedMoneyText(entry.target),
       entry.inRecords and " It also leaves Records' Goals reached. This can't be undone." or ""),
     run = function()
       removeGoal(id)
@@ -330,10 +331,10 @@ local function showRowTooltip(row)
     or "Every character's gold"
   GameTooltip:AddLine(whose, 1, 1, 1, true)
   if entry.reached then
-    GameTooltip:AddLine(("Reached: %s."):format(GetMoneyString(entry.target)), 1, 1, 1, true)
+    GameTooltip:AddLine(("Reached: %s."):format(ns.signedMoneyText(entry.target)), 1, 1, 1, true)
   else
-    GameTooltip:AddLine(("%s of %s (%d%%), %s left."):format(GetMoneyString(entry.progress),
-      GetMoneyString(entry.target), entry.percent, GetMoneyString(entry.remaining)), 1, 1, 1, true)
+    GameTooltip:AddLine(("%s of %s (%d%%), %s left."):format(ns.signedMoneyText(entry.progress),
+      ns.signedMoneyText(entry.target), entry.percent, ns.signedMoneyText(entry.remaining)), 1, 1, 1, true)
     GameTooltip:AddLine(Goals.etaText(entry, ns.shortMoneyText) .. ".", 1, 1, 1, true)
     if entry.rateFrom == "session" then
       GameTooltip:AddLine("At the running session's net GPH.", 0.6, 0.6, 0.6, true)
@@ -430,7 +431,7 @@ local function initCard(card, entry)
     card.left:SetText(("%s, %s left"):format(scopeText(entry), ns.shortMoneyText(entry.remaining)))
   end
   card.pin:SetText(entry.pinned and "Unpin" or "Pin")
-  local farms, weeks = planLines(entry)
+  local farms, weeks = planLines(entry, true)
   card.farms:SetText(farms or "")
   card.weeks:SetText(weeks or "")
 end
@@ -504,7 +505,7 @@ local function runningSession()
   local figures = ns.tracker:frameFigures()
   return {
     character = ns.characterKey(), activeTime = figures.activeTime, net = figures.net,
-    raidNight = ns.Raid.isRaidNight(ns.tracker:currentSession()),
+    raidNight = ns.Raid.isRaidNight(ns.tracker:currentSession()), doubtful = ns.tracker:isDoubtful(),
   }
 end
 
@@ -516,7 +517,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   end
   ns.goals = Goals.new({
     savedState = ns.db,
-    clock = { now = time },
+    clock = { now = ns.now },
     character = ns.tracker.character,
     money = money,
     history = function()

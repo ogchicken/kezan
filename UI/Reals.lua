@@ -12,8 +12,9 @@
 --   figures, when the session gained or spent any: its net Reals, their
 --   value and the Reals earned per hour and, when bosses gave any, each
 --   boss's. Its tooltip says it all in full.
--- - /kz real, which shows how a Real is valued, fixes its value or goes
---   back to the crate rate.
+-- - /kz real, which shows how a Real is valued and on how many crates that
+--   rests, fixes its value, goes back to the crate rate or learns that
+--   afresh.
 --
 -- For other modules:
 --   ns.realsText(figures) reads a session's Reals for the frame's Reals
@@ -75,8 +76,18 @@ local function bossesText(bosses)
   return table.concat(parts, " · ")
 end
 
+-- What the crate rate rests on: "from 1 crate opened in sessions, too few
+-- to go by", "from 12 crates opened in sessions".
+local function cratesText(crates)
+  local text = ("from %s opened in sessions"):format(ns.countText(crates, "crate"))
+  if ns.DropTables.mark(crates) == "Rough" then
+    text = text .. ", too few to go by"
+  end
+  return text
+end
+
 -- The block's tooltip: the Reals earned and spent, what a Real counted
--- at, and every boss's Reals.
+-- at, what your crate rate rests on now, and every boss's Reals.
 local function showRealsTooltip(frame)
   local detail = frame.detail
   if not detail then
@@ -90,8 +101,13 @@ local function showRealsTooltip(frame)
   GameTooltip:AddDoubleLine("Gained", tostring(detail.realsEarned), 1, 0.82, 0, 1, 1, 1)
   GameTooltip:AddDoubleLine("Spent", tostring(detail.realsEarned - detail.reals), 1, 0.82, 0, 1, 1, 1)
   if detail.realValue ~= nil then
-    GameTooltip:AddDoubleLine("Each worth", GetMoneyString(detail.realValue), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Each worth", ns.signedMoneyText(detail.realValue), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddDoubleLine("Value", ns.signedMoneyText(detail.realsValue), 1, 0.82, 0, 1, 1, 1)
+    local value, how, crates = ns.tracker:realValue()
+    if how == ns.Currency.CRATES then
+      GameTooltip:AddLine(("Your crate rate is %s now, %s."):format(ns.signedMoneyText(value), cratesText(crates)),
+        0.6, 0.6, 0.6, true)
+    end
   else
     GameTooltip:AddLine(("A Real has no value yet, so Reals count 0. Open a %s in a session, or set a value"
       .. " with /kz real."):format(CRATE_NAME), 1, 0.82, 0, true)
@@ -141,15 +157,16 @@ local function printRealValue()
     ns.print(("A Real is worth %s, as you set it. /kz real auto goes back to your crate rate.")
       :format(ns.signedMoneyText(value)))
   elseif how == ns.Currency.CRATES then
-    ns.print(("A Real is worth %s: your crate rate, from %s opened in sessions.")
-      :format(ns.signedMoneyText(value), crates == 1 and "1 crate" or ("%d crates"):format(crates)))
+    ns.print(("A Real is worth %s: your crate rate, %s. /kz real reset learns it afresh.")
+      :format(ns.signedMoneyText(value), cratesText(crates)))
   else
     ns.print(("A Real has no value yet, so Reals count 0. Open a %s in a session, or set one, such as"
       .. " /kz real 1g28s."):format(CRATE_NAME))
   end
 end
 
-ns.addCommand("real", "show or set the value of a Real, such as /kz real 1g28s; /kz real auto uses your crate rate",
+ns.addCommand("real", "show or set the value of a Real, such as /kz real 1g28s; /kz real auto uses your crate rate,"
+  .. " /kz real reset learns it afresh",
   function(rest)
     local word = rest:lower()
     if word == "" then
@@ -159,6 +176,11 @@ ns.addCommand("real", "show or set the value of a Real, such as /kz real 1g28s; 
     local ok, reason
     if word == "auto" then
       ok, reason = ns.tracker:setRealPrice(nil)
+    elseif word == "reset" then
+      ok = true
+      local crates = ns.tracker:resetCrateRate()
+      ns.print(crates > 0 and ("Your crate rate, %s, is forgotten."):format(cratesText(crates))
+        or "There was no crate rate to forget.")
     else
       local copper
       copper, reason = ns.Money.parse(rest)

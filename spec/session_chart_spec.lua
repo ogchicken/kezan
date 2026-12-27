@@ -222,6 +222,18 @@ describe("the session chart", function()
       assert.is_true(read.points[index].at > read.points[index - 1].at)
     end
   end)
+
+  it("looks back over a twelfth of a session of more than 2 hours, in whole minutes", function()
+    game.at(2 * 3600)
+    assert.are.equal(600, game.tracker:sessionChart().window)
+    game.at(4 * 3600)
+    assert.are.equal(1200, game.tracker:sessionChart().window)
+    game.coin(1000)
+    game.at(4 * 3600 + 1080)
+    assert.is_true(game.last().gph > 0)
+    game.at(4 * 3600 + 1500)
+    assert.are.equal(0, game.last().gph)
+  end)
 end)
 
 describe("the session chart's marks", function()
@@ -268,6 +280,36 @@ describe("the session chart's marks", function()
     local a, b, c, d = mark(60, 2, 10), mark(120, 3, 5), mark(180, 2, 900), mark(400, 2, 1)
     assert.are.same({ b, d }, ns.SessionChart.spaced({ a, b, c, d }, 100))
     assert.are.same({ a, b, c, d }, ns.SessionChart.spaced({ a, b, c, d }, 60))
+  end)
+
+  it("are at most 8, the best by quality and then value, without any no better than one left out", function()
+    local ns = support.loadCore()
+    local marks = {}
+    for index = 1, 8 do
+      marks[index] = { at = index * 60, quality = 2, value = 100 }
+    end
+    assert.are.equal(marks, ns.SessionChart.notable(marks))
+
+    marks[9] = { at = 540, quality = 2, value = 900 }
+    marks[10] = { at = 600, quality = 4, value = 1 }
+    marks[3].value = 101
+    local at = {}
+    for index, mark in ipairs(ns.SessionChart.notable(marks)) do
+      at[index] = mark.at / 60
+    end
+    assert.are.same({ 3, 9, 10 }, at)
+  end)
+end)
+
+describe("the session chart's line as drawn", function()
+  it("has a peak past the top on the top, and a loss on the foot, and what is between them follows", function()
+    local ns = support.loadCore()
+    local points = { { at = 0, gph = 100 }, { at = 100, gph = 900 }, { at = 200, gph = -300 } }
+    local drawn = ns.SessionChart.drawn(points, 300)
+    assert.are.same({ { at = 0, gph = 100 }, { at = 100, gph = 300 }, { at = 200, gph = 0 } }, drawn)
+    assert.are.equal(200, ns.SessionChart.gphAt(drawn, 50))
+    assert.are.equal(150, ns.SessionChart.gphAt(drawn, 150))
+    assert.are.equal(900, points[2].gph)
   end)
 end)
 

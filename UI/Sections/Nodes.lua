@@ -92,7 +92,7 @@ local SCOPES = {
   },
 }
 
-local pane -- the section's pane, built with the main window
+local pane -- the section's pane, built when it is first shown
 local listView, nodeTable, dropDetail
 local shownNode -- { objectID, character, since, scopeLabel } while the drill-down is open
 local patchFilter -- the choice of all time or since a hotfix (UI/PatchFilter.lua)
@@ -159,11 +159,12 @@ local function showTooltip(row)
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:SetText(nodeName(shown))
   GameTooltip:AddLine(("Opened %d in %d session%s, %s each"):format(shown.opened, shown.sessions,
-    shown.sessions == 1 and "" or "s", GetMoneyString(shown.valuePerNode)), 1, 1, 1)
+    shown.sessions == 1 and "" or "s", ns.signedMoneyText(shown.valuePerNode)), 1, 1, 1)
   if shown.secondsPerNode then
     GameTooltip:AddLine(("One every %s of active time, %s an hour"):format(ns.perNodeTimeText(shown.secondsPerNode),
       ns.nodesPerHourText(shown.nodesPerHour)), 1, 1, 1)
   end
+  ns.addRateCheckLine(GameTooltip, shown.toCheck, shown.sessions, "session", "node")
   GameTooltip:AddLine(" ")
   GameTooltip:AddLine("Click for what it gives.", 0.6, 0.6, 0.6)
   GameTooltip:Show()

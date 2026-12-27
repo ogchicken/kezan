@@ -20,8 +20,8 @@ function support.new(ports)
   local tracker, built = trackerSupport.newTracker(ports)
   local ns = core
   local world = { tracker = tracker, ports = built, clock = built.clock, ns = ns }
-  local function sessions(character, itemID)
-    return tracker:sessionsThatLooted(character, itemID)
+  local function sessions(character, itemID, after)
+    return tracker:sessionsThatLooted(character, itemID, after)
   end
   world.sales = ns.Sales.new({
     savedState = built.savedState,

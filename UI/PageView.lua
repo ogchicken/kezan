@@ -14,13 +14,15 @@
 --     mouse, as a SortableTable's does.
 -- A line is a new table, one of:
 --   { heading, cells, widths }: a block's title, with column headings;
---   { figures = { { label, value }, ... } }: one or two figures side by
---     side, as the session detail's;
+--   { figures = { { label, value, tone }, ... } }: one or two figures side
+--     by side, as the session detail's, in a tone of UI/Lettering.lua's,
+--     "value" when nil;
 --   { text, cells, widths, grey, colors, link, tooltip, hint, onClick,
 --     onRightClick }: a row. cells: its texts at the right, each `widths`
 --     wide or CELL_WIDTH in a pane of BASE_WIDTH, and wider in a wider one,
 --     under the heading's; the text has the rest.
---     grey: true for a note. colors: { [index] = { r, g, b } } of cells.
+--     grey: true for a note. colors: { [index] = { r, g, b } } of cells, or
+--     the name of a tone.
 --     link: the item whose tooltip it shows. tooltip(GameTooltip): adds
 --     its own lines. hint: a grey last line, what a click does.
 --     onClick(row) and onRightClick(row): what clicking it does; a figures
@@ -140,6 +142,8 @@ local function fillCells(row, line)
       local color = line.colors and line.colors[index]
       if line.heading then
         cell:SetTone("label")
+      elseif type(color) == "string" then
+        cell:SetTone(color)
       elseif color then
         cell:SetTextColor(color.r, color.g, color.b)
       else
@@ -182,6 +186,7 @@ local function fillRow(row, line)
   row.line = line
   fillCells(row, line)
   row.text:SetText(line.heading or line.text or "")
+  row.text:SetRole(line.heading and "heading" or "value")
   row.text:SetTone(line.heading and "title" or line.grey and "dim" or "value")
   local inset, half = ns.design().table.inset, listWidth() / 2
   row.rule:SetShown(line.text ~= nil or line.figures ~= nil)
@@ -196,6 +201,7 @@ local function fillRow(row, line)
       shown.label:SetPoint("LEFT", inset + (index - 1) * half, 0)
       shown.label:SetText(figure[1])
       shown.value:SetText(figure[2])
+      shown.value:SetTone(figure[3] or "value")
       -- A figure alone on its line has the whole of it.
       shown.value:SetWidth((#figures == 1 and 2 * half or half) - LABEL_WIDTH - CELL_GAP)
     end

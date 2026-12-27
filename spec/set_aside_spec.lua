@@ -252,6 +252,7 @@ describe("a session set aside", function()
   it("gives a plain history to an older version, which doesn't see the slot", function()
     game.tracker:aside()
     game.tracker:start("Winterspring")
+    game.wait(60)
     game.tracker:stop()
     assert.are.equal(1, #game.saved.history)
     assert.are.same({}, game.saved.currentSessions)
@@ -428,6 +429,14 @@ describe("what the player is told", function()
       reason(game.tracker:stop()))
   end)
 
+  it("leaves only /kz stop to make room for another once the slot is taken", function()
+    game.tracker:start("Felwood")
+    game.tracker:aside()
+    game.tracker:start("Winterspring")
+    assert.are.equal("Your Winterspring session is already running. /kz stop ends it, so that another can start.",
+      reason(game.tracker:start()))
+  end)
+
   it("leaves it where it is when another is stopped or discarded", function()
     game.tracker:start("Felwood")
     game.tracker:aside()
@@ -446,13 +455,17 @@ describe("the line at login", function()
 
   it("is one, or none when nothing needs the player", function()
     assert.is_nil(loginText(false, nil, nil))
-    assert.are.equal("Your session is paused, as you logged out. /kz resume continues it; /kz stop keeps it in"
-      .. " the history.", loginText(true))
+    local paused = { startZone = "Winterspring" }
+    assert.are.equal("Your Winterspring session is paused, as you logged out. /kz resume goes on with it; /kz stop,"
+      .. " then /kz start, begins a new one.", loginText(paused))
+    assert.are.equal("Your session is paused, as you logged out. /kz resume goes on with it; /kz stop,"
+      .. " then /kz start, begins a new one.", loginText({}))
     assert.are.equal("Your Felwood session is set aside: /kz back returns to it.", loginText(false, aside))
-    assert.are.equal("Your session is paused, as you logged out. /kz resume continues it; /kz stop keeps it in"
-      .. " the history. Your Felwood session is set aside: /kz back stops the other and returns to it."
+    assert.are.equal("Your Winterspring session is paused, as you logged out. /kz resume goes on with it; /kz stop,"
+      .. " then /kz start, begins a new one. Your Felwood session is set aside: /kz back stops the other and returns"
+      .. " to it."
       .. " Your Zul'Farrak session is stopped and in the history, as you left the dungeon over an hour ago.",
-      loginText(true, aside, stopped))
+      loginText(paused, aside, stopped))
   end)
 end)
 
@@ -788,7 +801,9 @@ describe("the dungeon setting", function()
     ok, stopped = game.tracker:aside()
     assert.are.same({ true, "Scarlet Monastery" }, { ok, stopped.startZone })
     assert.are.same({ "-", "Tanaris" }, zones())
-    assert.are.equal(3, #game.saved.history)
+    -- The last two held nothing and lasted no time, so they aren't kept.
+    assert.are.equal(1, #game.saved.history)
+    assert.is_true(stopped.notKept)
   end)
 
   it("goes straight from one dungeon into another", function()
@@ -1138,6 +1153,7 @@ describe("two sessions, over random play", function()
     "realsValue",
   }
   local LINKS = { LINEN, BLADE, POTION }
+  local Money = support.loadCore().Money
 
   local function figuresOf(figures)
     local kept = {}
@@ -1170,7 +1186,10 @@ describe("two sessions, over random play", function()
       end
       local stopped = {}
       local function close(book)
-        table.insert(stopped, figuresOf(book.tracker:stop()))
+        local detail = book.tracker:stop()
+        if not detail.notKept then
+          table.insert(stopped, figuresOf(detail))
+        end
       end
       local function putAside()
         current.from = current.tracker:currentSession().state
@@ -1391,7 +1410,8 @@ describe("two sessions, over random play", function()
       local total = game.tracker:mobTotal(BANDIT)
       assert.are.equal(kills, total and total.kills or 0)
       for index, figures in ipairs(stopped) do
-        assert.are.same(figures, figuresOf(game.saved.history[index]))
+        -- The history keeps the rates a detail of under a minute leaves out.
+        assert.are.same(figures, Money.withoutEarlyRates(figuresOf(game.saved.history[index])))
       end
     end)
   end

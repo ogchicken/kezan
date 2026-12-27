@@ -10,3 +10,10 @@ A session counts only the player's own loot: the "You receive loot" lines for it
 ## Opened items
 
 Opening a clam or a lockbox, and disenchanting if Forever shows its results in a loot window, turns one item into others, and the game reports the results as loot. The results count, and one unit of the opened item leaves the session, if the session holds one. When the opened item was already in the bags before the session started, its contents do not count, so opening old stock does not inflate a session; a share of a groupmate's coin that arrives while its window is open still counts, on the expectation, not yet checked in game, that an opened item's coin is never split. When Kezan cannot tell which item was opened, the contents count and nothing is removed: that overcounts by the container's usually small value rather than losing what was inside. Because disenchanting a soulbound drop swaps its vendor value for its materials' AH value, Kezan does not need Auctionator's disenchant price.
+
+## Amendment: lines that come late, and coin on another line
+
+Two things about an opened item's lines are not known, as neither has been seen in game: whether they can come after its window has closed, as with auto-loot, and whether its coin comes on a loot line or on the line of money received that quests use. Kezan reads both ways without counting anything twice or by mistake.
+
+- What a window from old stock was seen to hold still doesn't count when its line comes within 2 seconds of the closing. Anything else counts as usual.
+- A line of money received counts only for an opened item whose window was seen to hold coin no loot line has told, while that window is open or within 2 seconds of its closing. Quest money stays out.

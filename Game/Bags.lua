@@ -1,8 +1,9 @@
 -- In-game layer: what is in the character's bags now, for the bag plan
 -- (Core/BagPlan.lua, ADR 0009). It reads each slot through C_Container and
 -- says what the game knows of the stack: its item, count and binding,
--- whether it is in an equipment set, a quest's, unopened or conjured. It
--- only reads: no item is ever moved, sold, used or deleted.
+-- whether it is in an equipment set, a quest's, unopened or conjured, and
+-- whether the auction house or a merchant would take it. It only reads: no
+-- item is ever moved, sold, used or deleted.
 --
 -- A slot whose item or count is secret, or whose item the client has not
 -- loaded, is "loading": the plan says nothing of it. Anything else that is
@@ -28,7 +29,8 @@
 --   (Integrations/AuctionatorPrices.lua); other price addons read them at
 --   the auction house, so its closing counts for them.
 -- Whether the character is Self-Found is chosen when it is made, and the
--- client has no event for it: it is read with each plan.
+-- client has no event for it: it is read with each plan, as are its level
+-- and its professions, which change next to nothing about one.
 --
 -- For other modules:
 --   ns.bagPlan() is the plan of the bags (BagPlan.plan), with freeSlots
@@ -75,8 +77,9 @@ local lastAdvice -- { link, at, row }
 -- The plan kept, when it was built, its stacks by bag and slot, and whether
 -- the character could disenchant then.
 local plan, planAt, stacksBySlot, planCanDisenchant
--- The player's finished auctions, until the sales record changes.
-local auctions
+-- The player's finished auctions, and the duration they last posted for,
+-- until the sales record changes.
+local auctions, lastDuration
 -- Whether an item is conjured, by item ID, once its tooltip said.
 local conjuredItems = {}
 
@@ -243,6 +246,9 @@ end
 
 -- A filled slot as the plan reads it (BagPlan.judge, BagPlan.plan), or nil
 -- for an empty one.
+--
+-- hasNoValue is what the game's own bags show no price by: a stack no
+-- merchant buys though its kind has a price. Unknown, the item's facts say.
 local function readSlot(bag, slot, ordinary)
   local info = C_Container.GetContainerItemInfo(bag, slot)
   if not info then
@@ -260,10 +266,35 @@ local function readSlot(bag, slot, ordinary)
   end
   entry.link, entry.count = info.hyperlink, math.max(1, info.stackCount)
   entry.bound, entry.openable = whether(info.isBound), whether(info.hasLoot)
+  entry.noValue = whether(info.hasNoValue) == true or nil
   entry.questItem, entry.startsQuest = questInfo(bag, slot)
   entry.inSet = askWhether(C_Container, "GetContainerItemEquipmentSetInfo", bag, slot)
   entry.conjured = isConjured(bag, slot, entry.link)
   return entry
+end
+
+-- Marks the unbound stacks the auction house wouldn't take, such as one with
+-- charges used: `refused`. The game's bags ask the same of a stack wherever
+-- it is right-clicked (ContainerFrame.lua), but whether the answer means
+-- anything away from an auction house isn't known. So a "no" counts only
+-- beside a "yes" to another stack, and changes an answer to a look at most.
+local location = ItemLocation:CreateEmpty()
+
+local function markRefused(slots)
+  local refused, isAnyTaken = {}, false
+  for _, entry in ipairs(slots) do
+    if entry.bound == false and not entry.loading then
+      location:SetBagAndSlot(entry.bag, entry.slot)
+      local isTaken = askWhether(C_AuctionHouse, "IsSellItemValid", location, false)
+      isAnyTaken = isAnyTaken or isTaken == true
+      if isTaken == false then
+        table.insert(refused, entry)
+      end
+    end
+  end
+  for _, entry in ipairs(isAnyTaken and refused or {}) do
+    entry.refused = true
+  end
 end
 
 -- Every filled slot of the bags and the reagent bag, or nil before the
@@ -283,6 +314,7 @@ local function readSlots()
       end
     end
   end
+  markRefused(slots)
   return slots
 end
 
@@ -291,15 +323,43 @@ local function canDisenchant()
   return askWhether(C_SpellBook, "ContainsAnyDisenchantSpell")
 end
 
+-- The character's level; nil when it can't be told.
+local function level()
+  local value = UnitLevel("player")
+  return not isSecret(value) and type(value) == "number" and value or nil
+end
+
+-- The character's professions, { [skill line ID] = true }, read as the
+-- game's professions book does (Blizzard_ProfessionsBook/Camelot): the
+-- seventh thing GetProfessionInfo says is the skill line.
+local function professions()
+  local known = {}
+  if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then
+    return known
+  end
+  for _, index in pairs({ GetProfessions() }) do
+    local skillLine = not isSecret(index) and select(7, GetProfessionInfo(index)) or nil
+    if not isSecret(skillLine) and type(skillLine) == "number" then
+      known[skillLine] = true
+    end
+  end
+  return known
+end
+
 -- What the plan judges items in (BagPlan.judge).
 local function judgeContext()
-  auctions = auctions or (ns.sales and ns.sales:auctionRecord())
+  if not auctions and ns.sales then
+    auctions, lastDuration = ns.sales:auctionRecord()
+  end
   return {
     valuation = ns.tracker:planContext(),
     kept = ns.db.keepItems,
     auctions = auctions,
+    lastDuration = lastDuration,
     canDisenchant = canDisenchant(),
     selfFound = isSelfFound(),
+    level = level(),
+    professions = professions(),
   }
 end
 
@@ -431,6 +491,6 @@ ns.onChange(function(changes)
 end)
 
 ns.onSalesChange(function()
-  auctions = nil
+  auctions, lastDuration = nil, nil
   ns.bagPlanChanged()
 end)

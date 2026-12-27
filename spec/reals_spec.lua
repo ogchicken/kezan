@@ -235,6 +235,7 @@ describe("counting Reals", function()
   it("counts nothing with no currency port", function()
     local tracker = newTracker(10, { noPort = true })
     tracker:start()
+    tracker:chatLine("coin", "You loot 1 Copper")
     tracker:readCurrencies()
 
     local stopped = tracker:stop()
@@ -400,6 +401,24 @@ describe("a Real's value", function()
     assert.are.same({ 10000, "crates", 2 }, { tracker:realValue() })
   end)
 
+  it("is learned afresh after /kz real reset, a value the player fixed staying", function()
+    local savedState = { realRate = { crates = 1, value = 9000000 } }
+    local tracker, ports = newTracker(20, { savedState = savedState })
+    tracker:start()
+    readAt(tracker, ports, 60, 25)
+    tracker:refresh()
+    assert.are.equal(9000000, tracker:frameFigures().realsValue)
+
+    assert.are.equal(1, tracker:resetCrateRate())
+    assert.are.same({ nil, nil, 0 }, { tracker:realValue() })
+    assert.are.equal(0, tracker:frameFigures().realsValue)
+    assert.are.equal(0, tracker:resetCrateRate())
+
+    tracker:setRealPrice(7000)
+    tracker:resetCrateRate()
+    assert.are.same({ 7000, "fixed", 0 }, { tracker:realValue() })
+  end)
+
   it("learns nothing from a crate whose window gave nothing of value", function()
     local savedState = {}
     local tracker = newTracker(20, { savedState = savedState })
@@ -522,6 +541,21 @@ describe("Reals in the session's figures", function()
     assert.are.equal(40000, figures.gphWithoutTop)
     assert.are.equal(40500, figures.net)
     assert.are.equal(40500, figures.netGph)
+  end)
+
+  it("count in the recent rate as they do in GPH, those spent taken off", function()
+    local tracker, ports = newTracker(0, { savedState = { realPrice = 10000 } })
+    tracker:start()
+    readAt(tracker, ports, 300, 3)
+    readAt(tracker, ports, 360, 2)
+    tracker:refresh()
+    assert.are.equal(200000, tracker:frameFigures().gph)
+    assert.are.equal(200000, tracker:frameFigures().recentGph)
+
+    ports.clock.set(3600)
+    tracker:chatLine("coin", "You loot 1 Copper")
+    assert.are.equal(20001, tracker:frameFigures().gph)
+    assert.are.equal(6, tracker:frameFigures().recentGph)
   end)
 
   it("follow the value of a Real while the session runs", function()
@@ -709,7 +743,7 @@ describe("the Reals line", function()
       startedAt = 100, stoppedAt = 3700, activeTime = 3600, rawGold = 0, lootedItemValue = 0,
       total = 175000, gph = 175000, unreadableLines = 0, spent = 0, consumedValue = 0,
       net = 175000, netGph = 175000, topDropValue = 0, gphWithoutTop = 175000, items = {}, consumed = {},
-      spending = {}, mobs = {}, objects = {},
+      spending = {}, purchases = {}, mobs = {}, objects = {},
       reals = 13, realsEarned = 13, realsPerHour = 9, realsValue = 175350, realValue = 13488,
     }
     for key, value in pairs(overrides or {}) do

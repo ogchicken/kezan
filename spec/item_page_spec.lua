@@ -81,7 +81,7 @@ describe("the item page", function()
       for _, row in ipairs(tableOf.drops) do
         expected = row.itemID == 2589 and row or expected
       end
-      expected.npcID, expected.kills = mob.npcID, mob.kills
+      expected.npcID, expected.kills, expected.isToCheck = mob.npcID, mob.kills, false
       assert.are.same(expected, mob)
     end
     assert.are.equal(1, #drops.nodes)

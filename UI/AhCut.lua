@@ -1,7 +1,8 @@
 -- In-game layer: the auction house cut in chat. /kz cut shows and sets the
 -- share of a sale the auction house keeps, which AH values are taken net
--- of; and a player who never chose one is told once, after stopping a
--- session with AH-priced items, that its GPH counts them before the cut.
+-- of; and a player whose save is from before it started with one, and who
+-- never chose, is told once, after stopping a session with AH-priced items,
+-- that its GPH counts them before the cut.
 -- The tracker keeps the cut and that the line was said (Core/Tracker.lua).
 --
 -- For other modules:

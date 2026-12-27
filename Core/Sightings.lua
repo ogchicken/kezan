@@ -29,6 +29,12 @@ function Sightings.new(saved)
     saved = saved.inbox,
     -- By character and mail, how many of the first seen are being taken.
     asking = {},
+    -- And how many asked for an inbox read since shows gone, until each is told
+    -- to be taken.
+    gone = {},
+    -- By character, true when the last read can have missed some: one in the
+    -- same second as a whole one has its times.
+    isPartial = {},
   }, Sightings)
 end
 
@@ -61,10 +67,15 @@ local function askedOf(self, character)
   return self.asking[character]
 end
 
+local function goneOf(self, character)
+  self.gone[character] = self.gone[character] or {}
+  return self.gone[character]
+end
+
 -- The character's inbox holds these mails now, as Sightings.key takes them;
 -- isPartial when it can hold more.
 function Sightings:read(character, mails, isPartial, now)
-  local counts, asked = {}, askedOf(self, character)
+  local counts, asked, askedGone = {}, askedOf(self, character), goneOf(self, character)
   for _, mail in ipairs(mails) do
     local key = Sightings.key(mail)
     counts[key] = (counts[key] or 0) + 1
@@ -73,7 +84,8 @@ function Sightings:read(character, mails, isPartial, now)
   for key, times in pairs(self.saved[character] and self.saved[character].mails or {}) do
     local gone = isPartial and 0 or math.max(#times - (counts[key] or 0), 0)
     kept[key] = gone < #times and { unpack(times, gone + 1) } or nil
-    asked[key] = math.max((asked[key] or 0) - gone, 0)
+    local shown = math.min(asked[key] or 0, gone)
+    asked[key], askedGone[key] = (asked[key] or 0) - shown, (askedGone[key] or 0) + shown
   end
   for key, count in pairs(counts) do
     kept[key] = kept[key] or {}
@@ -86,6 +98,7 @@ function Sightings:read(character, mails, isPartial, now)
     fullAt = self:lookedAt(character)
   end
   self.saved[character] = { readAt = now, fullAt = fullAt, mails = kept }
+  self.isPartial[character] = isPartial or nil
   self:prune(now)
 end
 
@@ -114,6 +127,12 @@ function Sightings:mails(character)
   return list
 end
 
+-- Whether the last read showed the whole of the character's inbox.
+function Sightings:isWhole(character)
+  local inbox = self.saved[character]
+  return inbox ~= nil and inbox.fullAt == inbox.readAt and not self.isPartial[character]
+end
+
 -- When the whole of the character's inbox was last read, or nil.
 function Sightings:lookedAt(character)
   return self.saved[character] and self.saved[character].fullAt
@@ -131,8 +150,9 @@ end
 -- A mail being taken was (isTaken), or wasn't after all. An inbox read before
 -- this may have shown it gone already.
 function Sightings:asked(character, key, isTaken)
-  local asked = askedOf(self, character)
-  if (asked[key] or 0) == 0 then
+  local asked, gone = askedOf(self, character), goneOf(self, character)
+  if (asked[key] or 0) == 0 or isTaken and (gone[key] or 0) > 0 then
+    gone[key] = math.max((gone[key] or 0) - 1, 0)
     return
   end
   asked[key] = asked[key] - 1

@@ -148,9 +148,10 @@ ns.tsmSaleRates = {
   end,
 }
 
--- /kz tsm <price string> sets the price string; /kz tsm alone prints it. A
--- string TSM refuses is still kept, with TSM's reason: TSM may refuse every
--- string until it has loaded its prices after login. Help lists it last,
+-- /kz tsm <price string> sets the price string; /kz tsm alone prints it. One
+-- TSM can't read is not kept, and its reason is said; unless TSM refuses the
+-- default too, as it may refuse every string until it has loaded its prices
+-- after login: the string is then kept, with that said. Help lists it last,
 -- after the commands every player uses (Kezan.lua, HELP_ORDER).
 ns.addCommand("tsm", "show or set TradeSkillMaster's price string, such as /kz tsm DBMinBuyout", function(rest)
   if rest == "" then
@@ -158,6 +159,13 @@ ns.addCommand("tsm", "show or set TradeSkillMaster's price string, such as /kz t
     if not isLoaded() then
       print("  TradeSkillMaster is not loaded.")
     end
+    return
+  end
+  local problem = priceStringProblem(rest)
+  local isReady = priceStringProblem(DEFAULT_PRICE_STRING) == nil
+  if problem and isReady then
+    ns.print(("TradeSkillMaster can't read %s: %s"):format(rest:gsub("|", "||"), problem))
+    print(("  Its price string stays %s."):format(ns.tsmPriceString()))
     return
   end
   ns.setTsmPriceString(rest)
@@ -168,9 +176,7 @@ ns.addCommand("tsm", "show or set TradeSkillMaster's price string, such as /kz t
     print(("  Your price source is %s; choose TradeSkillMaster in the settings for the string to apply.")
       :format(ns.priceSourceLabel((ns.tracker:priceSource()))))
   end
-  local problem = priceStringProblem(rest)
   if problem then
-    print("  TradeSkillMaster says: " .. problem)
-    print("  Items get no TSM value while it refuses the string.")
+    print("  It couldn't be checked: TradeSkillMaster reads no price string yet. Items get no TSM value until it does.")
   end
 end)

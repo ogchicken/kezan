@@ -50,14 +50,19 @@ local function isReady(syndicatorApi)
   return ok and ready == true
 end
 
+-- Whether this is a number to count with: not nan, nor endless.
+local function isFinite(value)
+  return type(value) == "number" and value - value == 0
+end
+
 -- Adds a list of slots to a holding.
 local function addSlots(holding, slots)
   if type(slots) ~= "table" then
     return
   end
   for _, slot in pairs(slots) do
-    if type(slot) == "table" and type(slot.itemID) == "number" then
-      local count = type(slot.itemCount) == "number" and slot.itemCount or 1
+    if type(slot) == "table" and isFinite(slot.itemID) then
+      local count = isFinite(slot.itemCount) and slot.itemCount or 1
       local link = type(slot.itemLink) == "string" and slot.itemLink or nil
       ns.NetWorth.addStack(holding, slot.itemID, count, slot.isBound == true, link)
     end
@@ -117,7 +122,7 @@ local function characterOf(getCharacter, name)
   end
   return {
     name = name,
-    money = type(record.money) == "number" and record.money or nil,
+    money = isFinite(record.money) and record.money or nil,
     faction = type(details.faction) == "string" and details.faction or nil,
     class = type(details.className) == "string" and details.className or nil,
     bags = holdingOf(record.bags),

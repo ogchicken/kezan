@@ -1,14 +1,16 @@
 -- In-game layer: the Kezan panel in the game's Settings (Options >
--- AddOns), in six sections under headers:
+-- AddOns): at its top the design and the main window's scale, then six
+-- sections under headers:
 -- - Item values: the price source, TradeSkillMaster's price string, the
 --   AH cut, what stale prices do, how uncommon and rare gear is valued,
 --   whether slow sellers take their vendor value and the price
 --   consumables used are valued at;
 -- - GPH frame: whether the frame is shown, and under it its layout, its
---   optional rows and its lock, greyed while the frame is hidden; and a
---   button that resets the frame's and the main window's positions;
+--   scale, its optional rows and its lock, greyed while the frame is hidden;
+--   and a button that resets both windows' positions and scales;
 -- - Sessions: AFK auto-pause, raid night auto-start, a session of its own
---   for each dungeon and following what becomes of the loot;
+--   for each dungeon, the reminder that loot isn't counted and following
+--   what becomes of the loot;
 -- - Alerts: the valuable-drop alert and its threshold, and the line at
 --   login on what waits in the mail;
 -- - Bags: the warning before vendoring and its least gain, the full-bags
@@ -16,11 +18,12 @@
 -- - Display: values and advice in item tooltips, value per kill in mob
 --   tooltips and the minimap button.
 -- All are proxy settings: the tracker, Integrations/TsmPrices.lua,
--- UI/Tooltip.lua, Game/Bags.lua, UI/MerchantWarning.lua, UI/FullBags.lua,
--- UI/Sections/Mobs.lua, UI/Frame.lua, Game/AfkPause.lua, Game/Outcomes.lua,
--- Game/Reminders.lua, UI/Raid.lua, UI/SetAside.lua and UI/MinimapButton.lua
--- keep the values, so the panel never holds a copy that could disagree with
--- /kz tsm, cut, show, hide and alert.
+-- UI/Design.lua, UI/MainWindow.lua, UI/Tooltip.lua, Game/Bags.lua,
+-- UI/MerchantWarning.lua, UI/FullBags.lua, UI/Sections/Mobs.lua, UI/Frame.lua,
+-- Game/AfkPause.lua, Game/Outcomes.lua, Game/Reminders.lua, UI/Raid.lua,
+-- UI/SetAside.lua, UI/Uncounted.lua and UI/MinimapButton.lua keep the values,
+-- so the panel never holds a copy that could disagree with /kz design, tsm,
+-- cut, show, hide, alert and reset.
 
 local addonName, ns = ...
 
@@ -35,9 +38,13 @@ local SLOW_SELLER_THRESHOLD_VARIABLE = "KEZAN_SLOW_SELLER_THRESHOLD"
 local CONSUMABLE_VALUE_VARIABLE = "KEZAN_CONSUMABLE_VALUE"
 local RAID_AUTO_START_VARIABLE = "KEZAN_RAID_AUTO_START"
 local DUNGEON_ASIDE_VARIABLE = "KEZAN_DUNGEON_ASIDE"
+local UNCOUNTED_REMINDER_VARIABLE = "KEZAN_UNCOUNTED_REMINDER"
 local TOOLTIP_VALUES_SHOWN_VARIABLE = "KEZAN_TOOLTIP_VALUES_SHOWN"
 local MOB_TOOLTIPS_SHOWN_VARIABLE = "KEZAN_MOB_TOOLTIPS_SHOWN"
 local FRAME_SHOWN_VARIABLE = "KEZAN_FRAME_SHOWN"
+local FRAME_SCALE_VARIABLE = "KEZAN_FRAME_SCALE"
+local WINDOW_SCALE_VARIABLE = "KEZAN_WINDOW_SCALE"
+local FRAME_PARTS_VARIABLE = "KEZAN_FRAME_PARTS"
 local FRAME_SPENDING_VARIABLE = "KEZAN_FRAME_SPENDING"
 local FRAME_WITHOUT_TOP_VARIABLE = "KEZAN_FRAME_WITHOUT_TOP"
 local FRAME_LOCKED_VARIABLE = "KEZAN_FRAME_LOCKED"
@@ -197,7 +204,7 @@ local function addAhCut(category)
     variable = AH_CUT_VARIABLE,
     varType = Settings.VarType.Number,
     name = "Auction house cut",
-    default = 0,
+    default = ns.Valuation.DEFAULT_PLAN_CUT,
     get = function()
       return ns.tracker:ahCut()
     end,
@@ -209,8 +216,8 @@ local function addAhCut(category)
       return ("%d%%"):format(percent)
     end,
     tooltip = "AH values are taken net of the share of a sale the auction house keeps."
-      .. " Vendor values and fixed prices are not. Stopped sessions keep their values. Until you choose a cut, the"
-      .. " advice on what to do with an item counts 5%. /kz cut sets any cut, 0 included.",
+      .. " Vendor values and fixed prices are not. Stopped sessions keep their values. With None, unless you chose it,"
+      .. " the advice on what to do with an item still counts 5%. /kz cut sets any cut, 0 included.",
   })
   hooksecurefunc(ns, "setAhCut", function()
     setting:NotifyUpdate()
@@ -371,12 +378,13 @@ local function addMerchantWarning(category)
   local function options()
     local container = Settings.CreateControlTextContainer()
     for _, copper in ipairs(MERCHANT_WARNING_GAINS) do
-      container:Add(copper, GetMoneyString(copper))
+      container:Add(copper, ns.signedMoneyText(copper))
     end
     return container:GetData()
   end
   local gainInitializer = Settings.CreateDropdown(category, gainSetting, options,
-    "What a stack has to bring elsewhere, over what the merchant pays, to be named.")
+    "What a stack has to bring elsewhere, over what the merchant pays, to be named. Food, potions and other"
+      .. " supplies, and what your professions work with, have to bring 20 times that.")
   gainInitializer:SetParentInitializer(onInitializer, ns.isMerchantWarningOn)
 end
 
@@ -437,12 +445,33 @@ local function addFrameShown(category)
   return initializer
 end
 
+-- The scales a window can have, in percent (UI/Windows.lua).
+local LEAST_PERCENT, MOST_PERCENT, PERCENT_STEP = 70, 150, 5
+
+-- The settings of the two scales, which Reset positions changes too.
+local scaleSettings = {}
+
+-- A slider for a window's scale: getScale() gives it as a share, and
+-- setScale(percent) sets it.
+local function addScale(category, variable, name, tooltip, getScale, setScale)
+  local setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Number, name, 100,
+    function()
+      return math.floor(getScale() * 100 + 0.5)
+    end, setScale)
+  local options = Settings.CreateSliderOptions(LEAST_PERCENT, MOST_PERCENT, PERCENT_STEP)
+  options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(percent)
+    return ("%d%%"):format(math.floor(percent + 0.5))
+  end)
+  table.insert(scaleSettings, setting)
+  return Settings.CreateSlider(category, setting, options, tooltip)
+end
+
 -- A checkbox for a group of the frame's optional rows, kept by UI/Frame.lua
 -- (ns.setFrameRowsShown), under the frame checkbox and greyed while the
--- frame is hidden.
-local function addFrameRows(category, frameShownInitializer, variable, group, name, tooltip)
+-- frame is hidden. isExtra: whether a new save starts without them.
+local function addFrameRows(category, frameShownInitializer, variable, group, name, tooltip, isExtra)
   local setting = Settings.RegisterProxySetting(category, variable,
-    Settings.VarType.Boolean, name, Settings.Default.True,
+    Settings.VarType.Boolean, name, not isExtra,
     function()
       return ns.areFrameRowsShown(group)
     end,
@@ -514,9 +543,14 @@ local function addResetPositions(layout)
   local function reset()
     ns.resetPositions()
   end
+  hooksecurefunc(ns, "resetPositions", function()
+    for _, setting in ipairs(scaleSettings) do
+      setting:NotifyUpdate()
+    end
+  end)
   layout:AddInitializer(CreateSettingsButtonInitializer("Reset positions", "Reset", reset,
-    "Puts the frame and the main window back in their default places, and the main window back to its"
-      .. " default height. /kz reset does the same.", true))
+    "Puts the frame and the main window back in their default places, both at 100%, and the main window back to"
+      .. " its default height. /kz reset does the same.", true))
 end
 
 -- The AFK auto-pause checkbox, kept by Game/AfkPause.lua.
@@ -548,6 +582,17 @@ local function addDungeonAside(category)
     "When you enter a five-player dungeon, sets your session aside and starts one for the dungeon. When you"
       .. " leave, yours goes on, and the dungeon's waits an hour for your next run. Does nothing with no"
       .. " session running or paused.")
+end
+
+-- The checkbox of the reminder that loot isn't counted, kept by the tracker
+-- (UI/Uncounted.lua).
+local function addUncountedReminder(category)
+  local setting = Settings.RegisterProxySetting(category, UNCOUNTED_REMINDER_VARIABLE,
+    Settings.VarType.Boolean, "Remind me when loot isn't counted", Settings.Default.True,
+    ns.isUncountedReminderOn, ns.setUncountedReminder)
+  Settings.CreateCheckbox(category, setting,
+    "Says so in chat at the third corpse or node you loot while your session is paused, once a pause, or with no"
+      .. " session, once a login; and when you enter a dungeon or a raid with your session paused.")
 end
 
 -- The minimap button checkbox. Its value is KezanDB.minimapButton.shown,
@@ -596,11 +641,11 @@ local function addValuableDrops(category)
     local current = threshold()
     local isPreset = false
     for _, copper in ipairs(VALUABLE_DROP_THRESHOLDS) do
-      container:Add(copper, GetMoneyString(copper))
+      container:Add(copper, ns.signedMoneyText(copper))
       isPreset = isPreset or copper == current
     end
     if not isPreset then
-      container:Add(current, GetMoneyString(current))
+      container:Add(current, ns.signedMoneyText(current))
     end
     return container:GetData()
   end
@@ -628,7 +673,7 @@ end
 local category -- registered at ADDON_LOADED
 
 -- Opens Kezan's category in the game's Settings, for the main window's
--- Settings button and the minimap button. Opening the Settings panel is
+-- Settings button, the minimap button and /kz settings. Opening the Settings panel is
 -- restricted in combat (C_SettingsUtil.OpenSettingsPanel), so in combat
 -- it says so instead. Call it after ADDON_LOADED.
 function ns.openSettings()
@@ -638,6 +683,8 @@ function ns.openSettings()
   end
   Settings.OpenToCategory(category:GetID())
 end
+
+ns.addCommand("settings", "open Kezan's settings", ns.openSettings)
 
 -- After Kezan.lua, UI/Frame.lua and UI/MinimapButton.lua have handled
 -- ADDON_LOADED: this file loads after them, so its handler runs after
@@ -650,6 +697,9 @@ ns.on("ADDON_LOADED", function(loadedName)
   category, layout = Settings.RegisterVerticalLayoutCategory("Kezan")
 
   addDesign(category)
+  addScale(category, WINDOW_SCALE_VARIABLE, "Main window size",
+    "How large the main window is drawn. It is never larger than fits on the screen.",
+    ns.mainWindowScale, ns.setMainWindowScale)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Item values"))
   local priceSourceInitializer = addPriceSource(category)
@@ -663,15 +713,20 @@ ns.on("ADDON_LOADED", function(loadedName)
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("GPH frame"))
   local frameShownInitializer = addFrameShown(category)
   addFrameLayout(category, frameShownInitializer)
+  local frameScaleInitializer = addScale(category, FRAME_SCALE_VARIABLE, "Frame size", "How large the frame is drawn.",
+    ns.frameScale, ns.setFrameScale)
+  frameScaleInitializer:SetParentInitializer(frameShownInitializer, ns.isFrameShown)
+  addFrameRows(category, frameShownInitializer, FRAME_PARTS_VARIABLE, "parts", "Show raw gold and looted items",
+    "Raw gold and Looted item value: the two parts of the total, which hovering the total shows too.", true)
   addFrameRows(category, frameShownInitializer, FRAME_SPENDING_VARIABLE, "costs", "Show costs on the frame",
     "Costs: the session's spending (vendor purchases, repairs and flights) and the value of its"
       .. " consumables used, so that Total less Costs is its net gold. Net GPH: net gold per hour.")
   addFrameRows(category, frameShownInitializer, FRAME_WITHOUT_TOP_VARIABLE, "withoutTop", "Show GPH w/o top drop",
-    "GPH w/o top drop: the session's GPH with its single most valuable item left out,"
-      .. " so one lucky drop doesn't flatter it.")
+    "GPH w/o top drop: the session's GPH with its most valuable single drop left out,"
+      .. " so one lucky drop doesn't flatter it.", true)
   addFrameRows(category, frameShownInitializer, FRAME_RECENT_VARIABLE, "recent", "Show the last 10 minutes' GPH",
     "Last 10 min: GPH over the last 10 minutes of active time, so you see how the farm goes now."
-      .. " Paused time doesn't count.")
+      .. " Paused time doesn't count.", true)
   addFrameRows(category, frameShownInitializer, FRAME_EXPERIENCE_VARIABLE, "xp", "Show XP per hour",
     "XP per hour: the experience gained while the session runs, per hour of active time, and the time"
       .. " to your next level at that rate. Hidden at the level cap.")
@@ -679,8 +734,8 @@ ns.on("ADDON_LOADED", function(loadedName)
     "Reals: the Tarnished Undermine Reals the session gained, less those spent, and about what they are"
       .. " worth. They count in the total. Shown only while the session has any.")
   addFrameRows(category, frameShownInitializer, FRAME_WATCHED_VARIABLE, "watched", "Show the watched item",
-    "Watched: the first item you watch with /kz watch, the kills since it last dropped and how often a"
-      .. " streak that long happens. Shown only while an item is watched.")
+    "Watched: the first item you watch with /kz watch, the kills since it last dropped, beside your"
+      .. " average. Shown only while an item is watched.")
   addFrameRows(category, frameShownInitializer, FRAME_DUNGEON_HOUR_VARIABLE, "dungeonHour",
     "Show dungeons entered this hour",
     "How many copies of a dungeon this character entered in the last 60 minutes, beside Blizzard's limit"
@@ -692,6 +747,7 @@ ns.on("ADDON_LOADED", function(loadedName)
   addAfkPause(category)
   addRaidAutoStart(category)
   addDungeonAside(category)
+  addUncountedReminder(category)
   addFollowLoot(category)
 
   layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Alerts"))

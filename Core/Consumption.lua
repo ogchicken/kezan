@@ -49,6 +49,8 @@ function Consumption.new(ports)
   watch.windows = {}
   -- By item ID: the time the item was said to be leaving.
   watch.leavingAt = {}
+  -- By item ID: the time the item was bought back from a merchant.
+  watch.backAt = {}
   -- The last count, as bagsCounted takes it; nil until the first.
   watch.last = nil
   return watch
@@ -74,6 +76,13 @@ function Consumption:leaving(itemID)
   self.leavingAt[itemID] = self.clock.now()
 end
 
+-- The player buys back units of the item with this item ID that they had
+-- sold: they come back as what they were, not as a purchase whose cost is
+-- spending.
+function Consumption:boughtBack(itemID)
+  self.backAt[itemID] = self.clock.now()
+end
+
 -- Whether this window is open, or closed a moment ago.
 function Consumption:isOpen(window)
   local state = self.windows[window]
@@ -96,13 +105,15 @@ function Consumption:isLeaving(itemID)
 end
 
 -- The rises in each count since `last` while a merchant window is open:
--- purchases, as a list of { link, quantity }.
-local function purchases(last, counts)
-  local bought = {}
-  for itemID, now in pairs(counts) do
+-- purchases, as a list of { link, quantity }. An item bought back a moment
+-- ago is none.
+function Consumption:purchases(last, counts)
+  local bought, now = {}, self.clock.now()
+  for itemID, held in pairs(counts) do
     local before = last[itemID] and last[itemID].count or 0
-    if now.count > before then
-      table.insert(bought, { link = now.link, quantity = now.count - before })
+    local backAt = self.backAt[itemID]
+    if held.count > before and not (backAt and now - backAt <= GRACE) then
+      table.insert(bought, { link = held.link, quantity = held.count - before })
     end
   end
   return bought
@@ -131,7 +142,7 @@ function Consumption:bagsCounted(counts, heldItemID)
     return used, bought
   end
   if self:isOpen("merchant") then
-    bought = purchases(last, counts)
+    bought = self:purchases(last, counts)
   end
   if self:itemsMoving() then
     return used, bought

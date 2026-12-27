@@ -18,6 +18,7 @@ stds.wow = {
   read_globals = {
     "AddonCompartmentFrame",
     "AUCTION_EXPIRED_MAIL_SUBJECT",
+    "AUCTION_OUTBID_MAIL_SUBJECT",
     "AUCTION_REMOVED_MAIL_SUBJECT",
     "AUCTION_SOLD_MAIL_SUBJECT",
     "BACKPACK_CONTAINER",
@@ -40,6 +41,7 @@ stds.wow = {
     "C_TooltipInfo",
     "COPPER_AMOUNT",
     "CreateAnchor",
+    "ColorManager",
     "CreateColor",
     "CreateDataProvider",
     "CreateFrame",
@@ -49,7 +51,9 @@ stds.wow = {
     "date",
     "DeleteCursorItem",
     "Enum",
+    "ERR_QUEST_REWARD_MONEY_S",
     "GameTooltip",
+    "GetBuildInfo",
     "GetBuybackItemInfo",
     "GetCursorInfo",
     "GetDifficultyInfo",
@@ -61,21 +65,26 @@ stds.wow = {
     "GetInboxItem",
     "GetInboxItemLink",
     "GetInboxNumItems",
+    "GetInventoryItemID",
+    "GetLocale",
     "GetLootSlotLink",
     "GetLootSlotType",
     "GetLootSourceInfo",
     "GetMaxPlayerLevel",
+    "GetMerchantItemID",
     "GetMinimapShape",
     "GetMoney",
-    "GetMoneyString",
     "GetNumBuybackItems",
     "GetNumLootItems",
+    "GetProfessionInfo",
+    "GetProfessions",
     "GetRealmName",
     "GetRepairAllCost",
     "GetRealZoneText",
     "GetSendMailItem",
     "GetTradePlayerItemInfo",
     "GetZoneText",
+    "GetServerTime",
     "GetTime",
     "GetTimePreciseSec",
     "GOLD_AMOUNT",
@@ -104,6 +113,7 @@ stds.wow = {
     "MenuUtil",
     "MerchantFrame",
     "Minimap",
+    "MinimalSliderWithSteppersMixin",
     "NUM_BAG_SLOTS",
     "NUM_TOTAL_EQUIPPED_BAG_SLOTS",
     "PlaySound",
@@ -167,5 +177,9 @@ files["Core/"] = {
 
 -- Integrations with other addons: the in-game layer's globals, and theirs.
 files["Integrations/"] = { std = "+addons" }
+
+-- One place decides how the player reads money (CODING_STANDARDS.md): the
+-- client's own GetMoneyString is called there alone.
+files["UI/Text.lua"] = { read_globals = { "GetMoneyString" } }
 
 files["spec/"] = { std = "lua51+busted" }

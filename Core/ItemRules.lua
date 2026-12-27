@@ -89,7 +89,7 @@ local NO_RULE = { auto = true, remove = true }
 function ItemRules.parseCommand(text)
   local itemID, rest = leadingItem(text:match("^%s*(.-)%s*$"))
   if not itemID then
-    return nil, "Give an item link or item ID first."
+    return nil, "Shift-click the item after /kz value, or type its item ID there."
   elseif not ItemRules.isItemID(itemID) then
     return nil, "An item ID is a whole number above 0."
   end

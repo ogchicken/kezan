@@ -30,7 +30,8 @@ TodayValues.MIN_CHANGE = 0.01
 -- Valuation.itemValue), or nil when it can't be known now
 -- (Valuation.knownNow): the item is unpriced because its facts have not
 -- loaded, as for an item the client has not seen since login, or its
--- disenchant value reads a material whose facts have not loaded. Each item is valued once, however many
+-- disenchant value reads a material whose facts have not loaded; or when it
+-- is a price to check (Core/PriceDoubt.lua), which says nothing yet. Each item is valued once, however many
 -- sessions and links hold it (ItemLinks.sameItemKey). Sale rates are
 -- asked only when the slow-seller rule needs them for the value.
 function TodayValues.valuer(context)
@@ -41,14 +42,21 @@ function TodayValues.valuer(context)
   if not valueContext.slowSellersBelow then
     valueContext.saleRates = nil
   end
-  local known = {}
-  return function(link)
+  local byKey, byLink = {}, {}
+  local function valueOf(link)
     local key = ns.ItemLinks.sameItemKey(link)
-    if known[key] == nil then
+    if byKey[key] == nil then
       local copper, pricing, detail = ns.Valuation.itemValue(link, valueContext)
-      known[key] = ns.Valuation.knownNow(link, valueContext, pricing, detail) and copper
+      byKey[key] = ns.Valuation.knownNow(link, valueContext, pricing, detail) and not detail.doubt and copper
     end
-    return known[key] or nil
+    return byKey[key]
+  end
+  return function(link)
+    -- By link first, which takes no reading of it.
+    if byLink[link] == nil then
+      byLink[link] = valueOf(link)
+    end
+    return byLink[link] or nil
   end
 end
 
@@ -61,7 +69,7 @@ end
 local function itemsThenAndNow(stored, valueNow)
   local items = {}
   for link, entry in pairs(stored.items or {}) do
-    local itemID = ns.ItemLinks.itemID(link)
+    local itemID = ns.HistoryIndex.itemID(link)
     if itemID then
       local item = items[itemID]
       if not item then
@@ -141,15 +149,19 @@ end
 -- change, faller, riser, unknown }. The totals are raw gold, the value of
 -- its Reals (Currency.thenAndNow) and looted item value, then and now,
 -- raw gold counting the same in both; the GPHs those over the session's
--- active time; change the share the total changed, nil when it
--- was 0 then; faller and riser the items that lost and gained the session
--- most (see fallerAndRiser); unknown how many items' values can't be known
--- now, kept at their values from stop. A session whose values at stop are
+-- active time, nil under a minute of it (Money.RATE_SECONDS); change the
+-- share the total changed, nil when it was 0 then; faller and
+-- riser the items that lost and gained the session most (see
+-- fallerAndRiser); unknown how many items' values can't be known now, kept
+-- at their values from stop. A session whose values at stop are
 -- unknown has no thenTotal, thenGph, change, faller or riser.
 function TodayValues.session(stored, valueNow, realValue)
   local items, unknown = itemsThenAndNow(stored, valueNow)
   local realsThen, realsNow = ns.Currency.thenAndNow(stored, realValue)
   local thenTotal, nowTotal = stored.rawGold + realsThen, stored.rawGold + realsNow
+  local function gphOf(total)
+    return stored.activeTime >= ns.Money.RATE_SECONDS and ns.Money.perHour(total, stored.activeTime) or nil
+  end
   for _, item in pairs(items) do
     thenTotal = thenTotal + item.thenValue
     nowTotal = nowTotal + item.nowValue
@@ -157,7 +169,7 @@ function TodayValues.session(stored, valueNow, realValue)
   if not ns.StoredSession.stopValuesKnown(stored) then
     return {
       nowTotal = nowTotal,
-      nowGph = ns.Money.perHour(nowTotal, stored.activeTime),
+      nowGph = gphOf(nowTotal),
       unknown = unknown,
     }
   end
@@ -165,13 +177,72 @@ function TodayValues.session(stored, valueNow, realValue)
   return {
     thenTotal = thenTotal,
     nowTotal = nowTotal,
-    thenGph = ns.Money.perHour(thenTotal, stored.activeTime),
-    nowGph = ns.Money.perHour(nowTotal, stored.activeTime),
+    thenGph = gphOf(thenTotal),
+    nowGph = gphOf(nowTotal),
     change = changeOf(thenTotal, nowTotal),
     faller = faller,
     riser = riser,
     unknown = unknown,
   }
+end
+
+-- Adds an item's values in a session to its zone's.
+local function addToZone(zone, itemID, link, thenValue, nowValue)
+  local total = zone.items[itemID]
+  if not total then
+    total = { link = link, thenValue = 0, nowValue = 0 }
+    zone.items[itemID] = total
+  end
+  total.thenValue = total.thenValue + thenValue
+  total.nowValue = total.nowValue + nowValue
+end
+
+-- Adds a stored session's looted items to its zone's (TodayValues.zones),
+-- item by item. For the few sessions that have something to say of an item:
+-- a value at stop of its own, or one to check.
+local function addOneByOne(zone, stored, valueNow)
+  local stopKnown = ns.StoredSession.stopValuesKnown(stored)
+  for itemID, item in pairs(itemsThenAndNow(stored, valueNow)) do
+    if stopKnown and not ns.PriceHistory.isToCheck(stored, itemID) then
+      addToZone(zone, itemID, item.link, item.thenValue, item.nowValue)
+    end
+    zone.nowTotal = zone.nowTotal + item.nowValue
+  end
+end
+
+-- The same of any other session: only how many units of each link it has, and
+-- what they were worth, since a link's units are worth the same now whichever
+-- session has them. A long history has the same few hundred links in tens of
+-- thousands of places, so this is what its Zones section waits for.
+local function addUnits(zone, stored)
+  local byLink = zone.byLink
+  for link, entry in pairs(stored.items or {}) do
+    local quantity, units = entry.quantity, byLink[link]
+    if units then
+      units.quantity = units.quantity + quantity
+      units.thenValue = units.thenValue + quantity * entry.itemValue
+    else
+      local itemID = ns.HistoryIndex.itemID(link)
+      byLink[link] = { itemID = itemID, quantity = quantity, thenValue = quantity * entry.itemValue }
+      if itemID then
+        -- Named by the first of its links the zone's sessions have.
+        addToZone(zone, itemID, link, 0, 0)
+      end
+    end
+  end
+end
+
+-- Values the units a zone's sessions have of each link, those of a link that
+-- can't be valued now at their value from stop.
+local function valueUnits(zone, valueNow)
+  for link, units in pairs(zone.byLink) do
+    if units.itemID then
+      local value = valueNow(link)
+      local nowValue = value and units.quantity * value or units.thenValue
+      addToZone(zone, units.itemID, link, units.thenValue, nowValue)
+      zone.nowTotal = zone.nowTotal + nowValue
+    end
+  end
 end
 
 -- The history at today's prices by start zone, for `character`
@@ -185,38 +256,38 @@ end
 -- (see fallerAndRiser). A session whose values at stop are unknown
 -- (StoredSession.stopValuesKnown) counts in the total now and the active
 -- time, so that Today covers the sessions GPH does, but not in the
--- faller and the riser.
+-- faller and the riser, nor does an item whose value at stop was one to
+-- check (PriceHistory.isToCheck). For the same reason a session with a price
+-- to check counts only where the zone has no other.
 function TodayValues.zones(history, character, valueNow, realValue)
-  local byZone = {}
+  local byZone, isSure = {}, {}
   for _, stored in ipairs(history) do
-    if character == nil or stored.character == character then
-      local stopKnown = ns.StoredSession.stopValuesKnown(stored)
+    if (character == nil or stored.character == character) and not stored.doubtful then
+      isSure[stored.startZone or false] = true
+    end
+  end
+  for _, stored in ipairs(history) do
+    if (character == nil or stored.character == character)
+      and not (stored.doubtful and isSure[stored.startZone or false]) then
       local key = stored.startZone or false
       local zone = byZone[key]
       if not zone then
-        zone = { nowTotal = 0, activeTime = 0, items = {} }
+        zone = { nowTotal = 0, activeTime = 0, items = {}, byLink = {} }
         byZone[key] = zone
       end
-      local items = itemsThenAndNow(stored, valueNow)
+      if stored.doubtful or stored.repricedAt or stored.stopValues then
+        addOneByOne(zone, stored, valueNow)
+      else
+        addUnits(zone, stored)
+      end
       local _, realsNow = ns.Currency.thenAndNow(stored, realValue)
       zone.nowTotal = zone.nowTotal + stored.rawGold + realsNow
       zone.activeTime = zone.activeTime + stored.activeTime
-      for itemID, item in pairs(items) do
-        if stopKnown then
-          local total = zone.items[itemID]
-          if not total then
-            total = { link = item.link, thenValue = 0, nowValue = 0 }
-            zone.items[itemID] = total
-          end
-          total.thenValue = total.thenValue + item.thenValue
-          total.nowValue = total.nowValue + item.nowValue
-        end
-        zone.nowTotal = zone.nowTotal + item.nowValue
-      end
     end
   end
   local rows = {}
   for key, zone in pairs(byZone) do
+    valueUnits(zone, valueNow)
     local faller, riser = fallerAndRiser(zone.items)
     rows[key] = {
       nowTotal = zone.nowTotal,

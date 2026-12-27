@@ -79,23 +79,18 @@ end
 -- price found by item ID, so it is called only when it exists and inside
 -- pcall; when it is missing or fails, the age is unknown and no price is
 -- marked stale. The labels say when the API comes from
--- another addon; the short one marks it with an asterisk.
-local function isAuctionatorItself()
-  return C_AddOns.IsAddOnLoaded("Auctionator")
+-- another addon; the short one marks it with an asterisk. With no API at
+-- all they name Auctionator, the addon to install.
+local function isFromAnotherAddon()
+  return isLoaded() and not C_AddOns.IsAddOnLoaded("Auctionator")
 end
 
 ns.auctionatorPrices = {
   label = function()
-    if isAuctionatorItself() then
-      return "Auctionator"
-    end
-    return "Auctionator API (from another addon)"
+    return isFromAnotherAddon() and "Auctionator API (from another addon)" or "Auctionator"
   end,
   shortLabel = function()
-    if isAuctionatorItself() then
-      return "Auctionator"
-    end
-    return "Auctionator*"
+    return isFromAnotherAddon() and "Auctionator*" or "Auctionator"
   end,
   isLoaded = isLoaded,
   ahValue = function(itemLink)
