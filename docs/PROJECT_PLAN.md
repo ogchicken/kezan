@@ -130,7 +130,7 @@ Added 26 December 2026. No version before it was released: milestones 1 to 6 and
 | How it looks | Large sums have separators, no gauge or rate shows a figure it has no ground for, and the frame doesn't start on top of the quest tracker. |
 | The release | A tag that isn't the TOC's version stops the release; one tag uploads to CurseForge, Wago and GitHub; the changelog, README, troubleshooting page and issue forms are written for players. |
 
-Its in-game checks are listed in its pull request, and none is confirmed until the owner reports it. `docs/RELEASING.md` has the steps: a beta tag first, as the release workflow had never run. 1.0.0 waits until strangers have used Kezan for some weeks.
+Its in-game checks are listed in its pull request, #88. The owner closed them on 27 December 2026, reporting that after some testing in game the evening before everything seems to work fine, without a separate answer to each. `docs/RELEASING.md` has the steps: a beta tag first, as the release workflow had never run. 1.0.0 waits until strangers have used Kezan for some weeks.
 
 ### Later (unordered)
 

@@ -17,7 +17,7 @@ into `Interface\AddOns` for those checks.
 
 A pull request whose checks the owner still has to do lists them, each with
 what to do and what should be seen, and says that none is confirmed yet, as
-the one for 0.8.0 does.
+the one for 0.8.0 (#88) did until the owner reported them.
 
 If `main` gained commits after the pull request's last check, merge `main`
 into the branch and push before merging.
